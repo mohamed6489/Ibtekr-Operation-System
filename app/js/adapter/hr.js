@@ -125,12 +125,16 @@
   const byCode = (code) => members().find((m) => m.id === code) || null;
   const codeOf = (uid) => { const m = byUid(uid); return m ? m.id : null; };
   const nameOf = (uid) => { if (!uid) return '—'; const m = byUid(uid); return m ? m.name : '—'; };
-  const uidOf = (codeOrUid) => { const s = String(codeOrUid || ''); if (/^[0-9a-f-]{36}$/i.test(s)) return s.toLowerCase(); const m = byCode(s); return m ? m.uid : null; };
+  const uidOf = (codeOrUid) => { const s = String(codeOrUid || ''); if (/^[0-9a-f-]{36}$/i.test(s)) return s.toLowerCase(); const m = byCode(s); if (m) return m.uid; const p = (raw.people || []).find((x) => x.member_code === s); return p ? p.id : null; }; // a salary line's code outside my roster too (payCode)
 
   // ---------- the loaded rows ----------
   let st = 'idle'; let gen = 0;
   const raw = { team: [], members: [], pay: [], att: [], ot: [], req: [], hol: [], lt: [], br: [], otp: [], kpis: [], scores: [], extras: [], meet: [], adj: [], payroll: [], docs: [], settings: {}, tasks: [], people: [],
     paidRows: [], otAdj: [], evals: [], carry: [] }; // 0083: the members paid per month, the overtime fixes, the evaluations, the leave carried
+  // PR2 of Instinct's review (2026-12-26-instinct-ideas.md decision 4): a salary row of a member outside my roster — «الحسابات» reads the
+  // sheet (0115, sensitive.salaries) without the team (hr.view P) — takes his code from hr_task_people() (names and codes only), so his
+  // line and his transfer meet: without it the line was keyed by the uid, the transfer dropped, and a member paid early read «لسه»
+  const payCode = (uid) => codeOf(uid) || ((raw.people || []).find((p) => p.id === uid) || {}).member_code || null;
   const ids = { req: 'HR-', ot: 'OT-', meet: 'MT-' };
   const pad = (n, w) => String(n).padStart(w, '0');
   const reqId = (n) => ids.req + pad(n, 4); const otId = (n) => ids.ot + pad(n, 4); const mtId = (n) => ids.meet + pad(n, 2);
@@ -243,7 +247,7 @@
     const sheets = {}; raw.payroll.forEach((p) => { sheets[monthKey(p.month)] = { status: p.status, total: p.total == null ? null : Number(p.total), paidAccount: p.paid_account || null }; });
     s.sheets = sheets; s.sheet = { month: mk, status: (sheets[mk] || {}).status || 'مسودة', exists: !!sheets[mk] };
     // 0083: who was paid for a month (one by one or with «تحويل المرتبات») — { 'YYYY-MM': { code: { amount, account, early, at } } }
-    const paid = {}; (raw.paidRows || []).forEach((x) => { const code = codeOf(x.member_id); if (!code) return; const k = monthKey(x.month); (paid[k] = paid[k] || {})[code] = { amount: Number(x.amount) || 0, account: x.account, early: x.early_reason || null, at: x.paid_at }; });
+    const paid = {}; (raw.paidRows || []).forEach((x) => { const code = payCode(x.member_id); if (!code) return; const k = monthKey(x.month); (paid[k] = paid[k] || {})[code] = { amount: Number(x.amount) || 0, account: x.account, early: x.early_reason || null, at: x.paid_at }; });
     s.paid = paid;
     s.otAdjust = (raw.otAdj || []).map((x) => ({ id: Number(x.id), member: codeOf(x.member_id), month: monthKey(x.month), minutes: Number(x.minutes), reason: x.reason, by: nameOf(x.by_id), at: x.at })).filter((x) => x.member);
     // the evaluations (decision 2): { code: { 'YYYY-MM': { att, perf, comm, total, note, by, at } } } — att is the server's (the days attended)
@@ -602,7 +606,7 @@
       extras: sum((x) => x.allow + x.leavePay, all), cuts: sum((x) => x.ded + x.advance + x.unpaidCut, all), net: sum((x) => Math.max(0, x.net), all),
       paidAlready: sum((x) => (x.transfer ? x.transfer.amount : 0), all), toTransfer: sum((x) => Math.max(0, x.net), left), left: left.length };
   }
-  const line = (r) => ({ member: codeOf(r.member_id) || r.member_id, memberUid: r.member_id, name: r.name, salary: Number(r.salary), holdback: Number(r.holdback), paid: Number(r.paid), otMin: Number(r.ot_minutes) || 0,
+  const line = (r) => ({ member: payCode(r.member_id) || r.member_id, memberUid: r.member_id, name: r.name, salary: Number(r.salary), holdback: Number(r.holdback), paid: Number(r.paid), otMin: Number(r.ot_minutes) || 0,
     otPay: Number(r.ot_pay) || 0, rest: Number(r.rest_days) || 0, restPay: Number(r.rest_pay) || 0, unpaidDays: Number(r.unpaid_days) || 0, unpaidCut: Number(r.unpaid_cut) || 0, allow: Number(r.allowances) || 0,
     ded: Number(r.deductions) || 0, advance: Number(r.advance) || 0, quarterBonus: Number(r.quarter_bonus) || 0, net: Number(r.net) || 0, missingScores: r.missing_scores == null ? 0 : Number(r.missing_scores),
     leaveDays: Number(r.leave_days_paid) || 0, leavePay: Number(r.leave_pay) || 0 });

@@ -109,6 +109,16 @@
     '.car-b{width:36px;height:36px}@media (max-width:1300px){.car-b{width:30px;height:30px}}',
     '@media (max-width:1023px){.car-b{width:32px;height:32px;position:relative}.car-b::after{content:"";position:absolute;inset:-6px}}',
     '@media (min-width:768px) and (pointer:coarse){.car-b{width:40px;height:40px}.car-b::after{inset:-2px}}@media (max-width:767px){.car-b{width:44px;height:44px}.car-b::after{inset:0}}',
+    /* ---- a finger's 44 (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-44.md; css/mobile.css §26): the tabs take a real 44
+       like the kit's; the status chips, the pager and a row's ⋮ keep their size and answer a 44 around their middle; a card's status
+       dropdown (an invisible <select> over its label) reaches 44 above and below the label it covers ---- */
+    '@media (max-width:1023px),(pointer:coarse){',
+    '.otab{min-height:var(--ctl-lg,44px)}',
+    '.sc,.pgb,.ibtn,.ocb{position:relative}.sc::after,.pgb::after,.ibtn::after,.ocb::after{content:"";position:absolute;width:auto;height:auto;transform:none;inset-block:min(0px,calc((100% - var(--ctl-lg,44px)) / 2));inset-inline:min(0px,calc((100% - var(--ctl-lg,44px)) / 2))}',
+    '.dd select{inset-block:min(0px,calc((100% - var(--ctl-lg,44px)) / 2))}',
+    /* the page-size list: 44 to the finger, the same 32 box to the eye (its border moves inside as a shadow) */
+    '.pgsize select{height:var(--ctl-lg,44px);margin-block:calc((32px - var(--ctl-lg,44px)) / 2);border:6px solid transparent;border-radius:12px;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--bd)}',
+    '}',
   ].join('');
 
   function dress(host) {

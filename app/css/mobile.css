@@ -345,7 +345,7 @@
   .btn-brand,.btn-primary{border-color:transparent}
   .modal-f>.btn,.drawer-f>.btn,.sec-b>.btn.btn-brand,.sec-b>.btn.btn-primary{height:48px;min-height:48px;font-size:15px}
   .btn.sm{position:relative;height:36px;min-height:36px;padding:0 var(--m-s3);font-size:13px}
-  .btn.sm::after{content:'';position:absolute;left:0;right:0;top:-4px;bottom:-4px}
+  .btn.sm::after{content:'';position:absolute;inset-block:min(0px,calc((100% - var(--ctl-lg)) / 2));inset-inline:0}
   .btn-text{min-height:44px;padding-inline:var(--m-s2)}
   .icon-btn{border-radius:var(--m-r-ctl)}
   .select,.input,.date-field{min-height:48px;border-radius:var(--m-r-ctl);border-color:var(--m-line)}
@@ -935,4 +935,29 @@
   #main>.toolbar :is(.btn,.btn-text), #main .page-head .actions :is(.btn,.btn-text){height:40px;min-height:40px}
   :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) .icon-btn,
   #main>.toolbar .icon-btn, #main .page-head .actions .icon-btn{width:40px;height:40px;min-height:40px}
+}
+
+/* ---------- 26. A finger's 44 on every control (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-44.md) ----------
+   Measured on 390 and 820 with a real tap (the point 20px off a control's middle must still land on it): what was short is listed here.
+   What you see keeps its size — the rows of R1 stay one height and the phone's page tools stay the compact 40 of §25 — only the area that
+   answers a tap grows to 44, around the control's middle and in logical directions (the same in RTL and LTR): an invisible ::after whose
+   edges sit min(0, (100% − 44px) / 2) outside the box, so a control already 44 gets nothing. A list row stacked under another (a task in
+   «مهامي» on the dashboard) takes a real 44 instead, so two rows never share a strip. The orders page lives in a shadow root: its part is
+   in js/pages/mobile.js (ORDERS_CSS). */
+@media (max-width:1023px),(pointer:coarse){
+  :is(.chan-btn,.st-btn,.st-opt,.tk-st-btn,.cat-grip,.cat-tog,.vlo-link,.vname-link,.mlink,#pg-products .prod.link,.pub-tbl .prod.link-btn,
+    .dash-barbtn,.task.auto a,.set-row .btn,.row-acts .btn,.pop-anchor>.select.sm,label.check,.page-head .actions .btn,.dash-head .actions .btn,
+    :is(.content,.panel,main,#main)>.toolbar :is(.btn,.icon-btn,.select,.sort-btn,.date-field,.tq-btn),.page-head .actions :is(.icon-btn,.select,.date-field),
+    .dash-head .actions :is(.icon-btn,.select,.date-field)){position:relative}
+  :is(.chan-btn,.st-btn,.st-opt,.tk-st-btn,.cat-grip,.cat-tog,.vlo-link,.vname-link,.mlink,#pg-products .prod.link,.pub-tbl .prod.link-btn,
+    .dash-barbtn,.task.auto a,.set-row .btn,.row-acts .btn,.pop-anchor>.select.sm,label.check,.page-head .actions .btn,.dash-head .actions .btn,
+    :is(.content,.panel,main,#main)>.toolbar :is(.btn,.icon-btn,.select,.sort-btn,.date-field,.tq-btn),.page-head .actions :is(.icon-btn,.select,.date-field),
+    .dash-head .actions :is(.icon-btn,.select,.date-field))::after{content:'';position:absolute;
+    inset-block:min(0px,calc((100% - var(--ctl-lg)) / 2));inset-inline:min(0px,calc((100% - var(--ctl-lg)) / 2))}
+  .dash-task-auto{min-height:var(--ctl-lg);box-sizing:border-box}
+  /* an assistant's composer: its icons and its box one real 44 line (the icons sit 4px apart — a shared strip would steal taps), the
+     outer box the same height as before */
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-ask{padding-block:2px}
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-ask .mk-ask-ic{width:var(--ctl-lg);height:var(--ctl-lg)}
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-ask .mk-ask-in{height:var(--ctl-lg);padding-block:10px}
 }

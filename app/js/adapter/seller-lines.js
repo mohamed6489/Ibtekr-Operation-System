@@ -1,0 +1,68 @@
+// IBSellerLines — «البائع الذكي»: the line the seller says about each product (0307; docs/superpowers/plans/2026-12-26-smart-seller.md task 1).
+// Read under its RLS (an editor of «تخيّل» or anyone who sees the products); written through the RPCs only (seller_lines_put /
+// seller_line_delete — imagine_can_edit). Every line kept with the fingerprint of the facts it speaks of (IBSellerLine.basisOf), so a line
+// whose product changed is shown «محتاج مراجعة» and never said.
+(function () {
+  'use strict';
+  const cl = () => (window.IBSupabase && window.IBSupabase.client) || null;
+  const COLS = 'product_id, ar, en, source, basis, updated_at';
+  const no = (reason, message, extra) => Object.assign({ ok: false, reason, message }, extra || {});
+  const missing = (e) => !!e && (['42P01', 'PGRST205', '42883', 'PGRST202'].includes(String(e.code || '')));
+  function refusal(e) {
+    if (!e) return no('error', 'الحفظ ماتمش — جرّب تاني.');
+    if (e.code === '42501') return no('forbidden', 'تعديل كلام البائع الذكي لنفس ناس «تخيّل» بس.');
+    if (e.code === '22023') return no('invalid', 'الكلام من 1 لـ 600 حرف بالعربي، والإنجليزي لحد 600، من غير < >.');
+    if (missing(e)) return no('not_ready', 'كلام البائع الذكي لسه مااتفعّلش على السيرفر.');
+    return no('error', 'الحفظ ماتمش — جرّب تاني.');
+  }
+  const can = () => !!(window.IBImagineData && window.IBImagineData.can && window.IBImagineData.can() === true);
+  const cache = new Map(); // product id → row | null (read, none)
+
+  /** One product's line: { ok, row } (row null = none yet); reason not_ready before 0307. */
+  async function get(id, fresh) {
+    const n = Number(id); if (!Number.isInteger(n) || n <= 0) return no('invalid', 'منتج مش معروف.');
+    if (!fresh && cache.has(n)) return { ok: true, row: cache.get(n) };
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const { data, error } = await c.from('product_seller_lines').select(COLS).eq('product_id', n).maybeSingle();
+    if (error) return refusal(error);
+    cache.set(n, data || null); return { ok: true, row: data || null };
+  }
+  /** Many products' lines at once (≤ 1000 ids a call): { ok, rows: Map id → row }. */
+  async function many(ids) {
+    const list = [...new Set((ids || []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+    const out = new Map(); const c = cl(); if (!c) return no('network', 'مش متصل.');
+    for (let i = 0; i < list.length; i += 1000) {
+      const { data, error } = await c.from('product_seller_lines').select(COLS).in('product_id', list.slice(i, i + 1000));
+      if (error) return refusal(error);
+      for (const r of data || []) { out.set(Number(r.product_id), r); cache.set(Number(r.product_id), r); }
+    }
+    return { ok: true, rows: out };
+  }
+  /** A member's own words for one product (source «manual»), kept with the fingerprint of the product's facts now. */
+  async function save(id, text, facts) {
+    const ar = String((text && text.ar) || '').trim(); const en = String((text && text.en) || '').trim();
+    if (!ar || ar.length > 600 || en.length > 600 || /[<>]/.test(ar + en)) return refusal({ code: '22023' });
+    return put([{ id: Number(id), ar, en: en || null, source: 'manual', basis: window.IBSellerLine.basisOf(facts) }], true);
+  }
+  /** rows = [{ id, ar, en?, source, basis? }] — 500 a call; { ok, saved, kept, missing } summed over the calls. */
+  async function put(rows, over) {
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const sum = { ok: true, saved: 0, kept: 0, missing: [] };
+    for (let i = 0; i < rows.length; i += 500) {
+      const { data, error } = await c.rpc('seller_lines_put', { p_rows: rows.slice(i, i + 500), p_over: !!over });
+      if (error) return Object.assign(refusal(error), { saved: sum.saved });
+      sum.saved += Number(data && data.saved) || 0; sum.kept += Number(data && data.kept) || 0; sum.missing = sum.missing.concat((data && data.missing) || []);
+    }
+    rows.forEach((r) => cache.delete(Number(r.id)));
+    if (window.IBActivity && window.IBActivity.log) window.IBActivity.log('product.seller.lines', null, null, String(sum.saved));
+    return sum;
+  }
+  /** The product's kept line taken off — the seller falls back to the line from its data. */
+  async function remove(id) {
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const { error } = await c.rpc('seller_line_delete', { p_id: Number(id) });
+    if (error) return refusal(error);
+    cache.delete(Number(id)); return { ok: true };
+  }
+  window.IBSellerLines = { get, many, save, put, remove, can };
+})();

@@ -272,7 +272,7 @@
     rd.readAsText(file);
   }
   // its own search over every product (the kit's «بحث» would only see the 50 drawn)
-  const noTq = (el) => { el.setAttribute('data-no-tq', ''); return el; };
+  const noTq = (el) => { el.setAttribute('data-no-tq', ''); el.setAttribute('data-no-cols', ''); return el; }; // and its own order (to review first): no kit sort / columns
   function linesTab() {
     if (st.lines === null) { if (st.busy !== 'lines') setTimeout(loadLines); return [K.Empty('بنحمّل كلام المنتجات…', '')]; }
     if (st.linesErr) return [U.InlineNote({ kind: 'error', children: st.linesErr, action: Button({ size: 'sm', label: 'جرّب تاني', onClick: () => { st.lines = null; R(); } }) })];
@@ -299,8 +299,43 @@
       noTq(K.TableSection({ title: 'كلام كل منتج', actions: acts, body, noun: ['منتج', 'المنتجات'], count: [Math.min(shown.length, st.shown), all.length] }))];
   }
 
+  // ------------------------------------------------------------------ «مشاكل الكتالوج» (task 4): Instinct's report, for review by hand
+  const IS = () => window.IBSellerIssues;
+  const issueRec = (r) => ({ id: r.id, name: r.nameEn || r.nameAr, rawName: r.nameEn || r.nameAr || '', size: (r.attrs && r.attrs.size) || [], colors: (r.attrs && r.attrs.colors) || [],
+    material: (r.attrs && r.attrs.material) || [], price: r.sale != null ? r.sale : r.price, sku: r.sku });
+  const ST_TAG = { same: ['orange', 'لسه زي ما هي'], changed: ['success', 'اتغيّرت من ساعتها'], gone: ['neutral', 'مش موجود في المنتجات'] };
+  // the product's page, with «رجوع» back here (as the chats do)
+  const openProduct = (id) => { const PP = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; if (PP && PP.api && PP.api.backFrom) PP.api.backFrom(id, 'seller-' + st.tab, 'رجوع لمشاكل الكتالوج'); window.location.hash = 'products-edit-' + id; };
+  function prodBtn(rec, id, state) {
+    const t = ST_TAG[state];
+    return h('div', { class: 'sel-iss-p', 'data-sel-iss-p': String(id) }, rec ? Button({ size: 'sm', label: (rec.name || ('#' + id)).slice(0, 48), attrs: { title: 'افتح المنتج — ' + (rec.sku || id) }, onClick: () => openProduct(id) })
+      : h('span', { class: 't-small sub', dir: 'ltr' }, '#' + id), t ? K.Tag(t[0], t[1]) : null);
+  }
+  function issuesTab() {
+    const ps = P() && P().state ? P().state() : 'ready';
+    if (ps === 'idle' || ps === 'loading') { if (ps === 'idle' && P().ensure) P().ensure(); return [K.Empty('بنحمّل المنتجات…', '')]; }
+    const all = (P() && P().list ? P().list() : []); const byId = new Map(all.map((r) => [r.id, issueRec(r)]));
+    let named = 0, same = 0, changed = 0;
+    const secs = IS().SECTIONS.map((sec) => {
+      const items = sec.items.map((it) => {
+        const prods = it.ids.map((id) => { const rec = byId.get(id) || null; const stt = IS().stateOf(it, rec); named += 1; if (stt === 'same') same += 1; if (stt === 'changed') changed += 1; return prodBtn(rec, id, stt); });
+        return h('li', { class: 'sel-iss-i' }, h('p', { class: 't-small', style: 'margin:0' }, it.note), prods.length ? h('div', { class: 'sel-iss-ps', 'data-teach-skip': '' /* the products themselves (data) */ }, ...prods) : null);
+      });
+      const el = K.Section(sec.title, [h('p', { class: 't-small sub', style: 'margin:0' }, sec.note), items.length ? h('ul', { class: 'sel-iss' }, ...items) : null], null, { th: false, cols: false, sub: 'بند ' + sec.n + ' من ' + IS().SECTIONS.length });
+      el.setAttribute('data-sel-iss', String(sec.n)); return el;
+    });
+    const live = IS().liveChecks(all.filter((r) => r.siteStatus === 'publish' && r.lang !== 'ar').map(issueRec));
+    const liveCard = K.Section('من السيستم دلوقتي', live.length ? live.map((c) => h('div', { class: 'sel-iss-i', 'data-sel-live': c.key }, h('b', null, c.title + ' (' + K.n0(c.ids.length) + ')'),
+      h('p', { class: 't-small sub', style: 'margin:0' }, c.note), h('div', { class: 'sel-iss-ps', 'data-teach-skip': '' /* the products themselves (data) */ }, ...c.ids.slice(0, 12).map((id) => prodBtn(byId.get(id), id, '')),
+        c.ids.length > 12 ? h('span', { class: 't-small sub' }, 'و' + K.n0(c.ids.length - 12) + ' كمان') : null)))
+      : [U.InlineNote({ kind: 'success', children: 'مفيش منتج منشور بسعر صفر ولا بكود في اسمه ولا من غير أي بيانات.' })], null, { th: false, cols: false, sub: 'السيستم بيفحص المنتجات المنشورة كل ما الصفحة تتفتح' });
+    return [h('div', { class: 'cards' }, K.Stat('بنود إنستينكت', K.n0(IS().SECTIONS.length)), K.Stat('منتجات متسمّية', K.n0(named)), K.Stat('لسه زي ما هي', K.n0(same)), K.Stat('اتغيّرت من ساعتها', K.n0(changed))),
+      U.InlineNote({ children: 'اللي لقاه إنستينكت وهو بيكتب كلام المنتجات (26 ديسمبر) — للمراجعة بس: التصليح بإيد الفريق من صفحة المنتج (الضغطة على المنتج بتفتحها). السيستم مابيعدّلش أي منتج من هنا. «اتغيّرت من ساعتها» = الاسم أو المقاس أو السعر اللي إنستينكت نقله مابقاش زي ما هو.' }),
+      liveCard].concat(secs);
+  }
+
   // ------------------------------------------------------------------ the page
-  const TABS = [['run', 'التشغيل والترحيب'], ['states', 'حالات الزائر'], ['occasions', 'المناسبات'], ['lines', 'كلام المنتجات']];
+  const TABS = [['run', 'التشغيل والترحيب'], ['states', 'حالات الزائر'], ['occasions', 'المناسبات'], ['lines', 'كلام المنتجات'], ['issues', 'مشاكل الكتالوج']];
   const leave = (go) => { if (!dirty()) { go(); return; } K.confirm({ title: 'فيه تغييرات لسه ماتحفظتش', text: 'لو خرجت دلوقتي التغييرات دي هتروح.', cancelLabel: 'ارجع', okLabel: 'اخرج من غير حفظ', okType: 'danger', onOk: () => { st.draft = clone(saved()); go(); } }); };
   function go(id) { st.tab = id; try { history.replaceState(null, '', '#seller-' + id); } catch (e) { /* sandboxed */ } R(); }
   function view() {
@@ -311,19 +346,19 @@
     const tabs = K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label })), active: st.tab, label: 'أقسام البائع الذكي', onChange: (id) => { if (id !== st.tab) leave(() => go(id)); } });
     const off = !saved().on && st.tab !== 'run' ? U.InlineNote({ kind: 'warning', children: 'البائع مقفول على الموقع دلوقتي — بيتشغّل من «التشغيل والترحيب».' }) : null;
     const ro = !st.may ? U.InlineNote({ kind: 'info', children: 'بتشوف الصفحة بس — التعديل لنفس ناس «تخيّل» (الأدمن بيحددهم).' }) : null;
-    const body = st.tab === 'states' ? statesTab() : st.tab === 'occasions' ? occasionsTab() : st.tab === 'lines' ? linesTab() : runTab();
+    const body = st.tab === 'states' ? statesTab() : st.tab === 'occasions' ? occasionsTab() : st.tab === 'lines' ? linesTab() : st.tab === 'issues' ? issuesTab() : runTab();
     return [head, tabs, off, ro, h('div', { class: 'panel sel-panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + st.tab }, ...body.filter(Boolean))].filter(Boolean);
   }
   function route(hs) {
     if (hs === 'seller') { st.tab = 'run'; return true; }
-    const m = /^seller-(run|states|occasions|lines)$/.exec(hs); if (!m) return false; st.tab = m[1]; return true;
+    const m = /^seller-(run|states|occasions|lines|issues)$/.exec(hs); if (!m) return false; st.tab = m[1]; return true;
   }
   let who = null;
   document.addEventListener('ib:directory', () => {
     const me = window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me(); const id = me ? me.id : null;
     if (id !== who) { who = id; Object.assign(st, { raw: null, draft: null, err: '', lines: null }); if (window.IBPages.current === 'seller') R(); }
   });
-  document.addEventListener('ib:products', () => { if (st.tab === 'lines' && window.IBPages.current === 'seller' && !document.querySelector('.scrim')) R(); });
+  document.addEventListener('ib:products', () => { if ((st.tab === 'lines' || st.tab === 'issues') && window.IBPages.current === 'seller' && !document.querySelector('.scrim')) R(); });
   window.IBSellerTeam = { st, load, rowsOfFile, slimStates };
   window.IBPages.register('seller', { title: 'البائع الذكي', hash: route, defaultHash: () => 'seller-' + st.tab, canLeave: leave, view });
 })();

@@ -9,9 +9,9 @@ const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
 test.beforeEach(async () => { test.skip(LIVE, 'the mocked Supabase only'); pageErrors = []; });
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
-async function openSeller(page, email = ADMIN, opts = {}, hash = 'seller') {
+async function openSeller(page, email = ADMIN, opts = {}, hash = 'seller', more) {
   page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page, opts);
+  mock = await installSupabaseMock(page, opts); if (more) more(mock);
   await page.goto('/'); await page.fill('#lg-id', email); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
   await page.evaluate((x) => { location.hash = x; }, hash);
@@ -98,3 +98,17 @@ test('Instinct\'s file: a report first (to save · not ours · refused), then th
   const put = mock.seller.calls.find((c) => c.fn === 'seller_lines_put'); expect(put.p_over).toBe(false); expect(put.p_rows.map((r) => r.id).sort()).toEqual([9001, 9002]);
 });
 
+
+test('«مشاكل الكتالوج»: Instinct\'s points with their products and their state now (still · changed · not here); the system\'s own checks; a product opens its page — nothing edited', async ({ page }) => {
+  const add = (m, id, name, extra = {}) => { const r = structuredClone(m.products[0]); Object.assign(r, { id, name, sku: 'IBTX' + id, translation_ids: { en: id }, ...extra }); m.products.push(r); };
+  await openSeller(page, ADMIN, {}, 'seller-issues', (m) => { add(m, 135211, 'Abaya'); add(m, 175788, 'Macrame coaster 2 pieces'); add(m, 164471, 'Room Divider', { price: 0, sale_price: null, regular_price: null }); });
+  const one = pg(page).locator('[data-sel-iss="1"]'), two = pg(page).locator('[data-sel-iss="2"]');
+  await expect(pg(page).locator('[data-sel-iss]')).toHaveCount(17);
+  await expect(one.locator('[data-sel-iss-p="135211"]')).toContainText('لسه زي ما هي');
+  await expect(two.locator('[data-sel-iss-p="175788"]')).toContainText('اتغيّرت من ساعتها');
+  await expect(one.locator('[data-sel-iss-p="135213"]')).toContainText('مش موجود في المنتجات');
+  await expect(pg(page).locator('[data-sel-live="price0"]')).toContainText('منشور بسعر صفر');
+  await one.locator('[data-sel-iss-p="135211"] button').click();
+  await expect(page).toHaveURL(/#products-edit-135211/);
+  expect(mock.syncs.filter((x) => /product_save|products_batch/.test(x.action || ''))).toHaveLength(0);
+});

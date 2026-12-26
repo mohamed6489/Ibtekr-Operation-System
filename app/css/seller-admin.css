@@ -19,3 +19,10 @@
   #pg-seller .sel-save { bottom: calc(64px + 8px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; padding-inline-end: 64px; }
   #pg-seller .sel-tools { max-width: none; }
 }
+/* «مشاكل الكتالوج»: each point's products as buttons that open them, with their state now */
+#pg-seller .sel-iss { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+#pg-seller .sel-iss-i { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#pg-seller .sel-iss-i + .sel-iss-i { padding-top: 12px; border-top: 1px solid var(--color-border-subtle, #efe6d3); }
+#pg-seller .sel-iss-ps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#pg-seller .sel-iss-p { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+#pg-seller .sel-iss-p .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

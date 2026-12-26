@@ -87,9 +87,11 @@
   // ---- the register ready to search
   function product(r, dict, o) {
     const single = !!(o && o.single); const price = r.sale != null ? r.sale : r.price != null ? r.price : null; // a variable's price = its lowest variation's
-    return { id: r.id, name: r.nameEn || r.nameAr || r.sku || '', sku: r.sku || '', img: r.img || '', type: r.type || '', live: r.wooStatus === 'publish',
+    // 2026-12-26-dashboard-roles-tiles.md decision 1: «on the shop» = either language copy published (the register's siteStatus)
+    const site = r.siteStatus || r.wooStatus; const ON = { draft: 'مسودة', pending: 'في انتظار المراجعة', private: 'خاص', trash: 'المهملات' };
+    return { id: r.id, name: r.nameEn || r.nameAr || r.sku || '', sku: r.sku || '', img: r.img || '', type: r.type || '', live: site === 'publish',
       priced: r.type !== 'Variable' && !!r.sale && r.vendorId != null, maker: r.vendorId == null ? '' : String(r.vendorId), makerName: single ? '' : r.vendor || '',
-      sizes: sizesOf(r, o && o.size), colors: colorsOf(r, dict), price, from: r.type === 'Variable', state: r.wooStatus === 'publish' ? '' : r.status || '' };
+      sizes: sizesOf(r, o && o.size), colors: colorsOf(r, dict), price, from: r.type === 'Variable', state: site === 'publish' ? '' : (r.siteStatus && ON[r.siteStatus]) || r.status || '' };
   }
   const bare = (w) => (w.length > 4 && w.startsWith('ال') ? w.slice(2) : w); // «الكرسي» is found by «كرسي» too
   function index(records, o) {

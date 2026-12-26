@@ -437,3 +437,7 @@
 .bp-tog.cat-tog[aria-expanded=false] .chev{transform:rotate(90deg)}
 .bp-own-row .bp-nname{font-weight:500}
 @media (max-width:600px){.bp-subs{display:none}}
+
+/* 2026-12-26-dashboard-roles-tiles.md decision 1: the product's state on the site and, under it, the one copy that is live */
+.site-st{display:inline-flex;flex-direction:column;align-items:center;gap:2px;vertical-align:middle}
+.site-st small{white-space:nowrap;line-height:16px}

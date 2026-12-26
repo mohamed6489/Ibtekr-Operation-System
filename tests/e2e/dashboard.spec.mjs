@@ -77,6 +77,58 @@ test('ops gets the ops frame: no money, no view-as', async ({ page }) => {
   await expect(page.locator('#dash-viewas')).toHaveCount(0);
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 2: the live teams carry new names (0128 — «الإدارة», «العمليات والشحن», …) and the admin
+// can rename any of them again; the frame, the view-as, the account menu's «الإعدادات» and the activity card follow the role's id
+const LIVE_NAMES = { admin: 'الإدارة', ops: 'العمليات والشحن', accounts: 'الحسابات', vendors_followup: 'متابعة المبتكرين' };
+const liveTeamNames = () => { for (const r of mock.roles) if (LIVE_NAMES[r.id]) r.name = LIVE_NAMES[r.id]; };
+test('decision 2: under the live team names the admin keeps the admin frame, «عرض كـ» (named by his team) and «الإعدادات» in his menu', async ({ page }) => {
+  mockOnly(); liveTeamNames();
+  await signIn(page, ADMIN.id, ADMIN.pw);
+  await expect(page.locator('.dash-kpis .kpi')).toHaveCount(5);
+  for (const id of ['money', 'team', 'system', 'health']) await expect(card(page, id)).toHaveCount(1);
+  await expect(page.locator('#dash-viewas')).toContainText('عرض كـ: صفوت كمال — الإدارة');
+  await expect(card(page, 'activity')).toContainText('آخر 5 حركات في السيستم'); // everyone's, not his own only
+  await page.locator('.topbar .user-btn').click();
+  await expect(page.getByRole('menuitem', { name: 'الإعدادات' })).toHaveCount(1);
+});
+test('decision 2: under the live team names ops keeps the ops frame — not the viewer\'s four cards', async ({ page }) => {
+  mockOnly(); liveTeamNames();
+  await signIn(page, OPS.id, OPS.pw);
+  await expect(page.locator('.dash-kpis')).toContainText('جاهز / قيد الشحن');
+  for (const id of ['weeks', 'health', 'stockToday']) await expect(card(page, id)).toHaveCount(1);
+  await expect(card(page, 'money')).toHaveCount(0);
+  await expect(page.locator('#dash-viewas')).toHaveCount(0);
+  await page.locator('.topbar .user-btn').click();
+  await expect(page.getByRole('menuitem', { name: 'ملفي' })).toHaveCount(1);
+  await expect(page.getByRole('menuitem', { name: 'الإعدادات' })).toHaveCount(0);
+});
+
+// decision 3 (Safwat — «remove Math.max(6, …)»): a week with no orders draws no bar (its 0 stays above), a week with orders at least 1px; decision 6:
+// the subtitle names the settings' first day of the week
+const weekBars = (page) => page.locator('[data-card="weeks"] .col').evaluateAll((cols) => cols.map((c) => [Number(c.querySelector('.t-label').textContent.replace(/[^0-9]/g, '')), parseFloat(c.querySelector('i').style.height)]));
+test('decision 3: the weeks chart — an empty week has no bar, a week with orders has one; the week starts on the settings\' day', async ({ page }) => {
+  mockOnly();
+  await signIn(page, ADMIN.id, ADMIN.pw);
+  await expect(card(page, 'weeks')).toContainText('الأسبوع يبدأ السبت');
+  const bars = await weekBars(page); expect(bars).toHaveLength(5);
+  for (const [n, px] of bars) expect(n > 0 ? px >= 1 : px === 0).toBe(true);
+});
+test('decision 3: with no orders at all every week is 0 and no bar is drawn (it was a 6px sliver each)', async ({ page }) => {
+  mockOnly(); mock.orders.length = 0;
+  await signIn(page, ADMIN.id, ADMIN.pw);
+  await expect(card(page, 'weeks')).toBeVisible();
+  expect(await weekBars(page)).toEqual([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]);
+});
+
+// decision 5: «مصروفات الشهر حسب النوع» is this month's (Cairo), not the September 2026 sheet's
+test('decision 5: the accounts member\'s «مصروفات الشهر حسب النوع» names this month, not «سبتمبر 2026»', async ({ page }) => {
+  mockOnly();
+  await signIn(page, 'accounts.dev@ibtekr.local', DEV_PW);
+  const month = await page.evaluate(() => { const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); const [y, m] = t.split('-').map(Number); return window.IbtekrDomain.monthName(m) + ' ' + y; });
+  await expect(card(page, 'expByType')).toContainText(month);
+  if (month !== 'سبتمبر 2026') await expect(card(page, 'expByType')).not.toContainText('سبتمبر 2026');
+});
+
 test('customization is saved to the server and survives a reload', async ({ page }) => {
   mockOnly();
   await signIn(page, ADMIN.id, ADMIN.pw);

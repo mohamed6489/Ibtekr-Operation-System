@@ -12,8 +12,10 @@
   // an expense kind by the name it shows by (Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section)
   const expL = (c) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('expense', c) : c);
   const me = () => K.member(st.viewAs || K.ME);
-  const role = () => (me() ? me().role : 'مشاهد');
-  const isAdminReal = () => K.member(K.ME).role === 'أدمن';
+  // 2026-12-26-dashboard-roles-tiles.md decision 2: the dashboard of the member's role by its id (IbtekrDash.roleKey) — on the live system
+  // the teams carry their new names («الإدارة» …) and the name check gave 6 of the 8 active members the viewer's dashboard
+  const role = () => DD.roleKey(me());
+  const isAdminReal = () => DD.roleKey(K.member(K.ME)) === 'أدمن';
   const prefsOf = (id) => ((K.store.dashPrefs = K.store.dashPrefs || {})[id] || {});
   const pages = () => window.IBPages.all();
   const hrApi = () => (pages().hr ? pages().hr.api : null);
@@ -113,9 +115,15 @@
       : K.Empty('كله تمام', 'مفيش حاجة محتاجة منك دلوقتي — التنبيهات بتظهر هنا أول ما تحصل.');
     return card('need', 'محتاج منك دلوقتي', 'أهم ' + Math.min(5, r.total) + ' تنبيهات من اللي دورك بيستلمها — بالأولوية', body, r.total ? link('عرض كل التنبيهات (' + r.total + ')', () => { const b = document.querySelector('.notif-btn'); if (b) b.click(); }) : null);
   }
+  // 2026-12-26-dashboard-roles-tiles.md decision 3 (Safwat — «remove Math.max(6, …)»): a week with no orders has no bar (its 0 stays over
+  // it) — a 6px floor drew an empty week as a sliver of orders; a week with any order is at least 1px. Decision 6: the week starts on the
+  // settings' day (IBSettings.weekStart — the buckets already did), not a fixed «السبت»
+  const WEEK_DAY = { 6: 'السبت', 0: 'الأحد', 1: 'الاتنين' };
+  const weekDay = () => { const S = window.IBSettings; const v = S && S.weekStart ? Number(S.weekStart()) : 6; return WEEK_DAY[v] || 'السبت'; };
+  const barPx = (count, max) => (count > 0 ? Math.max(1, Math.round(count / max * 140)) : 0);
   function weeks(S) {
     const w = S.rep.weekly.slice(-5); const max = Math.max(1, ...w.map((x) => x.count));
-    return card('weeks', 'الأوردرات آخر 5 أسابيع', 'عدد الأوردرات · الأسبوع يبدأ السبت', h('div', { class: 'cols', role: 'img', 'aria-label': w.map((x) => x.label + ': ' + x.count).join('، ') }, w.map((x) => h('div', { class: 'col' + (x.count === max ? ' hi' : '') }, h('span', { class: 't-label' }, num(String(x.count))), h('i', { style: 'height:' + Math.max(6, Math.round(x.count / max * 140)) + 'px' }), h('span', { class: 't-small' }, num(x.label))))),
+    return card('weeks', 'الأوردرات آخر 5 أسابيع', 'عدد الأوردرات · الأسبوع يبدأ ' + weekDay(), h('div', { class: 'cols', role: 'img', 'aria-label': w.map((x) => x.label + ': ' + x.count).join('، ') }, w.map((x) => h('div', { class: 'col' + (x.count === max ? ' hi' : '') }, h('span', { class: 't-label' }, num(String(x.count))), h('i', { style: 'height:' + barPx(x.count, max) + 'px' }), h('span', { class: 't-small' }, num(x.label))))),
       'الأحدث على اليسار · الأسبوع الأعلى بالأخضر · بتتغيّر مع «الفترة»');
   }
   function health(S) {
@@ -142,8 +150,9 @@
   function moneyCard(S) { const M = S.money; const p = M.payroll;
     return card('money', 'الفلوس', 'الأرصدة لحظة بلحظة · للأدمن والحسابات بس', kv([['الحساب الفعلي', num(money(M.actual) + ' ج.م')], ['رصيد المبتكرين (ليهم)', num(money(M.vs.positive) + ' ج.م')], ['رصيد عند المبتكرين (عليهم)', num(money(M.vs.negative) + ' ج.م'), 'neg'], ['عرابين معلّقة', num(money(M.vs.deposits) + ' ج.م')], ['المواصلات (مبتكرين + تشغيل)', num(money(M.transport.total) + ' ج.م')], ['المرتبات الجاية', p ? h('span', null, p.due && p.due.date ? num(p.due.date.slice(8) + '/' + p.due.date.slice(5, 7)) : null, p.due && p.due.date ? ' · ' : null, num(money(p.net) + ' ج.م'), ' · ' + p.status) : '—']]),
       link('فتح الحساب الفعلي', () => go('actual'))); }
-  function expByType(S) { const E = S.money.expSept; const tot = E.total || 1; const cats = Object.keys(E.byCategory);
-    return card('expByType', 'مصروفات الشهر حسب النوع', 'سبتمبر 2026 · ' + money(E.total) + ' ج.م', h('div', { class: 'dash-bars' }, cats.map((c, i) => U.BarRow({ tone: ['brand', 'gold', 'goldlight', 'neutral'][i] || 'neutral', label: expL(c), value: money(E.byCategory[c].amount), pct: E.byCategory[c].amount / tot }))), link('فتح المصروفات', () => go('expenses'))); }
+  // decision 5: this month's expenses (IBDashData.money().expNow — the current Cairo month with «مصاريف مستردة»), not the September 2026 sheet
+  function expByType(S) { const E = S.money.expNow; const tot = E.total || 1; const cats = Object.keys(E.byCategory);
+    return card('expByType', 'مصروفات الشهر حسب النوع', (S.money.expNowLabel ? S.money.expNowLabel + ' · ' : '') + money(E.total) + ' ج.م', h('div', { class: 'dash-bars' }, cats.map((c, i) => U.BarRow({ tone: ['brand', 'gold', 'goldlight', 'neutral'][i] || 'neutral', label: expL(c), value: money(E.byCategory[c].amount), pct: E.byCategory[c].amount / tot }))), link('فتح المصروفات', () => go('expenses'))); }
   function vendorsCard(S) { const m = new Map(); S.al.lateVendors.forEach((v) => m.set(v.vendor, { late: v.count, risk: 0 })); S.al.riskVendors.forEach((v) => { const x = m.get(v.vendor) || { late: 0, risk: 0 }; x.risk = v.count; m.set(v.vendor, x); });
     const list = [...m.entries()].sort((a, b) => b[1].late - a[1].late || b[1].risk - a[1].risk).slice(0, 6);
     const lab = { expiring: 'بيخلص قريب', expired: 'خلص' }; const cons = DATA().contracts().filter((c) => c.status === 'expiring' || c.status === 'expired').slice(0, 2);
@@ -183,7 +192,7 @@
   // quick actions stay in the top bar's own menu (IBQuick, phase 11)
   function viewAsSelect() {
     const list = K.team().filter((m) => m.status === 'active' || !m.status);
-    return h('div', { class: 'inline-sel dash-viewas' }, U.Select({ id: 'dash-viewas', label: '', options: [{ value: K.ME, label: 'عرض كـ: ' + K.member(K.ME).name + ' — أدمن' }].concat(list.filter((m) => m.id !== K.ME).map((m) => ({ value: m.id, label: m.name + ' — ' + m.role }))), value: st.viewAs || K.ME, onChange: (v) => setView(v === K.ME ? null : v) }));
+    return h('div', { class: 'inline-sel dash-viewas' }, U.Select({ id: 'dash-viewas', label: '', options: [{ value: K.ME, label: 'عرض كـ: ' + K.member(K.ME).name + ' — ' + (K.member(K.ME).role || 'الإدارة') }].concat(list.filter((m) => m.id !== K.ME).map((m) => ({ value: m.id, label: m.name + ' — ' + m.role }))), value: st.viewAs || K.ME, onChange: (v) => setView(v === K.ME ? null : v) }));
   }
   function setView(id) { st.viewAs = id; if (NR()) NR().setViewer(id || K.ME); render(); document.dispatchEvent(new Event('ib:notify')); } // read-only view: not a data change, so not in the activity log
   // Safwat 1 Dec [#18, #19] (docs/superpowers/plans/2026-12-01-dec1-requests.md 4.6): the one «تخصيص التقارير» popup here too — the
@@ -192,7 +201,7 @@
   const RKEY = 'dashboard';
   const repZone = () => document.querySelector('#pg-dashboard [data-dash-reports]') || document.querySelector('[data-dash-reports]');
   function customize() {
-    const owner = K.ME; const L = DD.layout(K.member(owner).role, prefsOf(owner)); const RP = window.IBReports;
+    const owner = K.ME; const L = DD.layout(DD.roleKey(K.member(owner)), prefsOf(owner)); const RP = window.IBReports;
     // saved per user on the server (IBPrefs → user_prefs, owner-only RLS); a refused write keeps the change on this device
     const synced = (r) => { if (!r.ok) K.toast('اتطبّق دلوقتي بس — معرفناش نحفظه على السيرفر، جرّب تاني', 'error'); };
     // «التقارير المختصرة» (short-reports decision 5): the zone's root holds the dashboard's own tiles too — the popup lists the reports

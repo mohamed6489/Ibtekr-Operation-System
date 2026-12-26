@@ -34,6 +34,18 @@ test('the comparison period: the member\'s own «من» / «إلى» when both a
   assert.equal(R.ordersReport(rows, rg, TODAY).prev.count, 1);
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 7: «مفتوح» = every status still being worked on (the dashboard's), and «حالة التسليم» counts
+// the open orders only — a completed or cancelled order has no delivery state
+test('decision 7: «حالة التسليم» counts the period\'s open orders only (openCount), and «جاهز للشحن» / «قيد الانتظار» are open — late ones need action', () => {
+  const rows = [row(1, 3, 'مكتمل', []), row(2, 4, 'ملغي', []), row(3, 5, 'جاري التنفيذ', [], { delivery: 'late' }), row(4, 6, 'جاهز للشحن', [], { delivery: 'late' }),
+    row(5, 7, 'قيد الانتظار', [], { confirm: 'غير مؤكد' }), row(6, 8, 'معلّق', []), row(7, 9, 'قيد الشحن', []), row(8, 9, 'مرتجع', []), row(9, 9, 'استرجاع', []), row(10, 9, 'فشل', [])];
+  const rep = R.ordersReport(rows, { from: '2026-10-07', to: TODAY }, TODAY);
+  assert.equal(rep.openCount, 5);
+  assert.deepEqual(json(rep.byDelivery), { ok: 3, risk: 0, late: 2 });
+  assert.deepEqual(rep.actionRows.map((r) => r.id).sort((a, b) => a - b), [3, 4, 5]);
+  assert.deepEqual([...R.OPEN_STATUSES].sort(), ['جاري التنفيذ', 'جاهز للشحن', 'قيد الانتظار', 'قيد الشحن', 'معلّق'].sort());
+});
+
 test('compareLine: the change between the two periods — the direction, the percent, and the tone by which way is good news', () => {
   assert.deepEqual(json(R.compareLine(9000, 8000, 'down')), { diff: 1000, pct: 13, dir: 'up', tone: 'negative', text: '+13%' }); // an expense that grew
   assert.deepEqual(json(R.compareLine(1800, 2500, 'down')), { diff: -700, pct: -28, dir: 'down', tone: 'positive', text: '−28%' });

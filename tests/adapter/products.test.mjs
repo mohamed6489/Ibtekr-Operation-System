@@ -45,6 +45,23 @@ test('load: the non-Arabic rows (named columns, no raw), the Arabic names, the A
   assert.ok(events.includes('ib:products'));
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 1 (Safwat — «must count both language copies»): each copy keeps its own status, so a
+// product is on the site when either copy is published; liveIn says which copies are, twin that it has both
+test('the site state: either copy published = on the site, which copies are live, and whether it has both copies', async () => {
+  const EN2 = { ...EN, id: 510, status: 'draft', translation_ids: { ar: 610, en: 510 } }; // the English a draft, the Arabic published
+  const EN3 = { ...EN, id: 511, status: 'draft', translation_ids: { ar: 611, en: 511 } }; // the English a draft, the Arabic pending
+  const ARS = [{ id: 601, name: 'لمبة', status: 'publish', translation_ids: { ar: 601, en: 501 } }, { id: 610, name: 'ب', status: 'publish', translation_ids: { ar: 610, en: 510 } },
+    { id: 611, name: 'ج', status: 'pending', translation_ids: { ar: 611, en: 511 } }, { id: 700, name: 'منتج عربي بس', status: 'publish', translation_ids: { ar: 700 } }];
+  const { P, stub } = load({ responses: { products: (q) => (q.some((c) => c.op === 'or') ? ok([EN, DRAFT, EN2, EN3]) : q.some((c) => c.op === 'eq' && c.args[1] === 'ar') ? ok(ARS)
+    : q.some((c) => c.op === 'in') ? ok([AR_ONLY].filter((r) => q.find((c) => c.op === 'in').args[1].includes(r.id))) : ok([])) } });
+  await P.load();
+  assert.ok(opsOf(stub.calls, 'products').filter((c) => c.op === 'select').some((c) => /status/.test(c.args[0]) && /translation_ids/.test(c.args[0]) && !/raw/.test(c.args[0])), 'the Arabic rows are read with their status');
+  const by = new Map(plain(P.list()).map((r) => [r.id, r]));
+  assert.deepEqual([501, 502, 510, 511, 700].map((id) => { const r = by.get(id); return [id, r.status, r.siteStatus, r.liveIn, r.twin]; }), [
+    [501, 'منشور', 'publish', 'both', true], [502, 'مسودة', 'draft', '', false], [510, 'مسودة', 'publish', 'ar', true], [511, 'مسودة', 'pending', '', true], [700, 'منشور', 'publish', 'ar', false]]);
+  assert.equal(by.get(510).wooStatus, 'draft'); // the English copy's own status stays for the writes
+});
+
 test('no products.view: nothing read (orders.view alone is the orders screen\'s)', async () => {
   const { P, stub } = load({ perms: { 'orders.view': 'F' } });
   await P.load();

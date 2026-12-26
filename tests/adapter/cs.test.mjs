@@ -89,6 +89,11 @@ test('cs.view = N reads nothing; a failing rpc → error; the agents are the act
   assert.equal(bad.S.state(), 'error');
   const { S } = load();
   eq(plain(S.agents()).map((a) => [a.name, a.role]), [['صفوت كمال', 'أدمن'], ['سارة أحمد', 'عمليات']]);
+  // 2026-12-26-dashboard-roles-tiles.md decision 2: the agents by their role's id — the live teams carry new names (0128)
+  const live = [{ id: 'M01', uid: ME, name: 'صفوت كمال', role: 'الإدارة', roleId: 'admin', status: 'active' }, { id: 'M02', uid: SARA, name: 'سارة أحمد', role: 'العمليات والشحن', roleId: 'ops', status: 'active' },
+    { id: 'M03', uid: 'u3', name: 'منى', role: 'الحسابات', roleId: 'accounts', status: 'active' }, { id: 'M04', uid: 'u4', name: 'هدى', role: 'متابعة المبتكرين', roleId: 'vendors_followup', status: 'active' }, { id: 'M07', uid: 'u7', name: 'نور', role: 'أدمن', roleId: 'viewer', status: 'active' }];
+  const L = load({ win: { IBDirectory: { perm: (k) => BASE_PERMS[k] || 'N', me: () => ({ id: ME, role_id: 'admin' }), members: () => live } } });
+  eq(plain(L.S.agents()).map((a) => a.name), ['صفوت كمال', 'سارة أحمد', 'هدى']); // not the accounts member, not a viewer whose team is named like the old admin
   eq(S.can(), { view: 'F', reply: true, manage: true, phone: true, orders: true, admin: false });
 });
 

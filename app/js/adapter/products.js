@@ -17,7 +17,7 @@
   const PAGE = 1000; // PostgREST max_rows
   const BATCH = 25; // the owner (28 Oct): bulk writes go 25 products a request, one request after the other, with progress
   const COLS = 'id, sku, name, image_url, vendor_id, price, status, permalink, lang, translation_ids, type, regular_price, sale_price, stock_quantity, stock_status, manage_stock, backorders, low_stock_amount, total_sales, category_ids, brand_ids, image_count, weight, featured, desc_filled, short_desc_filled, woo_modified_at, trashed_at';
-  const AR_COLS = 'id, name, translation_ids';
+  const AR_COLS = 'id, name, translation_ids, status'; // the Arabic copy's status too (2026-12-26-dashboard-roles-tiles.md decision 1: a product is on the site when either copy is published)
   // 0221 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site (colours · sizes · materials ·
   // styles). Before 0221 is live the columns before it — the column's own error turns it off for the session
   let attrsOk = true;
@@ -52,16 +52,22 @@
   const onDemandOf = (r) => r.stock_status === 'onbackorder' || (!!r.manage_stock && !!r.backorders && r.backorders !== 'no');
   const arOf = (r) => { const t = r.translation_ids && typeof r.translation_ids === 'object' ? Number(r.translation_ids.ar) : NaN; return Number.isInteger(t) && t !== Number(r.id) ? t : null; };
   const enOf = (r) => { const t = r.translation_ids && typeof r.translation_ids === 'object' ? Number(r.translation_ids.en) : NaN; return Number.isInteger(t) && t !== Number(r.id) ? t : null; };
+  // 2026-12-26-dashboard-roles-tiles.md decision 1 (Safwat — «products.js 1942/1943 must count both language copies»): each language row
+  // keeps its own status on the site (WPML), so a product is on the site when either copy is published — siteStatus is the pair's
+  // state (publish > pending > draft), liveIn says which copies are published ('both' · 'en' · 'ar' · '') and twin that it has both copies
+  const siteOf = (en, ar) => (en === 'publish' || ar === 'publish' ? 'publish' : en === 'pending' || ar === 'pending' ? 'pending' : en === 'draft' || ar === 'draft' ? 'draft' : en || ar || '');
+  const liveOf = (en, ar) => (en === 'publish' && ar === 'publish' ? 'both' : en === 'publish' ? 'en' : ar === 'publish' ? 'ar' : '');
   function toRecord(r) {
     const arId = arOf(r); const ar = arId ? rows.get(arId) : null;
     const isAr = r.lang === 'ar';
+    const enSt = isAr ? '' : r.status || ''; const arSt = isAr ? r.status || '' : ar ? ar.status || '' : '';
     const type = r.type === 'variable' ? 'Variable' : r.type === 'simple' ? 'Simple' : r.type || '—';
     return {
       id: Number(r.id), nameEn: isAr ? '' : r.name || '', nameAr: isAr ? r.name || '' : ar ? ar.name || '' : '', arId: isAr ? Number(r.id) : arId, sku: r.sku || '',
       img: r.image_url || '', imageCount: num(r.image_count) || 0, vendorId: r.vendor_id || null, vendor: vendorName(r.vendor_id),
       brandIds: Array.isArray(r.brand_ids) ? r.brand_ids.map(Number) : [], brands: (r.brand_ids || []).map((b) => (brands.get(Number(b)) || {}).name).filter(Boolean),
       categoryIds: Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], cats: (r.category_ids || []).map(catPath).filter(Boolean),
-      type, status: STATUS[r.status] || r.status || '—', wooStatus: r.status || '', sale: num(r.sale_price) != null ? num(r.sale_price) : num(r.price), regular: num(r.regular_price), price: num(r.price),
+      type, status: STATUS[r.status] || r.status || '—', wooStatus: r.status || '', arStatus: arSt, siteStatus: siteOf(enSt, arSt), liveIn: liveOf(enSt, arSt), twin: !isAr && !!ar, sale: num(r.sale_price) != null ? num(r.sale_price) : num(r.price), regular: num(r.regular_price), price: num(r.price),
       stock: r.manage_stock ? num(r.stock_quantity) : null, manageStock: !!r.manage_stock, onDemand: onDemandOf(r), alert: num(r.low_stock_amount), stockStatus: r.stock_status || '',
       sales: num(r.total_sales) || 0, weight: r.weight || '', descFilled: !!r.desc_filled, shortDescFilled: !!r.short_desc_filled, featured: !!r.featured,
       permalink: r.permalink || '', trashedAt: r.trashed_at || '', modified: r.woo_modified_at || '', lang: r.lang || '',

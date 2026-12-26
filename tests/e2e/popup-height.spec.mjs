@@ -41,9 +41,9 @@ for (const [label, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     expect(await modal.locator('.modal-b').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     await expect(modal.locator('.modal-f')).toBeInViewport();
     await page.keyboard.press('Escape');
-    // the orders' own popup (the order details, in its shadow root)
-    await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.query({}, 1).rows.length > 0);
-    await page.evaluate(() => { const A = window.OrdersApp; A.details(A.query({}, 1).rows[0].id, 'subs'); });
+    // the orders' own popup («تعديل الأوردر», in its shadow root) — the order details is a side drawer now (order-drawer plan, decision 1)
+    await page.evaluate(() => { location.hash = 'orders'; }); await expect(page.locator('#orders #list .card').first()).toBeVisible();
+    await page.evaluate(() => { const A = window.OrdersApp; A.edit(A.query({}, 1).rows[0].id); });
     const dlg = page.locator('#orders #cdlg');
     await expect(dlg).toBeVisible();
     await inBand(page, dlg);
@@ -62,6 +62,12 @@ for (const [label, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     if (vw > 767) expect(b.x).toBeGreaterThan(vw / 4); else expect(b.x).toBeLessThanOrEqual(1); // 720 wide on a desktop, the whole width on a phone
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
+    // the order details drawer (the orders' own, in its shadow root): the same edge, the same height
+    await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.query({}, 1).rows.length > 0);
+    await page.evaluate(() => { const A = window.OrdersApp; A.details(A.query({}, 1).rows[0].id); });
+    const od = await page.locator('#orders #cdlg').boundingBox();
+    expect(Math.abs(od.x + od.width - vw)).toBeLessThanOrEqual(1); expect(od.y).toBeLessThanOrEqual(1); expect(Math.abs(od.height - vh)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape'); await expect(page.locator('#orders #cdlg')).toHaveCount(0);
     await page.evaluate(() => { const U = window.IBUI; U.Modal({ title: 'بوب أب قصير', body: [U.h('p', null, 'سطر')], footer: [U.Button({ label: 'إغلاق' })] }); });
     const modal = page.locator('.modal[role=dialog]', { hasText: 'بوب أب قصير' });
     await expect(modal).toBeVisible();

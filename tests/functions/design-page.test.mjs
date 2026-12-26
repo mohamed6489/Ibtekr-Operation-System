@@ -36,9 +36,12 @@ test('one door out: the function’s address, and the same host in the page’s 
   assert.deepEqual(csp['connect-src'], [u.origin]);
   assert.deepEqual(csp['default-src'], ["'none'"]);
   assert.deepEqual(csp['script-src'], ["'self'"], 'no inline script and no outside one');
-  assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
+  // the store's own pages put this page in their popup (P1); nobody else frames it
+  assert.deepEqual(csp['frame-ancestors'], ['https://ibtekr.club', 'https://*.ibtekr.club']);
+  assert.ok(!csp['frame-ancestors'].includes("'none'") && !csp['frame-ancestors'].includes('*'));
+  assert.doesNotMatch(read('design/.htaccess'), /Header\s+always\s+set\s+X-Frame-Options/, 'a header that cannot name our subdomains would fight the list');
   for (const f of files.filter((x) => /\.(html|css|js)$/.test(x))) {
-    const out = [...read('design/' + f).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]).filter((h) => !['ibtekr.club', u.host].includes(h));
+    const out = [...read('design/' + f).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]).filter((h) => !(h === 'ibtekr.club' || h.endsWith('.ibtekr.club') || h === u.host || h === 'www.w3.org')); // w3.org is the SVG namespace, not a request
     assert.deepEqual(out, [], f + ' names no other site');
   }
   assert.doesNotMatch(read('design/index.html'), /<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)/i, 'nothing inline');

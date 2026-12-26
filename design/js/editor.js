@@ -77,10 +77,12 @@ export function mount(host, o) {
   const live = el('div', { class: 'live' });
   const board = el('div', { class: 'board', dir: 'ltr' });
   const margin = el('div', { class: 'sb' });
+  const sideA = el('span', { class: 'side start' });
+  const sideB = el('span', { class: 'side end' });
   const holder = el('div', { class: 'm' });
   const selBox = el('div', { class: 'sel', hidden: true });
   const tools = el('div', { class: 'tools', role: 'toolbar' });
-  board.append(holder, margin, selBox);
+  board.append(holder, margin, sideA, sideB, selBox);
   stage.append(live, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
@@ -101,8 +103,19 @@ export function mount(host, o) {
     }
     // the safety margin: the line inside the print area that the prototype draws, and the words beside it; the mug's handles
     // are named down the two sides of the board
+    // the margin is the line just inside the design, where the prototype draws it, and the mug's handles are named down the sides
+    const box = holder.firstElementChild ? holder.firstElementChild.getBoundingClientRect() : null;
+    const frame = board.getBoundingClientRect();
+    if (box) {
+      const inset = Math.max(4, Math.round(box.width * 0.03));
+      margin.style.left = Math.round(box.left - frame.left + inset) + 'px';
+      margin.style.top = Math.round(box.top - frame.top + inset) + 'px';
+      margin.style.width = Math.round(box.width - inset * 2) + 'px';
+      margin.style.height = Math.round(box.height - inset * 2) + 'px';
+    }
     margin.replaceChildren(el('span', { text: T('safety') }));
-    board.dataset.sides = T('handle'); // the label down the two sides, not a handle to grab
+    sideA.textContent = T('handle');
+    sideB.textContent = T('handle');
     drawSel();
   }
 

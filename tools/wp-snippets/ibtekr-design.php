@@ -167,7 +167,7 @@ function ibtekr_design_button( $product ) {
 	$list = ibtekr_design_list();
 	$url  = add_query_arg( array( 'product' => $product->get_id(), 'lang' => ibtekr_design_lang() ), $list['page'] . '/' );
 	return sprintf(
-		'<a class="button alt ibtekr-design-button" data-ibtekr-design href="%s">%s</a>',
+		'<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="%s">%s</a>',
 		esc_url( $url ),
 		esc_html( ibtekr_design_t( 'ابدأ التصميم', 'Start designing' ) )
 	);
@@ -216,7 +216,8 @@ add_action(
 		}
 		// الاختيار اللي الزبون حدده بيروح مع اللينك، والبوب أب (ملف صفحة التصميم) بيفتحها فوق الصفحة. لو الملف ماتحمّلش، الزرار لينك عادي.
 		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-ibtekr-design]");if(!a)return;var f=a.closest("form.cart"),v=f&&f.querySelector("[name=variation_id]"),u=new URL(a.href);if(v&&+v.value)u.searchParams.set("variation",v.value);else u.searchParams.delete("variation");a.href=u.toString()},true)</script>' . "\n";
-		echo '<style>.ibtekr-design-button{--btn-bgcolor:var(--btn-accented-bgcolor);--btn-bgcolor-hover:var(--btn-accented-bgcolor-hover);--btn-color:var(--btn-accented-color);--btn-color-hover:var(--btn-accented-color-hover);--btn-brd-radius:var(--btn-accented-brd-radius)}</style>' . "\n"; // بشكل «أضف للسلة» بتاع القالب
+		// العرض كله زي «أضف للسلة»، واللون والخط من إعدادات أزرار Elementor (كلاس elementor-button)
+		echo '<style>.ibtekr-design-cart .ibtekr-design-button,.variations_button .ibtekr-design-button{display:flex;align-items:center;justify-content:center;flex:1 1 auto;width:100%;min-height:42px;text-align:center}</style>' . "\n";
 		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" data-page="' . esc_url( ibtekr_design_list()['page'] ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
 	}
 );

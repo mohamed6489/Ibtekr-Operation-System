@@ -36,7 +36,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview', 'preview_start', 'preview_done'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview', 'preview_start', 'preview_done', 'approve_take', 'approve_decide'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
@@ -738,6 +738,55 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
   return [200, { ...lines[0], lines }];
 }
 
+// ---------------------------------------------------------------- the customer's approval of the team's edit
+// The team edits a design and sends a link; the customer opens it, looks at the design as it now stands, and says «موافق، اطبعوه» or
+// «عايز أغيّر حاجة». Looking does not spend the link — only the decision does — so a customer who opens it twice is not locked out.
+async function approveLinkOf(db: Db, token: unknown): Promise<Json | null> {
+  if (!isToken(token)) return null;
+  const { data, error } = await db.from('design_links').select('design_id, expires_at, used_at')
+    .eq('hash', await tokenHash(String(token))).eq('kind', 'approve').is('used_at', null).maybeSingle();
+  if (error) fail('design_links', error);
+  if (!data) return null;
+  if (Date.parse(String(data.expires_at)) <= Date.now()) return null;
+  return data;
+}
+
+async function approveTake(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  const link = await approveLinkOf(db, args.token);
+  if (!link) return [404, { error: 'link' }];
+  const d = await oneOf(db, 'designs', DESIGN, 'id', link.design_id);
+  const p = d && await productOf(db, d.design_product_id);
+  if (!d || !p) return [404, { error: 'link' }];
+  const lang = d.lang ?? 'ar';
+  const areas = await areasOf(db, d.design_product_id);
+  // the page needs the same configuration it draws the customer's own design with, or the design would be drawn with somebody else's
+  // fonts and somebody else's areas
+  const conf = await configPayload(deps, { lang }, d.design_product_id, p);
+  return [200, {
+    no: d.no, version: Number(d.doc_version) || 0, status: d.status, lang, doc: d.doc,
+    area: areas[0] ?? null, areas, photos: await photosOf(db, d.id), product: productIn(p, lang), config: conf,
+  }];
+}
+
+async function approveDecide(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  if (!isToken(args.token)) return [404, { error: 'link' }];
+  const decision = args.decision === 'change' ? 'change' : args.decision === 'ok' ? 'ok' : null;
+  if (!decision) return [400, { error: 'args' }];
+  const { data, error } = await db.rpc('design_link_decide', { p_hash: await tokenHash(String(args.token)), p_decision: decision });
+  if (error) fail('design_link_decide', error);
+  if (!isObj(data) || data.ok !== true) {
+    const reason = String(data?.reason ?? '');
+    if (reason === 'link') return [404, { error: 'link' }];
+    if (reason === 'file') return [409, { error: 'file' }];
+    if (reason === 'version') return [409, { error: 'version', version: Number(data?.version) || 0 }];
+    if (reason === 'decision') return [400, { error: 'args' }];
+    return [409, { error: 'locked' }];
+  }
+  return [200, { status: String(data.status ?? '') }];
+}
+
 // ---------------------------------------------------------------- the design's own picture
 // The cart line, the order and the email show the design, and a picture is what they can show. The page draws it with the same
 // render.js the print file uses (raster.js) and puts it here: one PNG per design, at a fixed path, so an hour of editing leaves one
@@ -834,6 +883,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'load') return json(...await load(deps, args));
     if (action === 'save') return json(...await save(deps, args, req));
     if (action === 'confirm') return json(...await confirm(deps, args));
+    if (action === 'approve_take') return json(...await approveTake(deps, args));
+    if (action === 'approve_decide') return json(...await approveDecide(deps, args));
     if (action === 'preview_start') return json(...await previewStart(deps, args));
     if (action === 'preview_done') return json(...await previewDone(deps, args));
     if (action === 'photo_start') return json(...await photoStart(deps, args, req));

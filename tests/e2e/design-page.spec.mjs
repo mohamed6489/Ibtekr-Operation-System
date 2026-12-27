@@ -1933,3 +1933,36 @@ test('P5: the preview says the design was not touched, and «صلّحها» take
   await expect(page.locator('.tabs [data-tab=tpl]')).toHaveAttribute('aria-selected', 'true');
   expect(errors).toEqual([]);
 });
+
+// P5 · «المج 3D» and its flat fallback, and the cups' engraving over the product's picture.
+test('P5: the mug is shown round with a flat way out, and an engraved cup is shown engraved', async ({ page }) => {
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const { errors } = await openProduct(page, 'mug', { lang: 'ar' });
+    await page.getByRole('button', { name: /عاين/ }).first().click();
+    const mug = page.locator('.pv .shot .roundbox');
+    await expect(mug).toHaveClass(/on/);
+    await page.screenshot({ path: `${dir}/mug-3d-${w}.png` });
+    // the way out: the same design, flat
+    await page.locator('.pv .roundtoggle').click();
+    await expect(page.locator('.pv .shot .roundbox')).not.toHaveClass(/on/);
+    await page.screenshot({ path: `${dir}/mug-flat-${w}.png` });
+    expect(errors, `${w}`).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+  // a cup that is engraved: the design sits on the product's own picture, dark where it is cut in
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cup = seed('products.page.json').find((p) => p.key === 'glass');
+  const { errors } = await openProduct(page, 'glass', { lang: 'ar' });
+  // a template first: an engraved cup shows the design cut into the glaze, and an empty sheet shows nothing
+  await page.locator('.tabs [data-tab=tpl]').click();
+  await page.locator('.panel button').filter({ hasText: /./ }).first().click().catch(() => {});
+  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: /عاين/ }).first().click();
+  // an engraved cup shows the design cut into the product, not on paper
+  await expect(page.locator('.pv .shot .engraved')).toBeVisible();
+  await page.screenshot({ path: `${dir}/cup-engrave-1440.png` });
+  expect(errors).toEqual([]);
+});

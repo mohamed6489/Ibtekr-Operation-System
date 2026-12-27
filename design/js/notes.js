@@ -45,33 +45,29 @@ export function isWeak(o, area, px, dpi) {
   return a < needW * 0.9 || b < needH * 0.9;
 }
 
-/** The design is still exactly the template the product opened on: one drawing of it, nothing else, and the paper's own colour. */
-export function isUntouched(doc, area, shape) {
+/** The design is still the template the product opened on, exactly as the page made it: nothing added, moved or written over. The page
+ *  hands in `pristine` — the objects the template itself gives — so «untouched» is the same set, not a guess. Without it, a design of
+ *  nothing but the template's own drawings counts as untouched. */
+export function isUntouched(doc, area, shape, pristine) {
   const objs = (Array.isArray(doc?.objs) ? doc.objs : []).filter((o) => isObj(o) && o.off !== true);
-  const first = shape?.first || null;
   if (!objs.length) return false; // nothing at all is «empty», not «untouched»
-  if (objs.length > 1) return false;
-  const only = objs[0];
-  if (only.k !== 'art') return false;
-  // the row carries the template's own id (`mug-party`), and a page may name it without the product's prefix
-  if (first && only.tpl) {
-    const want = String(first), bare = want.replace(/^[a-z0-9]+-/, '');
-    if (String(only.tpl) !== want && String(only.tpl) !== bare) return false;
-  }
-  // as it came: the page puts a template in the middle of the sheet, so one that was dragged is the customer's work
-  const w = n(area?.w, 0), h = n(area?.h, 0);
-  if (w && Math.abs(n(only.x, 0) - w / 2) > 2) return false;
-  if (h && Math.abs(n(only.y, 0) - h / 2) > 2) return false;
-  return !only.over;
+  const r = (v) => Math.round((n(v, 0) || 0) * 10) / 10;
+  const key = (o) => JSON.stringify([o.k, o.tpl ?? null, o.t ?? null, o.f ?? null, o.c ?? null, r(o.x), r(o.y), r(o.w), r(o.h), r(o.z), o.over === true]);
+  const first = shape?.first ? String(shape.first) : null;
+  const bare = first ? first.replace(/^[a-z0-9]+-/, '') : null;
+  const ofFirst = (o) => !first || String(o.tpl) === first || String(o.tpl) === bare;
+  if (!Array.isArray(pristine)) return objs.every((o) => o.k === 'art' && ofFirst(o));
+  const want = pristine.filter(isObj).map(key).sort(), got = objs.map(key).sort();
+  return want.length === got.length && want.every((k, i) => k === got[i]);
 }
 
 /** The notes for one sheet: its own objects, its own size, the product's own numbers. */
-export function notesForSheet({ doc, area, shape = {}, px = {}, lang = 'ar' }) {
+export function notesForSheet({ doc, area, shape = {}, px = {}, lang = 'ar', pristine = null }) {
   const out = [];
   const objs = (Array.isArray(doc?.objs) ? doc.objs : []).filter((o) => isObj(o) && o.off !== true);
   const fonts = Array.isArray(shape.fonts) ? shape.fonts : null;
   if (!objs.length) return [{ k: 'empty', id: 'empty', level: 'warning', fix: 'templates' }];
-  if (isUntouched(doc, area, shape)) return [{ k: 'untouched', id: 'untouched', level: 'warning', fix: 'templates' }];
+  if (isUntouched(doc, area, shape, pristine)) return [{ k: 'untouched', id: 'untouched', level: 'warning', fix: 'templates' }];
   for (const o of objs) {
     if (isCut(o, area)) out.push({ k: 'cut', id: o.id, level: 'error', fix: 'clamp' });
     if (isWeak(o, area, px, shape.dpi)) out.push({ k: 'weak', id: o.id, level: 'warning', fix: 'photos' });

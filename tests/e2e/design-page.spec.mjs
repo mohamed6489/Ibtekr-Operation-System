@@ -1917,3 +1917,19 @@ test('P5: the canvas is drawn per direction at its own size, and the hood’s ba
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 });
+
+// P5 · the five alerts, in the page: a design nobody touched says so before the cart, and one word of the customer's own takes it away.
+test('P5: the preview says the design was not touched, and «صلّحها» takes the customer to the templates', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // the product's own rows, so the face carries the template it opens on — «untouched» compares against that template
+  const { errors } = await openProduct(page, 'mug', { lang: 'ar' });
+  await page.getByRole('button', { name: /عاين/ }).first().click();
+  const note = page.locator('.pv .note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('ماغيّرتش فيه حاجة');
+  // «صلّحها» takes the customer to the templates, where a design starts
+  await expect(note.locator('button')).toHaveText('ابدأ من قالب');
+  await note.locator('button').click();
+  await expect(page.locator('.tabs [data-tab=tpl]')).toHaveAttribute('aria-selected', 'true');
+  expect(errors).toEqual([]);
+});

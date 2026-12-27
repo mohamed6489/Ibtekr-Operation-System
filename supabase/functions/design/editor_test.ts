@@ -71,6 +71,23 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
         db.patch('designs', p_id, { confirmed_version: p_version, notes: p_notes });
         return { ok: true, version: p_version };
       },
+      // 0902 (the photo cap): one call locks the design, counts the photos that are on it and writes this one — the same transaction
+      design_photo_set: ({ p_id, p_hash, p_asset, p_w, p_h, p_on, p_max }: any) => {
+        const d = db.row('designs', p_id);
+        if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
+        if (d.locked_at) return { ok: false, reason: 'locked' };
+        const rows = db.rows('design_assets').filter((a: any) => a.design_id === p_id);
+        const asset = rows.find((a: any) => a.id === p_asset);
+        if (!asset) return { ok: false, reason: 'photo' };
+        const n = rows.filter((a: any) => a.id !== p_asset && a.w != null && a.removed_at == null).length;
+        if (p_on) {
+          if (n >= (p_max ?? 8)) return { ok: false, reason: 'photos', n };
+          db.patch('design_assets', p_asset, { w: p_w ?? asset.w, h: p_h ?? asset.h, removed_at: null });
+          return { ok: true, n: n + 1 };
+        }
+        db.patch('design_assets', p_asset, { removed_at: NOW });
+        return { ok: true, n };
+      },
     },
   });
   const deps: any = { env: { ...ENV, WOO_URL: 'https://shop.test', DESIGN_TRIAL: '1', ...env }, db, now: () => NOW };
@@ -290,4 +307,72 @@ Deno.test('design editor: Turnstile on the save and on every photo, not only on 
   assertEquals((await ok.page({ action: 'config', product: EN })).body.turnstile, '1x00000000000000000000AA', 'the page is told the key it needs');
   // the trial copy (the reviewer’s) has no check and no key
   assertEquals((await setup().page({ action: 'config', product: EN })).body.turnstile, null);
+});
+
+// ---------------------------------------------------------------- P3, before the shapes: the photo cap (his own review, 27 Dec)
+// A finish is its own call; the eight are decided in one transaction; and a photo that would be the ninth never becomes one.
+
+Deno.test('design editor: a photo of an ordered design is not finished, and a finish is not an upload (P3 · photo_done)', async () => {
+  const { page, started, db, storage, rates } = setup();
+  const d = await started();
+  const bytes = png(1200, 900);
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + start.body.path] = bytes;
+  const done = await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path });
+  assertEquals([done.status, done.body.w, done.body.h], [200, 1200, 900]);
+  // one picture is one of the forty uploads: the finish has a key of its own
+  const upload = [...rates.keys()].find((k) => k.endsWith('photo'))!;
+  assertEquals(rates.get(upload), 1, 'photo_done did not spend the upload’s own limit');
+  assertEquals([...rates.keys()].some((k) => k.endsWith('photo_done')), true, 'and it counts on its own');
+  // the same finish again: the server already looked at it, so its bytes are not fetched a second time
+  delete storage['designs/' + start.body.path];
+  assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path })).status, 200, 'answered from its own row');
+  // the order went through: nothing about the design is the customer’s any more, a half-finished upload included
+  const second = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + second.body.path] = bytes;
+  db.patch('designs', d.id, { locked_at: NOW });
+  assertEquals(await page({ action: 'photo_done', id: d.id, token: d.token, path: second.body.path }), { status: 409, body: { error: 'locked' } });
+  assertEquals(db.rows('design_assets').find((a: any) => a.storage_path === second.body.path).w, null, 'and it was never written');
+});
+
+Deno.test('design editor: nine uploads finishing at the same moment — eight are the design’s, and the ninth lets go of its file', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const bytes = png(1200, 900);
+  // nine rows, written the way nine tabs write them at once: each of them saw a design with room
+  const paths = Array.from({ length: 9 }, (_, i) => `${d.id}/race-${i}.png`);
+  for (const path of paths) {
+    await db.from('design_assets').insert({ design_id: d.id, storage_path: path, mime: 'image/png', bytes: bytes.length, kind: 'original' });
+    storage['designs/' + path] = bytes;
+  }
+  const answers = await Promise.all(paths.map((path) => page({ action: 'photo_done', id: d.id, token: d.token, path })));
+  assertEquals(answers.filter((a: any) => a.status === 200).length, 8, 'eight are the design’s');
+  assertEquals(answers.filter((a: any) => a.status === 409 && a.body.error === 'photos').length, 1, 'the ninth is refused');
+  assertEquals(db.rows('design_assets').filter((a: any) => a.w != null && a.removed_at == null).length, 8, 'and the design holds eight');
+  const refused = paths[answers.findIndex((a: any) => a.status === 409)];
+  assertEquals(db.rows('design_assets').some((a: any) => a.storage_path === refused), false, 'its row went with it');
+  assertEquals(storage['designs/' + refused], undefined, 'and its file');
+});
+
+Deno.test('design editor: delete, upload, then undo — the photo that would be the ninth stays deleted (P3 · photo_restore)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const bytes = png(1200, 900);
+  const ids: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const path = `${d.id}/full-${i}.png`;
+    await db.from('design_assets').insert({ design_id: d.id, storage_path: path, mime: 'image/png', bytes: bytes.length, w: 1200, h: 900, kind: 'original' });
+    storage['designs/' + path] = bytes;
+    ids.push(db.rows('design_assets').find((a: any) => a.storage_path === path).id);
+  }
+  // one goes: seven on the design
+  assertEquals((await page({ action: 'photo_remove', id: d.id, token: d.token, asset: ids[0] })).body, { removed: ids[0] });
+  // a new one takes its place
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + start.body.path] = bytes;
+  assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path })).status, 200);
+  // and «تراجع» on the deleted one would be the ninth: refused, and it stays deleted
+  assertEquals(await page({ action: 'photo_restore', id: d.id, token: d.token, asset: ids[0] }), { status: 409, body: { error: 'photos' } });
+  assertEquals(db.row('design_assets', ids[0]).removed_at != null, true, 'still deleted');
+  assertEquals(db.rows('design_assets').filter((a: any) => a.w != null && a.removed_at == null).length, 8);
 });

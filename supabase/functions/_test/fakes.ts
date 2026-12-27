@@ -461,6 +461,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       // 0900 (the editor's photos): the one-file upload link the browser PUTs to
       createSignedUploadUrl: async (path: string) => { calls.push({ op: 'upload-sign', table: bucket, args: { path } } as any); return { data: { signedUrl: `https://signed.test/upload/${bucket}/${path}?token=u`, token: 'u', path }, error: null }; },
       createSignedUrl: async (path: string, seconds: number) => { calls.push({ op: 'sign', table: bucket, args: { path, seconds } } as any); return opts.storage?.[`${bucket}/${path}`] ? { data: { signedUrl: `https://signed.test/${bucket}/${path}?token=t` }, error: null } : { data: null, error: { message: 'Object not found' } }; },
+      // 0902 (the eight): a file's own record in the bucket — its size — before anything is downloaded
+      info: async (path: string) => { calls.push({ op: 'info', table: bucket, args: { path } } as any); const b = opts.storage?.[`${bucket}/${path}`]; return b ? { data: { name: path, size: b.length }, error: null } : { data: null, error: { message: 'Object not found' } }; },
       // «تخيّل» (24 Dec): many links in one call — a missing file answers its own error, like the real one
       createSignedUrls: async (paths: string[], seconds: number) => { calls.push({ op: 'signs', table: bucket, args: { paths, seconds } } as any); return { data: paths.map((path) => (opts.storage?.[`${bucket}/${path}`] ? { path, signedUrl: `https://signed.test/${bucket}/${path}?token=t`, error: null } : { path, signedUrl: '', error: 'Object not found' })), error: null }; },
       upload: async (path: string, body: Uint8Array | Blob, o: { contentType?: string; upsert?: boolean } = {}) => {

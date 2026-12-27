@@ -11,7 +11,8 @@
 //     { action: 'save', id, token, version, area, doc } → { version }               409 'version' { version } when another tab wrote first
 //     { action: 'confirm', id, token, version, notes } → { confirmed }               the copy that gets printed
 //     { action: 'photo_start', id, token, mime, bytes } → { url, path }              one file, straight to its own link
-//     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides
+//     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides; the photo
+//                                                       becomes one of the eight in the same moment it is written (migration 0902)
 //     { action: 'to_cart', id, token }                 → { url }                     the store's page + a number that works once, 10 minutes
 //   the store's own server (tools/wp-snippets/ibtekr-design.php) — signed with WOO_WEBHOOK_SECRET (x-ibtekr-time / x-ibtekr-sign)
 //     every call names the site it comes from — `site: 'https://ibtekr.club'`, in the signed body — and a host that is not the linked
@@ -20,7 +21,7 @@
 // The price never comes from here: the store's cart prices the product itself. The stored document is cleaned by
 // ../_shared/design-doc.js — known kinds, bounded numbers, hex colours, our fonts, and this design's own photos only.
 //   400 'doc' / 'args' · 401 'signature' · 403 'origin' / 'off' / 'site' / 'turnstile' · 404 'product' / 'design' / 'link'
-//   409 'locked' / 'version' / 'variation' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
+//   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { MAX_PHOTOS, cleanDoc, cleanNotes, configOf } from '../_shared/design-doc.js';
@@ -42,12 +43,17 @@ const PHOTO_MAX = 50 * 1024 * 1024;
 // [calls, minutes]. A save is one change the customer made, and the page saves every 1.2 s of quiet: someone working normally for
 // ten minutes makes a few hundred of them, so the save limit is far above that and the page's own retry is what keeps a broken
 // connection from spending them (REVIEW items 4 and 21)
-const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], confirm: [20, 60] } as const; // [calls, minutes]
+// photo_done has its own key: a photo is one upload and one finish, and counting the finish against the upload's own limit made one
+// picture cost two of the forty (P3 · the photo cap)
+const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: [120, 60], confirm: [20, 60] } as const; // [calls, minutes]
 // A start from one network address: 20 an hour is nothing for the shared address a phone network gives thousands of people, so it is
 // 200 while Turnstile is on, and the old 20 only where there is no Turnstile at all (REVIEW item 21)
 const START_OPEN = 200;
 const HEAD_BYTES = 512 * 1024; // a phone photo's EXIF can be 70 KB before the frame header: read enough to find it
 const UNFINISHED_MINUTES = 60; // an upload that never said it was done stops counting as one of the eight after an hour
+// the design's rows in all, the ones the customer deleted included: without a ceiling of its own, delete-then-upload fills the table
+// for ever. 24 is three times the eight a design may hold, which is room for a customer who changes their mind twice (P3)
+const MAX_PHOTO_ROWS = 24;
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
 const nowIso = () => new Date().toISOString();
@@ -296,8 +302,13 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   if (stalePaths.length) await db.storage.from('designs').remove(stalePaths);
   await db.from('design_assets').delete().eq('design_id', d.id).is('w', null)
     .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
-  const count = await assetsOf(db, d.id);
-  if (count.size >= MAX_PHOTOS) return [409, { error: 'photos' }];
+  // the eight count what is on the design now: a photo the server has seen and the customer has not deleted, and an upload that is
+  // still on its way (a row with no width yet). A second tab's upload is not a free one (P3 · the photo cap)
+  const { data: rows, error: re } = await db.from('design_assets').select('id, w, removed_at').eq('design_id', d.id);
+  if (re) fail('design_assets', re);
+  const all = rows ?? [];
+  if (all.filter((r: Json) => r.removed_at == null).length >= MAX_PHOTOS) return [409, { error: 'photos' }];
+  if (all.length >= MAX_PHOTO_ROWS) return [409, { error: 'photos' }];
   const path = `${d.id}/${crypto.randomUUID()}.${ext}`;
   const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
   if (error || !signed?.signedUrl) fail('photo_start', error);
@@ -306,34 +317,66 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   return [200, { url: signed.signedUrl, path }];
 }
 
+/** The answer a photo gets once the server has looked at it: its own size, and a link for the hour. */
+async function photoShown(db: Db, row: Json): Promise<Json> {
+  const { data: signed } = await db.storage.from('designs').createSignedUrl(String(row.storage_path), 3600);
+  return { id: row.id, w: row.w, h: row.h, url: signed?.signedUrl ?? null };
+}
+
+/** A photo that will not be one of the eight: its row and its file go together, never one of them alone. */
+async function photoDrop(db: Db, row: Json): Promise<void> {
+  await db.from('design_assets').delete().eq('id', row.id);
+  await db.storage.from('designs').remove([String(row.storage_path)]);
+}
+
+/** The one place a photo becomes active: the design's own row is locked while it is counted and written, so two finishes at the same
+ *  moment cannot both be the eighth (P3 · the photo cap, migration 0902). */
+async function photoTake(db: Db, d: Json, asset: string, size: { w?: number; h?: number } | null): Promise<{ ok: true; n: number } | { ok: false; reason: string }> {
+  const { data, error } = await db.rpc('design_photo_set', { p_id: d.id, p_hash: d.token_hash, p_asset: asset,
+    p_w: size?.w ?? null, p_h: size?.h ?? null, p_on: true, p_max: MAX_PHOTOS });
+  if (error) fail('design_photo_set', error);
+  if (!isObj(data) || data.ok !== true) return { ok: false, reason: String(data?.reason ?? 'photo') };
+  return { ok: true, n: Number(data.n) || 0 };
+}
+
 async function photoDone({ db, env }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
+  // the order went through: nothing about the design is the customer's any more, its half-finished uploads included
+  if (d.locked_at) return [409, { error: 'locked' }];
+  // a finish is its own call, and its own limit: counting it against the upload's forty made one picture cost two of them
+  const doneLimit = await within(db, d.id, 'photo_done');
+  if (doneLimit === 'error') return [503, { error: 'limit' }];
+  if (doneLimit === 'over') return [429, { error: 'rate' }];
   const path = String(args.path ?? '');
   if (!/^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,120}$/.test(path) || !path.startsWith(d.id + '/')) return [400, { error: 'photo' }];
   const { data: row, error } = await db.from('design_assets').select('id, storage_path, mime, bytes, w, h').eq('design_id', d.id).eq('storage_path', path).maybeSingle();
   if (error) fail('design_assets', error);
   if (!row) return [404, { error: 'photo' }];
-  const { data: blob, error: de } = await db.storage.from('designs').download(path);
-  if (de || !blob) return [400, { error: 'photo' }];
+  // a photo the server has already looked at (its width is known) is answered as it is: the bytes are not fetched a second time
+  if (row.w != null && row.h != null) return [200, await photoShown(db, row)];
   const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
-  // the real size, not what the page said it would send: a 4000 × 3000 photo carries 72 KB of camera data before its frame header
-  if (blob.size > max || blob.size !== Number(row.bytes)) {
-    await db.from('design_assets').delete().eq('id', row.id);
-    await db.storage.from('designs').remove([path]);
-    return [400, { error: 'photo' }];
-  }
+  // the size is in the bucket's own record of the file: a file that is not the one the page announced is refused before it is read
+  const { data: meta, error: me } = await db.storage.from('designs').info(path);
+  if (me || !meta) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  const size = Number(meta.size);
+  if (!Number.isFinite(size) || size > max || size !== Number(row.bytes)) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  const { data: blob, error: de } = await db.storage.from('designs').download(path);
+  if (de || !blob) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  // the real size again, from the bytes themselves: a 4000 × 3000 photo carries 72 KB of camera data before its frame header
+  if (blob.size > max || blob.size !== size) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
   const head = new Uint8Array(await blob.slice(0, Math.min(HEAD_BYTES, blob.size)).arrayBuffer());
   const got = sniffImage(head);
-  if (!got || got.mime !== row.mime) {
-    await db.from('design_assets').delete().eq('id', row.id);
-    await db.storage.from('designs').remove([path]);
-    return [400, { error: 'photo' }];
+  if (!got || got.mime !== row.mime) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  // it becomes one of the eight in the same moment it is written, not in a second call that a ninth upload can slip between
+  const took = await photoTake(db, d, String(row.id), { w: got.w, h: got.h });
+  if (!took.ok) {
+    if (took.reason === 'locked') return [409, { error: 'locked' }];
+    if (took.reason === 'photos') { await photoDrop(db, row); return [409, { error: 'photos' }]; }
+    if (took.reason === 'design') return [404, { error: 'design' }];
+    return [404, { error: 'photo' }];
   }
-  const { error: ue } = await db.from('design_assets').update({ w: got.w, h: got.h }).eq('id', row.id);
-  if (ue) fail('design_assets', ue);
-  const { data: signed } = await db.storage.from('designs').createSignedUrl(path, 3600);
-  return [200, { id: row.id, w: got.w, h: got.h, url: signed?.signedUrl ?? null }];
+  return [200, await photoShown(db, { ...row, w: got.w, h: got.h })];
 }
 
 /** Delete a photo: the row stays for «تراجع» and stops counting; the file goes when the design is confirmed. */
@@ -363,9 +406,13 @@ async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
   if (photoLimit === 'over') return [429, { error: 'rate' }];
   const id = String(args.asset ?? '');
   if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
-  const { data, error } = await db.from('design_assets').update({ removed_at: null }).eq('design_id', d.id).eq('id', id).select('id');
-  if (error) fail('design_assets', error);
-  if (!(data ?? []).length) return [404, { error: 'photo' }];
+  // back on the design only if it still fits: the same count as a new photo, under the same lock (P3 · the photo cap)
+  const took = await photoTake(db, d, id, null);
+  if (!took.ok) {
+    if (took.reason === 'locked') return [409, { error: 'locked' }];
+    if (took.reason === 'photos') return [409, { error: 'photos' }];
+    return [404, { error: 'photo' }];
+  }
   return [200, { restored: id }];
 }
 

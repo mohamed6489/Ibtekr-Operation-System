@@ -128,7 +128,10 @@ test('2026-12-23-ai-models-live.md decisions 1–3: the campaign\'s image menus 
     .toMatchObject({ name: 'Marketing Studio Image 2.5 Sunburst — جديد', hint: '\u2066$0.04\u2069 للصورة' });
   // Magnific API: our estimate, said so
   await pick(page, 'cw-it-post-tool', 'Magnific API (بمفتاح الـ API)');
-  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ hint: '≈ 75 كريدت (تقدير)' });
+  // 27 Dec: on «تصميم بكلام» (a new post's type) Seedream is weak at words — shown locked with why; on «صورة فقط» its price
+  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ locked: true, hint: 'مش قوي في الكلام جوه الصورة' });
+  await pick(page, 'cw-it-post-type', 'صورة فقط');
+  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ locked: false, hint: '≈ 75 كريدت (تقدير)' });
   expect(mock.priceCalls.map((c) => [c.kind, c.tool])).toEqual(expect.arrayContaining([['image', 'magnific'], ['image', 'higgsfield']]));
 });
 

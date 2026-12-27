@@ -93,3 +93,28 @@ test('the site the store says it is: the linked host, and nothing else', () => {
   assert.equal(siteOk({ WOO_URL: 'https://stage.ibtekr.club' }, 'https://stage.ibtekr.club'), true, 'the staging copy is linked to itself');
   assert.equal(siteOk({}, 'https://ibtekr.club'), false, 'no site linked: nobody is the site');
 });
+
+// P5: a design made several times at once is several lines of the cart — the function splits it, the store adds one line per design
+test('P5: the cart takes one line per variant, one token, and a second press adds nothing twice', () => {
+  const fn = readFileSync('supabase/functions/design/index.ts', 'utf8');
+  // the split is the shared file's own, not a copy of it in the function
+  assert.match(fn, /import \{[^}]*cartLines[^}]*\} from '\.\.\/_shared\/design-doc\.js';/);
+  assert.match(fn, /const split = cartLines\(d\.doc\);/);
+  // the rows it makes are kept on the design, so a second press reuses them instead of making a second set
+  assert.match(fn, /if \(made\.length !== split\.length - 1\)/);
+  assert.match(fn, /\.update\(\{ variant_group: group, lines: made \}\)/);
+  // one token for the whole cart: the link is made once, after the lines
+  assert.match(fn, /const token = newToken\(\);\n  const url = cartUrl/);
+  // and `cart_take` answers with the lines, this design first
+  assert.match(fn, /const rows = \[\{ id: d\.id, no: Number\(d\.no\) \}, \.\.\./);
+  assert.match(fn, /return \[200, \{ \.\.\.line\(rows\[0\]\), lines: rows\.map\(line\) \}\];/);
+  // the store's own file adds a line per design and skips one it already has
+  const php = readFileSync('tools/wp-snippets/ibtekr-design.php', 'utf8');
+  assert.match(php, /\$lines = isset\( \$res\['data'\]\['lines'\] \)/);
+  assert.match(php, /foreach \( \$lines as \$line \)/);
+  assert.match(php, /\$there = true;/);
+  assert.match(php, /\$added > 1/);
+  // the column the rows' ids live in, in a migration that can run twice
+  const sql = readFileSync('supabase/migrations/0909_design_cart_lines.sql', 'utf8');
+  assert.match(sql, /add column if not exists lines jsonb/);
+});

@@ -24,7 +24,7 @@
 //   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
-import { MAX_PHOTOS, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
+import { MAX_PHOTOS, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
@@ -73,7 +73,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, variant_group, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes, lines';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -525,6 +525,27 @@ async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const p = d && await productOf(db, d.design_product_id);
   if (!d || !p) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
+  // a design made several times at once is several lines of the cart (P5): one row for each variant, its own number and its own
+  // document, all of them in one group. The rows are made once: the ids are kept on the design, so a second press reuses them and
+  // the cart never gets the same variant twice.
+  const split = cartLines(d.doc);
+  if (split) {
+    let made = Array.isArray(d.lines) ? d.lines.filter((x: Json) => x && x.id) : [];
+    if (made.length !== split.length - 1) {
+      made = [];
+      const group = d.variant_group || crypto.randomUUID();
+      for (const one of split.slice(1)) {
+        const lineToken = newToken();
+        const { data, error } = await db.from('designs')
+          .insert({ design_product_id: d.design_product_id, variation_id: d.variation_id, variant_group: group, lang: d.lang, token_hash: await tokenHash(lineToken), area_id: d.area_id, status: 'in_cart', doc: one, doc_version: 1, confirmed_version: 1 })
+          .select('id, no').single();
+        if (error) fail('designs', error);
+        made.push({ id: data.id, no: Number(data.no) });
+      }
+      const { error: e } = await db.from('designs').update({ variant_group: group, lines: made }).eq('id', d.id);
+      if (e) fail('designs', e);
+    }
+  }
   const token = newToken();
   const url = cartUrl(env.WOO_URL, (await shown(db, p, d.lang)).permalink, token);
   if (!url) return [503, { error: 'not_linked' }];
@@ -557,7 +578,11 @@ async function cartTake({ db }: Deps, args: Json): Promise<Answer> {
     const { error: e } = await db.from('designs').update({ status: 'in_cart' }).eq('id', d.id).eq('status', 'draft');
     if (e) fail('designs', e);
   }
-  return [200, { design: d.id, no: Number(d.no), lang: d.lang, product: productIn(p, d.lang), variation: d.variation_id ?? null }];
+  // the cart's lines: this design and the rows it made for its other variants (P5). One line each, its own number, in the order the
+  // design's own variants are in — the site adds one cart line per entry and skips a design it already has
+  const rows = [{ id: d.id, no: Number(d.no) }, ...(Array.isArray(d.lines) ? d.lines.filter((x: Json) => x && x.id) : [])];
+  const line = (row: Json) => ({ design: row.id, no: Number(row.no), lang: d.lang, product: productIn(p, d.lang), variation: d.variation_id ?? null });
+  return [200, { ...line(rows[0]), lines: rows.map(line) }];
 }
 
 async function lock({ db, now }: Deps, args: Json): Promise<Answer> {

@@ -182,3 +182,20 @@ test('P3-fix1: six variants with two full faces each fit the document, and a sev
   assert.equal(cleanDoc({ v: 3, variants: seven }, two), null, 'the save is refused, not trimmed');
   assert.equal(variantsOver({ v: 3, variants }), false);
 });
+
+// P5: every variant of a design made several times at once is its own line of the cart — its own choices, its own document
+test('P5: the cart’s lines are one document per variant, and a single variant is not split', async () => {
+  const { cartLines } = await import('../../supabase/functions/_shared/design-doc.js');
+  const variant = (id, colour) => ({ id, opts: { color: colour }, order: ['front'], areas: [{ id: 'front', w: 205, h: 90, objs: [] }] });
+  const doc = { v: 3, active: 'v1', variants: [variant('v1', '#FFFFFF'), variant('v2', '#1C1B1A')] };
+  const lines = cartLines(doc);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines.map((l) => l.active), ['v1', 'v2']);
+  assert.deepEqual(lines.map((l) => l.variants.length), [1, 1]);
+  assert.deepEqual(lines.map((l) => l.variants[0].opts.color), ['#FFFFFF', '#1C1B1A']);
+  assert.equal(lines[0].variants[0].areas.length, 1);
+  // one variant, an old shape, or nothing at all: the design is one line and the caller keeps it
+  assert.equal(cartLines({ v: 3, active: 'v1', variants: [variant('v1', '#FFFFFF')] }), null);
+  assert.equal(cartLines({ areas: [] }), null);
+  assert.equal(cartLines(null), null);
+});

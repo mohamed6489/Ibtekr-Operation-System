@@ -1,5 +1,10 @@
 # The print file's words, as paths (P7, first step)
 
+**Scope, in one line: this is a path source for three fonts — Cairo, Lalezar and Amiri — not a general Arabic shaper.** Everything
+below is measured against those three; for Aref Ruqaa, Reem Kufi and Marhey the print file carries the words as a high-resolution
+black-and-white raster instead (PLAN section 13, «الحفر أو الختم» and its fallback at section 13's risks, and the instruction file's
+line 35), and no path file is shipped for them.
+
 PLAN section 7 says: before any of the four print files is built, try Arabic → SVG paths on two words and send the sample. This is
 that trial, and it holds.
 
@@ -45,5 +50,6 @@ are fixed here, both found by that comparison:
 
   The three that fail are the three with no presentation forms in their cmap at all (Aref Ruqaa, Reem Kufi, Marhey): their joined
   letters exist only as GSUB substitutions, and the ones they make are multiple substitutions (a body and a mark), or keyed on a
-  variant of the letter («kaf-ar.isol»), which this tool reads only partly. **The renderer must not be built on these three until they
-  are fixed** — a design in one of them would print with a missing letter.
+  variant of the letter («kaf-ar.isol»), which this tool reads only partly. **No path file is shipped for these three** — a design in
+  one of them prints from the high-resolution black-and-white raster the plan names as the fallback, and the report says which fonts
+  take which route.

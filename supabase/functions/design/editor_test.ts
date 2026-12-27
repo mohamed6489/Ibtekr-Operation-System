@@ -775,3 +775,29 @@ Deno.test('design editor: the AI preview is closed — 403 off, with no call and
   // it is a customer's action, not the store's: the store's signed door does not take it either
   assertEquals((await page({ action: 'ai_preview' })).status, 403, 'closed with or without a design');
 });
+
+// P5 · the extra a product charges for a second face: the price of a line is the product's, plus its choices, plus the faces the customer
+// opened that the product prices — worked out here and signed, never in the browser (his review of bdc1276a, the cart's point 7)
+Deno.test('design editor: a face the product charges for is in the line’s price, and a face that is closed is not', async () => {
+  const { db, page, send } = setup();
+  // the back of the mug costs 25
+  db.patch('design_areas', '00000000-0000-4000-8000-0000000aa002', { extra_price: 25 });
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const doc = (open: string[]) => ({ v: 3, active: 'v1', w: 205, h: 90, bg: '#FFF7EF',
+    variants: [{ id: 'v1', order: open, areas: open.map((id) => ({ id, bg: '#FFF7EF', objs: [] })) }] });
+  const front = '00000000-0000-4000-8000-0000000aa001', back = '00000000-0000-4000-8000-0000000aa002';
+  const save = async (open: string[], version: number) => (await page({ action: 'save', id: d.id, token: d.token, version, doc: doc(open) })).body;
+  const priceNow = async (open: string[], version: number) => {
+    assertEquals(await save(open, version), { version: version + 1 });
+    assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: version + 1 })).status, 200);
+    const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+    const taken = (await cartCall(send, { action: 'cart_take', token: new URL(url).searchParams.get('ibtekr-design') })).body;
+    return taken.lines[0].price;
+  };
+  // the front alone: the product's own price
+  assertEquals(await priceNow([front], 0), 250);
+  // the back opened: the product's price plus the back's own 25, and the browser never named either
+  assertEquals(await priceNow([front, back], 1), 275);
+  // and closed again: back to the product's price
+  assertEquals(await priceNow([front], 2), 250);
+});

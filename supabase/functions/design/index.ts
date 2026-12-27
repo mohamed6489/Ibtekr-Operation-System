@@ -576,6 +576,15 @@ function priceOf(p: Json, fields: Json, opts: Json): number {
   return Math.max(0, Math.round(total));
 }
 
+/** What a line's open faces cost on top of the product: the areas' own rows, and only those the document has open. */
+async function extraPriceOf(db: Db, row: Json): Promise<number> {
+  const v = (Array.isArray(row.doc?.variants) && row.doc.variants[0]) || {};
+  const open = Array.isArray(v.order) && v.order.length ? v.order : (Array.isArray(v.areas) ? v.areas.map((a: Json) => a.id) : []);
+  if (!open.length) return 0;
+  const areas = await areasOf(db, row.design_product_id);
+  return open.reduce((sum: number, id: string) => sum + (Number(areas.find((a: Json) => String(a.id) === String(id))?.extra_price) || 0), 0);
+}
+
 /** What a line's choices are called in the customer's language, so the store can name the line it could not add («الأسود، مقاس L»). */
 function labelOf(fields: Json, opts: Json, lang: string): string {
   const out: string[] = [];
@@ -632,10 +641,18 @@ async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
     // one row for every variant, keyed by the variant's own id: the rows are written together in one call that locks the design's row,
     // so two presses at once make one set, and a variant keeps its own row and its own number (P5, points 1, 2, 3, 8)
     const shape = await shapeOf(db, d.design_product_id);
+    const areaRows = await areasOf(db, d.design_product_id);
+    // a face the customer opened that the product charges for (the back, the second piece): its price is the area's own row, added here
+    // and nowhere in the browser (P5, point 7)
+    const extraOf = (one: Json) => {
+      const v = one.variants[0];
+      const open = Array.isArray(v.order) && v.order.length ? v.order : (Array.isArray(v.areas) ? v.areas.map((a: Json) => a.id) : []);
+      return open.reduce((sum: number, id: string) => sum + (Number(areaRows.find((a: Json) => String(a.id) === String(id))?.extra_price) || 0), 0);
+    };
     const rows = [];
     for (const one of split) {
       const v = one.variants[0];
-      rows.push({ key: String(v.id), doc: one, price: priceOf(p, shape?.fields as Json, v.opts || {}), hash: await tokenHash(newToken()), variation: d.variation_id ?? null });
+      rows.push({ key: String(v.id), doc: one, price: priceOf(p, shape?.fields as Json, v.opts || {}) + extraOf(one), hash: await tokenHash(newToken()), variation: d.variation_id ?? null });
     }
     const { data, error } = await db.rpc('design_cart_rows', { p_id: d.id, p_hash: d.token_hash, p_rows: rows });
     if (error) fail('design_cart_rows', error);
@@ -698,7 +715,9 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
     // one the browser sent
     const opts = (Array.isArray(row.doc?.variants) && row.doc.variants[0]?.opts) || {};
     const fields = (await shapeOf(db, row.design_product_id))?.fields as Json;
-    const price = row.price ?? priceOf(p, fields, opts);
+    // a design made once is priced here too, with the faces it opened that the product charges for
+    const extra = row.price == null ? await extraPriceOf(db, row) : 0;
+    const price = row.price ?? priceOf(p, fields, opts) + extra;
     const lang = row.lang ?? d.lang;
     lines.push({ design: row.id, no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
       variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),

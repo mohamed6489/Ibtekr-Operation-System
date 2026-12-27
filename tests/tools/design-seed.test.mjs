@@ -126,8 +126,8 @@ test('two products seed as two rows, each with its own areas — and nothing in 
   assert.deepEqual([counts.products, counts.areas], [2, 4 + 11]);
   const rows = store.tables.design_products;
   assert.deepEqual(rows.map((r) => [r.product_id, r.shape]), [[7001, 'pieces'], [7002, 'album']]);
-  // P3-fix1: the album's photo count is the page's own gate (20), not the demo page's 40
-  assert.deepEqual(rows.map((r) => [r.gate, r.photos, r.copy]), [[null, 8, true], [20, 20, false]]);
+  // P3-fix1: the gate (the least, from the page) and the photo maximum (the most, from the team's file) are two numbers
+  assert.deepEqual(rows.map((r) => [r.gate, r.photos, r.copy]), [[null, 8, true], [20, 40, false]]);
   const areas = store.tables.design_areas;
   assert.equal(areas.filter((a) => a.design_product_id === rows[0].id).length, 4);
   assert.equal(areas.filter((a) => a.design_product_id === rows[1].id).length, 11);
@@ -190,4 +190,30 @@ test('P4: the shape without a board is questions on rows — a page per question
   assert.equal(cfg.shape.steps, true);
   assert.equal(cfg.areas[0].page, 'cover');
   assert.equal(cfg.areas[0].question.en, 'Who is the hero?');
+});
+
+// P3-fix1: the gate is the least a product needs and photos the most it takes — never one number out of one source, and never fewer
+// photos than the picture slots the product opens on
+test('P3-fix1: the photo maximum is never below the gate, and never below the picture slots the templates it opens on carry', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  for (const p of products) {
+    if (p.shape === 'steps') continue;
+    if (p.gate != null) assert.ok(p.photos >= p.gate, `${p.key}: photos ${p.photos} is not below the gate ${p.gate}`);
+    for (const a of p.areas) {
+      const t = a.first ? byId.get(`${p.key}-${a.first}`) || byId.get(a.first) : null;
+      if (!t) continue;
+      const slots = (t.elements || []).filter((e) => e.k === 'frame').length;
+      assert.ok(p.photos >= slots, `${p.key} ${a.side}: photos ${p.photos} is not below its ${slots} picture slots`);
+    }
+  }
+  // the two numbers the review names, from two sources
+  const album = products.find((p) => p.key === 'album');
+  assert.deepEqual([album.gate, album.photos], [20, 40]);
+  assert.equal(products.find((p) => p.key === 'cal').photos, 26);
+  assert.equal(products.find((p) => p.key === 'desk').photos, 26);
+  assert.equal(products.find((p) => p.key === 'puz').photos, 1);
+  // the memory game's page has twelve cards although the team's row says one
+  assert.equal(products.find((p) => p.key === 'memo').photos, 12);
 });

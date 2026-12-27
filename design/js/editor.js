@@ -50,14 +50,26 @@ export function mount(host, o) {
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
   // a new design opens on the first template, not on an empty board (the prototype does the same, REVIEW item 8); the words it
-  // opens with are the customer's to change, and this first copy is saved like any other change
+  // opens with are the customer's to change, and this first copy is saved like any other change.
+  // One sheet per print area (P3): a mug has one, a set of coasters has four pieces, a calendar thirteen pages — each with its own
+  // steps of undo, and the list is the customer's order, the first page being the cover.
   const empty = !(design.doc && Array.isArray(design.doc.objs) && design.doc.objs.length);
-  const start = empty ? D.newDoc({ area }) : design.doc;
-  if (empty && (config.templates || []).length) D.applyTemplate(start, config.templates[0]);
-  const hist = new D.History(start);
+  const sheetOf = (id) => (design.doc && Array.isArray(design.doc.areas) ? design.doc.areas.find((x) => String(x.id) === String(id)) : null);
+  const histories = new Map(areas.map((a, i) => {
+    const sheet = sheetOf(a.id);
+    let doc;
+    if (sheet) doc = { v: 1, w: sheet.w || a.w, h: sheet.h || a.h, bg: sheet.bg || null, objs: (sheet.objs || []).map((o) => ({ ...o })) };
+    else if (areas.length === 1 && design.doc && Array.isArray(design.doc.objs)) doc = design.doc;
+    else {
+      doc = D.newDoc({ area: a });
+      if (empty && i === 0 && (config.templates || []).length) D.applyTemplate(doc, config.templates[0]);
+    }
+    return [String(a.id), new D.History(doc)];
+  }));
+  let hist = histories.get(String(area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, order: areas.map((a) => String(a.id)) };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
@@ -91,9 +103,11 @@ export function mount(host, o) {
   const guideX = el('div', { class: 'guide v', hidden: true });
   const guideY = el('div', { class: 'guide h', hidden: true });
   const tools = el('div', { class: 'tools', role: 'toolbar' });
+  // the pieces, faces or pages of the product: one button each, in the customer's own order, and the one being designed is marked
+  const strip = el('div', { class: 'areas', role: 'tablist' });
   const pluses = el('div', { class: 'pluses' });
   board.append(holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
-  stage.append(live, board, tools);
+  stage.append(live, strip, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -758,15 +772,68 @@ export function mount(host, o) {
     panel.replaceChildren(body);
   }
 
-  function drawAll() { drawBar(); drawTabs(); drawStage(); drawTools(); drawPanel(); drawPreview(); }
+  function drawAll() { drawBar(); drawTabs(); drawStage(); drawAreas(); drawTools(); drawPanel(); drawPreview(); }
 
   // a change the customer made: history, screen, and a save a moment later. `rebuild: false` for a change made from a box the
   // customer is typing in — the box is not thrown away under their hands
   function commit(opts = {}) {
     const { paint = true, rebuild = true } = typeof opts === 'boolean' ? { paint: opts } : opts;
     if (paint) drawStage();
-    drawTools(); drawBar(); if (rebuild) drawPanel();
+    drawTools(); drawBar(); if (rebuild) drawPanel(); drawAreas();
     scheduleSave();
+  }
+
+  // ---------------------------------------------------------------- the pieces, faces and pages
+  // the document as the server keeps it: one sheet for a product with one print area (the shape phase 2 stored), a sheet per area
+  // for the rest, in the customer's order — the first page is the cover
+  function docForSave() {
+    if (areas.length <= 1) return D.toServer(hist.doc);
+    const sheets = [];
+    for (const id of state.order) {
+      const h = histories.get(String(id));
+      if (!h) continue;
+      const sheet = D.toServer(h.doc);
+      sheets.push({ id: String(id), bg: sheet.bg, objs: sheet.objs });
+    }
+    return { v: 2, areas: sheets };
+  }
+
+  function goArea(id) {
+    const next = histories.get(String(id));
+    if (!next || next === hist) return;
+    hist = next;
+    area = areas.find((a) => String(a.id) === String(id)) || area;
+    state.sel = null;
+    drawStage(); drawOverlays(); drawSel(); drawPanel(); drawBar(); drawAreas();
+  }
+
+  /** The page moves one place earlier or later: the first place is the cover, and the document is saved in this order. */
+  function moveArea(id, by) {
+    const at = state.order.indexOf(String(id));
+    const to = at + by;
+    if (at < 0 || to < 0 || to >= state.order.length) return;
+    [state.order[at], state.order[to]] = [state.order[to], state.order[at]];
+    drawAreas();
+    commit({ paint: false, rebuild: false });
+  }
+
+  function drawAreas() {
+    if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); return; }
+    strip.hidden = false;
+    const id = String(area.id);
+    const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;
+    // a product with pages (the calendar, the album) can put its pages in order; the count comes from the product's own row
+    const pages = !!(config.shape && config.shape.pages);
+    strip.replaceChildren(...state.order.map((one, i) => {
+      const a = areas.find((x) => String(x.id) === one);
+      if (!a) return null;
+      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(one === id), 'data-area': one },
+        el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
+      b.onclick = () => goArea(one);
+      return b;
+    }), pages ? el('div', { class: 'mv' },
+      el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),
+      el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down))) : null);
   }
 
   // ---------------------------------------------------------------- the photos
@@ -863,7 +930,7 @@ export function mount(host, o) {
     if (dead || design.locked || state.conflict) return;
     if (inflight) { pending = true; return; }
     if (!dirty) return;
-    const body = D.toServer(hist.doc);
+    const body = docForSave();
     const version = state.version;
     inflight = true; dirty = false; drawBar();
     const r = await save({ area: area.id, doc: body, version, turnstile: await token() });

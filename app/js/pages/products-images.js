@@ -420,7 +420,7 @@
       opts.push({ value: '__new__', label: '+ فئة جديدة…' });
       kids.push(U.FieldShell({ id: 'mg-shots', label: 'اللقطات اللي تتحط في الفلو' }, h('div', { class: 'mg-shots' },
         box('category', 'لقطات الفئة (المنتج · البيئة · التفاصيل)'),
-        MG.on.category ? U.Select({ id: 'mg-cat', label: 'الفئة', placeholder: 'اختار الفئة', options: opts, value: MG.cat, help: MG.catHand || !product() ? null : 'مقترحة من قسم المنتج — غيّرها لو مش مظبوطة', onChange: (v) => { if (v === '__new__') { mgNewCat(); return; } MG.cat = v; MG.catHand = true; R(); } }) : null,
+        MG.on.category ? U.Select({ id: 'mg-cat', label: 'الفئة', placeholder: 'اختار الفئة', options: opts, value: MG.cat, help: MG.catHand || !MG.cat || !product() ? null : 'مقترحة من قسم المنتج — غيّرها لو مش مظبوطة', onChange: (v) => { if (v === '__new__') { mgNewCat(); return; } MG.cat = v; MG.catHand = true; R(); } }) : null,
         box('size', 'صورة المقاس'), MG.on.size ? U.TextInput({ id: 'mg-sizes', label: 'المقاس (عرض × ارتفاع × عمق)', value: S.sizes, placeholder: '40×50', onInput: (v) => { S.sizes = v; } }) : null,
         box('shape', 'الشكل المختار فوق — ' + shapeName()),
         box('words', 'برومبت مكتوب مني'), MG.on.words ? U.Textarea({ id: 'mg-words', label: 'البرومبت', value: MG.words, rows: 2, placeholder: 'مثال: المنتج على ترابيزة خشب جنب شباك ونور عصاري', onInput: (v) => { MG.words = v; } }) : null)));

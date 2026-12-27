@@ -697,7 +697,8 @@ test('P3: a set of pieces is one sheet per piece, in the customer’s order — 
   const rows2 = { ...rows, areas: [piece(1), piece(2), piece(3), piece(4)] };
   const { calls, errors } = await open(page, { rows: rows2, shape: { shape: 'pieces', copy: true, tools: ['tpl', 'photo', 'text', 'bg'] } });
   await page.goto(PAGE + '?product=16&lang=ar');
-  await expect(page.locator('.areas button')).toHaveCount(4);
+  // the pages are the buttons that carry data-area: the bar of «قدّم/أخّر/رتّب» sits in the same row and is not a page
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(4);
   await expect(page.locator('.areas button[data-area="area-1"]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('.areas button[data-area="area-3"]').click();
   await expect(page.locator('.areas button[data-area="area-3"]')).toHaveAttribute('aria-selected', 'true');
@@ -1049,7 +1050,9 @@ test('P3-fix1: a size the new «لمين؟» does not offer is not left saved, a
   await expect.poll(() => opts(), { timeout: 8000 }).toEqual({ who: men.value, size: xxl });
   await page.locator(`.panel button[data-opt="who"][data-value="${kids.value}"]`).click();
   const kidSizes = tee.fields.find((f) => f.key === 'size').choicesBy[kids.value].map((c) => c.value);
-  await expect.poll(() => opts().size, { timeout: 8000 }).toBe(kidSizes[0]);
+  // the prototype's setOpt (page/app.js:452): the third entry of the new list, or the last one when it is shorter — «أطفال» gives 8
+  await expect.poll(() => opts().size, { timeout: 8000 }).toBe(kidSizes[Math.min(2, kidSizes.length - 1)]);
+  expect(opts().size).toBe('8');
   expect(kidSizes.includes(opts().size), 'the saved size is one the new list offers').toBe(true);
   // the back: designed, then turned off — it leaves the pages and the saved order but keeps its work; turned on, it is untouched
   await expect(page.locator('.areas button[data-area="back"]'), 'the back is closed to begin with').toHaveCount(0);

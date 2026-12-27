@@ -140,8 +140,6 @@ export function mount(host, o) {
   const tools = el('div', { class: 'tools', role: 'toolbar' });
   // the pieces, faces or pages of the product: one button each, in the customer's own order, and the one being designed is marked
   const strip = el('div', { class: 'areas', role: 'tablist' });
-  // moving a page and opening «رتّب الألبوم»: a bar of its own beside the row, so the row is one button per page
-  const pager = el('div', { class: 'mv', hidden: true });
   // the product's own choices (PLAN section 3, «اختيارات المنتج»): a t-shirt is a colour, a cut and a size before it is a drawing,
   // and they are the product's rows — no product's name is written here
   const vars = el('div', { class: 'vars', hidden: true });
@@ -154,7 +152,7 @@ export function mount(host, o) {
   const qs = el('section', { class: 'qs', hidden: true });
   // «رتّب الصفحات» (P3-fix1, point 4): the pages in their order, dragged or moved with two arrows, with the order to come back to
   const arrange = el('section', { class: 'arrange', hidden: true, role: 'dialog', 'aria-label': '' });
-  stage.append(live, gateEl, qs, vars, strip, pager, board, tools, arrange);
+  stage.append(live, gateEl, qs, vars, strip, board, tools, arrange);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -618,8 +616,10 @@ export function mount(host, o) {
             // otherwise the row starts on its first value — a size the customer can no longer pick is never left saved
             for (const other of fields) if (other.by === f.key) {
               const list2 = other.choicesBy?.[String(c.value)] || [];
-              if (!list2.some((x) => String(x.value) === String(opts[other.key] ?? ''))) {
-                if (list2.length) opts[other.key] = String(list2[0].value); else delete opts[other.key];
+              // the prototype's own line (setOpt): a value the new list does not offer becomes its third entry, or its last one
+              // when the list is shorter — it is never left out and never removed
+              if (list2.length && !list2.some((x) => String(x.value) === String(opts[other.key] ?? ''))) {
+                opts[other.key] = String(list2[Math.min(2, list2.length - 1)].value);
               }
             }
             drawPanel(); drawVariants(); commit();
@@ -1264,9 +1264,9 @@ export function mount(host, o) {
   }
 
   function drawAreas() {
-    if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); pager.hidden = true; pager.replaceChildren(); return; }
+    if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); return; }
     // an album whose photos are not in yet: its pages are not open, so the row of pages is not on the screen either
-    if (gateShut()) { strip.hidden = true; strip.replaceChildren(); pager.hidden = true; pager.replaceChildren(); return; }
+    if (gateShut()) { strip.hidden = true; strip.replaceChildren(); return; }
     strip.hidden = false;
     const id = String(area.id);
     const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;
@@ -1279,13 +1279,13 @@ export function mount(host, o) {
         el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
       b.onclick = () => goArea(one);
       return b;
-    }));
-    pager.hidden = false;
-    pager.replaceChildren(
+    }),
+    // the page-order bar keeps its own container: the row of pages is one button per page, and these three are not pages
+    el('div', { class: 'mv' },
       el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),
       el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down)),
       // the prototype's own popup (P3-fix1, point 4): drag a page or move it with an arrow, and the order can be put back
-      el('button', { type: 'button', class: 'arrange-open', 'aria-label': T('arrangePages'), title: T('arrangePages'), onclick: openArrange }, icon(ICON.layers)));
+      el('button', { type: 'button', class: 'arrange-open', 'aria-label': T('arrangePages'), title: T('arrangePages'), onclick: openArrange }, icon(ICON.layers))));
   }
 
   // ---------------------------------------------------------------- the photos

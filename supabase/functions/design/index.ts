@@ -50,7 +50,10 @@ const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: 
 // 200 while Turnstile is on, and the old 20 only where there is no Turnstile at all (REVIEW item 21)
 const START_OPEN = 200;
 const HEAD_BYTES = 512 * 1024; // a phone photo's EXIF can be 70 KB before the frame header: read enough to find it
-const UNFINISHED_MINUTES = 60; // an upload that never said it was done stops counting as one of the eight after an hour
+// An upload that never said it was done stops counting as one of the eight after three hours. That is longer than the upload link
+// itself lives (Supabase's signed upload URL is good for two hours), so a link can never outlive the row that names its file: a file
+// put through it after the row was cleared would have nothing left to delete it (his note, 27 Dec).
+const UNFINISHED_MINUTES = 180;
 // the design's rows in all, the ones the customer deleted included: without a ceiling of its own, delete-then-upload fills the table
 // for ever. 24 is three times the eight a design may hold, which is room for a customer who changes their mind twice (P3)
 const MAX_PHOTO_ROWS = 24;
@@ -278,7 +281,7 @@ async function confirm({ db }: Deps, args: Json): Promise<Answer> {
 }
 
 async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer> {
-  const { db, env } = deps;
+  const { db, env, now } = deps;
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
@@ -297,11 +300,11 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   // ever: it is cleared an hour later, and only verified, undeleted photos are counted. Its file goes first: a row deleted on its
   // own left the picture in the bucket for good, with nothing left to name it (REVIEW item 5)
   const { data: stale } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).is('w', null)
-    .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
+    .lt('created_at', new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
   const stalePaths = (stale ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
   if (stalePaths.length) await db.storage.from('designs').remove(stalePaths);
   await db.from('design_assets').delete().eq('design_id', d.id).is('w', null)
-    .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
+    .lt('created_at', new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
   // the eight count what is on the design now: a photo the server has seen and the customer has not deleted, and an upload that is
   // still on its way (a row with no width yet). A second tab's upload is not a free one (P3 · the photo cap)
   const { data: rows, error: re } = await db.from('design_assets').select('id, w, removed_at').eq('design_id', d.id);
@@ -323,10 +326,19 @@ async function photoShown(db: Db, row: Json): Promise<Json> {
   return { id: row.id, w: row.w, h: row.h, url: signed?.signedUrl ?? null };
 }
 
-/** A photo that will not be one of the eight: its row and its file go together, never one of them alone. */
-async function photoDrop(db: Db, row: Json): Promise<void> {
-  await db.from('design_assets').delete().eq('id', row.id);
+/** The storage's own answer when the file is not there yet, as against the storage being down: only the first is the customer's. */
+const missingInStorage = (error: unknown): boolean => {
+  const e = error as { statusCode?: string | number; status?: number; message?: string } | null;
+  const code = String(e?.statusCode ?? e?.status ?? '');
+  return code === '404' || code === '400' || /not found|does not exist/i.test(String(e?.message ?? ''));
+};
+
+/** A file we will not keep: the file goes, the row stays — marked as gone, with no width, so it still counts towards the design's
+ *  twenty-four rows and the cleanup can still find it. Deleting the row here would leave a file nobody could ever name again,
+ *  because the upload link keeps working after the row is gone (his note, 27 Dec). */
+async function photoRefuse(db: Db, row: Json, now: () => string): Promise<void> {
   await db.storage.from('designs').remove([String(row.storage_path)]);
+  await db.from('design_assets').update({ removed_at: now(), w: null, h: null }).eq('id', row.id);
 }
 
 /** The one place a photo becomes active: the design's own row is locked while it is counted and written, so two finishes at the same
@@ -339,7 +351,7 @@ async function photoTake(db: Db, d: Json, asset: string, size: { w?: number; h?:
   return { ok: true, n: Number(data.n) || 0 };
 }
 
-async function photoDone({ db, env }: Deps, args: Json): Promise<Answer> {
+async function photoDone({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   // the order went through: nothing about the design is the customer's any more, its half-finished uploads included
@@ -356,23 +368,31 @@ async function photoDone({ db, env }: Deps, args: Json): Promise<Answer> {
   // a photo the server has already looked at (its width is known) is answered as it is: the bytes are not fetched a second time
   if (row.w != null && row.h != null) return [200, await photoShown(db, row)];
   const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
-  // the size is in the bucket's own record of the file: a file that is not the one the page announced is refused before it is read
+  // the size is in the bucket's own record of the file: a file that is not the one the page announced is refused before it is read.
+  // A storage that cannot answer is not the customer's mistake, and the row is left where the cleanup can find it.
   const { data: meta, error: me } = await db.storage.from('designs').info(path);
-  if (me || !meta) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  if (me || !meta) {
+    if (me && !missingInStorage(me)) return [503, { error: 'storage' }];
+    return [400, { error: 'photo' }];
+  }
   const size = Number(meta.size);
-  if (!Number.isFinite(size) || size > max || size !== Number(row.bytes)) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  if (!Number.isFinite(size) || size > max || size !== Number(row.bytes)) { await photoRefuse(db, row, now); return [400, { error: 'photo' }]; }
   const { data: blob, error: de } = await db.storage.from('designs').download(path);
-  if (de || !blob) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  if (de || !blob) {
+    if (de && !missingInStorage(de)) return [503, { error: 'storage' }];
+    return [400, { error: 'photo' }];
+  }
   // the real size again, from the bytes themselves: a 4000 × 3000 photo carries 72 KB of camera data before its frame header
-  if (blob.size > max || blob.size !== size) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  if (blob.size > max || blob.size !== size) { await photoRefuse(db, row, now); return [400, { error: 'photo' }]; }
   const head = new Uint8Array(await blob.slice(0, Math.min(HEAD_BYTES, blob.size)).arrayBuffer());
   const got = sniffImage(head);
-  if (!got || got.mime !== row.mime) { await photoDrop(db, row); return [400, { error: 'photo' }]; }
+  if (!got || got.mime !== row.mime) { await photoRefuse(db, row, now); return [400, { error: 'photo' }]; }
   // it becomes one of the eight in the same moment it is written, not in a second call that a ninth upload can slip between
   const took = await photoTake(db, d, String(row.id), { w: got.w, h: got.h });
   if (!took.ok) {
     if (took.reason === 'locked') return [409, { error: 'locked' }];
-    if (took.reason === 'photos') { await photoDrop(db, row); return [409, { error: 'photos' }]; }
+    // over the cap: the file goes and the row is marked, never deleted — the row is what still knows the file's name
+    if (took.reason === 'photos') { await photoRefuse(db, row, now); return [409, { error: 'photos' }]; }
     if (took.reason === 'design') return [404, { error: 'design' }];
     return [404, { error: 'photo' }];
   }

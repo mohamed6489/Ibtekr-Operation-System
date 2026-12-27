@@ -204,8 +204,11 @@ Deno.test('design editor: the sentence that fixes the copy — and a photo that 
   storage['designs/' + path] = svg();
   const refused = await page({ action: 'photo_done', id: d.id, token: d.token, path });
   assertEquals(refused.status, 400, 'named .png, but its bytes are an SVG');
-  assertEquals(db.rows('design_assets').length, 0, 'and its row goes with it');
-  assertEquals(storage['designs/' + path], undefined, 'the file goes too');
+  // the file goes, and the row stays marked: it still counts towards the design's twenty-four rows, and the cleanup can still
+  // find it — deleting the row would leave a file nobody could name, because the upload link outlives it (his note, 27 Dec)
+  assertEquals(storage['designs/' + path], undefined, 'the file goes');
+  const marked = db.rows('design_assets')[0];
+  assertEquals([marked.w, marked.removed_at != null], [null, true], 'its row stays, marked and with no width');
   const again = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: png(1200, 900).length });
   storage['designs/' + again.body.path] = png(1200, 900);
   const done = await page({ action: 'photo_done', id: d.id, token: d.token, path: again.body.path });
@@ -265,8 +268,8 @@ Deno.test('design editor: the real size decides — a file bigger than it was an
   const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: big.length });
   storage['designs/' + start.body.path] = new Uint8Array([...big, ...new Uint8Array(10)]);
   assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path })).status, 400, 'ten bytes more than it said');
-  assertEquals(db.rows('design_assets').length, 0, 'the row goes with it');
-  assertEquals(storage['designs/' + start.body.path], undefined, 'and the file');
+  assertEquals(storage['designs/' + start.body.path], undefined, 'the file goes');
+  assertEquals(db.rows('design_assets')[0].removed_at != null, true, 'and its row stays marked, not deleted');
   const over = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 30 * 1024 * 1024 });
   assertEquals(over.status, 400, 'over the setting before it even starts');
 });
@@ -350,8 +353,9 @@ Deno.test('design editor: nine uploads finishing at the same moment — eight ar
   assertEquals(answers.filter((a: any) => a.status === 409 && a.body.error === 'photos').length, 1, 'the ninth is refused');
   assertEquals(db.rows('design_assets').filter((a: any) => a.w != null && a.removed_at == null).length, 8, 'and the design holds eight');
   const refused = paths[answers.findIndex((a: any) => a.status === 409)];
-  assertEquals(db.rows('design_assets').some((a: any) => a.storage_path === refused), false, 'its row went with it');
-  assertEquals(storage['designs/' + refused], undefined, 'and its file');
+  assertEquals(storage['designs/' + refused], undefined, 'its file went');
+  const row = db.rows('design_assets').find((a: any) => a.storage_path === refused);
+  assertEquals([!!row, row && row.removed_at != null, row && row.w], [true, true, null], 'its row stays marked, so the file’s name is still known');
 });
 
 Deno.test('design editor: delete, upload, then undo — the photo that would be the ninth stays deleted (P3 · photo_restore)', async () => {
@@ -375,4 +379,61 @@ Deno.test('design editor: delete, upload, then undo — the photo that would be 
   assertEquals(await page({ action: 'photo_restore', id: d.id, token: d.token, asset: ids[0] }), { status: 409, body: { error: 'photos' } });
   assertEquals(db.row('design_assets', ids[0]).removed_at != null, true, 'still deleted');
   assertEquals(db.rows('design_assets').filter((a: any) => a.w != null && a.removed_at == null).length, 8);
+});
+
+// ---------------------------------------------------------------- P2-fix2: a file that has no row left is a file nobody can delete
+// The upload link keeps working after the row is gone, so photo_done never deletes a row on a storage failure, and a file it
+// refuses leaves its row marked — found by the cleanup, and counted in the twenty-four.
+
+Deno.test('design editor: a storage that cannot answer is a 503, and the row is left for the cleanup (P2-fix2)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const bytes = png(1200, 900);
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + start.body.path] = bytes;
+  const from = db.storage.from.bind(db.storage);
+  db.storage.from = (bucket: string) => ({ ...from(bucket), info: async () => ({ data: null, error: { message: 'connection refused', statusCode: '500' } }) });
+  assertEquals(await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path }), { status: 503, body: { error: 'storage' } });
+  assertEquals(db.rows('design_assets').length, 1, 'the row stays where the cleanup can find it');
+  assertEquals(storage['designs/' + start.body.path] !== undefined, true, 'and so does its file');
+});
+
+Deno.test('design editor: a file that has not arrived is a 400, and the row stays too (P2-fix2)', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: png(1200, 900).length });
+  // the fake's own answer for an object that is not in the bucket: «Object not found»
+  assertEquals(await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path }), { status: 400, body: { error: 'photo' } });
+  assertEquals(db.rows('design_assets').length, 1, 'not deleted: the row is what still knows the file’s name');
+});
+
+Deno.test('design editor: a download that fails is a 503, and the row stays (P2-fix2)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const bytes = png(1200, 900);
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + start.body.path] = bytes;
+  const from = db.storage.from.bind(db.storage);
+  db.storage.from = (bucket: string) => ({ ...from(bucket), download: async () => ({ data: null, error: { message: 'connection reset', statusCode: '502' } }) });
+  assertEquals(await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path }), { status: 503, body: { error: 'storage' } });
+  assertEquals(db.rows('design_assets').length, 1);
+});
+
+Deno.test('design editor: an upload link outlives its row only if the row is kept — the window is three hours (P2-fix2)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const path = `${d.id}/old.png`;
+  // an upload that never finished, two and a half hours old: still inside the window (an upload link lives two hours, and the row
+  // has to outlive it), so it is not swept and its file stays
+  const twoHalf = new Date(Date.parse(NOW) - 150 * 60_000).toISOString();
+  await db.from('design_assets').insert({ id: '00000000-0000-4000-8000-00000000a0f2', design_id: d.id, storage_path: path, mime: 'image/png', bytes: 3, kind: 'original', created_at: twoHalf });
+  storage['designs/' + path] = new Uint8Array([1, 2, 3]);
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 })).status, 200);
+  assertEquals(storage['designs/' + path] !== undefined, true, 'a link that may still be in use keeps its row and its file');
+  // four hours old: past the window, and the file goes with the row
+  const old = new Date(Date.parse(NOW) - 240 * 60_000).toISOString();
+  db.patch('design_assets', '00000000-0000-4000-8000-00000000a0f2', { created_at: old });
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 })).status, 200);
+  assertEquals(storage['designs/' + path], undefined, 'the file of a row that never finished is swept with it');
+  assertEquals(db.rows('design_assets').some((a: any) => a.storage_path === path), false, 'and the row too');
 });

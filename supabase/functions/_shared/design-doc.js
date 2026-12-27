@@ -280,6 +280,12 @@ export function configOf(parts) {
       print: shape?.print || 'print',
       ink: shape?.ink || null,
       tools: Array.isArray(shape?.tools) && shape.tools.length ? shape.tools : ['tpl', 'photo', 'text', 'bg'],
+      // what the product calls itself on the buttons («عاين المج» / «عاين الكوسترات»), whether the hand beside the design is the mug's,
+      // and the product's own line about its ink — rows on the product's own row, never a product's name in this file
+      // the database row carries `name_buttons`; the seed's own row calls the same two names `it`, and the page reads one shape
+      it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),
+      mug: !!shape?.mug,
+      inkNote: (() => { const n = shape?.ink_note ?? shape?.inkNote; return n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null; })(),
       copy: !!shape?.copy,
       multi: !!shape?.multi,
       gate: Number(shape?.gate) || null,

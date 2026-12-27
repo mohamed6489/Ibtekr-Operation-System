@@ -128,6 +128,15 @@ export function mount(host, o) {
   const live = el('div', { class: 'live' });
   // the board itself stays in the page's own direction, so «مساحة الأمان» starts at the start of its line (the right in Arabic) and
   // «إيد المج» is named on the two sides it is drawn on; only the drawing inside it is laid out left to right
+  // what the product calls itself on the page's buttons (REVIEW point 8): its own two names from its row, never a name written here
+  const shortName = () => {
+    const it = (config.shape && config.shape.it) || [];
+    return it.length ? String((lang === 'en' ? it[1] || it[0] : it[0]) || '') : '';
+  };
+  // T already calls a word that is a function, so the product's name goes in as its argument, not after it
+  const previewLabel = () => { const n = shortName(); return n ? T('previewThing', n) : T('previewItem'); };
+  // the hand drawn beside the design is the mug's own: a product whose row does not say so has none (REVIEW point 8)
+  const isMug = () => !!(config.shape && config.shape.mug);
   const board = el('div', { class: 'board' });
   const margin = el('div', { class: 'sb' });
   const sideA = el('span', { class: 'side start' });
@@ -188,8 +197,10 @@ export function mount(host, o) {
       margin.style.height = Math.round(box.height - inset * 2) + 'px';
     }
     margin.replaceChildren(el('span', { text: T('safety') }));
-    sideA.textContent = T('handle');
-    sideB.textContent = T('handle');
+    sideA.hidden = !isMug();
+    sideB.hidden = !isMug();
+    sideA.textContent = isMug() ? T('handle') : '';
+    sideB.textContent = isMug() ? T('handle') : '';
     drawPluses();
     drawSel();
     // the middle of the design on the screen: the lines that say «you are on the middle» while the hand moves something (REVIEW 7)
@@ -390,7 +401,7 @@ export function mount(host, o) {
       : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; state.rateLimited = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: state.rateLimited ? T('busyNow') : T('saveFailed') }))
         : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
           : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
-    const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: T('previewItem'), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
+    const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: previewLabel(), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
     bar.replaceChildren(back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
   }
 
@@ -770,7 +781,11 @@ export function mount(host, o) {
     body.append(el('h3', { text: T('backgroundColour') }));
     body.append(colourPanel(hist.doc.bg || '#FFFFFF', (c, done) => setBg(c, done)));
     // the magic mug's own sentence, word for word from the prototype — it is about this product, so only this product says it
-    if (/سحر|magic/i.test(String(config.product?.name || ''))) body.append(el('p', { class: 's', text: T('colourNote') }));
+    if (isMug()) body.append(el('p', { class: 's', text: T('colourNote') }));
+    // the product's own line about its ink, from its row (REVIEW point 15)
+    const inkNote = config.shape && config.shape.inkNote;
+    const inkLine = inkNote ? String((lang === 'en' ? inkNote.en : inkNote.ar) || '') : '';
+    if (inkLine) body.append(el('p', { class: 's', text: inkLine }));
   }
   function setBg(c, done) {
     const d = D.clone(hist.doc);
@@ -998,7 +1013,7 @@ export function mount(host, o) {
     zoomIn.onclick = () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawQuestions(); };
     const back = el('button', { class: 'btn line', type: 'button', text: T('prevQuestion'), disabled: qi === 0 });
     back.onclick = () => { if (qi > 0) { qi -= 1; drawQuestions(); } };
-    const next = el('button', { class: 'btn green', type: 'button', text: qi === questions.length - 1 ? T('previewItem') : T('nextQuestion') });
+    const next = el('button', { class: 'btn green', type: 'button', text: qi === questions.length - 1 ? previewLabel() : T('nextQuestion') });
     next.onclick = () => {
       if (q.need && answerOf(one.key).trim() === '') { note.classList.add('bad'); note.textContent = miss; field.focus?.(); return; }
       if (qi === questions.length - 1) { state.step = 'preview'; drawAll(); return; }
@@ -1279,7 +1294,7 @@ export function mount(host, o) {
         el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
       b.onclick = () => goArea(one);
       return b;
-    }),
+    }).filter(Boolean), // a page in the order with no area is not a button and never the word «null» on the screen (REVIEW point 7)
     // the page-order bar keeps its own container: the row of pages is one button per page, and these three are not pages
     el('div', { class: 'mv' },
       el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),

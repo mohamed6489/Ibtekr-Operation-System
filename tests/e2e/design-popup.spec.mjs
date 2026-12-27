@@ -54,7 +54,8 @@ const seed = (name) => JSON.parse(readFileSync(new URL('../../tools/design-seed/
 const CONFIG = (lang) => configOf({
   product: { id: 16, name: 'المج السحري', image_url: null, price: 250 },
   areas: [{ id: 'area-1', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0 }],
-  templates: seed('templates.json').filter((t) => (t.products || []).includes('mug')).map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })),
+  // the seed's page files (the old templates.json was removed when the seed switched to the page's own tables, d4349a2e)
+  templates: seed('templates.page.json').filter((t) => (t.products || []).includes('mug')).map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })),
   fonts: seed('fonts.json').map((f, i) => ({ slug: f.id, name_ar: f.ar, name_en: f.en, family: f.family, weight: f.weight, file_path: f.file, position: i, active: true, is_default: !!f.def })),
   occasions: seed('occasions.json').map((o, i) => ({ slug: o.id, name_ar: o.ar, name_en: o.en, starts_on: o.from, ends_on: o.to, position: i, active: true })),
   lang,

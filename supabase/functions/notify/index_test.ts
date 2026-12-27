@@ -1111,7 +1111,7 @@ Deno.test('decision 21: one read a tick of what several looks ask the same way; 
   seed.notif_rules = [R('u1', 'ai', 'update', 'rule_add'), R('u2', 'ai', 'update', 'rule_edit'), R('u3', 'ai', 'update', 'agent_edit'), R('u4', 'ai', 'update', 'post_publish'),
     R('i1', 'ai', 'info', 'wp'), R('i2', 'ai', 'info', 'speed'), R('a1', 'autoreply', 'update', 'item_add'), R('a2', 'autoreply', 'update', 'item_edit'), R('a3', 'autoreply', 'update', 'live_on'),
     R('s1', 'autoreply', 'sending', 'failed'), R('s2', 'autoreply', 'sending', 'handoff'), R('s3', 'autoreply', 'sending', 'ext'), R('m1', 'messages', 'customers', 'waiting'), R('m2', 'messages', 'vendors', 'waiting')];
-  seed.alerts = []; seed.alert_reads = []; seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = []; seed.ar_items = []; seed.ar_runs = [];
+  seed.alerts = []; seed.alert_reads = []; seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = [{ key: 'ar_learn', value: { at: '2026-11-07T06:00:00.000Z' } }]; seed.ar_items = []; seed.ar_runs = []; // the weekly learn batch ran yesterday (0318 — its own window reads once a week, not this tick's)
   seed.cs_channels = [{ id: 'wa1', name: 'واتساب 1', audience: 'customers' }]; seed.cs_conversations = [];
   seed.settings.push({ section: 'ai', data: {} }, { section: 'ar', data: { live: false } });
   const s = setup({ seed }); const rpc = s.deps.db.rpc.bind(s.deps.db);

@@ -149,6 +149,10 @@ test('Tab stays inside the popup, the page behind is inert, and it comes back wh
   await page.locator(BTN).click();
   await expect(host(page)).toHaveCount(1);
   expect(await behind(page)).toEqual([true]);
+  // the page inside the popup is drawn before the keyboard walks it: without this the first Tab can land while the frame is still
+  // empty, which is why this test used to fail in a full run and pass on its own (the frame got its content a moment later)
+  await expect(page.frameLocator('div[data-ibtekr-design-popup] iframe').locator('.shell')).toBeVisible({ timeout: 15000 });
+  await page.frameLocator('div[data-ibtekr-design-popup] iframe').locator('body').click();
   let escaped = false;
   for (let i = 0; i < 12 && !escaped; i++) {
     await page.keyboard.press('Tab');

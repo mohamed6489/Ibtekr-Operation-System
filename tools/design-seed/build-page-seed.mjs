@@ -1,0 +1,136 @@
+// Builds the seed of the customer's page from the customer's page itself — `page/products.js`, `page/range.js`, `page/designs.js` and
+// `page/art.js` — not from `src/data.js`, which is the demo team page's data (REVIEW-P3: that was the root cause). The prototype's
+// own tables are read here, once, and written as rows: the faces and their names in both languages, the cut shape, the first template
+// of every face, the options, the ink, the tabs, the note, the product's name on the buttons, and its templates.
+//   node tools/design-seed/build-page-seed.mjs <prototype folder>
+// Nothing of the prototype's code ships: this runs at build time and writes JSON.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const proto = process.argv[2] || join(HERE, '../../prototype');
+const PAGE = join(proto, 'page');
+const win = {};
+win.window = win;
+const doc = { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {} }) }) };
+// the page's own load order, cut where the tables are complete: logo → art → products → designs → range
+for (const f of ['logo.js', 'art.js', 'products.js', 'designs.js', 'range.js']) {
+  new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, f), 'utf8') + '\n}')(win, doc, class { constructor() {} });
+}
+const P = win.PRODUCTS;
+const SHAPES = win.SHAPES;
+if (!P || !SHAPES) throw new Error('the page’s tables did not load');
+
+// the nine groups the page itself sorts its products into, in its own order
+const SHAPE = ['full', 'pieces', 'engrave', 'options', 'name', 'steps', 'pages', 'photo', 'album'];
+const groupOf = new Map();
+SHAPES.forEach((g, i) => g.list.forEach((k) => groupOf.set(k, SHAPE[i])));
+// the order the page itself puts them in: questions, then photos-first, then many pages, then a name only, then the options, then the
+// one-ink engraving, then several pieces or sides, then a photo only — and everything else is the full page
+const shapeOf = (key, p) => {
+  const tools = p.tools || [];
+  if (p.form) return 'steps';
+  if (p.gate) return 'album';
+  if (tools.length === 1 && tools[0] === 'photo') return 'photo'; // the puzzle, the teddy, the memory game: a photo and nothing else
+  if (p.many) return 'pages';
+  if (p.max && tools.every((t) => t === 'text')) return 'name';
+  if (p.fields && p.fields.length && tools.includes('item')) return 'options';
+  if (p.copy || (p.areas || []).length > 1) return 'pieces'; // several pieces or sides, whatever ink they take
+  if (p.ink) return 'engrave';
+  return groupOf.get(key) || 'full';
+};
+const TABS = { design: 'tpl', photo: 'photo', text: 'text', bg: 'bg', item: 'item' };
+const tabsOf = (p) => (p.tools || []).map((t) => TABS[t]).filter(Boolean);
+// the choices the customer makes, verbatim: 6 colours, who it is for, the sizes that follow, and the printed sides with their price
+const choices = (list) => list.map(([value, ar, en, price]) => ({ value: String(value), ar, en, ...(price ? { price } : {}) }));
+const fieldsOf = (p) => (p.fields || []).map((f) => {
+  // a choice that depends on another choice (the sizes follow «لمين؟», the canvas' sizes follow its direction): the page's own
+  // function is asked once per value of the field it depends on, so the rows carry every list
+  let choicesBy = null, by = null;
+  if (typeof f.seg === 'function') {
+    const parent = (p.fields || []).find((x) => x.id !== f.id && Array.isArray(x.seg) && f.seg({ [x.id]: x.seg[0][0] }) !== undefined) || (p.fields || []).find((x) => x.id !== f.id && Array.isArray(x.seg));
+    if (parent) {
+      by = parent.id;
+      choicesBy = {};
+      for (const [v] of parent.seg) choicesBy[v] = choices(f.seg({ [parent.id]: v }));
+    }
+  }
+  return {
+    key: f.id,
+    ar: f.t[0], en: f.t[1],
+    ...(f.sw ? { choices: choices(f.sw) } : {}),
+    ...(typeof f.seg === 'function' ? { by, choicesBy } : f.seg ? { choices: choices(f.seg) } : {}),
+    ...(f.check ? { check: { ar: f.check[0], en: f.check[1] }, add: Number(f.add) || 0 } : {}),
+  };
+});
+
+// a template's elements in millimetres: the page draws in units (u a millimetre), the editor works in mm
+const FONTSLUG = (name) => String(name || 'Cairo').toLowerCase().replace(/\s+/g, '-');
+function elementsOf(objs, u) {
+  const out = [];
+  for (const o of objs || []) {
+    if (o.k === 'text') {
+      const [ar, en] = Array.isArray(o.tr) ? o.tr : [String(o.tr ?? ''), String(o.tr ?? '')];
+      out.push({ k: 'text', t: { ar, en }, f: FONTSLUG(o.f), c: String(o.c || '#2E2A1B').toUpperCase(), z: Math.round((o.z / u) * 100) / 100, x: Math.round((o.x / u) * 100) / 100, y: Math.round((o.y / u) * 100) / 100, al: o.al || 'center', a: o.a || 0, mw: o.mw ? Math.round((o.mw / u) * 100) / 100 : undefined });
+    } else if (o.k === 'slot') {
+      out.push({ k: 'frame', sh: o.sh || 'rect', x: Math.round((o.x / u) * 100) / 100, y: Math.round((o.y / u) * 100) / 100, w: Math.round((o.w / u) * 100) / 100, h: Math.round((o.h / u) * 100) / 100, a: o.a || 0 });
+    }
+  }
+  return out;
+}
+
+const templates = [];
+const products = [];
+for (const [key, p] of Object.entries(P)) {
+  const shape = shapeOf(key, p);
+  const u = Number(p.u) || 3;
+  const areas = (p.areas || []).map((a, i) => {
+    // a face that opens with an option (the back, the canvas' direction) is `opt`/`opt_value`
+    let opt = null, optValue = null;
+    if (typeof a.when === 'function') {
+      const src = String(a.when).replace(/\s+/g, ' ');
+      const back = /o\.back/.test(src);
+      const dir = /o\.dir\s*===\s*'([plq])'/.exec(src);
+      if (back) { opt = 'back'; optValue = '1'; }
+      else if (dir) { opt = 'dir'; optValue = dir[1]; }
+    }
+    return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w: Math.round((a.w / u) * 100) / 100, h: Math.round((a.h / u) * 100) / 100, clip: a.clip || 'rect', first: a.first || null, opt, optValue, kind: a.kind || null, position: i };
+  });
+  // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces
+  const mine = [];
+  for (const t of p.tpl || []) {
+    const made = typeof t.make === 'function' ? t.make({ w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) }) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
+    mine.push({
+      id: `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
+      size: { w: Math.round((p.areas?.[0]?.w ?? 600) / u * 100) / 100, h: Math.round((p.areas?.[0]?.h ?? 600) / u * 100) / 100 },
+      bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
+      elements: elementsOf(made.objs, u),
+    });
+  }
+  templates.push(...mine);
+  products.push({
+    key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape,
+    print: p.ink ? 'engrave' : 'print',
+    ink: p.ink && typeof p.ink === 'string' ? p.ink : null,
+    inkNote: p.inkNote ? { ar: p.inkNote[0], en: p.inkNote[1] } : null,
+    note: p.note ? { ar: p.note[0], en: p.note[1] } : null,
+    tools: tabsOf(p),
+    copy: !!p.copy, multi: !!p.fields, gate: p.gate ?? null,
+    pages: p.many ? (p.areas || []).length : null,
+    photos: p.gate ?? (shape === 'pages' ? (p.areas || []).length : shape === 'photo' ? 1 : 8),
+    letters: p.max ?? 60,
+    safe: p.safe ?? 3,
+    dpi: p.dpi ?? null,
+    mug: key === 'mug' || key === 'white',
+    look: p.look || null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
+    fields: fieldsOf(p), opts: p.opts || {},
+    areas, templates: mine.map((t) => t.id),
+  });
+}
+writeFileSync(join(HERE, 'products.page.json'), JSON.stringify(products, null, 1) + '\n');
+writeFileSync(join(HERE, 'templates.page.json'), JSON.stringify(templates, null, 1) + '\n');
+const byShape = products.reduce((m, r) => ({ ...m, [r.shape]: (m[r.shape] || 0) + 1 }), {});
+console.log('products', products.length, JSON.stringify(byShape));
+console.log('templates', templates.length, 'areas', products.reduce((n, p) => n + p.areas.length, 0));
+console.log('no template products', products.filter((p) => !p.templates.length && p.shape !== 'steps').map((p) => p.key).join(', '));

@@ -1,0 +1,3197 @@
+[
+ {
+  "key": "mug",
+  "ar": "المج السحري",
+  "en": "Magic mug",
+  "it": [
+   "المج",
+   "mug"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "المج هيوصلك أسود، والتصميم بيظهر لما تصب حاجة سخنة.",
+   "en": "The mug arrives black and the design shows with a hot drink."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": true,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "wrap",
+    "ar": "",
+    "en": "",
+    "w": 205,
+    "h": 90,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "mug-party",
+   "mug-number",
+   "mug-arches",
+   "mug-coffee",
+   "mug-bloom",
+   "mug-lantern",
+   "mug-eid",
+   "mug-grad",
+   "mug-first",
+   "mug-weave",
+   "mug-album",
+   "mug-booth",
+   "mug-full",
+   "mug-blank"
+  ]
+ },
+ {
+  "key": "coast",
+  "ar": "طقم 4 كوسترات",
+  "en": "Set of 4 coasters",
+  "it": [
+   "الكوسترات",
+   "coasters"
+  ],
+  "shape": "pieces",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "كل كوستر بيتطبع بتصميمه زي ما باين هنا.",
+   "en": "Each coaster is printed with its own design, as shown."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": true,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": "set",
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "1",
+    "ar": "كوستر 1",
+    "en": "Coaster 1",
+    "w": 100,
+    "h": 100,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "2",
+    "ar": "كوستر 2",
+    "en": "Coaster 2",
+    "w": 100,
+    "h": 100,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   },
+   {
+    "side": "3",
+    "ar": "كوستر 3",
+    "en": "Coaster 3",
+    "w": 100,
+    "h": 100,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 2
+   },
+   {
+    "side": "4",
+    "ar": "كوستر 4",
+    "en": "Coaster 4",
+    "w": 100,
+    "h": 100,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 3
+   }
+  ],
+  "templates": [
+   "coast-c-photo",
+   "coast-c-band",
+   "coast-c-star",
+   "coast-c-kilim",
+   "coast-c-sun",
+   "coast-c-tea",
+   "coast-blank"
+  ]
+ },
+ {
+  "key": "wood",
+  "ar": "لوح خشب محفور",
+  "en": "Engraved board",
+  "it": [
+   "اللوح",
+   "board"
+  ],
+  "shape": "engrave",
+  "print": "engrave",
+  "ink": "#5A3416",
+  "inkNote": {
+   "ar": "الحفر بياخد لون الخشب المحروق، فمفيش اختيار لون.",
+   "en": "Engraving takes the colour of the burnt wood, so there is no colour to pick."
+  },
+  "note": {
+   "ar": "كل لوح ليه عروقه، فالخشب هيفرق سنة عن الصورة.",
+   "en": "Every board has its own grain, so the wood will look a little different."
+  },
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": true,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 187.5,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "wood-w-family",
+   "wood-w-mama",
+   "wood-w-hana",
+   "wood-w-two",
+   "wood-w-kilim",
+   "wood-w-chef",
+   "wood-blank"
+  ]
+ },
+ {
+  "key": "tee",
+  "ar": "تيشيرت",
+  "en": "T-shirt",
+  "it": [
+   "التيشيرت",
+   "T-shirt"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "راجع اللون والمقاس قبل ما تضيفه.",
+   "en": "Check the colour and size before you add it."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": true,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#EADFC8",
+      "ar": "بيج",
+      "en": "Beige"
+     },
+     {
+      "value": "#1C1B1A",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#1F2A44",
+      "ar": "كحلي",
+      "en": "Navy"
+     },
+     {
+      "value": "#005642",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#6E1526",
+      "ar": "نبيتي",
+      "en": "Burgundy"
+     }
+    ]
+   },
+   {
+    "key": "who",
+    "ar": "لمين؟",
+    "en": "Who is it for?",
+    "choices": [
+     {
+      "value": "m",
+      "ar": "رجالي",
+      "en": "Men"
+     },
+     {
+      "value": "w",
+      "ar": "حريمي",
+      "en": "Women"
+     },
+     {
+      "value": "k",
+      "ar": "أطفال",
+      "en": "Kids"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "المقاس",
+    "en": "Size",
+    "by": "who",
+    "choicesBy": {
+     "m": [
+      {
+       "value": "S",
+       "ar": "S",
+       "en": "S"
+      },
+      {
+       "value": "M",
+       "ar": "M",
+       "en": "M"
+      },
+      {
+       "value": "L",
+       "ar": "L",
+       "en": "L"
+      },
+      {
+       "value": "XL",
+       "ar": "XL",
+       "en": "XL"
+      },
+      {
+       "value": "XXL",
+       "ar": "XXL",
+       "en": "XXL"
+      }
+     ],
+     "w": [
+      {
+       "value": "S",
+       "ar": "S",
+       "en": "S"
+      },
+      {
+       "value": "M",
+       "ar": "M",
+       "en": "M"
+      },
+      {
+       "value": "L",
+       "ar": "L",
+       "en": "L"
+      },
+      {
+       "value": "XL",
+       "ar": "XL",
+       "en": "XL"
+      }
+     ],
+     "k": [
+      {
+       "value": "4",
+       "ar": "4",
+       "en": "4"
+      },
+      {
+       "value": "6",
+       "ar": "6",
+       "en": "6"
+      },
+      {
+       "value": "8",
+       "ar": "8",
+       "en": "8"
+      },
+      {
+       "value": "10",
+       "ar": "10",
+       "en": "10"
+      },
+      {
+       "value": "12",
+       "ar": "12",
+       "en": "12"
+      }
+     ]
+    }
+   },
+   {
+    "key": "back",
+    "ar": "الطباعة فين؟",
+    "en": "Where do we print?",
+    "check": {
+     "ar": "الضهر كمان",
+     "en": "The back too"
+    },
+    "add": 90
+   }
+  ],
+  "opts": {
+   "color": "#FFFFFF",
+   "who": "m",
+   "size": "L",
+   "back": false
+  },
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الصدر",
+    "en": "Front",
+    "w": 281.25,
+    "h": 359.38,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "Back",
+    "w": 281.25,
+    "h": 359.38,
+    "clip": "rect",
+    "first": "blank",
+    "opt": "back",
+    "optValue": "1",
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "tee-t-photo",
+   "tee-t-number",
+   "tee-t-nile",
+   "tee-t-two",
+   "tee-t-moon",
+   "tee-t-dad",
+   "tee-t-word",
+   "tee-blank"
+  ]
+ },
+ {
+  "key": "cush",
+  "ar": "خداديّة مطرّزة باسم",
+  "en": "Embroidered name cushion",
+  "it": [
+   "الخداديّة",
+   "cushion"
+  ],
+  "shape": "name",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "التطريز بيتعمل بالخيط اللي اخترته على لون القماش ده.",
+   "en": "Embroidered in the thread you chose, on this fabric."
+  },
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 12,
+  "safe": 3,
+  "dpi": 0,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": true,
+  "auto": false,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "لون القماش",
+    "en": "Fabric",
+    "choices": [
+     {
+      "value": "#EFE6D3",
+      "ar": "كتّان",
+      "en": "Linen"
+     },
+     {
+      "value": "#C9A98B",
+      "ar": "رملي",
+      "en": "Sand"
+     },
+     {
+      "value": "#005642",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#6E1526",
+      "ar": "نبيتي",
+      "en": "Burgundy"
+     },
+     {
+      "value": "#1F2A44",
+      "ar": "كحلي",
+      "en": "Navy"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#EFE6D3"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 126.67,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "cush-name"
+  ]
+ },
+ {
+  "key": "book",
+  "ar": "كتاب قصة باسم طفلك",
+  "en": "A storybook with your child in it",
+  "it": [
+   "الكتاب",
+   "book"
+  ],
+  "shape": "steps",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "قلّب الصفحات واتأكد إن الأسامي مكتوبة صح.",
+   "en": "Turn the pages and make sure the names are spelled right."
+  },
+  "tools": [],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": null,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [],
+  "templates": []
+ },
+ {
+  "key": "cal",
+  "ar": "نتيجة 2027",
+  "en": "2027 calendar",
+  "it": [
+   "النتيجة",
+   "calendar"
+  ],
+  "shape": "pages",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "قلّب على الشهور كلها قبل ما تكمّل.",
+   "en": "Look through every month before you go on."
+  },
+  "tools": [
+   "photo",
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": 13,
+  "photos": 13,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 130,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "1",
+    "ar": "يناير",
+    "en": "January",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   },
+   {
+    "side": "2",
+    "ar": "فبراير",
+    "en": "February",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 2
+   },
+   {
+    "side": "3",
+    "ar": "مارس",
+    "en": "March",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 3
+   },
+   {
+    "side": "4",
+    "ar": "أبريل",
+    "en": "April",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 4
+   },
+   {
+    "side": "5",
+    "ar": "مايو",
+    "en": "May",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 5
+   },
+   {
+    "side": "6",
+    "ar": "يونيو",
+    "en": "June",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 6
+   },
+   {
+    "side": "7",
+    "ar": "يوليو",
+    "en": "July",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 7
+   },
+   {
+    "side": "8",
+    "ar": "أغسطس",
+    "en": "August",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 8
+   },
+   {
+    "side": "9",
+    "ar": "سبتمبر",
+    "en": "September",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 9
+   },
+   {
+    "side": "10",
+    "ar": "أكتوبر",
+    "en": "October",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 10
+   },
+   {
+    "side": "11",
+    "ar": "نوفمبر",
+    "en": "November",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 11
+   },
+   {
+    "side": "12",
+    "ar": "ديسمبر",
+    "en": "December",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 12
+   }
+  ],
+  "templates": [
+   "cal-k-full",
+   "cal-k-arch",
+   "cal-k-two",
+   "cal-k-three",
+   "cal-k-round"
+  ]
+ },
+ {
+  "key": "puz",
+  "ar": "بازل من صورتك",
+  "en": "Photo jigsaw",
+  "it": [
+   "البازل",
+   "jigsaw"
+  ],
+  "shape": "photo",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الصورة هتتقطع زي الخطوط اللي باينة.",
+   "en": "The photo is cut along the lines you see."
+  },
+  "tools": [
+   "photo"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 1,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 290,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "puz-photo"
+  ]
+ },
+ {
+  "key": "white",
+  "ar": "مج أبيض",
+  "en": "White mug",
+  "it": [
+   "المج",
+   "mug"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "ألوان الطباعة ممكن تفرق سنة عن الشاشة.",
+   "en": "Printed colours may differ slightly from your screen."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": true,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "wrap",
+    "ar": "",
+    "en": "",
+    "w": 205,
+    "h": 90,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "white-party",
+   "white-number",
+   "white-arches",
+   "white-coffee",
+   "white-bloom",
+   "white-lantern",
+   "white-eid",
+   "white-grad",
+   "white-first",
+   "white-weave",
+   "white-album",
+   "white-booth",
+   "white-full",
+   "white-blank"
+  ]
+ },
+ {
+  "key": "clock",
+  "ar": "ساعة حيطة",
+  "en": "Wall clock",
+  "it": [
+   "الساعة",
+   "clock"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "العقارب والأرقام بتيجي فوق التصميم زي ما باين.",
+   "en": "The hands and numbers sit on top of the design, as shown."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 300,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "clock-ck-full",
+   "clock-ck-ring",
+   "clock-ck-name",
+   "clock-ck-sun",
+   "clock-ck-night",
+   "clock-blank"
+  ]
+ },
+ {
+  "key": "hex",
+  "ar": "بلاطة سداسية",
+  "en": "Hexagon tile",
+  "it": [
+   "البلاطة",
+   "tile"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "ألوان الطباعة ممكن تفرق سنة عن الشاشة.",
+   "en": "Printed colours may differ slightly from your screen."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 130,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 200,
+    "h": 173.13,
+    "clip": "M160 0H480L640 277L480 554H160L0 277Z",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "hex-hx-zel",
+   "hex-hx-full",
+   "hex-hx-arch",
+   "hex-hx-sun",
+   "hex-hx-kil",
+   "hex-blank"
+  ]
+ },
+ {
+  "key": "pillow",
+  "ar": "مخدة مطبوعة",
+  "en": "Printed cushion",
+  "it": [
+   "المخدة",
+   "cushion"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "ألوان الطباعة ممكن تفرق سنة عن الشاشة.",
+   "en": "Printed colours may differ slightly from your screen."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 100,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 454.55,
+    "h": 430,
+    "clip": "M0 0Q500 73 1000 0Q929 473 1000 946Q500 875 0 946Q71 473 0 0Z",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "pillow-pl-kil",
+   "pillow-pl-full",
+   "pillow-pl-grid",
+   "pillow-pl-bloom",
+   "pillow-pl-zel",
+   "pillow-pl-heart",
+   "pillow-pl-moon",
+   "pillow-blank"
+  ]
+ },
+ {
+  "key": "tray",
+  "ar": "صينية خشب",
+  "en": "Wooden tray",
+  "it": [
+   "الصينية",
+   "tray"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الرسمة بتتطبع على أرضية الصينية، والإطار خشب زي ما هو.",
+   "en": "The print covers the tray’s base; the frame stays wood."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 386.67,
+    "h": 233.33,
+    "clip": "M40 0H1120Q1160 0 1160 40V660Q1160 700 1120 700H40Q0 700 0 660V40Q0 0 40 0Z",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "tray-tr-zel",
+   "tray-tr-kil",
+   "tray-tr-arch",
+   "tray-tr-sun",
+   "tray-tr-bloom",
+   "tray-tr-full",
+   "tray-blank"
+  ]
+ },
+ {
+  "key": "apron",
+  "ar": "مريلة مطبخ",
+  "en": "Kitchen apron",
+  "it": [
+   "المريلة",
+   "apron"
+  ],
+  "shape": "full",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "ألوان الطباعة ممكن تفرق سنة عن الشاشة.",
+   "en": "Printed colours may differ slightly from your screen."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": true,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 220,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "apron-ap-chef",
+   "apron-ap-two",
+   "apron-ap-heart",
+   "apron-ap-bloom",
+   "apron-ap-word",
+   "apron-blank"
+  ]
+ },
+ {
+  "key": "glass",
+  "ar": "كوبايتين محفورين",
+  "en": "Two etched glasses",
+  "it": [
+   "الكوبايات",
+   "glasses"
+  ],
+  "shape": "pieces",
+  "print": "engrave",
+  "ink": "#FBF4EC",
+  "inkNote": {
+   "ar": "الحفر على الزجاج لونه أبيض مصنفر، فمفيش اختيار لون.",
+   "en": "Etched glass is frosted white, so there is no colour to pick."
+  },
+  "note": {
+   "ar": "كل كوباية بتتحفر بتصميمها زي ما باين هنا.",
+   "en": "Each glass is etched with its own design, as shown."
+  },
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": true,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": "set",
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": true,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "1",
+    "ar": "كوباية 1",
+    "en": "Glass 1",
+    "w": 110,
+    "h": 80,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "2",
+    "ar": "كوباية 2",
+    "en": "Glass 2",
+    "w": 110,
+    "h": 80,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "glass-gl-sprig",
+   "glass-gl-frame",
+   "glass-gl-heart",
+   "glass-gl-kilim",
+   "glass-gl-word"
+  ]
+ },
+ {
+  "key": "card",
+  "ar": "كارت بأربع وشوش",
+  "en": "Greeting card",
+  "it": [
+   "الكارت",
+   "card"
+  ],
+  "shape": "pieces",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "قلّب على الوشوش الأربعة قبل ما تكمّل.",
+   "en": "Look at all four faces before you go on."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الوش",
+    "en": "Front",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": "cd-bloom",
+    "opt": null,
+    "optValue": null,
+    "kind": "front",
+    "position": 0
+   },
+   {
+    "side": "right",
+    "ar": "جوه يمين",
+    "en": "Inside right",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": "cd-msg",
+    "opt": null,
+    "optValue": null,
+    "kind": "in",
+    "position": 1
+   },
+   {
+    "side": "left",
+    "ar": "جوه شمال",
+    "en": "Inside left",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": "cd-pic",
+    "opt": null,
+    "optValue": null,
+    "kind": "in",
+    "position": 2
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "Back",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": "cd-from",
+    "opt": null,
+    "optValue": null,
+    "kind": "in",
+    "position": 3
+   }
+  ],
+  "templates": [
+   "card-cd-bloom",
+   "card-cd-arch",
+   "card-cd-moon",
+   "card-cd-heart",
+   "card-cd-word",
+   "card-cd-msg",
+   "card-cd-pic",
+   "card-cd-from",
+   "card-blank"
+  ]
+ },
+ {
+  "key": "key",
+  "ar": "ميدالية وشين",
+  "en": "Two-sided key ring",
+  "it": [
+   "الميدالية",
+   "key ring"
+  ],
+  "shape": "pieces",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الميدالية صغيرة، فالكلام القليل بيبان أحسن.",
+   "en": "It is small, so fewer words read better."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الوش",
+    "en": "Front",
+    "w": 50,
+    "h": 30,
+    "clip": "M46 0H554Q600 0 600 46V314Q600 360 554 360H46Q0 360 0 314V46Q0 0 46 0Z",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "Back",
+    "w": 50,
+    "h": 30,
+    "clip": "M46 0H554Q600 0 600 46V314Q600 360 554 360H46Q0 360 0 314V46Q0 0 46 0Z",
+    "first": "ky-name",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "key-ky-full",
+   "key-ky-name",
+   "key-ky-zel",
+   "key-ky-heart",
+   "key-blank"
+  ]
+ },
+ {
+  "key": "box",
+  "ar": "علبة هدايا",
+  "en": "Gift box",
+  "it": [
+   "العلبة",
+   "box"
+  ],
+  "shape": "pieces",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "العلبة بتتطبع من برّه ومن جوه الغطا.",
+   "en": "Printed on the lid and inside it."
+  },
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 130,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "lid",
+    "ar": "برّه",
+    "en": "Outside",
+    "w": 250,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "in",
+    "ar": "جوه",
+    "en": "Inside",
+    "w": 250,
+    "h": 175,
+    "clip": "rect",
+    "first": "bx-msg",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "box-bx-kil",
+   "box-bx-zel",
+   "box-bx-bloom",
+   "box-bx-two",
+   "box-bx-full",
+   "box-bx-msg",
+   "box-blank"
+  ]
+ },
+ {
+  "key": "nb",
+  "ar": "نوت بوك جلد",
+  "en": "Leather notebook",
+  "it": [
+   "النوت بوك",
+   "notebook"
+  ],
+  "shape": "engrave",
+  "print": "engrave",
+  "ink": "#EBC674",
+  "inkNote": {
+   "ar": "الختم على الجلد دهبي، فمفيش اختيار لون.",
+   "en": "The stamp on leather is gold, so there is no colour to pick."
+  },
+  "note": {
+   "ar": "الجلد طبيعي، فممكن يبان فيه علامات بسيطة.",
+   "en": "The leather is natural, so small marks may show."
+  },
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": true,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 141.18,
+    "h": 211.76,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "nb-nb-sprig",
+   "nb-nb-frame",
+   "nb-nb-heart",
+   "nb-nb-kilim",
+   "nb-nb-word"
+  ]
+ },
+ {
+  "key": "pen",
+  "ar": "قلم محفور",
+  "en": "Engraved pen",
+  "it": [
+   "القلم",
+   "pen"
+  ],
+  "shape": "engrave",
+  "print": "engrave",
+  "ink": "#F4DDA4",
+  "inkNote": {
+   "ar": "الحفر على القلم دهبي، فمفيش اختيار لون.",
+   "en": "Engraving on the pen is gold, so there is no colour to pick."
+  },
+  "note": {
+   "ar": "مساحة القلم رفيعة، فالأحسن اسم قصير.",
+   "en": "The pen is slim, so a short name works best."
+  },
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 150,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": true,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 60.8,
+    "h": 5.12,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "pen-pn-name",
+   "pen-pn-star",
+   "pen-pn-heart",
+   "pen-pn-grad"
+  ]
+ },
+ {
+  "key": "hood",
+  "ar": "هودي",
+  "en": "Hoodie",
+  "it": [
+   "الهودي",
+   "hoodie"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "راجع اللون والمقاس قبل ما تضيفه.",
+   "en": "Check the colour and size before you add it."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": true,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#EADFC8",
+      "ar": "بيج",
+      "en": "Beige"
+     },
+     {
+      "value": "#1C1B1A",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#1F2A44",
+      "ar": "كحلي",
+      "en": "Navy"
+     },
+     {
+      "value": "#005642",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#6E1526",
+      "ar": "نبيتي",
+      "en": "Burgundy"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "المقاس",
+    "en": "Size",
+    "choices": [
+     {
+      "value": "S",
+      "ar": "S",
+      "en": "S"
+     },
+     {
+      "value": "M",
+      "ar": "M",
+      "en": "M"
+     },
+     {
+      "value": "L",
+      "ar": "L",
+      "en": "L"
+     },
+     {
+      "value": "XL",
+      "ar": "XL",
+      "en": "XL"
+     },
+     {
+      "value": "XXL",
+      "ar": "XXL",
+      "en": "XXL"
+     }
+    ]
+   },
+   {
+    "key": "back",
+    "ar": "الطباعة فين؟",
+    "en": "Where do we print?",
+    "check": {
+     "ar": "الضهر كمان",
+     "en": "The back too"
+    },
+    "add": 110
+   }
+  ],
+  "opts": {
+   "color": "#1F2A44",
+   "size": "L",
+   "back": false
+  },
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الصدر",
+    "en": "Front",
+    "w": 281.25,
+    "h": 200,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "Back",
+    "w": 281.25,
+    "h": 306.25,
+    "clip": "rect",
+    "first": "blank",
+    "opt": "back",
+    "optValue": "1",
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "hood-hd-arch",
+   "hood-hd-word",
+   "hood-hd-moon",
+   "hood-hd-two",
+   "hood-hd-num",
+   "hood-hd-heart",
+   "hood-blank"
+  ]
+ },
+ {
+  "key": "cap",
+  "ar": "كاب",
+  "en": "Cap",
+  "it": [
+   "الكاب",
+   "cap"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "راجع اللون قبل ما تضيفه.",
+   "en": "Check the colour before you add it."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": true,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#EADFC8",
+      "ar": "بيج",
+      "en": "Beige"
+     },
+     {
+      "value": "#1C1B1A",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#1F2A44",
+      "ar": "كحلي",
+      "en": "Navy"
+     },
+     {
+      "value": "#005642",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#6E1526",
+      "ar": "نبيتي",
+      "en": "Burgundy"
+     }
+    ]
+   },
+   {
+    "key": "fit",
+    "ar": "لمين؟",
+    "en": "Who is it for?",
+    "choices": [
+     {
+      "value": "a",
+      "ar": "كبار",
+      "en": "Adults"
+     },
+     {
+      "value": "k",
+      "ar": "أطفال",
+      "en": "Kids"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#005642",
+   "fit": "a"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 125,
+    "h": 65,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "cap-cp-word",
+   "cap-cp-moon",
+   "cap-cp-kil",
+   "cap-cp-heart",
+   "cap-blank"
+  ]
+ },
+ {
+  "key": "tote",
+  "ar": "شنطة قماش",
+  "en": "Tote bag",
+  "it": [
+   "الشنطة",
+   "bag"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "راجع لون القماش قبل ما تضيفها.",
+   "en": "Check the fabric colour before you add it."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": true,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "لون القماش",
+    "en": "Fabric",
+    "choices": [
+     {
+      "value": "#EFE6D3",
+      "ar": "خام",
+      "en": "Natural"
+     },
+     {
+      "value": "#1C1B1A",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#005642",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#6E1526",
+      "ar": "نبيتي",
+      "en": "Burgundy"
+     }
+    ]
+   },
+   {
+    "key": "back",
+    "ar": "الطباعة فين؟",
+    "en": "Where do we print?",
+    "check": {
+     "ar": "الضهر كمان",
+     "en": "The back too"
+    },
+    "add": 60
+   }
+  ],
+  "opts": {
+   "color": "#EFE6D3",
+   "back": false
+  },
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الوش",
+    "en": "Front",
+    "w": 333.33,
+    "h": 333.33,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "Back",
+    "w": 333.33,
+    "h": 333.33,
+    "clip": "rect",
+    "first": "blank",
+    "opt": "back",
+    "optValue": "1",
+    "kind": null,
+    "position": 1
+   }
+  ],
+  "templates": [
+   "tote-tt-bloom",
+   "tote-tt-word",
+   "tote-tt-kil",
+   "tote-tt-arch",
+   "tote-tt-moon",
+   "tote-tt-two",
+   "tote-blank"
+  ]
+ },
+ {
+  "key": "baby",
+  "ar": "بودي بيبي",
+  "en": "Baby bodysuit",
+  "it": [
+   "البودي",
+   "bodysuit"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "راجع اللون والمقاس قبل ما تضيفه.",
+   "en": "Check the colour and size before you add it."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": true,
+  "frame": true,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#F6D9D5",
+      "ar": "وردي",
+      "en": "Pink"
+     },
+     {
+      "value": "#CFE3EA",
+      "ar": "سماوي",
+      "en": "Sky"
+     },
+     {
+      "value": "#EADFC8",
+      "ar": "بيج",
+      "en": "Beige"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "السن بالشهور",
+    "en": "Age in months",
+    "choices": [
+     {
+      "value": "0",
+      "ar": "0-3",
+      "en": "0-3"
+     },
+     {
+      "value": "3",
+      "ar": "3-6",
+      "en": "3-6"
+     },
+     {
+      "value": "6",
+      "ar": "6-12",
+      "en": "6-12"
+     },
+     {
+      "value": "12",
+      "ar": "12-18",
+      "en": "12-18"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#FFFFFF",
+   "size": "3"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 200,
+    "h": 185,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "baby-bb-rain",
+   "baby-bb-moon",
+   "baby-bb-heart",
+   "baby-bb-word",
+   "baby-bb-arch",
+   "baby-blank"
+  ]
+ },
+ {
+  "key": "canvas",
+  "ar": "لوحة كانفاس",
+  "en": "Photo canvas",
+  "it": [
+   "اللوحة",
+   "canvas"
+  ],
+  "shape": "options",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الأطراف بتتني حوالين الإطار، فسيب الكلام بعيد عن الحافة.",
+   "en": "The edges fold round the frame, so keep words away from them."
+  },
+  "tools": [
+   "item",
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 90,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [
+   {
+    "key": "dir",
+    "ar": "الاتجاه",
+    "en": "Direction",
+    "choices": [
+     {
+      "value": "p",
+      "ar": "طولي",
+      "en": "Portrait"
+     },
+     {
+      "value": "l",
+      "ar": "عرضي",
+      "en": "Landscape"
+     },
+     {
+      "value": "q",
+      "ar": "مربع",
+      "en": "Square"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "المقاس بالسنتي",
+    "en": "Size in cm",
+    "by": "dir",
+    "choicesBy": {
+     "p": [
+      {
+       "value": "s",
+       "ar": "30×40",
+       "en": "30×40"
+      },
+      {
+       "value": "m",
+       "ar": "50×70",
+       "en": "50×70",
+       "price": 180
+      },
+      {
+       "value": "b",
+       "ar": "70×100",
+       "en": "70×100",
+       "price": 420
+      }
+     ],
+     "l": [
+      {
+       "value": "s",
+       "ar": "40×30",
+       "en": "40×30"
+      },
+      {
+       "value": "m",
+       "ar": "70×50",
+       "en": "70×50",
+       "price": 180
+      },
+      {
+       "value": "b",
+       "ar": "100×70",
+       "en": "100×70",
+       "price": 420
+      }
+     ],
+     "q": [
+      {
+       "value": "s",
+       "ar": "30×30",
+       "en": "30×30"
+      },
+      {
+       "value": "m",
+       "ar": "50×50",
+       "en": "50×50",
+       "price": 170
+      },
+      {
+       "value": "b",
+       "ar": "80×80",
+       "en": "80×80",
+       "price": 390
+      }
+     ]
+    }
+   }
+  ],
+  "opts": {
+   "dir": "p",
+   "size": "s"
+  },
+  "areas": [
+   {
+    "side": "p",
+    "ar": "اللوحة",
+    "en": "Canvas",
+    "w": 304.35,
+    "h": 408.7,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "l",
+    "ar": "اللوحة",
+    "en": "Canvas",
+    "w": 434.78,
+    "h": 313.04,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   },
+   {
+    "side": "q",
+    "ar": "اللوحة",
+    "en": "Canvas",
+    "w": 373.91,
+    "h": 373.91,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 2
+   }
+  ],
+  "templates": [
+   "canvas-cv-full",
+   "canvas-cv-grid",
+   "canvas-cv-arch",
+   "canvas-cv-two",
+   "canvas-cv-moon",
+   "canvas-cv-zel",
+   "canvas-blank"
+  ]
+ },
+ {
+  "key": "neck",
+  "ar": "سلسلة بحرف",
+  "en": "Initial necklace",
+  "it": [
+   "السلسلة",
+   "necklace"
+  ],
+  "shape": "name",
+  "print": "engrave",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الحرف بيتحفر على القلب باللون اللي اخترته.",
+   "en": "The letter is engraved on the heart, in the metal you chose."
+  },
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 2,
+  "safe": 3,
+  "dpi": 0,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "المعدن",
+    "en": "Metal",
+    "choices": [
+     {
+      "value": "#D9B25F",
+      "ar": "دهبي",
+      "en": "Gold"
+     },
+     {
+      "value": "#BFC2C8",
+      "ar": "فضي",
+      "en": "Silver"
+     },
+     {
+      "value": "#D9A08C",
+      "ar": "روز",
+      "en": "Rose"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#D9B25F"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 12.5,
+    "h": 9.5,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "neck-name"
+  ]
+ },
+ {
+  "key": "brace",
+  "ar": "أسورة جلد باسم",
+  "en": "Leather name bracelet",
+  "it": [
+   "الأسورة",
+   "bracelet"
+  ],
+  "shape": "name",
+  "print": "engrave",
+  "ink": "#37332B",
+  "inkNote": null,
+  "note": {
+   "ar": "الاسم بيتحفر على لوحة المعدن.",
+   "en": "The name is engraved on the metal plate."
+  },
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 10,
+  "safe": 3,
+  "dpi": 0,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "لون الجلد",
+    "en": "Leather",
+    "choices": [
+     {
+      "value": "#7A4526",
+      "ar": "بني",
+      "en": "Brown"
+     },
+     {
+      "value": "#2A2622",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#B98550",
+      "ar": "جملي",
+      "en": "Camel"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#7A4526"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 44,
+    "h": 9.6,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "brace-name"
+  ]
+ },
+ {
+  "key": "pack",
+  "ar": "شنطة ضهر أطفال",
+  "en": "Kids’ backpack",
+  "it": [
+   "الشنطة",
+   "backpack"
+  ],
+  "shape": "name",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الاسم بيتطرّز بالخيط اللي اخترته.",
+   "en": "The name is embroidered in the thread you chose."
+  },
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 10,
+  "safe": 3,
+  "dpi": 0,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": true,
+  "auto": false,
+  "frame": false,
+  "fields": [
+   {
+    "key": "color",
+    "ar": "لون الشنطة",
+    "en": "Bag colour",
+    "choices": [
+     {
+      "value": "#D9B28C",
+      "ar": "بيج",
+      "en": "Beige"
+     },
+     {
+      "value": "#E3B7B0",
+      "ar": "وردي",
+      "en": "Pink"
+     },
+     {
+      "value": "#A9C3C9",
+      "ar": "سماوي",
+      "en": "Sky"
+     },
+     {
+      "value": "#B9AE9A",
+      "ar": "رمادي",
+      "en": "Grey"
+     }
+    ]
+   }
+  ],
+  "opts": {
+   "color": "#D9B28C"
+  },
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 100,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "pack-name"
+  ]
+ },
+ {
+  "key": "choc",
+  "ar": "علبة شوكولاتة باسم",
+  "en": "Named chocolate box",
+  "it": [
+   "العلبة",
+   "box"
+  ],
+  "shape": "steps",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "اتأكد إن الاسم والرسالة مكتوبين صح.",
+   "en": "Make sure the name and message are spelled right."
+  },
+  "tools": [],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": null,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [],
+  "templates": []
+ },
+ {
+  "key": "desk",
+  "ar": "نتيجة مكتب 2027",
+  "en": "2027 desk calendar",
+  "it": [
+   "النتيجة",
+   "calendar"
+  ],
+  "shape": "pages",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "قلّب على الشهور كلها قبل ما تكمّل.",
+   "en": "Look through every month before you go on."
+  },
+  "tools": [
+   "photo",
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": 13,
+  "photos": 13,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 130,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "1",
+    "ar": "يناير",
+    "en": "January",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   },
+   {
+    "side": "2",
+    "ar": "فبراير",
+    "en": "February",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 2
+   },
+   {
+    "side": "3",
+    "ar": "مارس",
+    "en": "March",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 3
+   },
+   {
+    "side": "4",
+    "ar": "أبريل",
+    "en": "April",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 4
+   },
+   {
+    "side": "5",
+    "ar": "مايو",
+    "en": "May",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 5
+   },
+   {
+    "side": "6",
+    "ar": "يونيو",
+    "en": "June",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 6
+   },
+   {
+    "side": "7",
+    "ar": "يوليو",
+    "en": "July",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 7
+   },
+   {
+    "side": "8",
+    "ar": "أغسطس",
+    "en": "August",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 8
+   },
+   {
+    "side": "9",
+    "ar": "سبتمبر",
+    "en": "September",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 9
+   },
+   {
+    "side": "10",
+    "ar": "أكتوبر",
+    "en": "October",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 10
+   },
+   {
+    "side": "11",
+    "ar": "نوفمبر",
+    "en": "November",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 11
+   },
+   {
+    "side": "12",
+    "ar": "ديسمبر",
+    "en": "December",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 12
+   }
+  ],
+  "templates": [
+   "desk-ph-full",
+   "desk-ph-arch",
+   "desk-ph-two",
+   "desk-ph-three",
+   "desk-ph-grid",
+   "desk-ph-round"
+  ]
+ },
+ {
+  "key": "doll",
+  "ar": "دبدوب بصورتك",
+  "en": "Teddy with your photo",
+  "it": [
+   "الدبدوب",
+   "teddy"
+  ],
+  "shape": "photo",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "الصورة بتتطبع على تيشيرت الدبدوب.",
+   "en": "The photo is printed on the teddy’s T-shirt."
+  },
+  "tools": [
+   "photo"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 1,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 150,
+    "h": 150,
+    "clip": "circle",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "doll-photo"
+  ]
+ },
+ {
+  "key": "memo",
+  "ar": "لعبة الذاكرة",
+  "en": "Memory game",
+  "it": [
+   "اللعبة",
+   "game"
+  ],
+  "shape": "photo",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "كل صورة بتتطبع على كارتين عشان تلاقي الزوج.",
+   "en": "Each photo is printed on two cards, so there is a pair to find."
+  },
+  "tools": [
+   "photo"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": 1,
+  "photos": 1,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": true,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "top",
+    "ar": "",
+    "en": "",
+    "w": 224,
+    "h": 168,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   }
+  ],
+  "templates": [
+   "memo-photo"
+  ]
+ },
+ {
+  "key": "album",
+  "ar": "ألبوم صور",
+  "en": "Photo album",
+  "it": [
+   "الألبوم",
+   "album"
+  ],
+  "shape": "album",
+  "print": "print",
+  "ink": null,
+  "inkNote": null,
+  "note": {
+   "ar": "قلّب على الصفحات كلها قبل ما تكمّل.",
+   "en": "Turn every page before you go on."
+  },
+  "tools": [
+   "photo",
+   "tpl",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": 20,
+  "pages": 11,
+  "photos": 20,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 120,
+  "mug": false,
+  "look": null,
+  "lock": false,
+  "stitch": false,
+  "auto": false,
+  "frame": false,
+  "fields": [],
+  "opts": {},
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "al-cover",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 0
+   },
+   {
+    "side": "1",
+    "ar": "صفحة 1",
+    "en": "Page 1",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-two",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 1
+   },
+   {
+    "side": "2",
+    "ar": "صفحة 2",
+    "en": "Page 2",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-full",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 2
+   },
+   {
+    "side": "3",
+    "ar": "صفحة 3",
+    "en": "Page 3",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-grid",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 3
+   },
+   {
+    "side": "4",
+    "ar": "صفحة 4",
+    "en": "Page 4",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-arch",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 4
+   },
+   {
+    "side": "5",
+    "ar": "صفحة 5",
+    "en": "Page 5",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-three",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 5
+   },
+   {
+    "side": "6",
+    "ar": "صفحة 6",
+    "en": "Page 6",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-full",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 6
+   },
+   {
+    "side": "7",
+    "ar": "صفحة 7",
+    "en": "Page 7",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-two",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 7
+   },
+   {
+    "side": "8",
+    "ar": "صفحة 8",
+    "en": "Page 8",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-round",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 8
+   },
+   {
+    "side": "9",
+    "ar": "صفحة 9",
+    "en": "Page 9",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-three",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 9
+   },
+   {
+    "side": "10",
+    "ar": "صفحة 10",
+    "en": "Page 10",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": "ph-full",
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "position": 10
+   }
+  ],
+  "templates": [
+   "album-al-cover",
+   "album-ph-full",
+   "album-ph-arch",
+   "album-ph-two",
+   "album-ph-three",
+   "album-ph-grid",
+   "album-ph-round",
+   "album-al-word"
+  ]
+ }
+]

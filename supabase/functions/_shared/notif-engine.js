@@ -73,7 +73,9 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor, 
       // the same items for all of them — «الفريق كله يشوف نفس الصورة»
       // Safwat 27 Dec (his voice — «خلاص خليه ياخد اللي يخصه بس»): a «تقرير دور» (scope 'role') gives the whole role's scope to the
       // members who see that page in full (F) only; a member whose permission is partial (P) still gets what names him, never the role's all
-      const whole = elPerm ? permOf(m, roles, elPerm) === 'F' : (forceWhole === true ? true : (m.role_id === 'admin' || !Array.isArray(e.users)));
+      // security review 27 Dec: a role scope never widens an item that names its own people (`e.users`) — only the admin, or a
+      // page permission F on the element, reads past that list; `forceWhole` (kept in the signature) widens nothing by itself
+      const whole = elPerm ? permOf(m, roles, elPerm) === 'F' : (m.role_id === 'admin' || !Array.isArray(e.users));
       // `only`: the named members (and the admin) and no one else — a request reaches the team it is for and its opener, not every
       // member who may read all the requests
       if (e.only ? !(m.role_id === 'admin' || (e.users || []).includes(m.id)) : Array.isArray(e.users) ? !(whole || e.users.includes(m.id)) : !whole) continue;

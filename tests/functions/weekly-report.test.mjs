@@ -109,3 +109,18 @@ test('the channels: a report\'s message is the report itself — the long shape 
   const [a] = outboundPlan({ rules: [RULE], inserts: [alert], gates: { email: true } });
   assert.equal(a.report, undefined); assert.equal(a.short, undefined); assert.equal(a.title, 'متأخر — IB-1');
 });
+
+// security review 27 Dec (two findings on 0320)
+import { writePlan } from '../../supabase/functions/_shared/notif-engine.js';
+test('security review: a role scope never hands a member an item that names other people (element with no page permission)', () => {
+  const rule = { ...RULE, element: 'agents', roles: ['cs'], scope: 'role' };
+  const ents = [{ id: 'a1', name: 'تنبيه لسامي بس', users: ['u3'] }];
+  const plan = writePlan({ rule, ents, existing: [], members: MEMBERS, roles: ROLES, now: new Date('2026-12-27T10:00:00Z'), lineFor: (e) => e.name, whole: true });
+  const to = plan.inserts.map((r) => r.user_id).filter(Boolean);
+  assert.ok(!to.includes('u2'), 'منة does not get سامي\'s item through «الدور كله»');
+});
+test('security review: a phone in Arabic-Indic digits never reaches the report text', () => {
+  const out = reportText({ rule: { name: 'تقرير', empty: 'line' }, items: [{ name: 'العميل ٠١٠١٢٣٤٥٦٧٨', ref: 'x', line: 'اتصل على ٠١٠١٢٣٤٥٦٧٨', entity: 'orders' }], n: 1, from: '2026-12-20', to: '2026-12-26' });
+  const text = typeof out === 'string' ? out : JSON.stringify(out);
+  assert.ok(!/01012345678|٠١٠١٢٣٤٥٦٧٨/.test(text), text);
+});

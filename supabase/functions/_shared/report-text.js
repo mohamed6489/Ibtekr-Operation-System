@@ -18,7 +18,9 @@ export const LINES_PER_PART = 3;   // three lines a group, then «وكمان N»
 // numbers («IB-181668 181669» → «IB-»). Egyptian phone shapes only: 010/011/012/015 + 8 digits, with or without +20 / 0020 and
 // with the usual spaces or hyphens between the groups.
 const PHONE = /(?:\+|00)?20[\s-]?1[0125](?:[\s-]?\d){8}|0?1[0125](?:[\s-]?\d){8}/g;
-const noPhone = (s) => String(s ?? '').replace(PHONE, '').replace(/\s+/g, ' ').trim();
+// security review 27 Dec: Arabic-Indic / Persian digits read as ASCII first, so «٠١٠١٢٣٤٥٦٧٨» is caught like «01012345678»
+const asciiDigits = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+const noPhone = (s) => asciiDigits(s).replace(PHONE, '').replace(/\s+/g, ' ').trim();
 const clean = (s, max) => noPhone(String(s ?? '').replace(/[<>]/g, '')).slice(0, max);
 
 const AR_MONTH = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];

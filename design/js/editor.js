@@ -700,9 +700,10 @@ export function mount(host, o) {
     })));
     body.append(fontRow);
     body.append(sizeGroup(sel));
+    // engraving is one burnt colour on the whole product: the customer is not offered a palette the maker cannot print. «اسم بس»
+    // (the cushion, the chain, the bracelet, the pack) never had that line — its screen is one field and a font — so it keeps none
     const ink = config.shape && config.shape.ink;
-    body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }),
-      // engraving is one burnt colour on the whole product: the customer is not offered a palette the maker cannot print
+    if (!single) body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }),
       ink ? el('div', { class: 'ink' }, el('i', { style: `background:${ink}` }), el('span', { text: T('oneInk') }))
         : colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
     // «ترتيب السطور» is the prototype's own box for words of more than one line: on a single line there is nothing to line up, and

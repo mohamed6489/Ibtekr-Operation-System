@@ -285,3 +285,30 @@ test('P3-fix1 (point 13): the calendar, the jigsaw, the memory game and the albu
   const memo = mine('memo')[0];
   assert.equal((memo.elements || []).filter((e) => e.k === 'frame').length, 12, 'the memory game has twelve cards');
 });
+
+// P3-fix1, point 22: every product with more than one area names each area in both languages, and the English name holds no Arabic
+// letter. A product with a single area has no name in the page at all, so it has none here either.
+test('P3-fix1 (point 22): every face of a multi-area product has an Arabic and an English name, and the English has no Arabic in it', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const arabic = /[\u0600-\u06FF]/;
+  for (const p of products) {
+    if (p.areas.length <= 1) {
+      for (const a of p.areas) assert.ok(!a.en || !arabic.test(a.en), p.key + ': a single area carries no Arabic English name');
+      continue;
+    }
+    for (const a of p.areas) {
+      assert.ok(a.ar && a.ar.trim(), `${p.key} ${a.side}: has an Arabic name`);
+      assert.ok(a.en && a.en.trim(), `${p.key} ${a.side}: has an English name`);
+      assert.ok(!arabic.test(a.en), `${p.key} ${a.side}: its English name «${a.en}» holds no Arabic letters`);
+    }
+  }
+  // the names the review gave by hand, from the page's own areas
+  const areas = (k) => Object.fromEntries(products.find((p) => p.key === k).areas.map((a) => [a.side, [a.ar, a.en]]));
+  assert.deepEqual(areas('card'), { front: ['الوش', 'Front'], right: ['جوه يمين', 'Inside right'], left: ['جوه شمال', 'Inside left'], back: ['الضهر', 'Back'] });
+  assert.deepEqual(areas('coast')['1'], ['كوستر 1', 'Coaster 1']);
+  assert.deepEqual(areas('glass')['1'], ['كوباية 1', 'Glass 1']);
+  assert.deepEqual(areas('box'), { lid: ['برّه', 'Outside'], in: ['جوه', 'Inside'] });
+  assert.deepEqual(areas('album')['1'], ['صفحة 1', 'Page 1']);
+  assert.deepEqual(areas('cal')['1'], ['يناير', 'January']);
+  assert.deepEqual(areas('tee'), { front: ['الصدر', 'Front'], back: ['الضهر', 'Back'] });
+});

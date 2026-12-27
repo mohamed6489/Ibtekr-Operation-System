@@ -3,6 +3,7 @@ import {
   parseAssistant, assistantRequest, readTurn, toolResults, cleanAction, dataQuery, ordersData, vendorsData, customersData, ticketsData, tasksData, expensesData, salesData, summaryData, cleanAnswer,
   toolsOf, reportOf, REPORT_MAX, ASSISTANT_TURNS, Q_MAX, ANSWER_MAX, PAGES, deliveryOf, ageDays, amountsIn,
   FORMS, AI_ORDER_STATUSES, vendorData, filesData, pickVendor, fileRefOk, DATA_KINDS, CLIENT_TOOLS, CAT_PLAN_DEPTH, CAT_PLAN_MAX,
+  figuresIn, unbackedFigures, askKinds,
 } from '../../supabase/functions/_shared/ai-assistant.js';
 // The header's assistant (phase 12 T1, decision 8): the body checks, Claude's tools and request, reading a turn, the client
 // actions' cleaning and the data shaping with the member's rows — never a phone or an address.
@@ -312,4 +313,38 @@ test('plan_requests: the requests the manager split, cleaned; the team in the re
   assert.equal(cleanAction('plan_requests', { items: [] }), null);
   const p = assistantRequest({ mode: 'chat', turns: [{ role: 'user', text: 'وزّع' }], context: { page: '', tab: '', period: null, vendors: [], statuses: [] } }, { model: 'm', effort: 'low', today: '2026-11-17', people: '<team>\nخدمة العملاء: منى\n</team>' });
   assert.ok(p.system.some((b) => /خدمة العملاء: منى/.test(b.text)));
+});
+
+// the owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): the figures an answer names, the
+// Arabic-Indic digits read as Latin and a link's own digits left out; the kinds still to ask the member for
+test('figuresIn / askKinds: every figure of an answer, a link\'s digits aside; the kinds still to approve', () => {
+  assert.deepEqual(figuresIn('أوردرك 184458 الإجمالي 1,145 ج.م'), ['184458', '1145']);
+  assert.deepEqual(figuresIn('الشحن ٥٠ جنيه'), ['50'], 'Arabic-Indic digits read as Latin');
+  assert.deepEqual(figuresIn('التوصيل من ٣ ل ٥ أيام'), ['3', '5']);
+  assert.deepEqual(figuresIn('خد ٢٠٪ على المنتج'), ['20']);
+  assert.deepEqual(figuresIn('السعر 11.45 جنيه'), ['11.45'], 'a decimal stays one figure');
+  assert.deepEqual(figuresIn('شوف https://ibtekr.club/orders/184458?x=2'), [], 'a link is a link, not a figure');
+  assert.deepEqual(figuresIn('تمام، هبعتلك'), [], 'no figure at all');
+  assert.deepEqual(figuresIn(''), []);
+  assert.deepEqual(figuresIn(null), []);
+  // what is left to ask for: the assistant's own kinds (its row's sees + its own), minus what the member already approved
+  assert.deepEqual(askKinds(['inventory'], [], []), ['inventory']);
+  assert.deepEqual(askKinds(['inventory', 'orders'], ['inventory'], []), ['orders']);
+  assert.deepEqual(askKinds(['inventory'], ['inventory'], []), [], 'nothing left to ask');
+  assert.deepEqual(askKinds(['ads'], [], ['ads']), ['ads'], 'the buyer\'s own kind is asked for like the row\'s');
+  assert.deepEqual(askKinds(['inventory', 'phone'], ['inventory'], ['ads']), [], 'a kind the system does not know is never asked for');
+});
+
+// the owner 26 Dec (his answer to question 2): a figure the member typed is his only as a name — an order or a tracking number — never as a
+// price, an amount or a date; every other figure the data does not stand on is returned and the answer is refused
+test('unbackedFigures: his own number as a name passes, the same number as a price does not', () => {
+  assert.deepEqual(unbackedFigures('أوردرك 184458 لسه في التصنيع', 'أوردر 184458 اتشحن؟'), [], 'his order number, named by «أوردر»');
+  assert.deepEqual(unbackedFigures('رقم التتبع 1234567890 اتسجل', 'تتبع 1234567890'), [], 'a tracking number');
+  assert.deepEqual(unbackedFigures('أوردرك ١٨٤٤٥٨ لسه في التصنيع', 'أوردر ١٨٤٤٥٨ اتشحن؟'), [], 'Arabic-Indic digits read the same');
+  assert.deepEqual(unbackedFigures('الشحن 90 جنيه', 'الشحن 90؟'), ['90'], 'his own number as a price is not data');
+  assert.deepEqual(unbackedFigures('أوردر 184458 الإجمالي 2,180 جنيه', 'أوردر 184458 اتشحن؟'), ['2180'], 'the name passes, the price does not');
+  assert.deepEqual(unbackedFigures('أوردرك 184458 هيوصل بكره', 'أوردر 184458 اتشحن؟'), [], 'no other figure in the line');
+  assert.deepEqual(unbackedFigures('الإجمالي 1,145 جنيه', ''), ['1145'], 'nothing of his to stand on');
+  assert.deepEqual(unbackedFigures('عندك 3 قطع', 'كام قطعة؟'), ['3'], 'a count he did not give');
+  assert.deepEqual(unbackedFigures('شوف https://ibtekr.club/orders/184458', 'أوردر 184458'), [], 'a link is still not a figure');
 });

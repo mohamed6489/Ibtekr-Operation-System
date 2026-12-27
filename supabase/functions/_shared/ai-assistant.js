@@ -269,6 +269,46 @@ export function amountsIn(text) {
   return [...new Set((t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, ''))).filter((n) => Number.isFinite(n) && n > 0))];
 }
 
+/**
+ * The owner 26 Dec (the live test of the assistants, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): every figure a line names, the
+ * Arabic-Indic digits read as Latin, and a link's own digits left out (a link is a link, not a figure an answer stands on). The
+ * assistants' chat refuses an answer that names one while the message carried no block of the system's data — ai-content, agent().
+ */
+const flat = (text) => String(text ?? '')
+  .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
+  .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))
+  .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
+  .replace(/٫/g, '.').replace(/[٬,]/g, '');
+export function figuresIn(text) {
+  return [...new Set(flat(text).match(/\d+(?:\.\d+)?/g) ?? [])];
+}
+
+// the words that name a thing rather than measure it — a figure right after one of them is an identifier, not a fact
+const IDENT_WORD = 'أوردر|اوردر|طلب|رقم|بوليصة|بوليصه|تتبع|شحنة|شحنه|order|tracking|waybill|#';
+/**
+ * The owner 26 Dec (his answer to question 2 of this package): a figure the member typed himself may be answered from — but only as an
+ * identifier, an order or a tracking number («أوردر 184458», «رقم التتبع 1234…»). It never licenses a price, an amount, a delivery
+ * date or any other figure the assistant would have had to read. So the answer's figure is his when it is one of his own AND the answer
+ * places it right after the word that names it; every other figure the data does not stand on is returned here, and the answer is refused.
+ */
+const namesIt = (text, figure) => {
+  const esc = String(figure).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?:' + IDENT_WORD + ')[^\\d\\n]{0,12}' + esc + '(?!\\d)', 'i').test(flat(text));
+};
+export function unbackedFigures(text, memberText) {
+  const mine = new Set(figuresIn(memberText));
+  return figuresIn(text).filter((f) => !(mine.has(f) && namesIt(text, f)));
+}
+
+/**
+ * The kinds still to ask the member for: what the assistant reads (its registry row's `sees`, plus its own `more`), minus the kinds
+ * the member already approved for this message. `[]` = nothing left to ask, so an answer with a figure has no data to stand on.
+ */
+export const askKinds = (readable, approved, more = []) => {
+  const yes = Array.isArray(approved) ? approved : [];
+  return shareKinds(readable, more).filter((k) => !yes.includes(k));
+};
+
 // ---------------------------------------------------------------- the client actions
 
 /** A client tool call → { name, input } cleaned to what the page executes, or null when it is not one / its input is unusable. */

@@ -31,5 +31,19 @@ are fixed here, both found by that comparison:
 - No **mixed direction**: a line that mixes Latin and Arabic is not ordered here; each word is laid out on its own.
 - `tests/design/arabic-paths.test.mjs` holds the two that failed once: the first letter of a word is the rightmost, and lam + alef is
   one letter. It skips itself when python3 + fontTools + brotli are not on the machine.
-- Only **Cairo** has been tried. The other five fonts have their own files and must be checked the same way before the renderer is
-  built on this.
+- **Six fonts, three of them pass.** The same stacked comparison (live text in the page's own font above the same words as paths, same
+  size, same canvas) was run on all six with «كل سنة» and «بكرة»:
+
+  | font | result |
+  |---|---|
+  | Cairo 700 | passes — same order, same forms, same weight |
+  | Lalezar 400 | passes |
+  | Amiri 700 | passes |
+  | Aref Ruqaa 700 | **fails**: the ن of «سنة» is missing from the paths |
+  | Reem Kufi 600 | **fails**: the ن of «سنة» is missing from the paths |
+  | Marhey 600 | **fails**: the kaf of «كل» comes out with a wrong mark |
+
+  The three that fail are the three with no presentation forms in their cmap at all (Aref Ruqaa, Reem Kufi, Marhey): their joined
+  letters exist only as GSUB substitutions, and the ones they make are multiple substitutions (a body and a mark), or keyed on a
+  variant of the letter («kaf-ar.isol»), which this tool reads only partly. **The renderer must not be built on these three until they
+  are fixed** — a design in one of them would print with a missing letter.

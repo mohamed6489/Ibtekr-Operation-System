@@ -205,24 +205,38 @@ for (const [key, p] of Object.entries(P)) {
   // wide for a 60 mm page, the mug's is 1230 for 205 mm)
   const uMm = (p.areas?.[0]?.w ?? 600) / ((areas[0] && areas[0].w) || (p.areas?.[0]?.w ?? 600) / u || 1);
   const mine = [];
+  // a product whose faces are its own choices (the canvas' three directions) is drawn for each face at that face's size: one template
+  // per direction, the prototype's `make(a)` asked with the direction's own units, and each face opens on its own copy (his review of
+  // bdc1276a, design point 1). A product whose faces are the same size keeps the one drawing it had.
+  // the faces a product is drawn for: its first face, and every face a choice opens (the canvas' three directions, the hood's back).
+  // When those faces are not the same size, each gets its own copy of every template, drawn at its own size — the hood's back is a
+  // different paper from its front, and one drawing stretched over both was the review's point.
+  const faces = areas.filter((a, i) => i === 0 || a.opt);
+  const perFace = faces.length > 1 && faces.some((f) => f.w !== faces[0].w || f.h !== faces[0].h);
+  const first = faces[0];
   for (const t of p.tpl || []) {
-    const made = typeof t.make === 'function' ? t.make({ w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) }) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
+    for (const face of (perFace ? faces : [null])) {
+    const units = face ? { w: Math.round(face.w * uMm * 100) / 100, h: Math.round(face.h * uMm * 100) / 100 } : { w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) };
+    const made = typeof t.make === 'function' ? t.make(units) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
     mine.push({
-      id: `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
+      id: face && face !== first ? `${key}-${t.id}-${face.side}` : `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
       // `size` is the box the artwork was drawn in (the product's own units, 1230 × 540 for the mug), and the elements are in
       // millimetres: the page renders the drawing with this viewBox and places the elements in the area's millimetres
-      size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 },
+      size: units,
       // the occasions the product offers, on every template it has: the page's chips are the occasions a template behind them exists for
       // the page writes an occasion as `['birthday', 'عيد ميلاد', 'Birthday']` (page/art.js), a bare id, or `{ id }`
       occ: (Array.isArray(p.occ) ? p.occ : []).map((o) => (Array.isArray(o) ? String(o[0]) : (typeof o === 'string' ? o : o && o.id))).filter(Boolean),
       // the millimetres this template is drawn for, the same units as its elements (REVIEW-P3-fix1 point 1): the area's own
       // millimetres, and the elements divided by the same units-per-millimetre the drawing box uses
-      w: areas[0]?.w ?? Math.round(((p.areas?.[0]?.w ?? 600) / u) * 100) / 100,
-      h: areas[0]?.h ?? Math.round(((p.areas?.[0]?.h ?? 600) / u) * 100) / 100,
+      w: face ? face.w : (areas[0]?.w ?? Math.round(((p.areas?.[0]?.w ?? 600) / u) * 100) / 100),
+      h: face ? face.h : (areas[0]?.h ?? Math.round(((p.areas?.[0]?.h ?? 600) / u) * 100) / 100),
       bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
       elements: elementsOf(made.objs, uMm),
     });
+    }
   }
+  // a face that is not the first opens on its own copy of its template, not on the first face's drawing
+  if (perFace) for (const a of faces.slice(1)) if (a.first && a.first.startsWith(key + '-')) a.first = `${a.first}-${a.side}`;
   // the calendar's months are NOT templates (review of p3-fix1, point 2): the month's name, the year and its days are a fixed part of
   // the product's own page, drawn by the page itself (page/pics.js `M.cal`/`M.desk`). The customer gets the image slot only, so every
   // page opens on the product's first template and nothing of the month enters the document, the layers or the template list.

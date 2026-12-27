@@ -40,11 +40,13 @@ function memoryStore() {
 }
 
 // P3-fix1: the seed is built from the customer's page (page/products.js and page/range.js), not from src/data.js — so its numbers
-// are the page's own: 176 templates across 33 products (the calendar's months are the product's own sheet, drawn by the page, not
+// are the page's own: 197 templates across 33 products (the calendar's months are the product's own sheet, drawn by the page, not
 // templates — review of p3-fix1, point 2), and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
 // millimetre = 205 × 90).
-test('the page’s library is in the seed: 176 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
-  assert.equal(seedFiles.templates.length, 176);
+test('the page’s library is in the seed: 197 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  // 197: the page's own 176, plus one copy of every canvas template for each of its three directions and of every hood template for
+  // its back face — the faces are different papers, so each is drawn at its own size (his review of bdc1276a, design point 1)
+  assert.equal(seedFiles.templates.length, 197);
   assert.equal(seedFiles.occasions.length, 8);
   assert.equal(seedFiles.fonts.length, 6);
   const mug = seedFiles.products.find((p) => p.key === 'mug');
@@ -68,7 +70,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
   const second = await seed(store, seedFiles, { storeProductId: 16 });
   assert.deepEqual(second, first, 'the same run, the same counts');
   assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
-  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 176, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 197, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
   assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
   const mug = store.tables.design_products[0];
   assert.equal(mug.product_id, 16);
@@ -78,7 +80,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
 test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
   const store = memoryStore();
   const counts = await seed(store, seedFiles, {});
-  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [176, 8, 6, 0]);
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [197, 8, 6, 0]);
   assert.equal(store.tables.design_products, undefined);
 });
 

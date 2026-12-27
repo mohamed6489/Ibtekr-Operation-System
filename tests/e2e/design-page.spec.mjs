@@ -1870,3 +1870,34 @@ test('P5: the month products’ preview keeps the paper’s own proportion at 14
     }
   }
 });
+
+// his review of bdc1276a, design point 1: a product whose faces are different papers is drawn for each of them — the canvas' three
+// directions at their own sizes, and the hood's back at the back's own size (the back is a different sheet from the front).
+test('P5: the canvas is drawn per direction at its own size, and the hood’s back at the back’s', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  const canvas = seed('products.page.json').find((p) => p.key === 'canvas');
+  const hood = seed('products.page.json').find((p) => p.key === 'hood');
+  // one drawing for each direction, each the direction's own millimetres, and each direction opens on its own
+  // the first direction keeps the template's own id (its face is the first), the other two carry their own
+  const copies = (key, faces) => seed('templates.page.json').filter((t) => (t.products || []).includes(key) && (faces.some((f) => t.id.endsWith('-' + f)) || (t.id.split('-').length === 2 && t.products[0] === key)));
+  const cv = seed('templates.page.json').filter((t) => (t.products || []).includes('canvas'));
+
+  expect(cv.length).toBe(21);
+  for (const f of ['l', 'q']) expect(cv.filter((t) => t.id.endsWith('-' + f)).length).toBe(7);
+  expect(new Set(cv.map((t) => t.w + 'x' + t.h))).toEqual(new Set(['300x400', '434.78x313.04', '373.91x373.91']));
+  // the first direction opens the template's own id; the other two open their own copies
+  for (const a of canvas.areas.slice(1)) expect(a.first.endsWith('-' + a.side)).toBe(true);
+  expect(canvas.areas[0].first).toBe('canvas-cv-full');
+  // the hood's back: its own copies at 281.25 × 306.25, and the back opens on its own
+  const back = seed('templates.page.json').filter((t) => (t.products || []).includes('hood') && t.id.endsWith('-back'));
+  expect(back.length).toBe(7);
+  expect(new Set(back.map((t) => t.w + 'x' + t.h))).toEqual(new Set(['281.25x306.25']));
+  expect(hood.areas.find((a) => a.side === 'back').first.endsWith('-back')).toBe(true);
+  // and on the screen: the landscape canvas draws its own sheet, not a small portrait drawing in the middle
+  const { errors } = await openProduct(page, 'canvas', { lang: 'ar' });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${dir}/canvas-portrait-1440.png` });
+  expect(errors).toEqual([]);
+});

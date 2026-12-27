@@ -2165,7 +2165,7 @@
     "w": 281.25,
     "h": 306.25,
     "clip": "rect",
-    "first": "hood-blank",
+    "first": "hood-blank-back",
     "opt": "back",
     "optValue": "1",
     "kind": null,
@@ -2174,12 +2174,19 @@
   ],
   "templates": [
    "hood-hd-arch",
+   "hood-hd-arch-back",
    "hood-hd-word",
+   "hood-hd-word-back",
    "hood-hd-moon",
+   "hood-hd-moon-back",
    "hood-hd-two",
+   "hood-hd-two-back",
    "hood-hd-num",
+   "hood-hd-num-back",
    "hood-hd-heart",
-   "hood-blank"
+   "hood-hd-heart-back",
+   "hood-blank",
+   "hood-blank-back"
   ]
  },
  {
@@ -2713,7 +2720,7 @@
     "w": 434.78,
     "h": 313.04,
     "clip": "rect",
-    "first": "canvas-cv-full",
+    "first": "canvas-cv-full-l",
     "opt": "dir",
     "optValue": "l",
     "kind": null,
@@ -2726,7 +2733,7 @@
     "w": 373.91,
     "h": 373.91,
     "clip": "rect",
-    "first": "canvas-cv-full",
+    "first": "canvas-cv-full-q",
     "opt": "dir",
     "optValue": "q",
     "kind": null,
@@ -2735,12 +2742,26 @@
   ],
   "templates": [
    "canvas-cv-full",
+   "canvas-cv-full-l",
+   "canvas-cv-full-q",
    "canvas-cv-grid",
+   "canvas-cv-grid-l",
+   "canvas-cv-grid-q",
    "canvas-cv-arch",
+   "canvas-cv-arch-l",
+   "canvas-cv-arch-q",
    "canvas-cv-two",
+   "canvas-cv-two-l",
+   "canvas-cv-two-q",
    "canvas-cv-moon",
+   "canvas-cv-moon-l",
+   "canvas-cv-moon-q",
    "canvas-cv-zel",
-   "canvas-blank"
+   "canvas-cv-zel-l",
+   "canvas-cv-zel-q",
+   "canvas-blank",
+   "canvas-blank-l",
+   "canvas-blank-q"
   ]
  },
  {

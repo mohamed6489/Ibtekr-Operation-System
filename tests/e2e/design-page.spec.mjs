@@ -895,3 +895,44 @@ test('P4: «اسم بس» opens one field with the product\'s letter count, and 
   expect(out, 'still inside the print area').toEqual([]);
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------- P4: «أسئلة» — the second shape without a board
+test('P4: the shape without a board asks in order, refuses to go on without the answer it needs, and draws the page it lands on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.json');
+  const book = products.find((p) => p.key === 'book');
+  const areas = book.areas.map((a, i) => ({ id: 'pg-' + a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: null, page_key: a.page, question: a.question }));
+  const shape = { shape: book.shape, print: book.print, ink: book.ink, tools: book.tools, copy: book.copy, multi: book.multi, gate: book.gate, pages: book.pages, fields: book.fields, steps: true, letters: book.letters };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.qs')).toBeVisible();
+  await expect(page.locator('.board')).toBeHidden();
+  await expect(page.locator('.tabs')).toBeHidden();
+  await expect(page.locator('.qs h2')).toHaveText('مين بطل القصة؟');
+  await expect(page.locator('.qs .step')).toHaveText('1 / 5');
+  await page.locator('.qs .btn.green').click();
+  await expect(page.locator('.qs .q-form .s')).toHaveText('اكتب اسم الطفل الأول');
+  await expect(page.locator('.qs .step')).toHaveText('1 / 5');
+  await page.locator('.qs .q-in').fill('سارة');
+  await page.locator('.qs .btn.green').click();
+  await expect(page.locator('.qs .step')).toHaveText('2 / 5');
+  await expect.poll(() => saves(calls).at(-1)?.doc?.opts?.cover, { timeout: 8000 }).toBe('سارة');
+  // only the page whose answer is there is open: the cover alone, with the words on it
+  await expect.poll(() => (saves(calls).at(-1)?.doc?.areas ?? []).length, { timeout: 8000 }).toBe(1);
+  const sheet = saves(calls).at(-1).doc.areas[0];
+  expect(sheet.id, 'the cover is first').toBe('pg-cover');
+  expect(sheet.objs.filter((o) => o.k === 'text').map((o) => o.t)).toEqual(['سارة']);
+  // the second answer opens its own page, and the two are saved in the questions' order
+  await page.locator('.qs .q-in').fill('المنصورة');
+  await page.locator('.qs .btn.green').click();
+  await expect.poll(() => (saves(calls).at(-1)?.doc?.areas ?? []).length, { timeout: 8000 }).toBe(2);
+  expect(saves(calls).at(-1).doc.areas.map((x) => x.id)).toEqual(['pg-cover', 'pg-city']);
+  const width = () => page.locator('.qs .q-page').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  const before = await width();
+  for (let i = 0; i < 8; i += 1) await page.locator('.qs .q-view .tools button').last().click();
+  await expect.poll(width, { timeout: 4000 }).toBeGreaterThan(before);
+  await expect.poll(async () => Number((await page.locator('.qs .q-view .tools .num').textContent() || '').replace('%', '')), { timeout: 4000 }).toBeGreaterThanOrEqual(200);
+  const scrolls = await page.locator('.qs .q-shot').evaluate((el) => ({ h: el.scrollHeight, c: el.clientHeight }));
+  expect(scrolls.h, 'the page is taller than its frame, so the frame scrolls').toBeGreaterThan(scrolls.c);
+  expect(errors).toEqual([]);
+});

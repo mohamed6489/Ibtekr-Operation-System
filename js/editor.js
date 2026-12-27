@@ -76,6 +76,14 @@ export function mount(host, o) {
   const fields = (config.shape && config.shape.multi && Array.isArray(config.shape.fields) ? config.shape.fields : [])
     .filter((f) => f && f.key && Array.isArray(f.choices) && f.choices.length);
   const opts = { ...(design.doc && design.doc.opts && typeof design.doc.opts === 'object' ? design.doc.opts : {}) };
+  // «أسئلة» (P4): the product is designed by answering, not by drawing. Every area is a page and carries its own question, the
+  // answers are kept with the document (opts), and a page is open only when its answer is there — the first page is always open
+  const steps = !!(config.shape && config.shape.steps);
+  const questions = steps ? areas.filter((a) => a && a.question && a.page).map((a) => ({ area: a, q: a.question, key: a.page })) : [];
+  const answerOf = (key) => { const v = opts[key]; return typeof v === 'string' ? v : ''; };
+  const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
+  if (steps) state.order = openPages();
+  let qi = 0;
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
 
@@ -118,7 +126,9 @@ export function mount(host, o) {
   // the album's own first screen (PLAN section 3, «الصور الأول»): its pages do not open until the customer has the photos the
   // product asks for — and the number is the product's own row, not a number written into the page
   const gateEl = el('section', { class: 'gate', hidden: true });
-  stage.append(live, gateEl, vars, strip, board, tools);
+  // «أسئلة» (P4): the whole screen for the shape without a board
+  const qs = el('section', { class: 'qs', hidden: true });
+  stage.append(live, gateEl, qs, vars, strip, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -787,7 +797,101 @@ export function mount(host, o) {
     panel.replaceChildren(body);
   }
 
-  function drawAll() { drawBar(); drawTabs(); drawStage(); drawVariants(); drawAreas(); drawTools(); drawPanel(); drawPreview(); drawGate(); }
+  function drawAll() {
+    drawBar();
+    if (steps) {
+      // no board, no tabs, no layers: the questions and the page each answer lands on
+      ed.hidden = state.step === 'preview';
+      qs.hidden = state.step === 'preview';
+      tabs.hidden = true; panel.hidden = true; board.hidden = true; tools.hidden = true; strip.hidden = true;
+      vars.hidden = true; gateEl.hidden = true;
+      if (state.step !== 'preview') drawQuestions();
+      drawPreview();
+      return;
+    }
+    qs.hidden = true;
+    drawTabs(); drawStage(); drawVariants(); drawAreas(); drawTools(); drawPanel(); drawPreview(); drawGate();
+  }
+
+  // ---------------------------------------------------------------- «أسئلة»: the shape without a board
+  /** The page an answer lands on: its words go on the page's own sheet, in the middle of the print area, so the file the maker gets
+   *  has the customer's words in it — the same text object any other shape uses. */
+  function putAnswer(one) {
+    const h = histories.get(String(one.area.id));
+    if (!h) return;
+    const text = answerOf(one.key).trim();
+    const d = D.clone(h.doc);
+    // the answer is the page's own line of words: the only text object on that sheet
+    const mine = d.objs.find((x) => x.k === 'text');
+    if (!text) {
+      if (mine) { d.objs = d.objs.filter((x) => x !== mine); h.end(); h.push(d); }
+      return;
+    }
+    const font = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'cairo' };
+    const size = Math.max(6, Math.round(Math.min(one.area.w, one.area.h) / Math.max(6, text.length) * 1.6));
+    if (mine) D.setText(d, mine.id, { t: text, max: Number(one.q.max) || D.MAX_LINE_CHARS });
+    else {
+      const made = D.addText(d, { font: font.id, text });
+      if (!made) return;
+      Object.assign(made, { x: one.area.w / 2, y: one.area.h / 2, z: size, al: 'center' });
+    }
+    h.end(); h.push(d);
+  }
+
+  function drawQPreview(one, host = qs.querySelector('.q-shot')) {
+    if (!host) return;
+    const h = histories.get(String(one.area.id));
+    if (!h) return;
+    const a = one.area;
+    host.replaceChildren();
+    const inner = el('div', { class: 'q-page' });
+    inner.style.width = Math.round(a.w * state.zoom) + 'px';
+    inner.innerHTML = renderSvg(h.doc, { w: a.w, h: a.h, shape: a.shape || 'rect' }, drawOpts('q-' + one.key));
+    host.append(inner);
+  }
+
+  function drawQuestions() {
+    qs.hidden = false;
+    const one = questions[qi];
+    if (!one) { qs.replaceChildren(el('p', { class: 's', text: T('noQuestions') })); return; }
+    const q = one.q;
+    const label = (lang === 'en' ? q.en : q.ar) || one.area.en || one.area.ar;
+    const miss = (lang === 'en' ? q.miss_en : q.miss_ar) || T('needAnswer');
+    const step = el('p', { class: 'step num', text: (qi + 1) + ' / ' + questions.length });
+    const head = el('h2', { text: label });
+    let field;
+    if (q.kind === 'choice') {
+      const choices = Array.isArray(q.choices) ? q.choices : [];
+      field = el('div', { class: 'seg wide', role: 'group', 'aria-label': label }, ...choices.map((c) => {
+        const b = el('button', { type: 'button', 'data-choice': String(c.value), 'aria-pressed': String(answerOf(one.key) === String(c.value)) },
+          el('span', { text: (lang === 'en' ? c.en : c.ar) || String(c.value) }));
+        b.onclick = () => { opts[one.key] = String(c.value); drawQuestions(); commit(); };
+        return b;
+      }));
+    } else {
+      const input = el('input', { type: 'text', class: 'q-in', value: answerOf(one.key), maxLength: Number(q.max) || D.MAX_LINE_CHARS, dir: 'auto', 'aria-label': label, placeholder: label });
+      input.oninput = () => { opts[one.key] = input.value; putAnswer(one); state.order = openPages(); scheduleSave(); drawQPreview(one); };
+      field = input;
+    }
+    const note = el('p', { class: 's', text: q.need ? miss : '' });
+    const shot = el('div', { class: 'q-shot' });
+    const zoom = el('span', { class: 'num', text: Math.round(state.zoom * 100) + '%' });
+    const zoomOut = el('button', { class: 'ib', type: 'button', 'aria-label': T('zoomOut'), disabled: state.zoom <= 1 }, el('span', { text: '−' }));
+    const zoomIn = el('button', { class: 'ib', type: 'button', 'aria-label': T('zoomIn') }, el('span', { text: '+' }));
+    zoomOut.onclick = () => { state.zoom = Math.max(1, Math.round((state.zoom - 0.2) * 10) / 10); drawQuestions(); };
+    zoomIn.onclick = () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawQuestions(); };
+    const back = el('button', { class: 'btn line', type: 'button', text: T('prevQuestion'), disabled: qi === 0 });
+    back.onclick = () => { if (qi > 0) { qi -= 1; drawQuestions(); } };
+    const next = el('button', { class: 'btn green', type: 'button', text: qi === questions.length - 1 ? T('previewItem') : T('nextQuestion') });
+    next.onclick = () => {
+      if (q.need && answerOf(one.key).trim() === '') { note.classList.add('bad'); note.textContent = miss; field.focus?.(); return; }
+      if (qi === questions.length - 1) { state.step = 'preview'; drawAll(); return; }
+      qi += 1; drawQuestions();
+    };
+    qs.replaceChildren(el('div', { class: 'q-form' }, step, head, field, note, el('div', { class: 'acts' }, back, next)),
+      el('div', { class: 'q-view' }, el('div', { class: 'tools' }, zoomOut, zoom, zoomIn), shot));
+    drawQPreview(one, shot);
+  }
 
   // ---------------------------------------------------------------- the album's gate
   /** How many photos the product wants before its pages open: its own number, and none for every other product. */

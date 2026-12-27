@@ -243,3 +243,15 @@ img{display:block;max-width:100%}
   .tools .sep{display:none}
   .tabs button{font-size:13px}
 }
+
+/* the pieces, faces or pages of the product (P3): a row of buttons above the board, the one being designed marked, and the two
+   arrows that move a page earlier or later — the first place is the cover */
+.areas { display: flex; gap: 6px; overflow-x: auto; padding: 0 2px 6px; align-items: center; }
+.areas[hidden] { display: none; }
+.areas button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.areas button[aria-selected="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); font-weight: 700; }
+.areas button .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--cream);
+  font-size: 11px; font-variant-numeric: tabular-nums; }
+.areas .mv { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.areas .mv button { min-width: 36px; justify-content: center; padding: 0; }

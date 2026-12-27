@@ -20,7 +20,8 @@ const rows = {
   fonts: seed('fonts.json').map((f, i) => ({ slug: f.id, name_ar: f.ar, name_en: f.en, family: f.family, weight: f.weight, file_path: f.file, position: i, active: true, is_default: !!f.def })),
   occasions: seed('occasions.json').map((o, i) => ({ slug: o.id, name_ar: o.ar, name_en: o.en, starts_on: o.from, ends_on: o.to, position: i, active: true })),
 };
-const CONFIG = (lang) => configOf({ product: { id: 16, name: 'المج السحري', image_url: STORE + '/wp-content/uploads/mug.webp', price: 250 }, ...rows, lang, limits: { photos: 8, maxBytes: 20971520, chars: 60, textPx: 200 } });
+const CONFIG = (lang, rowsIn = rows, shape = null) => configOf({ product: { id: 16, name: 'المج السحري', image_url: STORE + '/wp-content/uploads/mug.webp', price: 250 }, ...rowsIn, lang, shape,
+  limits: { photos: 8, maxBytes: 20971520, chars: 60, textPx: 200 } });
 
 async function open(page, opts = {}) {
   const calls = [], errors = [];
@@ -38,8 +39,8 @@ async function open(page, opts = {}) {
     const own = opts.answer?.[b.action]?.(b, design); if (own) return say(...own);
     if (opts.slow && b.action === 'save') await new Promise((ok) => setTimeout(ok, opts.slow));
     if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token });
-    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar'), turnstile: null });
-    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, area: rows.areas[0], version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
+    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null), turnstile: null });
+    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
     if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
     if (b.action === 'photo_done') return say(200, { id: 'asset-1', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' });
     if (b.action === 'save') { if (b.version !== design.version) return say(409, { error: 'version', version: design.version }); design.doc = b.doc; design.version += 1; return say(200, { version: design.version }); }
@@ -679,4 +680,27 @@ test('the review’s pictures: templates, picked words with the toolbar awake, a
     expect(errors, `1440 ${lang}`).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
+});
+
+// ---------------------------------------------------------------- P3: the pieces, faces and pages of a product
+test('P3: a set of pieces is one sheet per piece, in the customer’s order — and the document saves them all', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const piece = (n) => ({ id: 'area-' + n, design_product_id: 'dp', side: String(n), name_ar: `قطعة ${n}`, name_en: `Piece ${n}`, w_mm: 100, h_mm: 100, clip: 'rect', locked: false, extra_price: 0, position: n - 1 });
+  const rows2 = { ...rows, areas: [piece(1), piece(2), piece(3), piece(4)] };
+  const { calls, errors } = await open(page, { rows: rows2, shape: { shape: 'pieces', copy: true, tools: ['tpl', 'photo', 'text', 'bg'] } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button')).toHaveCount(4);
+  await expect(page.locator('.areas button[data-area="area-1"]')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.areas button[data-area="area-3"]').click();
+  await expect(page.locator('.areas button[data-area="area-3"]')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.tp').first().click();
+  await page.waitForTimeout(1600);
+  const last = saves(calls).at(-1);
+  expect(last.doc.v).toBe(2);
+  expect(last.doc.areas.map((a) => a.id)).toEqual(['area-1', 'area-2', 'area-3', 'area-4']);
+  expect(last.doc.areas[2].objs.length).toBeGreaterThan(0);
+  // the piece nobody touched keeps its own empty sheet, and the first piece kept the template it opened on
+  expect(last.doc.areas[3].objs.length).toBe(0);
+  expect(last.doc.areas[0].objs.length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });

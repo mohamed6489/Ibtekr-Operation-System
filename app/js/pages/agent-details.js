@@ -69,8 +69,8 @@
   const GO = {
     orders_unconfirmed: ['orders', 'الأوردرات'], orders_late: ['orders', 'الأوردرات'], orders_risk: ['orders', 'الأوردرات'], makers_late: ['makers', 'المبتكرين'],
     tickets_urgent: ['tickets', 'طلبات الفريق'], tickets_overdue: ['tickets', 'طلبات الفريق'], design_requests: ['tickets', 'طلبات الفريق'],
-    returns_waiting: ['inventory-returns', 'المرتجعات'], cs_waiting: ['cs', 'خدمة العملاء'], cs_waiting_minutes: ['cs', 'خدمة العملاء'],
-    makers_no_bank: ['makers', 'المبتكرين'], withdraw_pending: ['makers', 'حسابات المبتكرين'], sub_days_left: ['accounts', 'الحسابات'],
+    returns_waiting: ['inventory-returns', 'المرتجعات'], cs_waiting: ['cs', 'خدمة العملاء'], cs_waiting_minutes: ['cs', 'خدمة العملاء'], cs_new_month: ['cs', 'خدمة العملاء'], cs_comments_waiting: ['cs', 'خدمة العملاء'],
+    makers_no_bank: ['makers', 'المبتكرين'], withdraw_pending: ['makers', 'حسابات المبتكرين'], sub_days_left: ['accounts', 'الحسابات'], sub_month: ['accounts', 'الحسابات'],
     hr_requests_pending: ['hr', 'الموارد البشرية'], overtime_pending: ['hr', 'الموارد البشرية'],
     ads_suggestions: ['marketing', 'التسويق'], ads_spend_week: ['marketing', 'التسويق'], posts_failed: ['marketing', 'التسويق'],
     ship_open: ['orders', 'الأوردرات'], ship_waiting: ['orders', 'الأوردرات'], ship_out: ['orders', 'الأوردرات'], ship_stuck: ['orders', 'الأوردرات'],
@@ -89,7 +89,6 @@
   }
   /** The maker with the most late lines, and how many — null when none has one. */
   const lateTop = (src) => lateVendorsOf(src)[0] || null;
-
 
   // ---- the browser: the member's own pages' rows (each adapter read under his rights — a page he cannot see holds nothing)
   function today() { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }

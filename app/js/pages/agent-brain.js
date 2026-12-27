@@ -88,7 +88,10 @@
   function moneyAsk(text, norm) {
     const raw = String(text == null ? '' : text).trim(); if (!raw) return '';
     const t = ' ' + (norm ? norm(raw) : raw.toLowerCase()).replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-    // the narrowest first: a share, then the ads' own spend, then the month's net, expenses and sales
+    // the narrowest first: the money standing in an account, then a share, then the ads' own spend, then the month's net, expenses and sales
+    // (المحاسب 3 — «رصيد حساب البنك كام؟»): a balance is not a period's total, so its own branch, up to the day the question names
+    // the account has to be said: «رصيد Art Craft كام؟» is a maker's Dokan balance, not an account of ours
+    if (/(^|\s)(رصيد|الرصيد|balance)(\s|$)/.test(t) && /(بنك|bank|بوسطة|بوسطه|bosta|باي\s*موب|paymob|محفظة|محفظه|wallet|اوبريشن|operation)/.test(t)) return 'bank_balance';
     if (/(^|\s)(حصة|حصه|نصيب|عمولة|عموله|share|commission)(\s|$)/.test(t)) return 'share';
     if (/(اعلان|اعلانات|ads?|advertising)/.test(t) && /(صرف|spend|spent|مصروفات|مصاريف|expenses?)/.test(t)) return 'ads_spend';
     if (/(^|\s)(صافي|net)(\s|$)/.test(t)) return 'net';
@@ -114,5 +117,32 @@
     if (said) return { name: said.n };
     return WHO.test(' ' + t + ' ') ? { list: true } : null;
   }
-  return Object.freeze({ answer, isCount, periodOf, moneyAsk, lateMakerAsk });
+  // which account a balance question means (0313 — the accounts page's five); nothing when the question names no account of ours
+  const ACCOUNTS = [[/(بوسطة|بوسطه|bosta)/, 'حساب بوسطة'], [/(باي\s*موب|paymob)/, 'حساب باي موب'], [/(محفظة|محفظه|wallet)/, 'محفظة إلكترونية'], [/(بنك|bank)/, 'حساب البنك'], [/(اوبريشن|operation)/, 'أوبريشن']]; // the fifth account (0141)
+  function balanceAccount(text, norm) {
+    const raw = String(text == null ? '' : text).trim(); if (!raw) return null;
+    const t = (norm ? norm(raw) : raw.toLowerCase()).replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!/(^|\s)(رصيد|الرصيد|balance)(\s|$)/.test(t)) return null;
+    const hit = ACCOUNTS.find(([re]) => re.test(t)); return hit ? hit[1] : null; // no account said = no account to read (a maker's balance is not ours)
+  }
+  // the six HR questions (the live test 26 Dec, الموارد 1 · 3 · 4 · 6 · 7 · 9): each one names a read of 0314's own, and the read is the
+  // HR page's own rows — nothing is counted in the tick. The narrowest first: the day's attendance before the general «المرتبات».
+  const HR_ASKS = [
+    [/(^|\s)(في الدوام|علي الشيفت|على الشيفت|مين موجود|مين حاضر|who is in|on duty|checked in)(\s|$)/, 'on_duty'],
+    [/(انصراف|مش خارج|مش سجل خروج|missing (clock )?out|no clock out)/, 'missing_out'],
+    [/(ساعات الاضافي|ساعات الإضافي|الاضافي|الإضافي|اوفر تايم|overtime|ot hours)/, 'ot_hours'],
+    [/(كشف المرتبات|كشف الرواتب|المرتبات|الرواتب|payroll|salaries|salary sheet)/, 'payroll'],
+    [/(اعلي تقييم|أعلى تقييم|التقييم|top score|highest rating|best rating)/, 'top_score'],
+    [/(رصيد اجازاتي|رصيد إجازاتي|رصيد الاجازات|رصيد الإجازات|اجازاتي|إجازاتي|leave balance|vacation balance)/, 'leave_left'],
+  ];
+  /** { metric } — which HR number the question asks for; null — not an HR question. */
+  function hrAsk(text, norm) {
+    const raw = String(text == null ? '' : text).trim(); if (!raw) return null;
+    const t = (norm ? norm(raw) : raw.toLowerCase()).replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
+    // an action on the same words («عدّل التقييم»، «اعمل كشف المرتبات») is the system's popup, not a number
+    if (/(^|\s)(عدل|اعدل|غير|اغير|ضيف|اضيف|امسح|احذف|سجل|اعمل|افتح|حول|اقفل|edit|change|add|delete|open|make)(\s|$)/.test(t)) return null;
+    const hit = HR_ASKS.find(([re]) => re.test(t));
+    return hit ? { metric: hit[1] } : null;
+  }
+  return Object.freeze({ answer, isCount, periodOf, moneyAsk, balanceAccount, hrAsk, lateMakerAsk });
 });

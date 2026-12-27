@@ -16,7 +16,12 @@ const arr = (list) => `array[${(list || []).map(q).join(', ')}]::text[]`;
 /** The seed as one transaction: occasions, fonts, templates, then the product, its area and its templates.
  *  `openProduct` keeps the mug open in the local store even though the seed file has it closed until its real size is settled
  *  (REVIEW item 16): the store's own install is where proof runs, and a closed product fails every case at its first click. */
-export function seedSql(storeProductId, seedData = { templates: read('templates.json'), occasions: read('occasions.json'), fonts: read('fonts.json'), products: read('products.json') }, { openProduct = false, boardProductId = null } = {}) {
+// the files the builder writes: the pair the seed reads is the page's own (`*.page.json`). The old `templates.json` and
+// `products.json` were deleted when the seed changed hands, and a missing file meant the local store could not be seeded at all (his
+// review of bdc1276a, the design group's point 4)
+export const seedFiles = () => ({ templates: read('templates.page.json'), occasions: read('occasions.json'), fonts: read('fonts.json'), products: read('products.page.json') });
+
+export function seedSql(storeProductId, seedData = seedFiles(), { openProduct = false, boardProductId = null } = {}) {
   const out = ['begin;'];
   for (const o of seedData.occasions) out.push(`insert into design_occasions (slug, name_ar, name_en, starts_on, ends_on, position, active) values (${q(o.id)}, ${q(o.ar)}, ${q(o.en)}, ${q(o.from)}, ${q(o.to)}, ${q(o.position)}, ${q(o.active !== false)}) on conflict (slug) do update set name_ar = excluded.name_ar, name_en = excluded.name_en, starts_on = excluded.starts_on, ends_on = excluded.ends_on, position = excluded.position, active = excluded.active;`);
   for (const f of seedData.fonts) out.push(`insert into design_fonts (slug, name_ar, name_en, family, weight, file_path, position, active, is_default) values (${q(f.id)}, ${q(f.ar)}, ${q(f.en)}, ${q(f.family)}, ${q(f.weight)}, ${q(f.file)}, ${q(f.position)}, ${q(f.active !== false)}, false) on conflict (slug) do update set name_ar = excluded.name_ar, name_en = excluded.name_en, family = excluded.family, weight = excluded.weight, file_path = excluded.file_path, position = excluded.position, active = excluded.active;`);

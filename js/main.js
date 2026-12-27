@@ -49,6 +49,9 @@ async function start(siteKey = null) {
   if (r.ok) {
     mine = { id: r.data.id, token: r.data.token };
     keep(product, variation, mine);
+    // the start already carries what the page would have asked for in `load` and `config` (REVIEW: the load speed): a new design
+    // costs one request, and nothing follows it. A server that answers the old way still works — the page then opens as before.
+    if (r.data.design && r.data.config) return opened(r.data.design, r.data.config);
     return open();
   }
   if (r.status === 403 && r.data.error === 'turnstile' && r.data.siteKey && !siteKey) return start(r.data.siteKey);
@@ -60,15 +63,24 @@ async function start(siteKey = null) {
   return stop(t.lost, t.lostText, busy(t.reload, begin));
 }
 
+/** Open the editor with what the server already sent: the design and its configuration, in one answer. */
+function opened(design, config) {
+  if (design.locked) return locked(design);
+  if (!(config.areas || []).length) return stop(t.noAreas, t.noAreasText, link(t.shop, STORE, 'main'), design.product && design.product.url ? link(t.back, design.product.url) : null);
+  if (design.status === 'in_cart') return inCart(design, config);
+  return edit(design, config);
+}
+
 async function open() {
-  const r = await call('load', mine);
+  // an existing design: the design and the page's configuration are two questions with no answer between them, so they go together
+  // (REVIEW: the load speed). The load carries the configuration too, so a server that answers that way needs no second call.
+  const [r, c0] = await Promise.all([call('load', mine), call('config', { product, lang })]);
   if (r.status === 404) { drop(product, variation); return start(); }
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, open));
   const design = r.data;
   if (design.locked) return locked(design);
-  const c = await call('config', { product, lang });
-  if (!c.ok) return stop(t.lost, t.lostText, busy(t.reload, open));
-  const config = c.data;
+  const config = design.config || (c0.ok ? c0.data : null);
+  if (!config) return stop(t.lost, t.lostText, busy(t.reload, open));
   // a product with no print area yet — the t-shirt and the wood until P3: the page says so instead of opening an editor with nothing
   // to design on, which is what a customer met before (REVIEW item 15)
   if (!(config.areas || []).length) return stop(t.noAreas, t.noAreasText, link(t.shop, STORE, 'main'), design.product && design.product.url ? link(t.back, design.product.url) : null);

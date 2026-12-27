@@ -36,13 +36,37 @@ function fieldsOf(p) {
   ];
 }
 
+/** The questions of the shape without a board (P4): one per page, in the prototype's own words (page/book.js, page/choc.js), and
+ *  the page appears when its answer is there. Data rows, so a third product with questions is rows too. */
+const STEPS = {
+  book: [
+    { key: 'cover', ar: 'الغلاف', en: 'Cover', q: { ar: 'مين بطل القصة؟', en: 'Who is the hero?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الطفل الأول', miss_en: 'Write the child’s name first' } },
+    { key: 'city', ar: 'أول الحكاية', en: 'The story begins', q: { ar: 'ساكن فين؟', en: 'Where do they live?', kind: 'text', need: true, max: 16, miss_ar: 'اكتب المدينة الأول', miss_en: 'Write the city first' } },
+    { key: 'friend', ar: 'الطلوع للقمر', en: 'Up to the moon', q: { ar: 'مين أعز أصحابه؟', en: 'Who is their best friend?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الصاحب الأول', miss_en: 'Write the friend’s name first' } },
+    { key: 'gift', ar: 'الإهداء', en: 'Dedication', q: { ar: 'إهداء منك', en: 'A few words from you', kind: 'text', need: false, max: 60 } },
+    { key: 'photo', ar: 'صورة البطل', en: 'The hero', q: { ar: 'صورة البطل', en: 'The hero’s photo', kind: 'photo', need: false } },
+  ],
+  choc: [
+    { key: 'lid', ar: 'العلبة وهي مقفولة', en: 'The closed box', q: { ar: 'أنهي شكل للعلبة؟', en: 'Which look for the box?', kind: 'choice', need: true, miss_ar: 'اختار شكل العلبة الأول', miss_en: 'Pick the box’s look first', choices: [
+      { value: 'a', ar: 'زليج', en: 'Zellige' }, { value: 'b', ar: 'قلوب', en: 'Hearts' }, { value: 'c', ar: 'نجوم', en: 'Stars' }, { value: 'd', ar: 'شمس', en: 'Sunrays' }] } },
+    { key: 'open', ar: 'العلبة من جوه', en: 'Inside the box', q: { ar: 'العلبة باسم مين؟', en: 'Whose name is on it?', kind: 'text', need: true, max: 10, miss_ar: 'اكتب الاسم الأول', miss_en: 'Write the name first' } },
+    { key: 'card', ar: 'الكارت', en: 'The card', q: { ar: 'كلمة على الكارت', en: 'A few words on the card', kind: 'text', need: false, max: 60 } },
+    { key: 'snap', ar: 'جوه الغطا', en: 'Inside the lid', q: { ar: 'صورة تفاجئه', en: 'A photo to surprise them', kind: 'photo', need: false } },
+  ],
+};
+
 const BURN = '#5A3416';
 // the album opens its pages once the customer has twenty photos (the prototype's own number, `gate: 20` in its product page)
 const ALBUM_GATE = 20;
 
 // A product that is several pieces of one print area («طقم 4 كوسترات») is four areas of the same size, named piece by piece — the
 // prototype draws them the same way — so every piece is its own sheet with its own design, and «طبّق على الكل» copies between them.
-const areasOf = (p) => {
+const areasOf = (p, steps = []) => {
+  // أسئلة (P4): صفحة لكل سؤال، بترتيب الأسئلة، وأول صفحة هي الغلاف
+  if (steps.length) {
+    const one = (p.sides || [])[0] || { w: 210, h: 210 };
+    return steps.map((st, i) => ({ side: st.key, ar: st.ar, en: st.en, w: one.w, h: one.h, clip: 'rect', first: null, page: st.key, question: st.q, position: i }));
+  }
   // a side with no size of its own (the hood's back, which opens with the choice) is not a print area yet: P6 gives it its size and
   // the choice that opens it (design_areas.opt / opt_value)
   const sides = (p.sides || []).filter((s) => Number(s.w) > 0 && Number(s.h) > 0)
@@ -81,7 +105,8 @@ const rows = products.map((p) => {
     safe: Number(p.safe) || 3,
     dpi: Number.isFinite(Number(p.dpi)) ? Number(p.dpi) : null,
     fields: fieldsOf(p),
-    areas: areasOf(p),
+    steps: STEPS[p.id] || [],
+    areas: areasOf(p, STEPS[p.id] || []),
   };
 });
 

@@ -171,7 +171,9 @@ for (const [key, p] of Object.entries(P)) {
     if (typeof a.when === 'function') {
       const src = String(a.when).replace(/\s+/g, ' ');
       const back = /o\.back/.test(src);
-      const dir = /o\.dir\s*===\s*'([plq])'/.exec(src);
+      // the canvas writes `when: (o) => o.dir === id`, the side's own id, and the other products write the value in the source: both
+      // are the page's own way of saying «this face is in the design while the choice says so» (review of 09f046c2, point 3)
+      const dir = /o\.dir\s*===\s*'([plq])'/.exec(src) || (/o\.dir\s*===\s*id/.test(src) ? [null, String(a.id)] : null);
       if (back) { opt = 'back'; optValue = '1'; }
       else if (dir) { opt = 'dir'; optValue = dir[1]; }
     }
@@ -182,7 +184,9 @@ for (const [key, p] of Object.entries(P)) {
     const h = mm && mm[1] > 0 ? mm[1] : Math.round((a.h / u) * 100) / 100;
     // the page compares `first` to a template's own id, and the templates carry the product's prefix (REVIEW-P3-fix1 point 2):
     // `cal-m1`, `card-cd-msg`. A face with no `first` of its own opens on the product's first template, as the page does
-    const own = a.first || (i === 0 ? (p.first || null) : null);
+    // a face that opens with a choice opens on the product's own first template when it has none of its own (the canvas' three
+    // directions all open on `cv-full`), and the first face opens on it too
+    const own = a.first || ((i === 0 || opt) ? (p.first || null) : null);
     return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w, h, clip: a.clip || 'rect', first: own ? `${key}-${own}` : null, opt, optValue, kind: a.kind || null, position: i };
   });
   // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces. The units the

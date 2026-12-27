@@ -2644,8 +2644,8 @@
     "h": 400,
     "clip": "rect",
     "first": "canvas-cv-full",
-    "opt": null,
-    "optValue": null,
+    "opt": "dir",
+    "optValue": "p",
     "kind": null,
     "position": 0
    },
@@ -2656,9 +2656,9 @@
     "w": 434.78,
     "h": 313.04,
     "clip": "rect",
-    "first": null,
-    "opt": null,
-    "optValue": null,
+    "first": "canvas-cv-full",
+    "opt": "dir",
+    "optValue": "l",
     "kind": null,
     "position": 1
    },
@@ -2669,9 +2669,9 @@
     "w": 373.91,
     "h": 373.91,
     "clip": "rect",
-    "first": null,
-    "opt": null,
-    "optValue": null,
+    "first": "canvas-cv-full",
+    "opt": "dir",
+    "optValue": "q",
     "kind": null,
     "position": 2
    }

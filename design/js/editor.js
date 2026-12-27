@@ -59,7 +59,9 @@ function monthLayer(m, layout, lang) {
   const parts = [];
   // `fit` squeezes a word into its own column: the desk calendar's columns are 60 units and «خميس»/«جمعة» ran into each other
   // beside it (review of 09f046c2, point 1), so a weekday label is drawn to the column's own width and not to the font's
-  const put = (t, x, y, z, fill, weight, anchor, dir, fit) => parts.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${z.toFixed(2)}" fill="${fill}" font-weight="${weight}" text-anchor="${anchor}" direction="${dir}"${fit ? ` textLength="${fit.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : ''}>${t}</text>`);
+  // the prototype's `word()` sets textBaseline = 'middle', whose SVG equivalent is dominant-baseline central: the name and the year
+  // sit on their own line and the cover's year is centred in the green (review of 09f046c2, point 8)
+  const put = (t, x, y, z, fill, weight, anchor, dir) => parts.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${z.toFixed(2)}" fill="${fill}" font-weight="${weight}" text-anchor="${anchor}" direction="${dir}" dominant-baseline="central">${t}</text>`);
   if (!m) {
     parts.push(`<rect x="${g.cover.x}" y="${g.cover.y}" width="${g.cover.w}" height="${g.cover.h}" fill="${CAL_GREEN}"/>`);
     put(String(CAL_YEAR), g.coverYear.x, g.coverYear.y, g.coverYear.size, CAL_GOLD, 900, 'middle', 'ltr');
@@ -81,7 +83,7 @@ function monthLayer(m, layout, lang) {
   // the weekday's own size: the prototype's `z * .83`, and never wider than its column — the desk calendar's columns are 60 units and
   // «خميس» ran into «جمعة» beside it (review of 09f046c2, point 1)
   const wd = Math.min(g.grid.z * 0.83, c * 0.34);
-  week.forEach((d, i) => put(d, X(i), g.grid.y, wd, i === 6 ? '#8E0A07' : '#6B6558', 700, 'middle', en ? 'ltr' : 'rtl', c * 0.92));
+  week.forEach((d, i) => put(d, X(i), g.grid.y, wd, i === 6 ? '#8E0A07' : '#6B6558', 700, 'middle', en ? 'ltr' : 'rtl'));
   for (let d = 1; d <= days; d++) {
     const i = first + d - 1;
     put(String(d), X(i % 7), g.grid.y + g.grid.step * 1.3 + Math.floor(i / 7) * g.grid.step, g.grid.z, i % 7 === 6 ? '#8E0A07' : '#2E2A1B', 600, 'middle', 'ltr');
@@ -247,15 +249,19 @@ export function mount(host, o) {
    *  prototype's `oneOf` (review of p3-fix1, point 14). The store still prices the cart; this is what the customer sees here. */
   function priceNow() {
     const base = Number(config.product && config.product.price) || 0;
-    const opts = optsOf();
-    let extra = 0;
-    for (const f of fields) {
-      if (f.check) { if (String(opts[f.key] ?? '') === '1') extra += Number(f.add) || 0; continue; }
-      const list = f.choicesBy && f.by ? (f.choicesBy[opts[f.by]] || []) : (f.choices || []);
-      const found = list.find((c) => String(c.value) === String(opts[f.key] ?? ''));
-      extra += Number(found && found.price) || 0;
-    }
-    return base + extra || null;
+    // one price for every variant the customer is buying (review of 09f046c2, point 6): two t-shirts with the back are two shirts
+    const one = (opts) => {
+      let extra = 0;
+      for (const f of fields) {
+        if (f.check) { if (String(opts[f.key] ?? '') === '1') extra += Number(f.add) || 0; continue; }
+        const list = f.choicesBy && f.by ? (f.choicesBy[opts[f.by]] || []) : (f.choices || []);
+        const found = list.find((c) => String(c.value) === String(opts[f.key] ?? ''));
+        extra += Number(found && found.price) || 0;
+      }
+      return base + extra;
+    };
+    const total = variants.reduce((n, v) => n + one(v.opts || {}), 0);
+    return total || null;
   }
   // «أسئلة» (P4): the product is designed by answering, not by drawing. Every area is a page and carries its own question, the
   // answers are kept with the document (opts), and a page is open only when its answer is there — the first page is always open
@@ -840,8 +846,10 @@ export function mount(host, o) {
 
   /** «المنتج» (P3-fix1, point 10): the choices the product is made in, in their own tab and not over the board — the colours, who it is
    *  for, the sizes that follow, and the printed sides with their price. The rows are the product's own; no product's name is here. */
-  function panelItem(body) {
-    if (!fields.length) { addKids(body, el('p', { class: 's', text: T('noChoices') })); return; }
+  /** The product's own choices, as rows: the colours with their square, the sizes that follow, and the printed sides with their
+   *  price. Used by the «المنتج» tab, and by the products that have no such tab under their text field (review of 09f046c2,
+   *  second review, point 5: the pillow, the chain, the bracelet and the backpack had a colour nothing showed). */
+  function choiceRows(body) {
     for (const f of fields) {
       const label = el('h3', { text: (lang === 'en' ? f.en : f.ar) || f.key });
       const chosen = optsOf()[f.key];
@@ -849,9 +857,11 @@ export function mount(host, o) {
       const seg = el('div', { class: 'seg wide', role: 'group', 'aria-label': (lang === 'en' ? f.en : f.ar) || f.key },
         ...list.map((c) => {
           const hex = /^#[0-9a-f]{6}$/i.test(String(c.value)) ? String(c.value) : null;
+          const choiceLabel = (lang === 'en' ? c.en : c.ar) || String(c.value);
           const b = el('button', { type: 'button', 'data-opt': f.key, 'data-value': String(c.value), 'aria-pressed': String(chosen === String(c.value)), title: (lang === 'en' ? c.en : c.ar) || String(c.value) },
             hex ? el('i', { class: 'sw', style: 'background:' + hex }) : null,
-            el('span', { text: (lang === 'en' ? c.en : c.ar) || String(c.value) }),
+            // a size is a number with its own direction: «30×40» is not read the other way round in Arabic
+            el('span', { text: choiceLabel, ...(/^\d+\s*[×x]\s*\d+$/.test(choiceLabel) ? { dir: 'ltr' } : {}) }),
             c.price ? el('small', { class: 'num', text: ' +' + c.price }) : null);
           b.onclick = () => {
             optsOf()[f.key] = String(c.value);
@@ -865,6 +875,10 @@ export function mount(host, o) {
                 optsOf()[other.key] = String(list2[Math.min(2, list2.length - 1)].value);
               }
             }
+            // the board the choice opens is the board on the screen (review of 09f046c2, point 3): picking «عرضي» shows the landscape
+            // canvas at once, not a row of three
+            syncAreas();
+            if (!state.order.map(String).includes(String(area.id))) goArea(state.order[0]);
             drawPanel(); drawVariants(); commit();
           };
           return b;
@@ -882,12 +896,19 @@ export function mount(host, o) {
     }
   }
 
+  function panelItem(body) {
+    if (!fields.length) { addKids(body, el('p', { class: 's', text: T('noChoices') })); return; }
+    choiceRows(body);
+  }
+
   function panelText(body) {
     const doc = hist.doc;
     const sel = doc.objs.find((x) => x.id === state.sel && x.k === 'text');
     // «اسم بس» (P4): one field, and the product's own letter count — the name starts on the place the admin set and the customer
     // only types it and moves it inside the print area
     const single = !!(config.shape && config.shape.single);
+    // a product designed by its name has no «المنتج» tab: its colour and its thread are under the name, as the prototype has them
+    const withChoices = !TAB_KEYS.includes('item') && fields.length > 0;
     const chars = Number(config.shape && config.shape.letters) || D.MAX_LINE_CHARS;
     const add = single && doc.objs.some((x) => x.k === 'text') ? null : el('button', { class: 'btn green', type: 'button' }, icon(ICON.plus), el('span', { text: T('addText') }));
     if (add) add.onclick = () => {
@@ -909,6 +930,7 @@ export function mount(host, o) {
         })));
       } else addKids(body, el('p', { class: 's', text: T('noWords') }));
       if (add) addKids(body, add);
+      if (withChoices) { addKids(body, el('h3', { text: T('choices') })); choiceRows(body); }
       return;
     }
     const longest = (s) => Math.max(...String(s).split('\n').map((l) => l.length));

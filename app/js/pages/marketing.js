@@ -3265,6 +3265,14 @@
   // the money's name and its line (0312): the figure the server counted, in the period the question named
   const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'], bank_balance: ['رصيد الحساب', 'account balance'] };
   // the HR answers (0314 — the live test 26 Dec, cause 3): a name only where the read gave one, never a figure with no door.
+  // the makers' answer (the accounts page's own net): what stands for him, and what he already asked for
+  const makerLine = (v, en) => {
+    const n = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (v.name) return (en ? 'Balance of ' + v.name : 'رصيد ' + v.name) + ': ' + n(v.owed) + (en ? ' EGP' : ' ج.م')
+      + (v.requested ? (en ? ' — a withdrawal of ' : ' — وفيه طلب سحب مستني بـ ') + n(v.requested) + (en ? ' EGP is waiting' : ' ج.م') : '');
+    return (en ? 'Owed to the makers' : 'المستحق للمبتكرين') + ': ' + n(v.total) + (en ? ' EGP — ' : ' ج.م — ') + n(v.owedCount) + (en ? ' of ' + n(v.count) + ' makers' : ' من ' + n(v.count) + ' مبتكر')
+      + (v.onThem ? (en ? ', ' + n(v.onThem) + ' owe us' : '، و' + n(v.onThem) + ' عليهم') : '');
+  };
   const HR_NAME = { on_duty: ['في الدوام النهارده', 'on duty today'], missing_out: ['انصرافهم ناقص', 'no clock-out yet'],
     payroll: ['كشف مرتبات الشهر', 'the month’s payroll'], ot_hours: ['الإضافي الشهر ده', 'overtime this month'],
     top_score: ['أعلى تقييم الشهر ده', 'the top rating this month'], leave_left: ['رصيد الإجازات', 'leave balance'] };
@@ -3335,6 +3343,16 @@
         const acc = mk === 'bank_balance' && window.IBAgentBrain.balanceAccount ? window.IBAgentBrain.balanceAccount(q, B && B.norm) : null;
         const got = await MK().agentNumber({ metric: mk, from: pr.from, to: pr.to, account: acc }).catch(() => null);
         if (got && got.ok) res = { type: 'money', text: moneyLine(mk, got.value, pr.label, en) }; }
+    }
+    // the makers' ledger (the live test 26 Dec, المبتكرين 2 · 9 and المحاسب 7): the accounts page's own ledger, asked for by name or for all
+    // of them. The money a question names comes first, so «رصيد حساب البنك» is the account's and never a maker's.
+    if (!res && (a === 'makers' || a === 'accountant' || a === 'manager') && window.IBAgentBrain && window.IBAgentBrain.makerBalanceAsk && MK().agentMakerBalance) {
+      const Vs = window.IBVendors; const names = Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name) : [];
+      const mb = window.IBAgentBrain.makerBalanceAsk(q, B && B.norm, names);
+      if (mb) { const got = await MK().agentMakerBalance(mb).catch(() => null);
+        if (got && got.ok && got.value && got.value.found === false) res = { type: 'maker', text: en ? 'No maker called ' + mb.name + '.' : 'مفيش مبتكر بالاسم ده: ' + mb.name + '.' };
+        else if (got && got.ok && got.value) res = { type: 'maker', text: makerLine(got.value, en) };
+        else if (got && got.reason === 'forbidden') res = { type: 'maker', text: en ? 'The makers\u2019 accounts need a permission your account does not have.' : 'حسابات المبتكرين محتاجة صلاحية مش عند حسابك.' }; }
     }
     // the HR numbers (0314 — the live test 26 Dec, cause 3: «مين في الدوام النهارده؟» · «مين انصرافه ناقص؟» · «رصيد إجازاتي كام؟»): the HR
     // desk and the general manager, on demand with the member's own rights. Nothing of it is counted in the tick.

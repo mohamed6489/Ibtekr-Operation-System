@@ -121,6 +121,14 @@ test('periodOf / moneyAsk: the period the question names, and the money it asks 
   assert.deepEqual(A.hrAsk('مين أعلى تقييم؟', B.norm), { metric: 'top_score' });
   assert.deepEqual(A.hrAsk('رصيد إجازاتي كام؟', B.norm), { metric: 'leave_left' });
   assert.equal(A.hrAsk('مبيعات الشهر ده كام؟', B.norm), null, 'not an HR question');
+  // the makers' ledger (the live test 26 Dec, المبتكرين 2 · 9 · المحاسب 7): a named maker, or all of them
+  const MAKERS = ['Art Craft', 'النور', 'نو'];
+  assert.deepEqual(A.makerBalanceAsk('رصيد Art Craft كام؟', B.norm, MAKERS), { name: 'Art Craft' });
+  assert.deepEqual(A.makerBalanceAsk('المستحق للمبتكرين كلهم كام؟', B.norm, MAKERS), { all: true });
+  assert.deepEqual(A.makerBalanceAsk('كام مستحقات المبتكرين؟', B.norm, MAKERS), { all: true });
+  assert.equal(A.makerBalanceAsk('رصيد حساب البنك كام؟', B.norm, MAKERS), null, 'an account of ours is not a maker');
+  assert.equal(A.makerBalanceAsk('رصيد إجازاتي كام؟', B.norm, MAKERS), null, 'leave is not a maker\'s balance');
+  assert.equal(A.makerBalanceAsk('رصيد نوفمبر كام؟', B.norm, MAKERS), null, 'a two-letter name never matches inside a word');
   assert.equal(A.hrAsk('عايز اعدل التقييم', B.norm), null, 'an action on the same words is not a number');
   assert.equal(A.balanceAccount('رصيد أوبريشن كام؟', B.norm), 'أوبريشن', 'the fifth account');
   assert.equal(A.moneyAsk('كام أوردر متأخر؟', B.norm), '', 'not money');

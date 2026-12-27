@@ -107,7 +107,10 @@ export function mount(host, o) {
   const strip = el('div', { class: 'areas', role: 'tablist' });
   const pluses = el('div', { class: 'pluses' });
   board.append(holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
-  stage.append(live, strip, board, tools);
+  // the album's own first screen (PLAN section 3, «الصور الأول»): its pages do not open until the customer has the photos the
+  // product asks for — and the number is the product's own row, not a number written into the page
+  const gateEl = el('section', { class: 'gate', hidden: true });
+  stage.append(live, gateEl, strip, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -772,7 +775,36 @@ export function mount(host, o) {
     panel.replaceChildren(body);
   }
 
-  function drawAll() { drawBar(); drawTabs(); drawStage(); drawAreas(); drawTools(); drawPanel(); drawPreview(); }
+  function drawAll() { drawBar(); drawTabs(); drawStage(); drawAreas(); drawTools(); drawPanel(); drawPreview(); drawGate(); }
+
+  // ---------------------------------------------------------------- the album's gate
+  /** How many photos the product wants before its pages open: its own number, and none for every other product. */
+  const gateOf = () => Number(config.shape && config.shape.gate) || 0;
+  function drawGate() {
+    const need = gateOf();
+    if (!need) { gateEl.hidden = true; gateEl.replaceChildren(); return; }
+    const have = livePhotos.size;
+    const shut = have < need;
+    gateEl.hidden = !shut;
+    board.hidden = shut;
+    tools.hidden = shut;
+    if (!shut) { gateEl.replaceChildren(); return; }
+    const pick = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
+    const add = el('button', { class: 'btn green big', type: 'button', text: have ? T('gateMore') : T('gatePick') });
+    add.onclick = () => pick.click();
+    pick.onchange = async () => {
+      const files = [...(pick.files || [])];
+      for (const f of files) await addPhoto(f, add);
+      pick.value = '';
+      drawGate();
+    };
+    gateEl.replaceChildren(
+      el('h2', { text: T('gateTitle') }),
+      el('p', { class: 'lead', text: T('gateText', need) }),
+      el('p', { class: 'prog', text: T('gateCount', have, need) }),
+      el('div', { class: 'acts' }, add, pick),
+    );
+  }
 
   // a change the customer made: history, screen, and a save a moment later. `rebuild: false` for a change made from a box the
   // customer is typing in — the box is not thrown away under their hands
@@ -859,6 +891,7 @@ export function mount(host, o) {
     // against the eight and does not come back after a reload; its file goes with the copy that gets printed
     livePhotos.delete(assetId);
     if (photoRemove) photoRemove({ asset: assetId });
+    drawGate();
     commit();
     if (used) panel.append(el('p', { class: 's', text: T('photoGone') }));
   }
@@ -920,6 +953,7 @@ export function mount(host, o) {
     photos[done.data.id] = done.data.url;
     sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
     livePhotos.add(done.data.id);
+    drawGate();
     // «بدّل الصورة»: the new picture goes into the place that was picked, instead of a second frame beside it
     if (into) {
       const d = D.clone(hist.doc);

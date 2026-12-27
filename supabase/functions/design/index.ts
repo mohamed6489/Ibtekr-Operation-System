@@ -170,17 +170,13 @@ async function human(deps: Deps, args: Json, req: Request): Promise<'ok' | 'off'
 
 type Answer = [number, Json];
 
-async function config({ db, env }: Deps, args: Json): Promise<Answer> {
-  const product = wooId(args.product);
-  if (product === null) return [400, { error: 'product' }];
-  const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
-  if (error) fail('design_product_of', error);
-  const p = dp && await productOf(db, dp);
-  if (!p) return [404, { error: 'product' }];
+/** What the page is told about a product it may design. `config` answers with it, and `load` and `start` carry it too, so the page
+ *  does not spend a round trip asking for it after it already has the design (REVIEW: the load speed). */
+async function configPayload({ db, env }: { db: Deps['db']; env: Deps['env'] }, args: Json, dp: string, p: Json): Promise<Json> {
   const [areas, templates, fonts, occasions, shape] = await Promise.all([areasOf(db, dp), templatesOf(db, dp), fontsOf(db), occasionsOf(db), shapeOf(db, dp)]);
   const lang = langOf(args.lang);
   const own = await shown(db, p, lang);
-  return [200, {
+  return {
     ...configOf({
       product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
       areas, templates, fonts, occasions, lang, shape: shape ?? undefined,
@@ -188,7 +184,18 @@ async function config({ db, env }: Deps, args: Json): Promise<Answer> {
     }),
     // Turnstile runs on every write, not only on the start: the page asks for a token when this key is here
     turnstile: env.DESIGN_TRIAL === '1' ? null : (env.TURNSTILE_SITE_KEY || null),
-  }];
+  };
+}
+
+async function config(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  const product = wooId(args.product);
+  if (product === null) return [400, { error: 'product' }];
+  const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
+  if (error) fail('design_product_of', error);
+  const p = dp && await productOf(db, dp);
+  if (!p) return [404, { error: 'product' }];
+  return [200, await configPayload(deps, args, dp, p)];
 }
 
 async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Promise<Answer> {
@@ -231,7 +238,21 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
     .insert({ design_product_id: dp, variation_id: variation, variant_group: variantGroup, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null })
     .select('id, no').single();
   if (e) fail('designs', e);
-  return [200, { id: data.id, no: Number(data.no), token, group: variantGroup }];
+  // the page opens on this answer alone (REVIEW: the load speed): the start carries what `load` carries for a brand-new design and
+  // what `config` carries, so the two requests after it are gone — no load follows a start
+  const [area0, photos] = [areas[0] ?? null, {} as Json];
+  const own = await shown(db, p, lang);
+  const configBody = await configPayload({ db, env }, { product, lang }, dp, p);
+  return [200, {
+    id: data.id, no: Number(data.no), token, group: variantGroup,
+    design: {
+      no: Number(data.no), status: 'draft', locked: false, lang, variation, group: variantGroup,
+      area: area0 ? { id: area0.id, ar: area0.name_ar ?? '', en: area0.name_en ?? '', w: Number(area0.w_mm), h: Number(area0.h_mm), shape: area0.clip || 'rect', lock: !!area0.locked } : null,
+      areas: areas.map(areaOut), version: 0, doc: null, photos,
+      product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) },
+    },
+    config: configBody,
+  }];
 }
 
 /** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. */
@@ -256,7 +277,9 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const areas = await areasOf(db, d.design_product_id);
   const area = areas.find((a) => a.id === d.area_id) || areas[0] || null;
   const photos = await photosOf(db, d.id);
+  const configBody = await configPayload({ db, env }, { product: p.id, lang: d.lang }, d.design_product_id, p);
   return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null, group: d.variant_group ?? null,
+    config: configBody,
     area: area ? { id: area.id, ar: area.name_ar ?? '', en: area.name_en ?? '', w: Number(area.w_mm), h: Number(area.h_mm), shape: area.clip || 'rect', lock: !!area.locked } : null,
     areas: areas.map(areaOut), version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
     product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) } }];

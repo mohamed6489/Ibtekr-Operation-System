@@ -159,3 +159,25 @@ test('P3-fix1: one document holds every variant, each with its choices and its p
   assert.equal(old2.v, 2);
   assert.deepEqual(old2.areas.map((x) => x.id), ['a1', 'a2']);
 });
+
+// P3-fix1: six variants, two full faces each, still fit in one document — and the cap is the page's own number
+test('P3-fix1: six variants with two full faces each fit the document, and a seventh is not what the page offers', () => {
+  const two = { areas: [{ id: 'a1', w: 205, h: 90 }, { id: 'a2', w: 205, h: 90 }], fonts: ['Cairo', 'Aref Ruqaa'], defaultFont: 'Cairo', templates: ['mug-party'], assets: new Set([ASSET]), fields: [{ key: 'color', choices: [{ value: '#FFFFFF' }, { value: '#1C1B1A' }] }] };
+  const full = (word) => ({ id: 'a1', bg: '#FFF7EF', objs: [
+    { id: 'art', k: 'art', tpl: 'mug-party', w: 205, h: 90 },
+    ...Array.from({ length: 18 }, (_, i) => ({ id: 't' + i, k: 'text', t: word + ' ' + i, f: i % 2 ? 'Cairo' : 'Aref Ruqaa', c: '#005642', z: 9, al: 'center', x: 20 + i, y: 10 + i, a: 0 })),
+    { id: 'ph', k: 'frame', sh: 'circle', x: 100, y: 45, w: 50, h: 50, p: ASSET, zm: 1, px: 0.5, py: 0.5 },
+  ] });
+  const variants = Array.from({ length: 6 }, (_, i) => ({ id: 'v' + (i + 1), opts: { color: i % 2 ? '#FFFFFF' : '#1C1B1A' },
+    order: ['a1', 'a2'], areas: [full('وش' + i), { ...full('ضهر' + i), id: 'a2' }] }));
+  const out = cleanDoc({ v: 3, active: 'v3', variants }, two);
+  assert.ok(out, 'six variants of two full faces are one document');
+  assert.equal(out.variants.length, 6);
+  assert.equal(out.active, 'v3');
+  for (const v of out.variants) { assert.equal(v.areas.length, 2); assert.equal(v.areas[0].objs.length, 19, 'the artwork, eighteen lines and the picture'); }
+  assert.ok(JSON.stringify(out).length <= 240_000, 'and it is inside the document size limit');
+  // a seventh is refused by the page's own cap, and the server never stores one
+  const seven = [...variants, { id: 'v7', order: ['a1'], areas: [full('سابع')] }];
+  const capped = cleanDoc({ v: 3, variants: seven }, two);
+  assert.equal(capped.variants.length, 6, 'six at most');
+});

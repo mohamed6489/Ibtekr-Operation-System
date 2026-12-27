@@ -100,3 +100,15 @@ test('seller-say: the memory — a visit after half an hour, the pieces kept to 
   assert.equal(S.modeLine({ ready: true }, 'ar'), 'جاهزة وبتشحن على طول');
   assert.equal(S.modeLine({ ready: false, eta: { ar: 'من 13 لـ 18 يوم عمل' } }, 'ar'), 'بتتصنع مخصوص لك — من 13 لـ 18 يوم عمل');
 });
+
+test('seller-say: the paid voice is off until it is turned on, and only a known Arabic voice is kept', () => {
+  assert.equal(S.clean({}).azure, false);
+  assert.equal(S.clean({}).azureVoice, 'ar-EG-SalmaNeural');
+  assert.equal(S.clean({ azure: 'true' }).azure, false, 'a word is not a yes');
+  assert.equal(S.clean({ azure: true, azureVoice: 'ar-EG-ShakirNeural' }).azure, true);
+  assert.equal(S.clean({ azure: true, azureVoice: 'ar-EG-ShakirNeural' }).azureVoice, 'ar-EG-ShakirNeural');
+  assert.equal(S.clean({ azureVoice: 'xx-XX-NopeNeural' }).azureVoice, 'ar-EG-SalmaNeural');
+  assert.equal(S.clean({ azureVoice: '<b>ar-EG-SalmaNeural</b>' }).azureVoice, 'ar-EG-SalmaNeural', 'markup never matches a voice');
+  assert.equal(S.AZURE_VOICES.length, 8);
+  assert.equal(S.AZURE_VOICE_DEFAULT, 'ar-EG-SalmaNeural');
+});

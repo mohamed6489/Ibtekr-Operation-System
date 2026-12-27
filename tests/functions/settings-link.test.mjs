@@ -49,7 +49,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 34); // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 35); // + Azure voice (Safwat 27 Dec) // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
@@ -171,3 +171,30 @@ test('GitHub\'s card: the key and the backups repository beside it; its test say
   const card = CARDS.find((c) => c.id === 'github'); assert.deepEqual([card.secret, card.used, card.kind], ['github', true, 'site']); assert.match(card.name, /^GitHub/);
 });
 
+test('azure (Safwat 27 Dec — brief-azure-voice.md): the key and its region; the probe reads the region\'s voices and never the key back', () => {
+  const key = 'a'.repeat(32);
+  assert.deepEqual(parseSecret('azure', { key, region: 'uaenorth' }, null).link, { key, region: 'uaenorth' });
+  assert.equal(linkReady('azure', { key, region: 'uaenorth' }), true);
+  assert.equal(linkReady('azure', { key }), false, 'the region is required');
+  assert.deepEqual(parseSecret('azure', { key: 'short', region: 'uaenorth' }, null), { error: 'invalid', field: 'key' });
+  assert.deepEqual(parseSecret('azure', { key, region: 'UAE North' }, null), { error: 'invalid', field: 'region' });
+  assert.deepEqual(parseSecret('azure', { key, region: 'uaenorth', extra: 'x' }, null), { error: 'invalid', field: 'extra' });
+  // what the page may see: the key as its tail, the region as it is — and the key itself is nowhere in it
+  const pub = secretPublic('azure', { key, region: 'uaenorth' }, { linked_at: 't', linked_by: 'u' });
+  assert.equal(pub.fields.key, '••••aaaa');
+  assert.equal(pub.fields.region, 'uaenorth');
+  assert.equal(JSON.stringify(pub).includes(key), false);
+  // the one read that proves it: the voices of the region (no generation, no spend), the key in its own header
+  const pr = probesOf('azure', { key, region: 'uaenorth' })[0];
+  assert.equal(pr.method, 'GET');
+  assert.equal(pr.url, 'https://uaenorth.tts.speech.microsoft.com/cognitiveservices/voices/list');
+  assert.equal(pr.headers['Ocp-Apim-Subscription-Key'], key);
+  assert.deepEqual(pr.ok(200, [{ ShortName: 'ar-EG-SalmaNeural' }, { ShortName: 'ar-EG-ShakirNeural' }, { ShortName: 'en-US-AriaNeural' }]), { account: 'مربوط · 3 صوت منهم 2 عربي' });
+  assert.deepEqual(pr.ok(200, [{ ShortName: 'en-US-AriaNeural' }]), { account: 'مربوط · 1 صوت — مفيش صوت عربي في المنطقة دي' });
+  assert.equal(pr.ok(401, { error: { code: '401' } }), null);
+  assert.equal(pr.ok(403, {}), null);
+  // its card is one of the AI ones, and it is not «used» until the line audio is built
+  const card = CARDS.find((c) => c.id === 'azure');
+  assert.ok(card); assert.equal(card.kind, 'ai'); assert.equal(card.secret, 'azure'); assert.equal(card.used, true);
+  assert.ok(nameOk('azure'));
+});

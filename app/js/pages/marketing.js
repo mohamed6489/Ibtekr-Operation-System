@@ -3263,7 +3263,24 @@
     return { type: 'ads', text: I.answer(kind, ins, window.IB_LANG === 'en') + (kind === 'best_creative' || kind === 'tired' ? '\n' + 'التفاصيل والصور في «التسويق › التقارير › الأعمال الفنية».' : '') };
   }
   // the money's name and its line (0312): the figure the server counted, in the period the question named
-  const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'] };
+  const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'], bank_balance: ['رصيد الحساب', 'account balance'] };
+  // the HR answers (0314 — the live test 26 Dec, cause 3): a name only where the read gave one, never a figure with no door.
+  const HR_NAME = { on_duty: ['في الدوام النهارده', 'on duty today'], missing_out: ['انصرافهم ناقص', 'no clock-out yet'],
+    payroll: ['كشف مرتبات الشهر', 'the month’s payroll'], ot_hours: ['الإضافي الشهر ده', 'overtime this month'],
+    top_score: ['أعلى تقييم الشهر ده', 'the top rating this month'], leave_left: ['رصيد الإجازات', 'leave balance'] };
+  const hrLine = (k, d, en) => {
+    const n = HR_NAME[k] || [k, k]; const v = d && typeof d === 'object' ? d : {};
+    const names = Array.isArray(v.names) ? v.names.filter(Boolean).slice(0, 6) : []; const who = names.length ? ' — ' + names.join(en ? ', ' : '، ') : '';
+    const num = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (k === 'on_duty') return (en ? n[1] : n[0]) + ': ' + num(v.count) + (en ? ' checked in, ' : ' سجلوا حضور، ') + num(v.in) + (en ? ' still in' : ' لسه موجودين') + who;
+    if (k === 'missing_out') return (en ? n[1] : n[0]) + ': ' + num(v.count) + who;
+    if (k === 'payroll') return (en ? n[1] : n[0]) + ': ' + (v.status || (en ? 'not opened yet' : 'لسه ما اتفتحش')) + ' — ' + num(v.lines) + (en ? ' members — ' : ' موظف — إجمالي ') + num(v.total) + (en ? ' EGP' : ' ج.م');
+    if (k === 'ot_hours') { const m = Number(v.approved_minutes || 0);
+      return (en ? n[1] : n[0]) + ': ' + (m >= 60 ? Math.floor(m / 60) + (en ? ' h ' : ' ساعة ') + (m % 60) + (en ? ' m' : ' دقيقة') : m + (en ? ' min' : ' دقيقة')) + ' — ' + num(v.waiting) + (en ? ' waiting' : ' طلب مستني'); }
+    if (k === 'top_score') return v.name ? (en ? n[1] : n[0]) + ': ' + v.name + ' — ' + num(v.score) + (v.rated ? (en ? ' (of ' + num(v.rated) + ' rated)' : ' (من ' + num(v.rated) + ' متقيّم)') : '') : (en ? 'No ratings this month yet.' : 'مفيش تقييمات الشهر ده لسه.');
+    if (k === 'leave_left') return (en ? n[1] : n[0]) + ': ' + num(v.days) + (en ? ' days' : ' يوم') + (v.year ? ' (' + v.year + ')' : '');
+    return (en ? n[1] : n[0]) + ': —';
+  };
   const moneyLine = (k, v, when, en) => { const n = MONEY_NAME[k] || [k, k]; const count = k === 'orders_cancelled';
     return (en ? n[1] + ' (' + when + '): ' : n[0] + ' (' + when + '): ') + Number(v || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn') + (count ? '' : (en ? ' EGP' : ' ج.م')); };
   async function agSystem(a, q) {
@@ -3315,8 +3332,17 @@
     if (!res && window.IBAgentBrain && window.IBAgentBrain.moneyAsk && MK().agentNumber) {
       const mk = window.IBAgentBrain.moneyAsk(q, B && B.norm);
       if (mk) { const pr = window.IBAgentBrain.periodOf(q, B && B.norm, TODAY()) || { from: TODAY(), to: TODAY(), label: 'النهارده' };
-        const got = await MK().agentNumber({ metric: mk, from: pr.from, to: pr.to }).catch(() => null);
+        const acc = mk === 'bank_balance' && window.IBAgentBrain.balanceAccount ? window.IBAgentBrain.balanceAccount(q, B && B.norm) : null;
+        const got = await MK().agentNumber({ metric: mk, from: pr.from, to: pr.to, account: acc }).catch(() => null);
         if (got && got.ok) res = { type: 'money', text: moneyLine(mk, got.value, pr.label, en) }; }
+    }
+    // the HR numbers (0314 — the live test 26 Dec, cause 3: «مين في الدوام النهارده؟» · «مين انصرافه ناقص؟» · «رصيد إجازاتي كام؟»): the HR
+    // desk and the general manager, on demand with the member's own rights. Nothing of it is counted in the tick.
+    if (!res && (a === 'hr' || a === 'manager') && window.IBAgentBrain && window.IBAgentBrain.hrAsk && MK().agentHr) {
+      const hk = window.IBAgentBrain.hrAsk(q, B && B.norm);
+      if (hk) { const got = await MK().agentHr({ metric: hk.metric }).catch(() => null);
+        if (got && got.ok) res = { type: 'hr', text: hrLine(hk.metric, got.value, en) };
+        else if (got && got.reason === 'forbidden') res = { type: 'hr', text: en ? 'This number needs a permission your account does not have.' : 'الرقم ده محتاج صلاحية مش عند حسابك.' }; }
     }
     // chat-flows phase 4 (Safwat 25 Nov — «يجيب خطوات اي حاجة بطلبها … لو كانت اضافة او تعديل او حذف في شكل اختيارات جوه الشات … بحسب الدور»):
     // an add / edit / delete the system knows, said without what its popup needs, is that popup's questions in the chat (IBChatFlow)

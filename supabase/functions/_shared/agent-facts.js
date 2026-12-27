@@ -35,6 +35,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  *   hrRequests [{ status }], overtime [{ status }]
  *   suggestions [{ status }], adStats [{ level, day, spend }], posts [{ status, deleted_at }]
  *   membersActive number       the team's active accounts (counted by the database, never a name)
+ *   newCustomers number        the customers whose row was created this month (a count by the database — no name, no phone)
  *   checks   [{ kind, data }]
  * } — any part null / absent = not read.
  * today = the Cairo day (YYYY-MM-DD), nowMs = the moment.
@@ -74,12 +75,18 @@ export function countFacts(d, today, nowMs) {
   f.tickets_overdue = tk ? tk.filter((t) => t.follow_up && str(t.follow_up).slice(0, 10) < today).length : null;
   f.design_requests = tk ? (x.designRole ? tk.filter((t) => t.assignee_role === x.designRole).length : 0) : null;
   const cv = list(x.convs);
+  // the comments waiting under our posts (the live test, خدمة العملاء 6 — «كام تعليق مستني رد؟»): the same read, its own segment
+  f.cs_comments_waiting = cv ? cv.filter((c) => c.seg === 'comments' && c.status === 'مستنية ردنا').length : null;
   if (cv) { const w = cv.filter((c) => c.seg === 'customers' && c.status === 'مستنية ردنا'); f.cs_waiting = w.length;
     const since = w.map((c) => Date.parse(c.waiting_since)).filter(Number.isFinite); f.cs_waiting_minutes = since.length ? Math.max(0, Math.floor((nowMs - Math.min(...since)) / 60000)) : 0;
   } else { f.cs_waiting = null; f.cs_waiting_minutes = null; }
+  // the owner 27 Dec (the live test of the 70 questions, cause 3 — «كام عميل جديد الشهر ده؟»): a count the database makes
+  f.cs_new_month = Number.isInteger(x.newCustomers) && x.newCustomers >= 0 ? x.newCustomers : null;
   const wd = list(x.withdrawals); f.withdraw_pending = wd ? wd.filter((w) => w.status === 'pending').length : null;
   const subs = list(x.subs); const ends = subs ? subs.filter((e) => !e.voided_at && e.sub_ends && str(e.sub_ends).slice(0, 10) >= today).map((e) => Math.round((Date.parse(str(e.sub_ends).slice(0, 10) + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / D)) : [];
   f.sub_days_left = ends.length ? Math.min(...ends) : null;
+  // how many subscriptions come up this month (المحاسب 5 — «كام اشتراك هيتجدد الشهر ده؟»): the same rows, counted
+  f.sub_month = subs ? subs.filter((e) => !e.voided_at && e.sub_ends && str(e.sub_ends).slice(0, 7) === today.slice(0, 7) && str(e.sub_ends).slice(0, 10) >= today).length : null;
   const hr = list(x.hrRequests); f.hr_requests_pending = hr ? hr.filter((r) => HR_WAITING.includes(str(r.status))).length : null;
   const ot = list(x.overtime); f.overtime_pending = ot ? ot.filter((r) => r.status === 'مستني').length : null;
   const sg = list(x.suggestions); f.ads_suggestions = sg ? sg.filter((s) => s.status === 'pending').length : null;

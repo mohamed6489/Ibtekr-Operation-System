@@ -454,7 +454,7 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   if (!agents || !agents.length) return null; // before 0120: no registry = no rules
   const closed = '(' + (ORDER_CLOSED as string[]).map((x) => '"' + x + '"').join(',') + ')';
   const weekAgo = addDays(ctx.cairo.day, -6);
-  const [st, orders, vendors, bank, lots, tickets, convs, wd, subs, hrq, ot, sg, ads, posts, checks, ships] = await Promise.all([
+  const [st, orders, vendors, bank, lots, tickets, convs, wd, subs, hrq, ot, sg, ads, posts, checks, ships, newCust] = await Promise.all([
     got(aiSettingsRead(deps, ctx)),
     got(deps.db.from('orders').select('id, status, confirm, confirm_at, placed_at').not('status', 'in', closed).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(LIMIT)),
     got(deps.db.from('vendors').select('id, status, lead_days').limit(LIMIT)),
@@ -473,6 +473,9 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
     got(deps.db.from('site_checks').select('kind, data').in('kind', ['pagespeed', 'wp_updates'])),
     // task 8: the open shipments to the customers — the stage and its day only (before 0236 the table is not there: unread)
     got(deps.db.from('order_tracking').select('stage, stage_at, started_at, finished_at').is('finished_at', null).limit(LIMIT)),
+    // the owner 27 Dec (the live test, cause 3 — «كام عميل جديد الشهر ده؟»): a count of this month's new customers, the merged ones
+    // not among them. A count, never a row: no name, no phone, nothing of a customer leaves the database.
+    (async () => { try { const r = await deps.db.from('cs_customers').select('id', { count: 'exact', head: true }).is('merged_into', null).gte('created_at', ctx.cairo.day.slice(0, 7) + '-01'); return r.error || typeof r.count !== 'number' ? null : r.count as number; } catch { return null; } })(),
   ]);
   const O = orders ?? [];
   const items = orders ? (O.length ? await got(deps.db.from('order_items').select('order_id, vendor_id, product_id, status, removed, expected_at').in('order_id', O.map((o) => o.id)).eq('removed', false).limit(10_000)) : []) : null;
@@ -484,7 +487,7 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   const design = agents.find((a) => a.id === 'designer' && !a.archived_at);
   const facts = countFacts({ delay: (ctx.settings.makers ?? {}).delay, orders, items, vendors, productLead, bankless: bank, lots, tickets, designRole: design ? String(design.role ?? '') : '',
     convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships,
-    membersActive: Array.isArray(ctx.members) ? ctx.members.length : null }, ctx.cairo.day, ctx.nowMs) as Json; // the team the tick already read (context) — no second look
+    membersActive: Array.isArray(ctx.members) ? ctx.members.length : null, newCustomers: newCust }, ctx.cairo.day, ctx.nowMs) as Json; // the team the tick already read (context) — no second look
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;
 }

@@ -380,6 +380,10 @@ img{display:block;max-width:100%}
 .pv .note{flex-wrap:wrap}
 .pv .note p{flex:1 1 100%;min-width:0}
 /* an engraved product (a cup, a glass, a pen): the design is cut into the material, so it reads dark and matte over the product's picture */
-.pv .shot .engraved{width:min(100%, 520px);margin:0 auto}
-.pv .shot .engraved .roundface{mix-blend-mode:multiply;filter:grayscale(1) contrast(1.2);opacity:.9}
-.pv .shot .engraved .roundface > svg{display:block;width:100%;height:auto;box-shadow:none;background:#fff}
+/* an engraved product: the design is cut into the material, so it is drawn as tone on tone — the cup's own white underneath, and the
+   design's dark lines multiplied onto it. Its own stacking context, so the cream of the page never reaches the blend (a multiply over
+   cream washed the drawing out), and a height of its own, so the group cannot paint at nothing. */
+.pv .shot .engraved{width:min(100%, 520px);margin:0 auto;isolation:isolate;background:#fff;border-radius:10px;
+  box-shadow:inset 0 0 0 1px #EDE8DB, 0 10px 22px rgb(46 42 27 / .10);padding:6px;min-height:120px}
+.pv .shot .engraved .roundface{isolation:isolate;mix-blend-mode:multiply;filter:grayscale(1) contrast(1.35) brightness(.95)}
+.pv .shot .engraved .roundface > svg{display:block;width:100%;height:auto;background:#fff;box-shadow:none}

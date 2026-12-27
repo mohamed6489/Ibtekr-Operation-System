@@ -15,6 +15,13 @@ const win = {};
 win.window = win;
 const doc = { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {} }) }) };
 // the page's own load order, cut where the tables are complete: logo → art → products → designs → range
+// the page's own eight embroidery threads (page/any.js `THREAD`), read as data here so the seed carries them
+const THREAD = (() => {
+  const src = readFileSync(join(PAGE, 'any.js'), 'utf8');
+  const m = /const THREAD = \[([^\]]+)\]/.exec(src);
+  if (!m) throw new Error('the page’s thread list was not found in any.js');
+  return m[1].split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+})();
 for (const f of ['logo.js', 'art.js', 'products.js', 'designs.js', 'range.js']) {
   new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, f), 'utf8') + '\n}')(win, doc, class { constructor() {} });
 }
@@ -179,9 +186,13 @@ for (const [key, p] of Object.entries(P)) {
     }
     // the size in millimetres is the team's (the shape and the templates stretch onto it); only a face it has no size for falls back
     // to the page's own units
+    // the team's millimetres are one piece's print size; a product whose board holds many pieces (the memory game's twelve cards) is
+    // drawn on the board the page itself computes them on, and the single piece's size is kept apart for P6 (review of 09f046c2,
+    // second review, point 4)
     const mm = limits.mm?.[i];
-    const w = mm && mm[0] > 0 ? mm[0] : Math.round((a.w / u) * 100) / 100;
-    const h = mm && mm[1] > 0 ? mm[1] : Math.round((a.h / u) * 100) / 100;
+    const boardMm = [Math.round((a.w / u) * 100) / 100, Math.round((a.h / u) * 100) / 100];
+    const w = p.many ? boardMm[0] : (mm && mm[0] > 0 ? mm[0] : boardMm[0]);
+    const h = p.many ? boardMm[1] : (mm && mm[1] > 0 ? mm[1] : boardMm[1]);
     // the page compares `first` to a template's own id, and the templates carry the product's prefix (REVIEW-P3-fix1 point 2):
     // `cal-m1`, `card-cd-msg`. A face with no `first` of its own opens on the product's first template, as the page does
     // a face that opens with a choice opens on the product's own first template when it has none of its own (the canvas' three
@@ -246,6 +257,11 @@ for (const [key, p] of Object.entries(P)) {
     // where the month is printed on the sheet: under the picture, or beside it. The value names the place, not the product — the code
     // that draws the sheet must not name a product (P3 rule), so the two are «under» and «beside»
     look: p.look || null, layout: key === 'desk' ? 'beside' : key === 'cal' ? 'under' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
+    // the thread the name is sewn in: the product's own list where the page gives one, and the page's eight threads for a sewn product
+    // (page/any.js `THREAD`) — the choice that sat under the name field and had no row (review of 09f046c2, second review, point 5)
+    threads: p.stitch ? (Array.isArray(p.threads) && p.threads.length ? p.threads : THREAD) : null,
+    // the single piece's print size, where the board holds many (the memory game's card): kept on the product's own row for P6
+    card: p.many && limits.mm?.[0] ? { w: limits.mm[0][0], h: limits.mm[0][1] } : null,
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });

@@ -38,6 +38,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -112,6 +114,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -219,6 +223,8 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -286,6 +292,8 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -523,6 +531,17 @@
   "stitch": true,
   "auto": false,
   "frame": true,
+  "threads": [
+   "#005642",
+   "#A3273B",
+   "#C39E57",
+   "#1F2A44",
+   "#D9683A",
+   "#2E2A1B",
+   "#FFF7EF",
+   "#D86F7C"
+  ],
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -834,6 +853,11 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": {
+   "w": 210,
+   "h": 200
+  },
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1065,6 +1089,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1126,6 +1152,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1200,6 +1228,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1266,6 +1296,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1332,6 +1364,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1400,6 +1434,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1466,6 +1502,8 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1533,6 +1571,8 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1611,6 +1651,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1719,6 +1761,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1797,6 +1841,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1878,6 +1924,8 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -1944,6 +1992,8 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -2008,6 +2058,8 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2172,6 +2224,8 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2295,6 +2349,8 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2416,6 +2472,8 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2541,6 +2599,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "dir",
@@ -2722,6 +2782,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2805,6 +2867,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -2888,6 +2952,15 @@
   "stitch": true,
   "auto": false,
   "frame": false,
+  "threads": [
+   "#8E2F16",
+   "#005642",
+   "#1F2A44",
+   "#A3273B",
+   "#2E2A1B",
+   "#FFF7EF"
+  ],
+  "card": null,
   "fields": [
    {
     "key": "color",
@@ -3199,6 +3272,11 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": {
+   "w": 160,
+   "h": 175
+  },
   "fields": [],
   "opts": {},
   "steps": [],
@@ -3431,6 +3509,8 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -3489,6 +3569,11 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": {
+   "w": 60,
+   "h": 60
+  },
   "fields": [],
   "opts": {},
   "steps": [],
@@ -3497,8 +3582,8 @@
     "side": "top",
     "ar": "",
     "en": "",
-    "w": 60,
-    "h": 60,
+    "w": 224,
+    "h": 168,
     "clip": "rect",
     "first": "memo-photo",
     "opt": null,
@@ -3550,6 +3635,11 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "threads": null,
+  "card": {
+   "w": 200,
+   "h": 200
+  },
   "fields": [],
   "opts": {},
   "steps": [],

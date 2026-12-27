@@ -106,6 +106,27 @@ function place(node, g, box) {
 /** A mug (P5): the product's own shape drawn here — a body, a rim and a handle — with the customer's design on its face, held to the
  *  curve by a clip and two shades at the sides. The page draws it, so it needs no picture of a mug and no WebGL; the design is the same
  *  drawing the printer gets, placed where a mug's face is. */
+/** The design as it wraps round the mug: the flat drawing cut into thin upright strips, each squeezed by the cosine of its angle and
+ *  placed on the circle, so the print follows the body instead of sitting on it as a flat card. The prototype does the same thing with
+ *  `wrapOf()` and photographs of the mug (`page/mug.js`), and this is the same idea in the page's own units. */
+function wrapStrips(designSvg, box, { strips = 28, spread = 0.82 } = {}) {
+  const inner = designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+  const view = /viewBox="([^"]+)"/.exec(designSvg);
+  const [vx, vy, vw, vh] = (view ? view[1] : '0 0 205 90').split(/\s+/).map(Number);
+  const R = (box.w / 2) / Math.sin(spread);           // the circle whose front arc spans the face
+  const out = [];
+  for (let i = 0; i < strips; i++) {
+    const u0 = (i / strips) * 2 - 1, u1 = ((i + 1) / strips) * 2 - 1;
+    const a0 = u0 * spread, a1 = u1 * spread;
+    const x0 = box.x + box.w / 2 + R * Math.sin(a0);
+    const x1 = box.x + box.w / 2 + R * Math.sin(a1);
+    // a hair of overlap: the strips are cut from the same drawing, and a seam between two of them is a white line on the mug
+    const sw = Math.max(0.4, x1 - x0) + 0.6;
+    out.push(`<svg x="${x0.toFixed(2)}" y="${box.y}" width="${sw.toFixed(2)}" height="${box.h}" viewBox="${(vx + (u0 + 1) / 2 * vw).toFixed(2)} ${vy} ${(vw / strips).toFixed(3)} ${vh}" preserveAspectRatio="none">${inner}</svg>`);
+  }
+  return out.join('');
+}
+
 function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   // the face the design wraps on: the body's own rectangle, inset from the rim and the foot
   const face = { x: 96, y: 120, w: 330, h: 190 };
@@ -125,7 +146,7 @@ function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   <path d="M ${body.x + body.w} ${body.y + 90} q 118 14 104 92 q -12 70 -104 62" fill="none" stroke="#CFC8B8" stroke-width="14" stroke-linecap="round"/>
   <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="#F6F3EA" stroke="#E0D9C9" stroke-width="3"/>
   <ellipse cx="${body.x + body.w / 2}" cy="${body.y + 6}" rx="${body.w / 2 - 4}" ry="18" fill="#EDE8DB" stroke="#DDD5C3" stroke-width="3"/>
-  <g clip-path="url(#mugface)"><svg x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" viewBox="0 0 205 90" preserveAspectRatio="xMidYMid meet">${designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg></g>
+  <g clip-path="url(#mugface)">${wrapStrips(designSvg, face)}</g>
   <rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" fill="url(#mugside)"/>
   <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="url(#mugglaze)"/>
 </svg>`;
@@ -2000,9 +2021,11 @@ export function mount(host, o) {
       addKids(shot, toggle);
     } else if (config.shape && config.shape.print === 'engrave') {
       // a cup, a glass, a pen: the design is cut into the product, not printed on paper — shown dark on the product's own picture
+      // the sheet's own colour is not engraved, only the design's marks are: the drawing is made again with no background, and it is
+      // multiplied onto the product's white — dark where the laser cuts, nothing where it does not
       const wrap = el('div', { class: 'engraved' });
       const face = el('div', { class: 'roundface' });
-      face.append(...Array.from(shot.childNodes));
+      face.innerHTML = renderSvg({ ...doc, bg: null }, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('eng'));
       wrap.append(face);
       setKids(shot, wrap);
     }

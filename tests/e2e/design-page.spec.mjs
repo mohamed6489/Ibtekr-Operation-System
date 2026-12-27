@@ -1959,7 +1959,8 @@ test('P5: the mug is shown round with a flat way out, and an engraved cup is sho
   // a cup that is engraved: a real template on it first, then the design sits on the product's picture, dark where it is cut in
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    const { errors: e2 } = await openProduct(page, 'glass', { lang: 'ar' });
+    // the notebook: one engraved face, so the design that lands on it is the one the preview shows
+    const { errors: e2 } = await openProduct(page, 'nb', { lang: 'ar' });
     await page.locator('.tabs [data-tab=tpl]').click();
     const first = page.locator('.panel .grid button, .panel .tpl button, .panel button').first();
     await first.click();

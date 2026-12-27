@@ -12,6 +12,7 @@ from fontTools.misc.transform import Transform
 from fontTools.varLib.instancer import instantiateVariableFont
 
 FONT = 'design/fonts/cairo-5.3.1-arabic.woff2'
+WEIGHT = 700
 FORMS = {'ISOLATED': 'isolated', 'FINAL': 'final', 'INITIAL': 'initial', 'MEDIAL': 'medial'}
 
 
@@ -38,6 +39,58 @@ def table():
         if form and letter in base:
             forms.setdefault(base[letter], {})[form] = cp
     return forms
+
+
+def gsub(font):
+    """The font's own joined forms, from its GSUB: {feature: {base glyph: joined glyph}} and the ligatures it makes.
+    Half the page's fonts carry no presentation forms in their cmap at all (Aref Ruqaa, Reem Kufi, Marhey): their joined letters exist
+    only as substitutions, so the letters have to come from here or they come out unjoined."""
+    if 'GSUB' not in font:
+        return {}, {}, {}
+    t = font['GSUB'].table
+    feats = {}
+    for fr in t.FeatureList.FeatureRecord:
+        feats.setdefault(fr.FeatureTag, []).extend(fr.Feature.LookupListIndex)
+    single, ligs, multi = {}, {}, {}
+    for tag in ('init', 'medi', 'fina', 'isol'):
+        m = {}
+        for li in feats.get(tag, []):
+            lk = t.LookupList.Lookup[li]
+            for st in lk.SubTable:
+                if lk.LookupType == 7:  # an extension: the real lookup is inside
+                    st, kind = st.ExtSubTable, st.ExtensionLookupType
+                else:
+                    kind = lk.LookupType
+                if kind == 2:  # a letter that becomes several glyphs: the joined body and its own mark
+                    for g, seq in (getattr(st, 'mapping', None) or {}).items():
+                        multi.setdefault(tag, {})[g] = list(seq)
+                    continue
+                if kind != 1:
+                    continue
+                if getattr(st, 'Format', None) == 1:
+                    # format 1 is a delta over glyph ids
+                    for g in st.Coverage.glyphs:
+                        gid = font.getGlyphID(g) + st.DeltaGlyphID
+                        if 0 <= gid < len(font.getGlyphOrder()):
+                            m[g] = font.getGlyphOrder()[gid]
+                elif hasattr(st, 'Substitute'):
+                    for g, sub in zip(st.Coverage.glyphs, st.Substitute):
+                        m[g] = sub
+        single[tag] = m
+    # the ligatures (lam + alef, and whatever else the font joins into one glyph)
+    for tag in ('rlig', 'liga'):
+        for li in feats.get(tag, []):
+            lk = t.LookupList.Lookup[li]
+            for st in lk.SubTable:
+                kind = lk.LookupType
+                if kind == 7:
+                    st, kind = st.ExtSubTable, st.ExtensionLookupType
+                if kind != 4:
+                    continue
+                for first, ls in st.ligatures.items():
+                    for lig in ls:
+                        ligs.setdefault(first, []).append((tuple(lig.Component), lig.LigGlyph))
+    return single, ligs, multi
 
 
 def shape(word, forms):
@@ -71,28 +124,84 @@ def shape(word, forms):
     return out
 
 
+def glyphs_for(word, forms, cmap, single, ligs, order, multi=None):
+    """The word as glyphs, in the order it is written, each in the form its neighbours give it.
+    The joined letter comes from the font's GSUB when it has one (single[form][base]), then from its own joined-form codepoint, and the
+    letter itself when it has neither — an Arabic letter alone is drawn as its isolated shape."""
+    letters = shape(word, forms)
+    multi = multi or {}
+    # a font may key its joined forms on a variant of the letter («kaf-ar.isol») rather than the letter the cmap gives («kaf-ar»)
+    def cands(g):
+        return [g + '.isol', g, g + '.init']
+
+    tag = {'isolated': 'isol', 'final': 'fina', 'initial': 'init', 'medial': 'medi'}
+    def pieces(g, form):
+        # one letter can be several glyphs (a body and a mark): the font says so in a multiple substitution
+        form = tag.get(form, form)
+        for c in cands(g):
+            seq = multi.get(form, {}).get(c)
+            if seq:
+                return list(seq)
+            j = single.get(form, {}).get(c)
+            if j:
+                return [j]
+        return []
+    out = []
+    k = 0
+    while k < len(letters):
+        o = letters[k]
+        base = cmap.get(o['base'])
+        nxt = letters[k + 1] if k + 1 < len(letters) else None
+        # lam + alef, when the font makes it one letter: the ligature is keyed on the lam's joined form and its alef
+        if nxt is not None and o['base'] == 0x0644 and nxt['base'] in (0x0622, 0x0623, 0x0625, 0x0627, 0xFEF5, 0xFEFB, 0xFEF7):
+            alef = cmap.get({0xFEF5: 0x0622, 0xFEFB: 0x0627, 0xFEF7: 0x0623}.get(nxt['base'], 0x0627))
+            for first in (joined(base, o['form']), base):
+                for comps, lig in (ligs.get(first) or []):
+                    if comps and alef and comps[0] == alef:
+                        out.append(lig)
+                        k += 2
+                        break
+                else:
+                    continue
+                break
+            else:
+                pass
+            if out and out[-1] == lig:
+                continue
+        seq = pieces(base, o['form']) or ([cmap.get(o['cp'])] if o.get('cp') and cmap.get(o['cp']) else []) or [base]
+        out.extend([g for g in seq if g])
+        k += 1
+    return out
+
+
 def main():
+    global FONT, WEIGHT
+    argv = sys.argv[1:]
+    if '--font' in argv:      # the page has six fonts; each one has to be tried the same way
+        i = argv.index('--font'); FONT = argv[i + 1]; del argv[i:i + 2]
+    if '--weight' in argv:
+        i = argv.index('--weight'); WEIGHT = int(argv[i + 1]); del argv[i:i + 2]
+    if '--out' in argv:
+        i = argv.index('--out'); OUT = argv[i + 1]; del argv[i:i + 2]
+    else:
+        OUT = 'tools/design-print/arabic-paths.trial.svg'
     font = TTFont(io.BytesIO(open(FONT, 'rb').read()))
     # the page's fonts are variable (weight on an axis): the print file takes the weight the page shows, not the font's default
     if 'fvar' in font:
-        font = instantiateVariableFont(font, {'wght': 700})
+        font = instantiateVariableFont(font, {'wght': WEIGHT})
     upem = font['head'].unitsPerEm
     cmap, gs = font.getBestCmap(), font.getGlyphSet()
+    order = font.getGlyphOrder()
     forms = table()
-    words = sys.argv[1:] or ['كل', 'سنة']
+    single, ligs, multi = gsub(font)
+    words = argv or ['كل', 'سنة']
     size = 200  # the trial's own size, in the SVG's units
     paths, x = [], 0.0
     built = []
     for wi, word in enumerate(words):
+        names = glyphs_for(word, forms, cmap, single, ligs, order, multi)
         glyphs = []
-        for o in shape(word, forms):
-            # the letter's joined form, and when the font has no such form the letter itself — an Arabic font's own letter is drawn
-            # as its isolated shape, which is exactly what a letter that joins nothing should be
-            cp = o['cp']
-            gname = cmap.get(cp) or cmap.get(o['base'])
-            if gname is None:
-                print('missing', hex(cp), unicodedata.name(chr(cp), '?'), o['form'], file=sys.stderr)
-                continue
+        for gname in names:
             pen = SVGPathPen(gs)
             # the glyph is drawn with its baseline at y=0 and y growing down, the way SVG does
             gs[gname].draw(TransformPen(pen, Transform(1, 0, 0, -1, 0, 0)))
@@ -126,8 +235,8 @@ def main():
   </g>
 </svg>
 '''
-    open('tools/design-print/arabic-paths.trial.svg', 'w').write(svg)
-    print('wrote tools/design-print/arabic-paths.trial.svg', file=sys.stderr)
+    open(OUT, 'w').write(svg)
+    print('wrote', OUT, file=sys.stderr)
 
 
 if __name__ == '__main__':

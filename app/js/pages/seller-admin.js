@@ -158,7 +158,8 @@
   };
   async function loadVoice(list) {
     const cl = fnClient(); if (!cl) return;
-    const rows = voiceRowsOf(list);
+    // the paid voice off (the saved setting): no call — every line would only read «off»
+    const rows = SAY().clean(st.raw).azure === true ? voiceRowsOf(list) : [];
     st.voiceKey = rows.map((r) => r.id + r.lang).join(',');
     if (!rows.length) { st.voiceLines = new Map(); R(); return; }
     try {
@@ -440,7 +441,7 @@
     const q = K.foldAr ? K.foldAr(st.q.trim()) : st.q.trim();
     const shown = all.filter((x) => (st.lf === 'all' || x.kind === st.lf) && (!q || (K.foldAr ? K.foldAr : (s) => s)([x.rec.nameAr, x.rec.nameEn, x.rec.sku, String(x.rec.id)].join(' ')).includes(q)))
       .sort((a, b) => (a.kind === 'review' ? 0 : 1) - (b.kind === 'review' ? 0 : 1) || b.rec.id - a.rec.id);
-    const wantVoice = voiceRowsOf(shown.slice(0, st.shown)).map((r) => r.id + r.lang).join(',');
+    const wantVoice = SAY().clean(st.raw).azure !== true ? '' : voiceRowsOf(shown.slice(0, st.shown)).map((r) => r.id + r.lang).join(',');
     if (st.voiceKey !== wantVoice) setTimeout(() => loadVoice(shown.slice(0, st.shown)), 0);
     const cards = h('div', { class: 'cards' }, K.Stat('المنتجات المنشورة', K.n0(all.length)), K.Stat('عليها كلام محفوظ', K.n0(c.kept)), K.Stat('محتاج مراجعة', K.n0(c.review)), K.Stat('بيتقال التلقائي', K.n0(c.auto)));
     const tag = (x) => (x.kind === 'review' ? K.Tag('orange', 'محتاج مراجعة') : x.kind === 'kept' ? K.Tag('success', FROM[x.row.source] || 'محفوظ') : K.Tag('neutral', 'تلقائي'));

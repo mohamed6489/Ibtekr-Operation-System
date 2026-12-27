@@ -78,6 +78,41 @@
     return out;
   }
 
+  /**
+   * «ابدأ المراجعة»: a session over the waiting designs, oldest first. One decision, then the next — there is no approving several at
+   * once, and the session says what is left so the page can open the next one itself.
+   *   startReview(rows, now) → { ids, at, done }
+   *   decide(session, id) → the session after that design's decision: the same queue, moved past it
+   */
+  function startReview(rows, now) {
+    const ids = queue(rows, now).map((r) => String(r.id));
+    return { ids, at: ids.length ? 0 : -1, done: ids.length === 0, decided: [] };
+  }
+
+  /**
+   * The next design to look at after a decision on `id`. The session remembers what was decided, so a reviewer who goes back to an
+   * older one and decides it still walks forward to the first design nobody has decided yet — nothing is looked at twice, and a
+   * decision on a design is never made again in the same session.
+   */
+  function decide(session, id) {
+    const ids = Array.isArray(session && session.ids) ? session.ids.slice() : [];
+    const decided = Array.isArray(session && session.decided) ? session.decided.slice() : [];
+    if (!ids.length) return { ids, at: -1, done: true, decided };
+    decided.push(String(id));
+    const from = Math.max(0, ids.indexOf(String(id)));
+    let at = -1;
+    for (let k = from + 1; k < ids.length; k++) if (!decided.includes(ids[k])) { at = k; break; }
+    if (at < 0) for (let k = 0; k < ids.length; k++) if (!decided.includes(ids[k])) { at = k; break; }
+    return { ids, at, done: at < 0, decided };
+  }
+
+  /** The design the session is on now, or null at its end. */
+  function current(session, rows) {
+    const id = session && session.at >= 0 ? session.ids[session.at] : null;
+    if (!id) return null;
+    return (Array.isArray(rows) ? rows : []).find((r) => String(r.id) === id) || null;
+  }
+
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mins = (m) => (m === null ? '' : m < 60 ? m + ' د' : m < 48 * 60 ? Math.floor(m / 60) + ' س' : Math.floor(m / (24 * 60)) + ' يوم');
 
@@ -112,5 +147,5 @@
     return parts.join('');
   }
 
-  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, listOf, waitedMin, lateOf, groups, queue, search, html };
+  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, listOf, waitedMin, lateOf, groups, queue, search, html, startReview, decide, current };
 })();

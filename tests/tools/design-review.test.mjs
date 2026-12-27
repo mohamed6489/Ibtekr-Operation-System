@@ -82,3 +82,34 @@ test('each list carries the one action the plan gives it', () => {
   const empty = R.html(R.groups([], NOW), { lang: 'ar' });
   assert.match(empty, /مفيش حاجة هنا/);
 });
+
+// «ابدأ المراجعة» is a session, not a button that approves: one decision, then the next design, and it says when it is done.
+test('«ابدأ المراجعة» walks the waiting designs one at a time, and never approves two at once', () => {
+  const rows = [
+    row({ id: 'r3', status: 'pending_review', status_at: at(1) }),
+    row({ id: 'r1', status: 'pending_review', status_at: at(9) }),
+    row({ id: 'r2', status: 'pending_review', status_at: at(4) }),
+    row({ id: 'c1', status: 'needs_changes', status_at: at(30) }),
+  ];
+  const s0 = R.startReview(rows, NOW);
+  assert.deepEqual(j(s0), { ids: ['r1', 'r2', 'r3'], at: 0, done: false, decided: [] });
+  assert.equal(R.current(s0, rows).id, 'r1', 'the oldest first');
+  const s1 = R.decide(s0, 'r1');
+  assert.equal(R.current(s1, rows).id, 'r2', 'one decision, and the next design is the one in front');
+  const s2 = R.decide(s1, 'r2');
+  const s3 = R.decide(s2, 'r3');
+  assert.deepEqual(j(s3), { ids: ['r1', 'r2', 'r3'], at: -1, done: true, decided: ['r1', 'r2', 'r3'] }, 'and it ends');
+  assert.equal(R.current(s3, rows), null);
+  // going back to an older one and deciding it still walks forward, and nothing is looked at twice
+  const back = R.decide(s2, 'r1');
+  assert.deepEqual(j(back.ids), ['r1', 'r2', 'r3']);
+  assert.equal(R.current(back, rows).id, 'r3', 'the first design nobody has decided yet, not one that was already decided');
+  assert.equal(back.done, false);
+});
+
+test('a session with nothing waiting says it is done instead of opening an empty design', () => {
+  const s = R.startReview([row({ status: 'draft' })], NOW);
+  assert.deepEqual(j(s), { ids: [], at: -1, done: true, decided: [] });
+  assert.equal(R.current(s, []), null);
+  assert.deepEqual(j(R.decide(s, 'anything')), { ids: [], at: -1, done: true, decided: [] });
+});

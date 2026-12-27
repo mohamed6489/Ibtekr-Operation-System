@@ -1,9 +1,9 @@
-// seed: the templates, occasions, fonts and the mug's own row, from the closed prototype's data into the database — a script, not a
-// migration (INSTRUCTIONS P2 item 6), and it runs twice without making a second copy of anything: every row has a name of its own
-// (a template's id, an occasion's and a font's slug, a product's side) and is written by it.
-//   node tools/design-seed/seed.mjs --product <store product id>   (needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)
-// The mug's store product id is the owner's to give (PLAN question 1): without it the templates, the occasions and the fonts are
-// seeded and the mug's own row is left for the run that has the id.
+// seed: the templates, occasions, fonts and every product's own row, from the closed prototype's data into the database — a script,
+// not a migration (INSTRUCTIONS P2 item 6), and it runs twice without making a second copy of anything: every row has a name of its
+// own (a template's id, an occasion's and a font's slug, a product's side) and is written by it.
+//   node tools/design-seed/seed.mjs --product mug:1234 --product coast:5678   (needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)
+// A product's store id is the owner's to give (PLAN question 1): without one the templates, occasions and fonts are seeded and that
+// product's row waits for the run that has the id. products.json covers every product in the prototype's table (build-products.mjs).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ const chunk = (list, n = 200) => { const out = []; for (let i = 0; i < list.leng
  * Write the seed through a store: `{ upsert(table, rows, onConflict), select(table, cols, filter) }` — a supabase-js client wrapped by
  * supabaseStore() below, or a plain object in a test. Returns what it wrote, counted.
  */
-export async function seed(store, seedData = loadSeed(), { storeProductId = null, now = () => new Date().toISOString() } = {}) {
+export async function seed(store, seedData = loadSeed(), { storeProductId = null, productIds = {}, now = () => new Date().toISOString() } = {}) {
   const at = now();
   const counts = { templates: 0, occasions: 0, fonts: 0, products: 0, areas: 0, links: 0 };
   for (const part of chunk(seedData.occasions)) {
@@ -51,20 +51,29 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
     })), 'id');
     counts.templates += part.length;
   }
-  // the mug: its own row on the store's product, its print area, and the templates that fit it
-  if (storeProductId != null) {
-    const mug = seedData.products.find((p) => p.key === 'mug');
-    await store.upsert('design_products', [{ product_id: Number(storeProductId), shape: mug.shape, active: !!mug.active, updated_at: at }], 'product_id');
-    const rows = await store.select('design_products', 'id, product_id', ['product_id', 'eq', Number(storeProductId)]);
-    const dp = rows[0];
-    if (!dp) throw new Error('seed: the mug’s design product row did not come back');
-    await store.upsert('design_areas', mug.areas.map((a, i) => ({
+  // every product the run was given: its own row, its print areas (a piece, a face or a page each), and the templates that fit it.
+  // The row carries how the product is designed (0904), so a product is opened by these rows alone — no code names one.
+  const given = new Map(Object.entries(productIds).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v) && v > 0));
+  if (storeProductId != null && !given.has('mug')) given.set('mug', Number(storeProductId));
+  for (const [key, storeId] of given) {
+    const row = seedData.products.find((p) => p.key === key);
+    if (!row) throw new Error('seed: products.json has no ' + key);
+    await store.upsert('design_products', [{
+      product_id: storeId, shape: row.shape, active: !!row.active, print: row.print || 'print', ink: row.ink ?? null,
+      tools: row.tools ?? [], copy: !!row.copy, multi: !!row.multi, gate: row.gate ?? null, pages: row.pages ?? null,
+      photos: row.photos ?? null, letters: row.letters ?? null, safe: row.safe ?? null, dpi: row.dpi ?? null,
+      fields: row.fields ?? [], updated_at: at,
+    }], 'product_id');
+    const found = await store.select('design_products', 'id, product_id', ['product_id', 'eq', storeId]);
+    const dp = found[0];
+    if (!dp) throw new Error('seed: ' + key + '’s design product row did not come back');
+    await store.upsert('design_areas', row.areas.map((a, i) => ({
       design_product_id: dp.id, side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip || 'rect',
-      locked: !!a.locked, extra_price: a.extra || 0, position: i, updated_at: at,
+      locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, updated_at: at,
     })), 'design_product_id,side');
     counts.products += 1;
-    counts.areas += mug.areas.length;
-    const mine = seedData.templates.filter((t) => (t.products || []).includes('mug'));
+    counts.areas += row.areas.length;
+    const mine = seedData.templates.filter((t) => (t.products || []).includes(key));
     await store.upsert('design_product_templates', mine.map((t) => ({ design_product_id: dp.id, template_id: t.id, active: true })), 'design_product_id,template_id');
     counts.links += mine.length;
   }
@@ -96,13 +105,20 @@ export function supabaseStore(client) {
 }
 
 if (import.meta.main || process.argv[1] === fileURLToPath(import.meta.url)) {
-  const arg = process.argv.indexOf('--product');
-  const storeProductId = arg > 0 ? Number(process.argv[arg + 1]) : null;
+  // --product <key>:<store product id>, once per product: --product mug:1234 --product coast:5678
+  const productIds = {};
+  for (let i = 0; i < process.argv.length; i++) {
+    if (process.argv[i] !== '--product') continue;
+    const [key, id] = String(process.argv[i + 1] ?? '').split(':');
+    if (!key || !/^[1-9]\d{0,14}$/.test(id ?? '')) { console.error('seed: --product takes <key>:<store product id>, like --product mug:1234'); process.exit(2); }
+    productIds[key] = Number(id);
+  }
+  const storeProductId = null;
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) { console.error('seed: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed'); process.exit(2); }
   const { createClient } = await import('@supabase/supabase-js');
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const counts = await seed(supabaseStore(client), loadSeed(), { storeProductId });
+  const counts = await seed(supabaseStore(client), loadSeed(), { productIds });
   console.log('seed:', JSON.stringify(counts));
-  if (storeProductId == null) console.log('seed: the mug’s own row waits for --product <store product id> (PLAN question 1)');
+  if (!Object.keys(productIds).length) console.log('seed: no product rows — pass --product <key>:<store product id> (PLAN question 1)');
 }

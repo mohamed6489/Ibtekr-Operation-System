@@ -38,7 +38,12 @@ async function open(page, opts = {}) {
     const say = (status, body) => r.fulfill({ status, headers: head, json: body });
     const own = opts.answer?.[b.action]?.(b, design); if (own) return say(...own);
     if (opts.slow && b.action === 'save') await new Promise((ok) => setTimeout(ok, opts.slow));
-    if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token });
+    // the start carries the design and the page's configuration (REVIEW: the load speed), so a new design is one request
+    if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token, group: opts.group || null,
+      design: { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null,
+        area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {},
+        product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } },
+      config: CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null) });
     if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null), turnstile: null });
     if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
     if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
@@ -1088,6 +1093,42 @@ test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the pic
   // the jigsaw's picture place is the whole print: one frame, the page's own millimetres, from the seed's own template
   expect([frame.w, frame.h]).toEqual([puz.areas[0].w, puz.areas[0].h]);
   expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- REVIEW: the load speed — one request for a new design, two together after
+test('the load speed: a new design opens on the start alone, and a design that is already made asks for its page and its design together', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.board')).toBeVisible({ timeout: 15000 });
+  const actions = () => calls.map((c) => c.action);
+  // the first visit: the start, and nothing after it — no load, no config
+  expect(actions().filter((a) => a === 'start')).toHaveLength(1);
+  expect(actions()).not.toContain('load');
+  expect(actions()).not.toContain('config');
+  // the second visit: the design is kept, so the page asks for the design and its configuration together, and never starts again
+  calls.length = 0;
+  const started = Date.now();
+  await page.reload();
+  await expect(page.locator('.board')).toBeVisible({ timeout: 15000 });
+  expect(actions().filter((a) => a === 'start')).toHaveLength(0);
+  expect(actions()).toContain('load');
+  expect(actions()).toContain('config');
+  expect(actions().filter((a) => a === 'load')).toHaveLength(1);
+  expect(actions().filter((a) => a === 'config')).toHaveLength(1);
+  expect(Date.now() - started).toBeLessThan(15000);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- REVIEW: a start that is refused still says what the page always said
+test('the load speed: a refused start still shows the page\'s own message, and opens nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls } = await open(page, { answer: { start: () => [403, { error: 'off' }] } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.center h1')).toHaveText('التصميم لسه مااتفتحش');
+  expect(calls.filter((c) => c.action === 'load')).toHaveLength(0);
+  expect(calls.filter((c) => c.action === 'config')).toHaveLength(0);
+  await expect(page.locator('.board')).toHaveCount(0);
 });
 
 // ---------------------------------------------------------------- P3-fix1: point 17 — the row of faces shows the pieces, and copies one onto the rest

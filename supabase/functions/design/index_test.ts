@@ -99,9 +99,13 @@ Deno.test('design: it opens with its id and its token together, never with one o
   const { page } = setup();
   const a = (await page({ action: 'start', product: EN, lang: 'en' })).body, b = (await page({ action: 'start', product: EN, lang: 'ar' })).body;
   // phase 2 adds what the editor needs to open the design: its print area, its document, the version it saves against, its photos
-  assertEquals((await page({ action: 'load', id: a.id, token: a.token })).body, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
+  // the load carries the page's own configuration with it (REVIEW: the load speed), so the page does not ask for it again
+  const first = (await page({ action: 'load', id: a.id, token: a.token })).body;
+  const { config: firstConfig, ...rest } = first;
+  assertEquals(rest, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
     area: null, areas: [], group: null, version: 0, doc: null, photos: {},
     product: { name: 'Magic mug', price: 250, image: 'https://shop.test/wp-content/uploads/mug.webp', url: 'https://shop.test/product/magic-mug/' } });
+  assertEquals(Object.keys(firstConfig).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'shape', 'templates', 'turnstile']);
   const ar = (await page({ action: 'load', id: b.id, token: b.token })).body.product;
   assertEquals([ar.name, ar.image, ar.url], ['المج السحري', 'https://shop.test/wp-content/uploads/mug.webp', 'https://shop.test/ar/product/magic-mug/']);
   const gone = { status: 404, body: { error: 'design' }, cors: PAGE };

@@ -42,8 +42,15 @@ const STEPS = {
 // The shape comes from the page's own tables; the numbers come from here. `gate` is the least a product needs and `photos` is the
 // most it takes, so the two are never the same number out of one source.
 const limitsWin = {};
-new Function('window', readFileSync(join(proto, 'src/data.js'), 'utf8'))(limitsWin);
-const LIMITS = new Map((limitsWin.DASIGN?.products || []).map((c) => [c.id, { photos: c.photos, letters: c.letters, safe: c.safe, dpi: c.dpi, file: c.file, mm: (c.sides || []).map((x) => [x.w, x.h]) }]));
+// `P` is the raw table the team's file builds its products from (name, price, pieces, w, h, dpi, file, …): the two products without a
+// board live in it and in no other list, and their pages are printed, so their dpi and their size come from here too
+const dataSrc = readFileSync(join(proto, 'src/data.js'), 'utf8').replace('window.DASIGN =', 'window.__P = P; window.DASIGN =');
+new Function('window', dataSrc)(limitsWin);
+const LIMITS = new Map();
+const take = (c) => ({ mm: (c.sides || []).map((x) => [x.w, x.h]), dpi: c.dpi, file: c.file, photos: c.photos, letters: c.letters, safe: c.safe });
+for (const c of limitsWin.DASIGN?.products || []) LIMITS.set(c.id, take(c));
+for (const c of limitsWin.DASIGN?.store || []) LIMITS.set(c.id, take(c));
+for (const [id, row] of Object.entries(limitsWin.__P || {})) if (!LIMITS.has(id)) LIMITS.set(id, { mm: [[row[3], row[4]]], dpi: row[5], file: row[6], photos: undefined, letters: undefined, safe: undefined });
 
 const P = win.PRODUCTS;
 const SHAPES = win.SHAPES;
@@ -124,20 +131,24 @@ const products = [];
 for (const [key, p] of Object.entries(P)) {
   const shape = shapeOf(key, p);
   const u = Number(p.u) || 3;
+  const limits = LIMITS.get(key) || {};
   const steps = STEPS[key] || [];
   if (steps.length) {
-    const one = { w: 210, h: 210 };
+    // the book and the chocolate box print a file as well: their page size, their dpi and their file come from the team's row
+    const one = { w: limits.mm?.[0]?.[0] || 210, h: limits.mm?.[0]?.[1] || 210 };
     products.push({
       key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape: 'steps', active: false, print: 'print', ink: null, inkNote: null,
       note: p.note ? { ar: p.note[0], en: p.note[1] } : null, tools: [], copy: false, multi: false, gate: null, pages: null,
-      photos: 8, letters: 60, safe: 3, dpi: null, mug: false, look: null, lock: false, stitch: false, auto: false, frame: false,
+      photos: Number(limits.photos) || 8, letters: Number(limits.letters) || 60,
+      safe: Number.isFinite(Number(limits.safe)) ? Number(limits.safe) : 3,
+      dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null, file: limits.file ?? null,
+      mug: false, look: null, lock: false, stitch: false, auto: false, frame: false,
       fields: [], opts: {}, steps,
       areas: steps.map((st, i) => ({ side: st.key, ar: st.ar, en: st.en, w: one.w, h: one.h, clip: 'rect', first: null, opt: null, optValue: null, kind: null, page: st.key, question: st.q, position: i })),
       templates: [],
     });
     continue;
   }
-  const limits = LIMITS.get(key) || {};
   const areas = (p.areas || []).map((a, i) => {
     // a face that opens with an option (the back, the canvas' direction) is `opt`/`opt_value`
     let opt = null, optValue = null;
@@ -148,7 +159,12 @@ for (const [key, p] of Object.entries(P)) {
       if (back) { opt = 'back'; optValue = '1'; }
       else if (dir) { opt = 'dir'; optValue = dir[1]; }
     }
-    return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w: Math.round((a.w / u) * 100) / 100, h: Math.round((a.h / u) * 100) / 100, clip: a.clip || 'rect', first: a.first || null, opt, optValue, kind: a.kind || null, position: i };
+    // the size in millimetres is the team's (the shape and the templates stretch onto it); only a face it has no size for falls back
+    // to the page's own units
+    const mm = limits.mm?.[i];
+    const w = mm && mm[0] > 0 ? mm[0] : Math.round((a.w / u) * 100) / 100;
+    const h = mm && mm[1] > 0 ? mm[1] : Math.round((a.h / u) * 100) / 100;
+    return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w, h, clip: a.clip || 'rect', first: a.first || null, opt, optValue, kind: a.kind || null, position: i };
   });
   // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces
   const mine = [];
@@ -176,7 +192,7 @@ for (const [key, p] of Object.entries(P)) {
     // the most photos the design takes: the team's number, never below the gate, and never below the picture slots the product opens
     // on (the memory game's page has twelve cards while the team's row says one)
     // a product the team's file does not list (the page-only ones) takes the standard eight, then never below the gate or the slots
-    photos: Math.max(Number(limits.photos) || 8, Number(p.gate) || 0, slotsIn(mine, p.areas)),
+    photos: Math.max(Number(limits.photos) || (shape === 'album' ? 40 : shape === 'pages' ? 26 : shape === 'photo' ? 1 : 8), Number(p.gate) || 0, slotsIn(mine, p.areas)),
     letters: Number(limits.letters) || p.max || 60,
     safe: Number.isFinite(Number(limits.safe)) ? Number(limits.safe) : 3,
     dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null,
@@ -215,6 +231,8 @@ c.letters, safe: c.margin\`). \`gate\` is the least a product needs and \`photos
 ## Differences, product by product
 ${rows.length ? rows.join('\n') : '- none'}
 `);
+// the team's own numbers, kept beside the seed so the check on them runs without the prototype folder: `limits.json`
+writeFileSync(join(HERE, 'limits.json'), JSON.stringify([...LIMITS].map(([key, v]) => ({ key, ...v })), null, 1) + '\n');
 writeFileSync(join(HERE, 'products.page.json'), JSON.stringify(products, null, 1) + '\n');
 writeFileSync(join(HERE, 'templates.page.json'), JSON.stringify(outTemplates, null, 1) + '\n');
 const byShape = products.reduce((m, r) => ({ ...m, [r.shape]: (m[r.shape] || 0) + 1 }), {});

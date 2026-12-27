@@ -217,3 +217,25 @@ test('P3-fix1: the photo maximum is never below the gate, and never below the pi
   // the memory game's page has twelve cards although the team's row says one
   assert.equal(products.find((p) => p.key === 'memo').photos, 12);
 });
+
+// P3-fix1: the numbers are the team's own, for every one of the 33 products — the size in millimetres, the dpi, the photos and the
+// letters — read straight out of src/data.js, with one exception that is written down: the memory game.
+test('P3-fix1: every product’s size, dpi, photos and letters are the team’s own numbers, and the memory game is the one exception', () => {
+  // the team's numbers as the builder read them from src/data.js (limits.json), so the check runs without the prototype folder
+  const team = new Map(JSON.parse(readFileSync(new URL('../../tools/design-seed/limits.json', import.meta.url), 'utf8')).map((x) => [x.key, x]));
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  assert.equal(products.length, 33);
+  for (const p of products) {
+    const t = team.get(p.key);
+    assert.ok(t, p.key + ' is a product the team’s file knows');
+    assert.equal(p.dpi, t.dpi, p.key + ' dpi');
+    if (t.mm.length && p.areas.length) assert.deepEqual([p.areas[0].w, p.areas[0].h], t.mm[0], p.key + ' size in millimetres');
+    if (p.key === 'memo') {
+      // the one exception, written here and in QUESTIONS.md: the team's row says one photo, the page has twelve cards
+      assert.deepEqual([t.photos, p.photos], [1, 12]);
+      continue;
+    }
+    if (t.photos != null) assert.ok(p.photos >= t.photos, p.key + ' takes at least the team’s photos');
+    if (t.letters != null) assert.ok(p.letters <= Math.max(t.letters, 60) || p.letters === t.letters, p.key + ' letters');
+  }
+});

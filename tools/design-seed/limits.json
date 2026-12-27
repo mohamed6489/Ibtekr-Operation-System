@@ -1,0 +1,538 @@
+[
+ {
+  "key": "mug",
+  "mm": [
+   [
+    205,
+    90
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "white",
+  "mm": [
+   [
+    205,
+    90
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "clock",
+  "mm": [
+   [
+    300,
+    300
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "hex",
+  "mm": [
+   [
+    200,
+    173
+   ]
+  ],
+  "dpi": 300,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "pillow",
+  "mm": [
+   [
+    450,
+    430
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "tray",
+  "mm": [
+   [
+    387,
+    233
+   ]
+  ],
+  "dpi": 200,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "apron",
+  "mm": [
+   [
+    300,
+    220
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "coast",
+  "mm": [
+   [
+    100,
+    100
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "glass",
+  "mm": [
+   [
+    110,
+    80
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "card",
+  "mm": [
+   [
+    120,
+    168
+   ],
+   [
+    120,
+    168
+   ],
+   [
+    120,
+    168
+   ],
+   [
+    120,
+    168
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "key",
+  "mm": [
+   [
+    50,
+    30
+   ],
+   [
+    50,
+    30
+   ]
+  ],
+  "dpi": 300,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "box",
+  "mm": [
+   [
+    250,
+    175
+   ],
+   [
+    250,
+    175
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "wood",
+  "mm": [
+   [
+    300,
+    188
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "nb",
+  "mm": [
+   [
+    141,
+    212
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "pen",
+  "mm": [
+   [
+    61,
+    5
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 1
+ },
+ {
+  "key": "tee",
+  "mm": [
+   [
+    280,
+    360
+   ],
+   [
+    280,
+    360
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "hood",
+  "mm": [
+   [
+    280,
+    200
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "cap",
+  "mm": [
+   [
+    125,
+    65
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "tote",
+  "mm": [
+   [
+    333,
+    333
+   ],
+   [
+    333,
+    333
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "cush",
+  "mm": [
+   [
+    300,
+    127
+   ]
+  ],
+  "dpi": 0,
+  "file": "اسم وخط",
+  "photos": 8,
+  "letters": 12,
+  "safe": 0
+ },
+ {
+  "key": "neck",
+  "mm": [
+   [
+    13,
+    10
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 2,
+  "safe": 1
+ },
+ {
+  "key": "brace",
+  "mm": [
+   [
+    44,
+    10
+   ]
+  ],
+  "dpi": 0,
+  "file": "SVG",
+  "photos": 8,
+  "letters": 10,
+  "safe": 1
+ },
+ {
+  "key": "pack",
+  "mm": [
+   [
+    300,
+    100
+   ]
+  ],
+  "dpi": 0,
+  "file": "اسم وخط",
+  "photos": 8,
+  "letters": 10,
+  "safe": 0
+ },
+ {
+  "key": "book",
+  "mm": [
+   [
+    210,
+    210
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "choc",
+  "mm": [
+   [
+    200,
+    140
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "cal",
+  "mm": [
+   [
+    210,
+    200
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 26,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "desk",
+  "mm": [
+   [
+    160,
+    175
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 26,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "puz",
+  "mm": [
+   [
+    290,
+    200
+   ]
+  ],
+  "dpi": 300,
+  "file": "PNG",
+  "photos": 1,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "memo",
+  "mm": [
+   [
+    60,
+    60
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 1,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "album",
+  "mm": [
+   [
+    200,
+    200
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 40,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "case",
+  "mm": [
+   [
+    74,
+    156
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "candle",
+  "mm": [
+   [
+    78,
+    58
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "pad",
+  "mm": [
+   [
+    240,
+    200
+   ]
+  ],
+  "dpi": 300,
+  "file": "PDF",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "canvas",
+  "mm": [
+   [
+    300,
+    400
+   ]
+  ],
+  "dpi": 150,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "baby",
+  "mm": [
+   [
+    200,
+    185
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 8,
+  "letters": 60,
+  "safe": 3
+ },
+ {
+  "key": "doll",
+  "mm": [
+   [
+    150,
+    150
+   ]
+  ],
+  "dpi": 200,
+  "file": "PNG",
+  "photos": 1,
+  "letters": 60,
+  "safe": 3
+ }
+]

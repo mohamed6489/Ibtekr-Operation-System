@@ -169,11 +169,12 @@ function cleanVariant(one, ctx, byId, variantId) {
     sheets.push({ id, w: round(area.w), h: round(area.h), bg: sheet.bg, objs: sheet.objs });
   }
   if (!sheets.length) return null;
-  // the order the customer put the pages in: only the sheets this variant has, each once, and anything it left out goes on the end
+  // the order the customer put the pages in: only the sheets this variant has, each once. A sheet it left out is a face that is closed
+  // (the back, until «الضهر كمان» is ticked) and keeps its work here without being printed or priced
   const wanted = Array.isArray(one.order) ? one.order.map((x) => String(x)) : [];
   const order = [];
   for (const id of wanted) if (seen.has(id) && !order.includes(id)) order.push(id);
-  for (const sh of sheets) if (!order.includes(sh.id)) order.push(sh.id);
+  if (!order.length) for (const sh of sheets) order.push(sh.id);
   const byOrder = order.map((id) => sheets.find((sh) => sh.id === id));
   const out = { id: variantId, areas: byOrder, order };
   const opts = cleanOpts(one.opts, ctx.fields, ctx.pages);

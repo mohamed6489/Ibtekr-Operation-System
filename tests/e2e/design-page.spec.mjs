@@ -806,7 +806,7 @@ test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة ت
   await expect(page.locator('.tabs [data-tab=item]')).toBeVisible();
   await page.locator('.tabs [data-tab=item]').click();
   // the rows with a list of their own are the ones drawn as buttons; the sizes follow «لمين؟» and the back is a tick
-  await expect(page.locator('.panel .f h3')).toHaveText(tee.fields.filter((f) => (f.choices || []).length).map((f) => f.ar));
+  await expect(page.locator('.panel .f h3')).toHaveText(tee.fields.map((f) => f.ar));
   await expect(page.locator('.panel .f').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
   const colour = tee.fields.find((f) => f.key === 'color');
   const size = tee.fields.find((f) => f.key === 'size' && (f.choices || []).length);
@@ -1012,10 +1012,62 @@ test('P3-fix1 (points 1, 2 and 4): «رتّب الألبوم» spreads the photo
   const before = orderOf(doc());
   await page.locator('.arrange-open').click();
   await expect(page.locator('.arrange')).toBeVisible();
+  await expect(page.locator('.arrange .row')).toHaveCount(11);
   await page.locator('.arrange .row').nth(2).locator('button').first().click();
+  await expect.poll(() => page.locator('.arrange .row').nth(1).locator('b').textContent(), { timeout: 4000 }).toBe('صفحة 2');
   await page.locator('.arrange .btn.green').click();
+  await expect(page.locator('.arrange')).toBeHidden();
+  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).not.toEqual(before);
+  await page.reload();
+  await expect(page.locator('.tabs [data-tab=photo]')).toBeVisible({ timeout: 15000 });
+  expect(orderOf(doc())).not.toEqual(before);
   await expect.poll(() => orderOf(doc()), { timeout: 8000 }).not.toEqual(before);
   const after = orderOf(doc());
   expect(after.slice(0, 3), 'the third page moved one place earlier').toEqual([before[0], before[2], before[1]]);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1: the options behave like setOpt in the prototype
+test('P3-fix1: a size the new «لمين؟» does not offer is not left saved, and the back keeps its design while it is off', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.page.json');
+  const tee = products.find((p) => p.key === 'tee');
+  const areas = tee.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const doc = () => saves(calls).at(-1)?.doc;
+  const opts = () => optsOf(doc());
+  await page.locator('.tabs [data-tab=item]').click();
+  // men's XXL, then «أطفال»: the new list has no XXL, so the old size cannot stay saved
+  const men = tee.fields.find((f) => f.key === 'who').choices.find((c) => c.value === 'm');
+  const kids = tee.fields.find((f) => f.key === 'who').choices.find((c) => c.value === 'k');
+  await page.locator(`.panel button[data-opt="who"][data-value="${men.value}"]`).click();
+  const menSizes = tee.fields.find((f) => f.key === 'size').choicesBy[men.value].map((c) => c.value);
+  const xxl = menSizes[menSizes.length - 1];
+  await page.locator(`.panel button[data-opt="size"][data-value="${xxl}"]`).click();
+  await expect.poll(() => opts(), { timeout: 8000 }).toEqual({ who: men.value, size: xxl });
+  await page.locator(`.panel button[data-opt="who"][data-value="${kids.value}"]`).click();
+  const kidSizes = tee.fields.find((f) => f.key === 'size').choicesBy[kids.value].map((c) => c.value);
+  await expect.poll(() => opts().size, { timeout: 8000 }).toBe(kidSizes[0]);
+  expect(kidSizes.includes(opts().size), 'the saved size is one the new list offers').toBe(true);
+  // the back: designed, then turned off — it leaves the pages and the saved order but keeps its work; turned on, it is untouched
+  await expect(page.locator('.areas button[data-area="back"]'), 'the back is closed to begin with').toHaveCount(0);
+  await page.locator('.tabs [data-tab=item]').click();
+  const backBox = page.locator('.panel .f input[type=checkbox]');
+  await backBox.check();
+  await expect(page.locator('.areas button[data-area="back"]')).toHaveCount(1);
+  await page.locator('.areas button[data-area="back"]').click();
+  await page.locator('.tabs [data-tab=tpl]').click();
+  await page.locator('.tp').nth(1).click();
+  await expect.poll(() => (sheetsOf(doc()).find((s) => s.id === 'back')?.objs ?? []).length, { timeout: 8000 }).toBeGreaterThan(0);
+  const backWork = JSON.stringify(sheetsOf(doc()).find((s) => s.id === 'back'));
+  await page.locator('.tabs [data-tab=item]').click();
+  await page.locator('.panel .f input[type=checkbox]').uncheck();
+  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).toEqual(['front']);
+  expect(sheetsOf(doc()).find((s) => s.id === 'back'), 'the closed face keeps its sheet').toBeTruthy();
+  await page.locator('.panel .f input[type=checkbox]').check();
+  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).toEqual(['front', 'back']);
+  expect(JSON.stringify(sheetsOf(doc()).find((s) => s.id === 'back'))).toBe(backWork);
   expect(errors).toEqual([]);
 });

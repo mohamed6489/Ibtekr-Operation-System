@@ -720,3 +720,24 @@ test('P2-fix2: a photo_done the storage refused is retried on the same path, not
   expect(new Set(seen).size).toBe(1);
   expect(calls.filter((c) => c.action === 'photo_start').length).toBe(1);
 });
+
+// P3, «الصور الأول»: the album's pages do not open before its own number of photos is there, and the number comes from the row.
+test('P3: an album keeps its pages shut until its photos are in, and opens on the number the product gives', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const page_ = (n) => ({ id: 'pg-' + n, design_product_id: 'dp', side: String(n), name_ar: n ? `صفحة ${n}` : 'الغلاف', name_en: n ? `Page ${n}` : 'Cover', w_mm: 200, h_mm: 200, clip: 'rect', locked: false, extra_price: 0, position: n });
+  const rows3 = { ...rows, areas: Array.from({ length: 11 }, (_, i) => page_(i)) };
+  const shape = { shape: 'album', gate: 20, pages: 11, tools: ['tpl', 'photo', 'text'] };
+  await open(page, { rows: rows3, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.gate')).toBeVisible();
+  await expect(page.locator('.gate h2')).toHaveText('ابدأ بصورك');
+  await expect(page.locator('.gate .prog')).toHaveText('0 من 20 صورة');
+  await expect(page.locator('.board')).toBeHidden();
+  const photos = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['asset-' + i, STORE + '/wp-content/uploads/mine.png']));
+  await open(page, { rows: rows3, shape, photos });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.gate')).toBeHidden();
+  await expect(page.locator('.board')).toBeVisible();
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(11);
+  await expect(page.locator('.areas .mv button')).toHaveCount(2);
+});

@@ -34,6 +34,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  *   subs     [{ sub_ends, voided_at }]
  *   hrRequests [{ status }], overtime [{ status }]
  *   suggestions [{ status }], adStats [{ level, day, spend }], posts [{ status, deleted_at }]
+ *   membersActive number       the team's active accounts (counted by the database, never a name)
  *   checks   [{ kind, data }]
  * } — any part null / absent = not read.
  * today = the Cairo day (YYYY-MM-DD), nowMs = the moment.
@@ -85,6 +86,9 @@ export function countFacts(d, today, nowMs) {
   const from = new Date(Date.parse(today + 'T00:00:00Z') - 6 * D).toISOString().slice(0, 10);
   const st = list(x.adStats); f.ads_spend_week = st ? Math.round(st.filter((s) => s.level === 'campaign' && str(s.day) >= from && str(s.day) <= today).reduce((n, s) => n + (Number(s.spend) || 0), 0)) : null;
   const ps = list(x.posts); f.posts_failed = ps ? ps.filter((p) => p.status === 'فشل' && !p.deleted_at).length : null;
+  // the owner 26 Dec (the live test of the 70 questions, cause 3): the makers and the team the desks are asked about every day
+  f.makers_active = vendors ? vendors.filter((v) => str(v.status) === 'active' && !v.archived_at).length : null;
+  f.hr_active = Number.isInteger(x.membersActive) && x.membersActive >= 0 ? x.membersActive : null;
   const ck = list(x.checks); const check = (kind) => (ck || []).find((c) => c.kind === kind); const sp = check('pagespeed'); const wp = check('wp_updates');
   f.site_speed = sp && sp.data && Number.isFinite(sp.data.score) ? sp.data.score : null;
   f.site_updates = wp && wp.data && Number.isFinite(wp.data.updates) ? wp.data.updates : null;

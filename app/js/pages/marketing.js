@@ -3265,6 +3265,20 @@
   // the money's name and its line (0312): the figure the server counted, in the period the question named
   const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'], bank_balance: ['رصيد الحساب', 'account balance'] };
   // the HR answers (0314 — the live test 26 Dec, cause 3): a name only where the read gave one, never a figure with no door.
+  // one order's line (the orders page's own row, and the «التتبع» row when there is one)
+  const orderLine = (oa, o, sh, en) => {
+    const n = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (!o) return (en ? 'I do not hold order #' : 'مش لاقي أوردر #') + oa.id + (en ? ' — the number may be wrong.' : ' في الأوردرات اللي عندي — يمكن الرقم غلط.');
+    const head = (en ? 'Order #' : 'أوردر #') + oa.id;
+    if (oa.what === 'ship') {
+      if (!sh) return head + (en ? ': no shipment recorded for it yet (the order is ' + (o.status || '—') + ').' : ': مفيش شحنة مسجلة ليه لسه (الأوردر ' + (o.status || '—') + ').');
+      return head + (en ? ': shipment ' : ': الشحنة ') + (sh.stageName || sh.stage || '—') + (sh.company ? (en ? ' with ' + sh.company : ' — ' + sh.company) : '')
+        + (sh.days != null ? (en ? ', ' + sh.days + ' day(s) in this stage' : '، بقالها ' + sh.days + ' يوم في المرحلة دي') : '') + (sh.done ? (en ? ' (finished)' : ' (خلصت)') : '');
+    }
+    return head + (en ? ': ' + (o.status || '—') : ': ' + (o.status || '—')) + (o.confirm ? (en ? ' · confirmation ' : ' · التأكيد ') + o.confirm : '')
+      + (o.ageDays != null ? (en ? ' · ' + n(o.ageDays) + ' day(s) old' : ' · عمره ' + n(o.ageDays) + ' يوم') : '')
+      + (o.total != null ? (en ? ' · ' : ' · الإجمالي ') + n(o.total) + (en ? ' EGP' : ' ج.م') : '');
+  };
   // the makers' answer (the accounts page's own net): what stands for him, and what he already asked for
   const makerLine = (v, en) => {
     const n = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
@@ -3335,6 +3349,13 @@
     const ta = (a === 'designer' || a === 'buyer') && W.trendAsk ? W.trendAsk(q) : null;
     if (ta) { await agTrends(a, q, ta); return true; }
     if (a === 'buyer') { try { res = await agAds(q); } catch (e) { res = null; } }
+    // one order by its number (the live test 26 Dec, المدير 5 «أوردر 184458 حالته إيه؟» · التشغيل 5 «أوردر 184458 اتشحن ولا لأ؟»): the row the
+    // chat already holds — no read, no approval step, no model call. An order the pages do not hold is said plainly, not guessed.
+    if (!res && (a === 'manager' || a === 'stock') && window.IBAgentBrain && window.IBAgentBrain.orderAsk && window.IBAgentDetails) {
+      const oa = window.IBAgentBrain.orderAsk(q, B && B.norm);
+      if (oa) { const src = window.IBAgentDetails.gather(); const o = window.IBAgentDetails.orderOf(src, oa.id); const sh = window.IBAgentDetails.shipOf(src, oa.id);
+        res = { type: 'order', text: orderLine(oa, o, sh, en) }; }
+    }
     // the money a question names, and the period it names (0312 — the live test 26 Dec, causes 3 and 4: «مبيعات الشهر ده كام؟»، «صرف الإعلانات
     // امبارح كام؟»): one read on demand with the member's own rights. Nothing of it is counted in the tick.
     if (!res && window.IBAgentBrain && window.IBAgentBrain.moneyAsk && MK().agentNumber) {

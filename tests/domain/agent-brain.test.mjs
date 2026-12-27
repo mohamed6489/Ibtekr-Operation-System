@@ -127,6 +127,12 @@ test('periodOf / moneyAsk: the period the question names, and the money it asks 
   assert.deepEqual(A.makerBalanceAsk('المستحق للمبتكرين كلهم كام؟', B.norm, MAKERS), { all: true });
   assert.deepEqual(A.makerBalanceAsk('كام مستحقات المبتكرين؟', B.norm, MAKERS), { all: true });
   assert.equal(A.makerBalanceAsk('رصيد حساب البنك كام؟', B.norm, MAKERS), null, 'an account of ours is not a maker');
+  // one order by its number (the live test 26 Dec, المدير 5 · التشغيل 5)
+  assert.deepEqual(A.orderAsk('أوردر 184458 حالته إيه؟', B.norm), { id: '184458', what: 'state' });
+  assert.deepEqual(A.orderAsk('أوردر 184458 اتشحن ولا لأ؟', B.norm), { id: '184458', what: 'ship' });
+  assert.deepEqual(A.orderAsk('IB-184458 حالته ايه؟', B.norm), { id: '184458', what: 'state' }, 'the number as the page writes it');
+  assert.equal(A.orderAsk('كام أوردر الشهر ده؟', B.norm), null, 'a count is not one order');
+  assert.equal(A.orderAsk('أوردر 184458', B.norm), null, 'a number with no question about the order is not answered from the rows');
   assert.equal(A.makerBalanceAsk('رصيد إجازاتي كام؟', B.norm, MAKERS), null, 'leave is not a maker\'s balance');
   assert.equal(A.makerBalanceAsk('رصيد نوفمبر كام؟', B.norm, MAKERS), null, 'a two-letter name never matches inside a word');
   assert.equal(A.hrAsk('عايز اعدل التقييم', B.norm), null, 'an action on the same words is not a number');

@@ -91,3 +91,20 @@ test('the page’s configuration is a list of names: no token, no customer, no p
   assert.equal(out.templates[0].art, '<rect/>');
   assert.equal(JSON.stringify(out).includes('token'), false);
 });
+
+// P3, «اختيارات المنتج»: the design keeps the choices it was made in — the product's own keys, the values it offers, nothing else
+test('P3: the choices a design was made in are kept, cleaned against the product\'s own rows', () => {
+  const fields = [
+    { key: 'color', choices: [{ value: '#FFFFFF' }, { value: '#1E1E20' }] },
+    { key: 'size', choices: [{ value: 'M' }, { value: 'L' }] },
+  ];
+  const out = cleanDoc({ v: 1, w: 205, h: 90, objs: [], opts: { color: '#1E1E20', size: 'M' } }, { ...CTX, fields });
+  assert.deepEqual(out.opts, { color: '#1E1E20', size: 'M' });
+  const bad = cleanDoc({ v: 1, w: 205, h: 90, objs: [], opts: { color: '#123456', size: 5, print: 'back' } }, { ...CTX, fields });
+  assert.equal(bad.opts, undefined, 'nothing the product offers was chosen');
+  assert.equal(cleanDoc({ v: 1, w: 205, h: 90, objs: [], opts: { color: '#FFFFFF' } }, CTX).opts, undefined);
+  const two = cleanDoc({ v: 2, areas: [{ id: 'a1', bg: null, objs: [] }, { id: 'a2', bg: null, objs: [] }], opts: { color: '#FFFFFF' } },
+    { ...CTX, fields, areas: [{ id: 'a1', w: 205, h: 90 }, { id: 'a2', w: 205, h: 90 }] });
+  assert.deepEqual(two.opts, { color: '#FFFFFF' });
+  assert.equal(two.v, 2);
+});

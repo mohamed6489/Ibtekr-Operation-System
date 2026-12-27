@@ -119,6 +119,21 @@ function cleanSheet(input, area, ctx = {}) {
  *  a product with several pieces, faces or pages, one sheet per area in the customer's own order, the first page being the cover.
  *  Which of the two a save is comes from the document itself (`areas`), so a design the customer made on the mug opens on the same
  *  mug. A document that cannot be read at all → null (the caller answers 400 'doc'). */
+/** The choices the product is made in (colour, cut, size): only the product's own keys and only values it offers, six at most. */
+function cleanOpts(input, fields) {
+  if (!isObj(input) || !Array.isArray(fields) || !fields.length) return null;
+  const out = {};
+  for (const f of fields.slice(0, 6)) {
+    const key = String(f?.key ?? '');
+    if (!/^[a-z][a-z0-9_]{0,19}$/.test(key)) continue;
+    const v = input[key];
+    if (typeof v !== 'string' || v.length > 40) continue;
+    const choices = Array.isArray(f.choices) ? f.choices : [];
+    if (choices.some((c) => String(c?.value) === v)) out[key] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function cleanDoc(input, ctx = {}) {
   if (!isObj(input)) return null;
   const areas = Array.isArray(ctx.areas) && ctx.areas.length
@@ -141,6 +156,8 @@ export function cleanDoc(input, ctx = {}) {
     }
     if (!sheets.length) return null;
     const doc = { v: 2, areas: sheets };
+    const opts = cleanOpts(input.opts, ctx.fields);
+    if (opts) doc.opts = opts;
     return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
   }
   // one print area: the document is that area's own sheet
@@ -148,6 +165,8 @@ export function cleanDoc(input, ctx = {}) {
   const one = cleanSheet(input, area, ctx);
   if (!one) return null;
   const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), bg: one.bg, objs: one.objs };
+  const opts = cleanOpts(input.opts, ctx.fields);
+  if (opts) doc.opts = opts;
   return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
 }
 

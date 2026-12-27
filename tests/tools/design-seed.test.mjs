@@ -132,3 +132,23 @@ test('two products seed as two rows, each with its own areas — and nothing in 
     assert.doesNotMatch(code, new RegExp(`['"\`]${key}['"\`]`), `no if on «${key}» anywhere in the page or the function`);
   }
 });
+
+// P3, «اختيارات المنتج»: the choices a product is made in are its own rows, so a new product in these shapes is data only
+test('P3: the products made in choices carry them as rows — colour, cut, size — and no other product carries any', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.json', import.meta.url), 'utf8'));
+  const withFields = products.filter((p) => p.fields.length);
+  assert.deepEqual(withFields.map((p) => p.key).sort(), ['hood', 'tee']);
+  for (const p of withFields) {
+    assert.equal(p.multi, true, p.key + ' is made more than once at a time');
+    assert.deepEqual(p.fields.map((f) => f.key), ['color', 'cut', 'size']);
+    for (const f of p.fields) {
+      assert.ok(f.ar && f.en, p.key + ' ' + f.key + ' is named in both languages');
+      assert.ok(f.choices.length >= 2);
+      const values = f.choices.map((c) => c.value);
+      assert.equal(new Set(values).size, values.length, p.key + ' ' + f.key + ' offers each value once');
+      for (const c of f.choices) assert.ok(c.ar && c.en, p.key + ' ' + f.key + ' names every choice in both languages');
+    }
+    for (const c of p.fields[0].choices) assert.match(c.value, /^#[0-9A-F]{6}$/, 'a colour is a hex the page can paint');
+  }
+  assert.equal(products.filter((p) => p.multi && !p.fields.length).length, 0, 'every product made more than once says in what');
+});

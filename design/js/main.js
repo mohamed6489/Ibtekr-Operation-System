@@ -27,6 +27,7 @@ const brand = () => el('a', { className: 'brand', href: STORE, 'aria-label': 'ا
 const stop = (title, text, ...acts) => show(el('div', { className: 'center' }, brand(), el('h1', { textContent: title }), el('p', { className: 'lead', textContent: text }), el('div', { className: 'acts' }, ...acts)));
 
 let mine = null; // { id, token }
+let carryOpts = null; // the choices made on the design before «نسخة تانية», put on the version that follows it
 let mounted = null;
 
 function busy(text, label) {
@@ -97,6 +98,10 @@ function locked(design) {
 }
 
 function edit(design, config) {
+  // a version that follows another starts with the choices already made, so the second t-shirt is the same colour and size
+  const seed = carryOpts;
+  carryOpts = null;
+  if (seed) design = { ...design, doc: { ...(design.doc || {}), opts: seed } };
   mounted = mount(page, {
     t, lang, config, design,
     save: (args) => call('save', { id: mine.id, token: mine.token, ...args }),
@@ -109,6 +114,17 @@ function edit(design, config) {
     cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url } : { ok: false }; },
     leave,
     openLatest: () => { mounted?.destroy(); open(); },
+    // several versions at once (PLAN section 3): the next one is a design of its own in the same group, with the choices already
+    // made on the one on the screen, and the page moves to it
+    newVariant: async (carry) => {
+      const r = await call('start', { product, variation, lang, group: design.group });
+      if (!r.ok) return;
+      mine = { id: r.data.id, token: r.data.token };
+      keep(product, variation, mine);
+      carryOpts = carry && Object.keys(carry).length ? carry : null;
+      mounted?.destroy(); mounted = null;
+      await open();
+    },
   });
   mounted.drawAll();
 }

@@ -38,9 +38,11 @@ export function areaOf(area) {
 /** One colour, or null. */
 export const colourOf = (v) => (typeof v === 'string' && HEX.test(v.trim()) ? v.trim().toUpperCase() : null);
 
-/** A text's lines, cut to what a place can hold: six lines of sixty characters. */
-export function linesOf(t) {
-  return text(t, MAX_TEXT_CHARS).split('\n').slice(0, MAX_LINES).map((l) => l.slice(0, MAX_LINE_CHARS));
+/** A text's lines, cut to what a place can hold: six lines, and each line to the product's own letter count (sixty where it says
+ *  nothing) — «اسم بس» on a necklace is two letters, and the server keeps the same number the page shows. */
+export function linesOf(t, max = MAX_LINE_CHARS) {
+  const cap = Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(max)) || MAX_LINE_CHARS));
+  return text(t, MAX_TEXT_CHARS).split('\n').slice(0, MAX_LINES).map((l) => l.slice(0, cap));
 }
 
 /** One print area's own sheet, cleaned: unknown keys dropped, numbers bounded, kinds and colours and fonts checked, photos checked
@@ -53,6 +55,7 @@ function cleanSheet(input, area, ctx = {}) {
   const templates = Array.isArray(ctx.templates) ? ctx.templates : [];
   const assets = ctx.assets instanceof Set ? ctx.assets : new Set(Array.isArray(ctx.assets) ? ctx.assets : []);
   const defaultFont = typeof ctx.defaultFont === 'string' && fonts.includes(ctx.defaultFont) ? ctx.defaultFont : fonts[0];
+  const chars = Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(ctx.chars)) || MAX_LINE_CHARS));
   const seen = new Set();
   const objs = [];
   const list = Array.isArray(input.objs) ? input.objs.slice(0, MAX_OBJS) : [];
@@ -65,7 +68,7 @@ function cleanSheet(input, area, ctx = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     const one = { id, k: raw.k, x: round(clamp(x, 0, area.w)), y: round(clamp(y, 0, area.h)) };
     if (raw.k === 'text') {
-      const t = linesOf(raw.t).join('\n');
+      const t = linesOf(raw.t, chars).join('\n');
       if (!t.trim()) continue;
       const z = num(raw.z);
       one.t = t;
@@ -211,6 +214,9 @@ export function configOf(parts) {
       gate: Number(shape?.gate) || null,
       pages: Number(shape?.pages) || null,
       fields: Array.isArray(shape?.fields) ? shape.fields : [],
+      // «اسم بس»: one field, and the product's own letter count (P4)
+      single: shape?.shape === 'name',
+      letters: Number(shape?.letters) || null,
     },
     areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null })),
     templates: (templates ?? []).map((t) => ({

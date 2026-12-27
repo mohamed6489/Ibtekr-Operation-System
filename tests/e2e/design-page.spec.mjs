@@ -1943,26 +1943,34 @@ test('P5: the mug is shown round with a flat way out, and an engraved cup is sho
     const { errors } = await openProduct(page, 'mug', { lang: 'ar' });
     await page.getByRole('button', { name: /عاين/ }).first().click();
     const mug = page.locator('.pv .shot .roundbox');
+    // a mug: its body, its rim and its handle, and the design on its face
+    await expect(mug.locator('svg.mugart')).toBeVisible();
     await expect(mug).toHaveClass(/on/);
     await page.screenshot({ path: `${dir}/mug-3d-${w}.png` });
     // the way out: the same design, flat
     await page.locator('.pv .roundtoggle').click();
-    await expect(page.locator('.pv .shot .roundbox')).not.toHaveClass(/on/);
+    // the flat way out: the sheet as it prints, and no mug drawn round it
+    await expect(page.locator('.pv .shot .roundbox')).toHaveCount(0);
+    await expect(page.locator('.pv .shot > svg')).toBeVisible();
     await page.screenshot({ path: `${dir}/mug-flat-${w}.png` });
     expect(errors, `${w}`).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
-  // a cup that is engraved: the design sits on the product's own picture, dark where it is cut in
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const cup = seed('products.page.json').find((p) => p.key === 'glass');
-  const { errors } = await openProduct(page, 'glass', { lang: 'ar' });
-  // a template first: an engraved cup shows the design cut into the glaze, and an empty sheet shows nothing
-  await page.locator('.tabs [data-tab=tpl]').click();
-  await page.locator('.panel button').filter({ hasText: /./ }).first().click().catch(() => {});
-  await page.waitForTimeout(1600);
-  await page.getByRole('button', { name: /عاين/ }).first().click();
-  // an engraved cup shows the design cut into the product, not on paper
-  await expect(page.locator('.pv .shot .engraved')).toBeVisible();
-  await page.screenshot({ path: `${dir}/cup-engrave-1440.png` });
-  expect(errors).toEqual([]);
+  // a cup that is engraved: a real template on it first, then the design sits on the product's picture, dark where it is cut in
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const { errors: e2 } = await openProduct(page, 'glass', { lang: 'ar' });
+    await page.locator('.tabs [data-tab=tpl]').click();
+    const first = page.locator('.panel .grid button, .panel .tpl button, .panel button').first();
+    await first.click();
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: /عاين/ }).first().click();
+    const engraved = page.locator('.pv .shot .engraved');
+    await expect(engraved).toBeVisible();
+    // the design is on it: the face carries a drawing, not an empty sheet
+    await expect(engraved.locator('.roundface svg').first()).toBeVisible();
+    await page.screenshot({ path: `${dir}/cup-engrave-${w}.png` });
+    expect(e2, `${w}`).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
 });

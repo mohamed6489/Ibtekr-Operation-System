@@ -103,6 +103,34 @@ function place(node, g, box) {
   node.style.height = (box.h / g.sheet.h * 100).toFixed(3) + '%';
   return node;
 }
+/** A mug (P5): the product's own shape drawn here — a body, a rim and a handle — with the customer's design on its face, held to the
+ *  curve by a clip and two shades at the sides. The page draws it, so it needs no picture of a mug and no WebGL; the design is the same
+ *  drawing the printer gets, placed where a mug's face is. */
+function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
+  // the face the design wraps on: the body's own rectangle, inset from the rim and the foot
+  const face = { x: 96, y: 120, w: 330, h: 190 };
+  const body = { x: 64, y: 74, w: 392, h: 330, r: 34 };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" class="mugart">
+  <defs>
+    <clipPath id="mugface"><rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" rx="8"/></clipPath>
+    <linearGradient id="mugside" x1="0" x2="1">
+      <stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".18" stop-color="#000" stop-opacity="0"/>
+      <stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".26"/>
+    </linearGradient>
+    <linearGradient id="mugglaze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".25" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M ${body.x + body.w} ${body.y + 90} q 118 14 104 92 q -12 70 -104 62" fill="none" stroke="#E7E2D6" stroke-width="34" stroke-linecap="round"/>
+  <path d="M ${body.x + body.w} ${body.y + 90} q 118 14 104 92 q -12 70 -104 62" fill="none" stroke="#CFC8B8" stroke-width="14" stroke-linecap="round"/>
+  <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="#F6F3EA" stroke="#E0D9C9" stroke-width="3"/>
+  <ellipse cx="${body.x + body.w / 2}" cy="${body.y + 6}" rx="${body.w / 2 - 4}" ry="18" fill="#EDE8DB" stroke="#DDD5C3" stroke-width="3"/>
+  <g clip-path="url(#mugface)"><svg x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" viewBox="0 0 205 90" preserveAspectRatio="xMidYMid meet">${designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg></g>
+  <rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" fill="url(#mugside)"/>
+  <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="url(#mugglaze)"/>
+</svg>`;
+}
+
 /** The whole sheet as the page shows it: the month's part and the design inside the picture's own rectangle. Used by the preview,
  *  which shows the sheet the customer will get and not the design alone (review of 09f046c2, point 1). */
 function sheetNode(m, layout, lang, designSvg, wide) {
@@ -1959,13 +1987,14 @@ export function mount(host, o) {
     // browser cannot turn a box in space, the flat picture is what it gets — the same design, never a broken one
     const mugShape = !!(config.shape && config.shape.mug);
     const canTurn = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('transform-style', 'preserve-3d');
-    if (mugShape && canTurn) {
+    if (mugShape) {
+      // the mug itself: the body, the rim and the handle, with the design on its face — and «شوفه مسطّح» for the sheet as it prints
       if (state.mug3d !== false) state.mug3d = true;
-      const wrap = el('div', { class: 'roundbox' + (state.mug3d ? ' on' : '') + (config.shape.print === 'engrave' ? ' engrave' : '') });
-      const face = el('div', { class: 'roundface' });
-      face.append(...Array.from(shot.childNodes));
-      wrap.append(face, el('i', { class: 'shade l' }), el('i', { class: 'shade r' }));
-      setKids(shot, wrap);
+      if (state.mug3d) {
+        const wrap = el('div', { class: 'roundbox on' + (config.shape.print === 'engrave' ? ' engrave' : '') });
+        wrap.innerHTML = mugSvg(pvSvg);
+        setKids(shot, wrap);
+      }
       const toggle = el('button', { type: 'button', class: 'btn line roundtoggle', text: state.mug3d ? T('flat') : T('round') });
       toggle.onclick = () => { state.mug3d = !state.mug3d; drawPreview(); };
       addKids(shot, toggle);

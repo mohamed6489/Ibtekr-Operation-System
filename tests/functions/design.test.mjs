@@ -121,6 +121,10 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   assert.match(php, /\$skipped\[\] = array\( 'label' => \$label/);
   assert.match(php, /woocommerce_before_calculate_totals/);
   assert.match(php, /ibtekr_design_variation_for\( \$product, /);
+  // every line says its own variant in the cart, the order and the email, and the cart offers the way back to it (P5)
+  assert.match(php, /'label' => \$label, 'edit' => \$edit/);
+  assert.match(php, /'_ibtekr_design_label'/);
+  assert.match(php, /\$value = 'D-' \. absint\( \$line\['ibtekr_design'\]\['no'\] \) \. \( '' !== \$label \? ' · ' \. \$label : '' \);/);
   // the columns and the locked write, in migrations that can run twice
   const sql = readFileSync('supabase/migrations/0909_design_cart_lines.sql', 'utf8');
   assert.match(sql, /add column if not exists lines jsonb/);

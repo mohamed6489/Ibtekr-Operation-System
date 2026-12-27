@@ -1975,3 +1975,22 @@ test('P5: the mug is shown round with a flat way out, and an engraved cup is sho
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 });
+
+// P5 · the note clears once the customer's own word is on the design: the test waits for the save that carries the word, so it sees the
+// event instead of guessing at a delay.
+test('P5: «untouched» clears once the customer’s own word has been saved', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors, calls } = await openProduct(page, 'mug', { lang: 'ar' });
+  await page.getByRole('button', { name: /عاين/ }).first().click();
+  await expect(page.locator('.pv .note')).toContainText('ماغيّرتش فيه حاجة');
+  await page.locator('.pv .btn.line', { hasText: 'ارجع عدّل' }).click();
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.words .btn').first().click();
+  await expect(page.locator('textarea')).toBeVisible();
+  await page.locator('textarea').fill('كل سنة');
+  // the word has landed when a save carries it — not after a guessed delay
+  await expect.poll(() => saves(calls).some((c) => JSON.stringify(c.doc ?? '').includes('كل سنة')), { timeout: 20000 }).toBe(true);
+  await page.getByRole('button', { name: /عاين/ }).first().click();
+  await expect(page.locator('.pv .note', { hasText: 'ماغيّرتش فيه حاجة' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

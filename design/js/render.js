@@ -66,8 +66,34 @@ export function textPlan(o) {
   return { lines, size, lead, anchor, anchorX, y0, widest: r2(widest * k) };
 }
 
+// A text object drawn from outlines instead of a font: the page composes the line (wordpaths.js) and hands it in, because this file
+// imports nothing. The print file's engraving SVG has to carry the words as paths, and a font at print time is what it cannot have.
+function textPathEl(o, def, plan) {
+  const { lines, size, lead, anchorX, y0 } = plan;
+  const parts = [];
+  for (let i = 0; i < lines.length; i++) {
+    const c = def.pathsOf(lines[i], o.f);
+    // a word the data cannot draw is not drawn as half a word: the caller has already been told, and the file is not made
+    if (!c || !c.glyphs || !c.glyphs.length || (Array.isArray(c.missing) && c.missing.length)) return '';
+    const k = size / (c.upem || 1000);
+    const w = c.width * k;
+    // the same three places the text anchors use: right-aligned starts at the anchor and runs right, left-aligned ends there,
+    // centred sits on it
+    const left = o.al === 'left' ? anchorX - w : o.al === 'right' ? anchorX : anchorX - w / 2;
+    const glyphs = c.glyphs.map((g) => `<path transform="translate(${r2(g.x)} 0)" d="${xml(g.d)}"/>`).join('');
+    parts.push(`<g transform="translate(${r2(left)} ${r2(y0 + i * lead)}) scale(${Number(k.toFixed(6))})">${glyphs}</g>`);
+  }
+  const rot = n(o.a, 0);
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}" fill="${xml(def.colourOf(o.c))}">${parts.join('')}</g>`;
+}
+
 function textEl(o, def) {
-  const { lines, size, lead, anchor, anchorX, y0 } = textPlan(o);
+  const plan = textPlan(o);
+  if (typeof def.pathsOf === 'function') {
+    const paths = textPathEl(o, def, plan);
+    if (paths) return paths;
+  }
+  const { lines, size, lead, anchor, anchorX, y0 } = plan;
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));
@@ -142,6 +168,7 @@ export function renderSvg(doc, area, opts = {}) {
     colourOf: (c) => (/^#[0-9a-f]{6}$/i.test(String(c ?? '')) ? String(c).toUpperCase() : '#2E2A1B'),
     photoOf: (id) => (typeof photos[id] === 'string' && /^(https:\/\/|blob:|data:image\/)/.test(photos[id]) ? photos[id] : null),
     artOf: (tpl, over) => (typeof opts.art === 'function' ? opts.art(tpl, over) : ''),
+    pathsOf: typeof opts.pathsOf === 'function' ? opts.pathsOf : null,
   };
   const objs = Array.isArray(doc?.objs) ? doc.objs : [];
   const body = objs.filter((o) => o && o.off !== true).map((o) => (o.k === 'text' ? textEl(o, def) : o.k === 'photo' ? photoEl(o, def) : o.k === 'frame' ? frameEl(o, def) : o.k === 'art' ? artEl(o, def) : '')).join('');

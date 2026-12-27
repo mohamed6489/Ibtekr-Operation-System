@@ -15,6 +15,8 @@
 
 import { paintPlan, rasterBlob, draw } from './raster.js';
 import { buildPdf, pngToRgb } from './pdf.js';
+import { renderSvg } from './render.js';
+import { composeLine } from './wordpaths.js';
 
 /** The fonts this build can hand over as outlines (tools/design-print/README.md). Any other font prints as a picture. */
 export const PATH_FONTS = new Set(['Cairo', 'Lalezar', 'Amiri']);
@@ -118,11 +120,24 @@ export async function buildFiles({ doc, areas, product, fonts = [], order, desig
       continue;
     }
     if (plan.kind === 'svg') {
-      // outlines only where a path source is handed in AND every font in the design is one that gives outlines: a design mixing a
-      // passing font with a failing one prints as a picture, because half a word in outlines and half in a picture is not a file
-      const vector = typeof opts.pathSvg === 'function' && fonts.every((f) => PATH_FONTS.has(f.family));
+      // outlines for a design whose fonts all give outlines — and then the data has to be here: an engraving file for Cairo drawn as a
+      // picture would be a spec violation, not a shortcut, so a missing data file stops the file instead of falling back
+      const vector = fonts.length > 0 && fonts.every((f) => PATH_FONTS.has(f.family));
       if (vector) {
-        const svg = opts.pathSvg(doc, face, { ...opts, fonts });
+        const dataOf = opts.pathData || {};
+        const lacking = fonts.filter((f) => !dataOf[f.family]);
+        if (lacking.length) {
+          const err = new Error('paths');
+          err.code = 'paths';
+          err.fonts = lacking.map((f) => f.family);
+          throw err;
+        }
+        const svg = renderSvg(doc, face, { ...opts, fonts, pathsOf: (line, fontId) => {
+          const font = fonts.find((f) => f.id === fontId) || fonts[0];
+          const data = dataOf[font.family];
+          const c = composeLine(line, data);
+          return { ...c, upem: data.upem };
+        } });
         out.push({ kind: 'svg', ext: 'svg', face: i, vector: true, name: printName({ order, design, wmm: face.w, hmm: face.h, ext: 'svg' }), blob: new Blob([svg], { type: 'image/svg+xml' }), width: p.width, height: p.height, dpi: plan.dpi });
       } else {
         // the fallback PLAN section 13 names: a high-resolution black-and-white image, in an SVG the machine opens

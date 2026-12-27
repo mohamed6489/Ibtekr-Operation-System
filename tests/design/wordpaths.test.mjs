@@ -68,3 +68,26 @@ test('a letter the font’s data does not carry is reported, never silently drop
   const unknown = composeWord('ک', d); // a Persian kaf, outside the seed's words
   assert.equal(typeof unknown.missing.length, 'number');
 });
+
+// The engraving file itself: with the data in hand, a word is <path> and nothing else — no <text> to need a font at the print shop, and
+// no <image>, because an outline is what the plan asks for from the three fonts that give one.
+test('a design drawn from outlines carries paths, not text and not a picture', async () => {
+  const { renderSvg } = await import('../../design/js/render.js');
+  const d = load('cairo');
+  const doc = {
+    v: 1, w: 110, h: 80, bg: null,
+    objs: [{ id: 't1', k: 'text', t: 'كل سنة', f: 'cairo', c: '#000000', z: 14, x: 55, y: 40, al: 'center', mw: 100 }],
+  };
+  const opts = {
+    fonts: [{ id: 'cairo', family: 'Cairo', weight: 700 }],
+    pathsOf: (line, fontId) => ({ ...composeLine(line, d), upem: d.upem }),
+  };
+  const svg = renderSvg(doc, { w: 110, h: 80 }, opts);
+  assert.doesNotMatch(svg, /<text/, 'no text element: the print shop has no font of ours');
+  assert.doesNotMatch(svg, /<image/, 'and no picture: this is the outline route, not the fallback');
+  assert.match(svg, /<path /, 'the letters are paths');
+  assert.equal((svg.match(/<path /g) || []).length, 5, '«كل سنة» is five letters');
+  // and the same document without the data is still drawn as text, so the page's own preview keeps its font
+  const plain = renderSvg(doc, { w: 110, h: 80 }, { fonts: opts.fonts });
+  assert.match(plain, /<text /);
+});

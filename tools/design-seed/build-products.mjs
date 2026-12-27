@@ -17,6 +17,25 @@ const { products } = win.DASIGN;
 // the prototype's own names for the nine shapes → the names the database knows (0310)
 const SHAPE = { full: 'full', many: 'pieces', engrave: 'engrave', options: 'options', name: 'name', form: 'steps', pages: 'pages', photo: 'photo', album: 'album' };
 // engraving is one burnt colour on every engraving, whatever the product: a rule of the print method, not of a product
+/** The choices the product is made in (PLAN section 3, «اختيارات المنتج»): colour, cut, size. They are the product's own rows, so a
+ *  new product in these shapes is data too — the page reads them and never a product's name. A product without them gets none. */
+const COLOURS = [
+  { value: '#FFFFFF', ar: 'أبيض', en: 'White' },
+  { value: '#1E1E20', ar: 'أسود', en: 'Black' },
+  { value: '#0B5A46', ar: 'أخضر', en: 'Green' },
+  { value: '#B8332A', ar: 'أحمر', en: 'Red' },
+];
+const CUTS = [{ value: 'w', ar: 'حريمي', en: 'Women' }, { value: 'm', ar: 'رجالي', en: 'Men' }];
+const SIZES = [{ value: 'S', ar: 'S', en: 'S' }, { value: 'M', ar: 'M', en: 'M' }, { value: 'L', ar: 'L', en: 'L' }, { value: 'XL', ar: 'XL', en: 'XL' }];
+function fieldsOf(p) {
+  if (!p.multi) return [];
+  return [
+    { key: 'color', ar: 'اللون', en: 'Colour', choices: COLOURS },
+    { key: 'cut', ar: 'القَصّة', en: 'Cut', choices: CUTS },
+    { key: 'size', ar: 'المقاس', en: 'Size', choices: SIZES },
+  ];
+}
+
 const BURN = '#5A3416';
 // the album opens its pages once the customer has twenty photos (the prototype's own number, `gate: 20` in its product page)
 const ALBUM_GATE = 20;
@@ -61,7 +80,7 @@ const rows = products.map((p) => {
     letters: Number(p.letters) || 60,
     safe: Number(p.safe) || 3,
     dpi: Number.isFinite(Number(p.dpi)) ? Number(p.dpi) : null,
-    fields: [],
+    fields: fieldsOf(p),
     areas: areasOf(p),
   };
 });

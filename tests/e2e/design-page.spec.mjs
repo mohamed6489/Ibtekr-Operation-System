@@ -40,7 +40,7 @@ async function open(page, opts = {}) {
     if (opts.slow && b.action === 'save') await new Promise((ok) => setTimeout(ok, opts.slow));
     if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token });
     if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null), turnstile: null });
-    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
+    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
     if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
     if (b.action === 'photo_done') return say(200, { id: 'asset-1', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' });
     if (b.action === 'save') { if (b.version !== design.version) return say(409, { error: 'version', version: design.version }); design.doc = b.doc; design.version += 1; return say(200, { version: design.version }); }
@@ -733,6 +733,8 @@ test('P3: an album keeps its pages shut until its photos are in, and opens on th
   await expect(page.locator('.gate h2')).toHaveText('ابدأ بصورك');
   await expect(page.locator('.gate .prog')).toHaveText('0 من 20 صورة');
   await expect(page.locator('.board')).toBeHidden();
+  // the pages are not open, so the row of pages is not on the screen either
+  await expect(page.locator('.areas')).toBeHidden();
   const photos = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['asset-' + i, STORE + '/wp-content/uploads/mine.png']));
   await open(page, { rows: rows3, shape, photos });
   await page.goto(PAGE + '?product=16&lang=ar');
@@ -740,4 +742,114 @@ test('P3: an album keeps its pages shut until its photos are in, and opens on th
   await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('.areas button[data-area]')).toHaveCount(11);
   await expect(page.locator('.areas .mv button')).toHaveCount(2);
+});
+
+// ---------------------------------------------------------------- P3: all six board-backed shapes, opened from rows alone
+// The page is given a product's rows (products.json + the areas the seed writes) and nothing else: no shape is written into the page.
+test('P3: the six board-backed shapes open from their rows — pieces, engrave, options, pages, photo, album', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.json');
+  const six = ['coast', 'wood', 'tee', 'cal', 'puz', 'album'];
+  for (const key of six) {
+    const p = products.find((x) => x.key === key);
+    const areas = p.areas.map((a, i) => ({ id: `${key}-${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+    const shape = { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields };
+    const photos = {};
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
+    await page.goto(PAGE + '?product=16&lang=' + (key === 'tee' ? 'en' : 'ar'));
+    const want = [...p.tools, 'layers'];
+    await expect(page.locator('.shell')).toBeVisible();
+    await expect.poll(() => page.locator('.tabs button').count(), { timeout: 15000 }).toBeGreaterThan(0);
+    const have = await page.locator('.tabs button').evaluateAll((els) => els.map((e) => e.getAttribute('data-tab')));
+    expect(have.sort(), key + ' tabs').toEqual(want.sort());
+    if (areas.length > 1 && !p.gate) {
+      await expect(page.locator('.areas button[data-area]'), key + ' pieces/pages').toHaveCount(areas.length);
+      await expect(page.locator('.areas')).toBeVisible();
+    } else {
+      // one print area has no strip at all, and an album whose photos are not in keeps its pages shut
+      await expect(page.locator('.areas')).toBeHidden();
+    }
+    // the album keeps the board shut until its photos are in; every other shape opens on the board
+    if (p.gate) {
+      await expect(page.locator('.gate'), key + ' gate').toBeVisible();
+      await expect(page.locator('.gate .prog'), key + ' gate counter').toHaveText('0 من ' + p.gate + ' صورة');
+      await expect(page.locator('.board'), key + ' board').toBeHidden();
+    } else {
+      await expect(page.locator('.board'), key + ' board').toBeVisible();
+      await expect(page.locator('.gate'), key + ' gate').toBeHidden();
+    }
+    expect(errors, key + ' console').toEqual([]);
+  }
+});
+
+// ---------------------------------------------------------------- P3: the product's choices, and a second version at the same time
+test('P3: the t-shirt\'s choices are the product\'s rows, and «نسخة تانية» starts a version with the same choices', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.json');
+  const tee = products.find((p) => p.key === 'tee');
+  const areas = tee.areas.map((a, i) => ({ id: `${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
+  const body = (id, doc) => ({ no: 1050, status: 'draft', locked: false, lang: 'ar', variation: null, group: 'g-1', area: areas[0], areas, version: doc ? 1 : 0, doc, photos: {}, product: { name: 'تيشيرت', price: 420, image: null, url: STORE + '/product/tee/' } });
+  let made = 0;
+  const { calls, errors } = await open(page, {
+    rows: { ...rows, areas }, shape, group: 'g-1',
+    answer: {
+      start: (b) => { made += 1; return [200, { id: '00000000-0000-4000-8000-00000000010' + made, no: 1050 + made, token: 't'.repeat(43), group: b.group || 'g-1' }]; },
+      load: (b) => (b.id.endsWith('101') ? [200, body('00000000-0000-4000-8000-000000000101', { v: 1, w: 280, h: 360, bg: null, objs: [] })]
+        : [200, body(b.id, null)]),
+    },
+  });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  // the bar is the product's own three rows, named in the customer's language
+  await expect(page.locator('.vars')).toBeVisible();
+  await expect(page.locator('.vars .row b')).toHaveText(['اللون', 'القَصّة', 'المقاس']);
+  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
+  // choosing a colour and a size saves the choices with the document, and the chosen one says so
+  await page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]').click();
+  await page.locator('.vars button[data-opt="size"][data-value="L"]').click();
+  await expect.poll(() => saves(calls).at(-1)?.doc?.opts, { timeout: 8000 }).toEqual({ color: '#1E1E20', size: 'L' });
+  await expect(page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]')).toHaveAttribute('aria-pressed', 'true');
+  // «نسخة تانية» is a design of its own in the same group, and it opens with the choices already made
+  await page.locator('.vars > .btn').click();
+  await expect.poll(() => calls.filter((c) => c.action === 'start').length, { timeout: 8000 }).toBe(2);
+  const again = calls.filter((c) => c.action === 'start').at(-1);
+  expect(again.group, 'the same group').toBe('g-1');
+  await expect(page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => saves(calls).at(-1)?.doc?.opts, { timeout: 8000 }).toEqual({ color: '#1E1E20', size: 'L' });
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3: the six board-backed shapes at the three sizes, in both languages
+// The owner's own check (section 4, item 3): the screen beside the prototype at 1440, 820 and 390, Arabic and English. Every shape
+// opens on its own rows, nothing scrolls sideways, and the page throws nothing.
+test('P3: the six board-backed shapes at 1440, 820 and 390, in Arabic and in English', async ({ page }) => {
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  const products = seed('products.json');
+  const six = ['coast', 'wood', 'tee', 'cal', 'puz', 'album'];
+  for (const [w, h] of [[1440, 900], [820, 1180], [390, 844]]) {
+    for (const lang of ['ar', 'en']) {
+      for (const key of six) {
+        const p = products.find((x) => x.key === key);
+        const areas = p.areas.map((a, i) => ({ id: `${key}-${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+        const shape = { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields };
+        await page.setViewportSize({ width: w, height: h });
+        const { errors } = await open(page, { rows: { ...rows, areas }, shape });
+        await page.goto(PAGE + '?product=16&lang=' + lang);
+        await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+        await page.waitForTimeout(220);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${key} ${w} ${lang}: no sideways scroll`).toBe(true);
+        // a tablet held upright and a phone show the board above the tabs, and the tabs are still whole on the screen
+        const cut = await page.evaluate(() => [...document.querySelectorAll('.tabs [role=tab]')].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.right > innerWidth + 1 || r.left < -1 || r.height < 32;
+        }).length);
+        expect(cut, `${key} ${w} ${lang}: every tab whole and reachable`).toBe(0);
+        await page.screenshot({ path: `${dir}/p3-${key}-${w}-${lang}.png` });
+        expect(errors, `${key} ${w} ${lang}`).toEqual([]);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    }
+  }
 });

@@ -71,6 +71,11 @@ export function mount(host, o) {
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
   const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, order: areas.map((a) => String(a.id)) };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
+  // the choices this design was made in, kept with the document so the maker reads them beside the file; a product that is not
+  // made in choices has none, and one that can be made several times at once also starts its second version from this bar
+  const fields = (config.shape && config.shape.multi && Array.isArray(config.shape.fields) ? config.shape.fields : [])
+    .filter((f) => f && f.key && Array.isArray(f.choices) && f.choices.length);
+  const opts = { ...(design.doc && design.doc.opts && typeof design.doc.opts === 'object' ? design.doc.opts : {}) };
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
 
@@ -105,12 +110,15 @@ export function mount(host, o) {
   const tools = el('div', { class: 'tools', role: 'toolbar' });
   // the pieces, faces or pages of the product: one button each, in the customer's own order, and the one being designed is marked
   const strip = el('div', { class: 'areas', role: 'tablist' });
+  // the product's own choices (PLAN section 3, «اختيارات المنتج»): a t-shirt is a colour, a cut and a size before it is a drawing,
+  // and they are the product's rows — no product's name is written here
+  const vars = el('div', { class: 'vars', hidden: true });
   const pluses = el('div', { class: 'pluses' });
   board.append(holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
   // the album's own first screen (PLAN section 3, «الصور الأول»): its pages do not open until the customer has the photos the
   // product asks for — and the number is the product's own row, not a number written into the page
   const gateEl = el('section', { class: 'gate', hidden: true });
-  stage.append(live, gateEl, strip, board, tools);
+  stage.append(live, gateEl, vars, strip, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -775,11 +783,13 @@ export function mount(host, o) {
     panel.replaceChildren(body);
   }
 
-  function drawAll() { drawBar(); drawTabs(); drawStage(); drawAreas(); drawTools(); drawPanel(); drawPreview(); drawGate(); }
+  function drawAll() { drawBar(); drawTabs(); drawStage(); drawVariants(); drawAreas(); drawTools(); drawPanel(); drawPreview(); drawGate(); }
 
   // ---------------------------------------------------------------- the album's gate
   /** How many photos the product wants before its pages open: its own number, and none for every other product. */
   const gateOf = () => Number(config.shape && config.shape.gate) || 0;
+  /** The pages do not open before the photos: while the gate is shut, the strip of pages is shut with it. */
+  const gateShut = () => { const need = gateOf(); return need > 0 && livePhotos.size < need; };
   function drawGate() {
     const need = gateOf();
     if (!need) { gateEl.hidden = true; gateEl.replaceChildren(); return; }
@@ -819,7 +829,8 @@ export function mount(host, o) {
   // the document as the server keeps it: one sheet for a product with one print area (the shape phase 2 stored), a sheet per area
   // for the rest, in the customer's order — the first page is the cover
   function docForSave() {
-    if (areas.length <= 1) return D.toServer(hist.doc);
+    const keep = Object.keys(opts).length ? { opts: { ...opts } } : {};
+    if (areas.length <= 1) return { ...D.toServer(hist.doc), ...keep };
     const sheets = [];
     for (const id of state.order) {
       const h = histories.get(String(id));
@@ -827,7 +838,7 @@ export function mount(host, o) {
       const sheet = D.toServer(h.doc);
       sheets.push({ id: String(id), bg: sheet.bg, objs: sheet.objs });
     }
-    return { v: 2, areas: sheets };
+    return { v: 2, areas: sheets, ...keep };
   }
 
   function goArea(id) {
@@ -849,8 +860,28 @@ export function mount(host, o) {
     commit({ paint: false, rebuild: false });
   }
 
+  function drawVariants() {
+    if (!fields.length) { vars.hidden = true; vars.replaceChildren(); return; }
+    vars.hidden = false;
+    const label = (c) => (lang === 'en' ? c.en : c.ar) || String(c.value);
+    const rows = fields.map((f) => {
+      const choices = el('span', { class: 'seg' }, ...f.choices.map((c) => {
+        const hex = /^#[0-9a-f]{6}$/i.test(String(c.value)) ? String(c.value) : null;
+        const b = el('button', { type: 'button', 'data-opt': f.key, 'data-value': String(c.value), 'aria-pressed': String(opts[f.key] === String(c.value)), title: label(c) },
+          hex ? el('i', { class: 'sw', style: 'background:' + hex }) : null, el('span', { text: label(c) }));
+        b.onclick = () => { opts[f.key] = String(c.value); drawVariants(); commit(); };
+        return b;
+      }));
+      return el('div', { class: 'row' }, el('b', { text: (lang === 'en' ? f.en : f.ar) || f.key }), choices);
+    });
+    const more = o.newVariant ? el('button', { class: 'btn line', type: 'button', text: T('variant'), onclick: () => o.newVariant({ ...opts }) }) : null;
+    vars.replaceChildren(...rows, more);
+  }
+
   function drawAreas() {
     if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); return; }
+    // an album whose photos are not in yet: its pages are not open, so the row of pages is not on the screen either
+    if (gateShut()) { strip.hidden = true; strip.replaceChildren(); return; }
     strip.hidden = false;
     const id = String(area.id);
     const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;

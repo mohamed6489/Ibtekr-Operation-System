@@ -620,7 +620,79 @@
   "letters": 60,
   "safe": 3,
   "dpi": 200,
-  "fields": [],
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#1E1E20",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#0B5A46",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#B8332A",
+      "ar": "أحمر",
+      "en": "Red"
+     }
+    ]
+   },
+   {
+    "key": "cut",
+    "ar": "القَصّة",
+    "en": "Cut",
+    "choices": [
+     {
+      "value": "w",
+      "ar": "حريمي",
+      "en": "Women"
+     },
+     {
+      "value": "m",
+      "ar": "رجالي",
+      "en": "Men"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "المقاس",
+    "en": "Size",
+    "choices": [
+     {
+      "value": "S",
+      "ar": "S",
+      "en": "S"
+     },
+     {
+      "value": "M",
+      "ar": "M",
+      "en": "M"
+     },
+     {
+      "value": "L",
+      "ar": "L",
+      "en": "L"
+     },
+     {
+      "value": "XL",
+      "ar": "XL",
+      "en": "XL"
+     }
+    ]
+   }
+  ],
   "areas": [
    {
     "side": "front",
@@ -663,7 +735,79 @@
   "letters": 60,
   "safe": 3,
   "dpi": 200,
-  "fields": [],
+  "fields": [
+   {
+    "key": "color",
+    "ar": "اللون",
+    "en": "Colour",
+    "choices": [
+     {
+      "value": "#FFFFFF",
+      "ar": "أبيض",
+      "en": "White"
+     },
+     {
+      "value": "#1E1E20",
+      "ar": "أسود",
+      "en": "Black"
+     },
+     {
+      "value": "#0B5A46",
+      "ar": "أخضر",
+      "en": "Green"
+     },
+     {
+      "value": "#B8332A",
+      "ar": "أحمر",
+      "en": "Red"
+     }
+    ]
+   },
+   {
+    "key": "cut",
+    "ar": "القَصّة",
+    "en": "Cut",
+    "choices": [
+     {
+      "value": "w",
+      "ar": "حريمي",
+      "en": "Women"
+     },
+     {
+      "value": "m",
+      "ar": "رجالي",
+      "en": "Men"
+     }
+    ]
+   },
+   {
+    "key": "size",
+    "ar": "المقاس",
+    "en": "Size",
+    "choices": [
+     {
+      "value": "S",
+      "ar": "S",
+      "en": "S"
+     },
+     {
+      "value": "M",
+      "ar": "M",
+      "en": "M"
+     },
+     {
+      "value": "L",
+      "ar": "L",
+      "en": "L"
+     },
+     {
+      "value": "XL",
+      "ar": "XL",
+      "en": "XL"
+     }
+    ]
+   }
+  ],
   "areas": [
    {
     "side": "front",

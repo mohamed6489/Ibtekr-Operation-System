@@ -649,6 +649,11 @@ Deno.test('design editor: three variants are three cart lines — each keeps its
     'a line for each variant, its own price');
   assertEquals(new Set(first.map((l: any) => l.no)).size, 3, 'a number of its own for each line');
   assertEquals(new Set(first.map((l: any) => l.design)).size, 3, 'three rows, not one row three times');
+  // and the first row is not every variant: each row carries only its own (point 4 — otherwise the maker prints v2 twice)
+  for (const l of first) {
+    const doc = db.row('designs', l.design).doc;
+    assertEquals([doc.variants.length, doc.variants[0].id, doc.active], [1, l.key, l.key], 'one variant, its own');
+  }
   assertEquals(db.row('designs', d.id).doc.variants.length, 3, 'the customer’s own design still holds all three');
   // a second press — two tabs, or the customer pressing twice — writes the same three rows and never a fourth: the rows are found by
   // the variant’s own key, inside one call that locks the design (point 8)
@@ -681,4 +686,33 @@ Deno.test('design editor: three variants are three cart lines — each keeps its
     assertEquals(mine.length >= 1, true, 'a link that opens this line’s own variant');
     assertEquals(mine.every((x: any) => x.expires_at > NOW), true, 'and it works later than today');
   }
+});
+
+Deno.test('design editor: a photo another line still uses is not deleted with this one (P5 · the cart’s lines, point 5)', async () => {
+  const storage: Record<string, Uint8Array> = {};
+  const { db, page, send } = setup({ storage });
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  // one photo, on the design, and a document with two variants that both have it
+  const asset = '00000000-0000-4000-8000-0000000ff001';
+  const path = `${d.id}/one.png`;
+  const put = await db.from('design_assets').insert({ id: asset, design_id: d.id, storage_path: path, mime: 'image/png', bytes: 33, w: 40, h: 40, kind: 'original', created_at: NOW });
+  assertEquals(put.error ?? null, null);
+
+  storage[`designs/${path}`] = png();
+  const two = (withPhoto: boolean) => ({ v: 3, active: 'v1', w: 205, h: 90, bg: '#FFF7EF',
+    variants: ['v1', 'v2'].map((id) => ({ id, areas: [{ id: AREA, bg: '#FFF7EF', objs: withPhoto ? [{ id: 'p1', k: 'photo', p: asset, x: 10, y: 10, w: 40, h: 40 }] : [] }] })) });
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 0, doc: two(true) })).body, { version: 1 });
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 200);
+  const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+  assertEquals((await cartCall(send, { action: 'cart_take', token: new URL(url).searchParams.get('ibtekr-design') })).status, 200, 'the link is made');
+  const rows = db.rows('designs').filter((x: any) => x.variant_key != null);
+  assertEquals(rows.length, 2, 'two rows, and each one’s document has the photo');
+  assertEquals(rows.every((r: any) => JSON.stringify(r.doc).includes(asset)), true, 'each row’s document has the design’s own photo');
+
+  // the customer deletes the photo on their own design and ticks the sentence again: the rows still name it, so the file stays
+  assertEquals((await page({ action: 'photo_remove', id: d.id, token: d.token, asset })).status, 200);
+  const v = Number(db.row('designs', d.id).doc_version);
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: v })).status, 200);
+  assertEquals(storage[`designs/${path}`] !== undefined, true, 'the file another line uses is still there');
+  assertEquals(db.rows('design_assets').some((a: any) => a.id === asset), true, 'and its row is not gone either');
 });

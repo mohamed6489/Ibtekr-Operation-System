@@ -256,11 +256,25 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
   }];
 }
 
-/** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. */
-async function photosOf(db: Db, designId: string): Promise<Json> {
-  const { data, error } = await db.from('design_assets').select('id, storage_path, mime, w, h').eq('design_id', designId).eq('kind', 'original').not('w', 'is', null).is('removed_at', null);
-  if (error) fail('design_assets', error);
-  const rows = data ?? [];
+/** Every design that is one of this design's own lines: the source and the rows the cart made for its variants (P5, point 5). A row
+ *  holds no photo rows of its own — the pictures are the design's — so anything that reads or counts them reads them for the group. */
+async function groupIds(db: Db, d: Json): Promise<string[]> {
+  const group = d.variant_group ?? d.id;
+  const { data, error } = await db.from('designs').select('id').eq('variant_group', group);
+  if (error) fail('designs', error);
+  const ids = [...new Set([d.id, ...(data ?? []).map((r: Json) => String(r.id))])];
+  return ids.length ? ids : [d.id];
+}
+
+/** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. A row of the
+ *  cart sees the design's photos, because its document names them. */
+async function photosOf(db: Db, designIds: string[]): Promise<Json> {
+  const rows: Json[] = [];
+  for (const id of designIds) {
+    const { data, error } = await db.from('design_assets').select('id, storage_path, mime, w, h').eq('design_id', id).eq('kind', 'original').not('w', 'is', null).is('removed_at', null);
+    if (error) fail('design_assets', error);
+    rows.push(...(data ?? []));
+  }
   if (!rows.length) return {};
   const { data: links } = await db.storage.from('designs').createSignedUrls(rows.map((r: Json) => r.storage_path), 3600);
   const byPath = new Map((links ?? []).map((l: Json) => [l.path, l.signedUrl]));
@@ -277,7 +291,7 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const own = await shown(db, p, d.lang);
   const areas = await areasOf(db, d.design_product_id);
   const area = areas.find((a) => a.id === d.area_id) || areas[0] || null;
-  const photos = await photosOf(db, d.id);
+  const photos = await photosOf(db, await groupIds(db, d));
   // the page asks for `config` in the same breath, so `load` does not build it again (REVIEW of p3-fix1, point 17): one request does
   // that work, and the two answers come back together
   return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null, group: d.variant_group ?? null,
@@ -300,7 +314,7 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   if (saveLimit === 'over') return [429, { error: 'rate' }];
   const areas = await areasOf(db, d.design_product_id);
   if (!areas.length) return [400, { error: 'area' }];
-  const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, d.id)]);
+  const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, await groupIds(db, d))]);
   // the document is cleaned against every area the product has: one sheet for a mug, one per piece or page for everything else
   // seven variants: refused with its own error, so nothing the customer made disappears quietly (the page's own button stops at six)
   if (variantsOver(args.doc)) return [400, { error: 'variants' }];
@@ -321,10 +335,14 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
 }
 
 /** The photos a document may name: verified by the server, and not deleted by the customer (REVIEW items 11 and 12). */
-async function assetsOf(db: Db, designId: string): Promise<Set<string>> {
-  const { data, error } = await db.from('design_assets').select('id').eq('design_id', designId).not('w', 'is', null).is('removed_at', null);
-  if (error) fail('design_assets', error);
-  return new Set((data ?? []).map((r: Json) => String(r.id)));
+async function assetsOf(db: Db, designIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const id of designIds) {
+    const { data, error } = await db.from('design_assets').select('id').eq('design_id', id).not('w', 'is', null).is('removed_at', null);
+    if (error) fail('design_assets', error);
+    for (const r of data ?? []) out.add(String(r.id));
+  }
+  return out;
 }
 
 async function confirm({ db, now }: Deps, args: Json): Promise<Answer> {
@@ -346,11 +364,15 @@ async function confirm({ db, now }: Deps, args: Json): Promise<Answer> {
   // the photos the customer deleted: the rows stayed for «تراجع», and the files go with the copy that gets printed. A row younger
   // than the upload link's own life stays marked — the link can still put a file in the bucket, and a row that is gone cannot name
   // it. And a row goes only when its file really went (his review of P2-fix2, points 2 and 3)
+  // a photo the customer deleted goes, unless another line of the same design still has it in its document (P5, point 5): the rows
+  // share the design's pictures, and a file deleted for one line leaves the other with a picture that is not there
+  const used = await usedByOthers(db, d);
   const { data: gone } = await db.from('design_assets').select('id, storage_path, created_at').eq('design_id', d.id).not('removed_at', 'is', null);
-  const paths = (gone ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
+  const mineGone = (gone ?? []).filter((r: Json) => !used.has(String(r.id)));
+  const paths = mineGone.map((r: Json) => String(r.storage_path)).filter(Boolean);
   if (paths.length) {
     const { error: goneErr } = await db.storage.from('designs').remove(paths);
-    const old = (gone ?? []).filter((r: Json) => String(r.created_at) < new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
+    const old = mineGone.filter((r: Json) => String(r.created_at) < new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
     if (!goneErr && old.length) await db.from('design_assets').delete().in('id', old.map((r: Json) => r.id));
   }
   return [200, { confirmed: version }];
@@ -550,6 +572,22 @@ function labelOf(fields: Json, opts: Json, lang: string): string {
     if (name) out.push(String(name));
   }
   return out.join('، ');
+}
+
+/** The photo ids the other lines of this design name in their own documents: those pictures stay, whatever this line does. */
+async function usedByOthers(db: Db, d: Json): Promise<Set<string>> {
+  const ids = (await groupIds(db, d)).filter((id) => id !== d.id);
+  if (!ids.length) return new Set();
+  const { data, error } = await db.from('designs').select('id, doc').in('id', ids);
+  if (error) fail('designs', error);
+  const out = new Set<string>();
+  for (const row of data ?? []) {
+    const doc = row.doc;
+    const variants = Array.isArray(doc?.variants) ? doc.variants : [];
+    const sheets = variants.length ? variants.flatMap((v: Json) => (Array.isArray(v?.areas) ? v.areas : [])) : (Array.isArray(doc?.areas) ? doc.areas : [doc]);
+    for (const sheet of sheets) for (const o of (Array.isArray(sheet?.objs) ? sheet.objs : [])) if (o && o.k === 'photo' && o.p) out.add(String(o.p));
+  }
+  return out;
 }
 
 /** The cart refuses a design nobody confirmed, or one that changed after the sentence was ticked (P5): the customer reads what

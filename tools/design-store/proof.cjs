@@ -35,7 +35,7 @@ const design = async (p, path, { again = false } = {}) => { // product page → 
   // cart button itself — REVIEW item 17
   const no = (await f.locator('.pv .no').innerText()).trim();
   const price = (await f.locator('.pv .btn.gold').innerText()).trim();
-  const add = f.getByRole('button', { name: /Go to the cart|أضف للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
+  const add = f.getByRole('button', { name: /Add to cart|أضف للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
   await add.click(); await p.waitForURL(S + '/cart/**'); return { no, price };
 };
 const cart = async (p) => p.locator('tr.cart_item, .cart_item').evaluateAll((r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
@@ -85,7 +85,7 @@ const T = {
     await p.goto(S + MUG + '?ibtekr-design=' + 'A'.repeat(43)); ok(/works once/.test(await notice()) && !p.url().includes('ibtekr-design='), 'a made-up number is refused', await notice()); ok(await n() === 0, 'the cart is empty');
     await p.goto(S + '/?add-to-cart=' + ID.mug_en); ok(/designed first/.test(await notice()), 'adding straight to the cart is refused', await notice()); ok(await n() === 0, 'the cart is still empty');
     await p.goto(S + MUG); const api = await p.evaluate(async (id) => { const c = await fetch('/wp-json/wc/store/v1/cart', { credentials: 'include' }); const r = await fetch('/wp-json/wc/store/v1/cart/add-item', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Nonce: c.headers.get('nonce') }, body: JSON.stringify({ id, quantity: 1 }) }); return [r.status, (await r.text()).slice(0, 160)]; }, ID.mug_en); ok(api[0] === 400 && await n() === 0, "the store's own cart API refuses it too: " + api[0], api);
-    await p.goto(S + MUG); await btn(p).click(); const f = frameOf(p); await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: 'Preview' }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: 'Go to the cart' }).waitFor(); const mine = await designFrame(p).evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
+    await p.goto(S + MUG); await btn(p).click(); const f = frameOf(p); await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: 'Preview' }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: 'Add to cart' }).waitFor(); const mine = await designFrame(p).evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
     const call = (body, headers = {}) => p.request.post(G + '/functions/v1/design', { data: body, headers }); const url = (await (await call({ action: 'to_cart', ...mine }, { Origin: D })).json()).url;
     ok((await call({ action: 'load', id: mine.id, token: 'B'.repeat(43) }, { Origin: D })).status() === 404, "somebody else's token does not open the design"); ok((await call({ action: 'load', ...mine }, { Origin: 'https://evil.example' })).status() === 403, 'another site cannot call the function'); ok((await call({ action: 'cart_take', token: 'x' })).status() === 401, 'an unsigned call from «a store» is refused');
     await p.goto(url); ok(p.url().startsWith(S + '/cart') && (await cart(p)).length === 1, 'the real number works'); const q = await fresh(); await q.goto(url); ok(/works once/.test((await q.locator('body').innerText())), 'the same number again, by somebody else: refused'); await q.goto(S + '/cart/'); ok((await cart(q)).length === 0, 'and his cart is empty');
@@ -111,10 +111,10 @@ const T = {
     const id = r[1].order_id; ok(r[0] === 200 && id > 0, 'an order by the blocks checkout', r); const m = meta(id)[0].lines[0]; ok('D-' + m.no === a.no && !!m.design, 'its line carries the design', m); await wait(300); ok(sql(`select locked_at is not null l from designs where no = ${a.no.slice(2)}`)[0].l, 'the design is locked at once'); deliver(); ok(inSystem(id).lines[0]?.status === 'pending_review', 'and the system has it');
   },
   async outage() { // our server is down: the store stands
-    const p = await fresh(); await p.goto(S + MUG); await btn(p).click(); const f = frameOf(p); await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: 'Preview' }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: 'Go to the cart' }).waitFor(); const mine = await designFrame(p).evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
+    const p = await fresh(); await p.goto(S + MUG); await btn(p).click(); const f = frameOf(p); await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: 'Preview' }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: 'Add to cart' }).waitFor(); const mine = await designFrame(p).evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
     const url = (await (await p.request.post(G + '/functions/v1/design', { data: { action: 'to_cart', ...mine }, headers: { Origin: D } })).json()).url; await down('design'); wp('eval', '$l = get_option( "ibtekr_design_list" ); $l["at"] = 1; update_option( "ibtekr_design_list", $l );');
     try { const t0 = Date.now(); await p.goto(S + MUG); ok(await p.locator('[data-ibtekr-design]').count() === 1, `the product page still opens with its button (${Date.now() - t0} ms)`); await p.goto(url); ok(/could not add your design/.test(await p.locator('body').innerText()), 'adding to the cart says «try again»'); await p.goto(`${D}/?product=${ID.mug_en}&lang=en`); await p.getByRole('heading', { name: 'We could not open your design' }).waitFor(); ok(true, 'the design page says so too'); } finally { await down('design'); }
-    await p.getByRole('button', { name: 'Try again' }).click(); await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: 'Preview' }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: 'Go to the cart' }).click(); await p.waitForURL(S + '/cart/**'); ok((await cart(p)).length === 1, 'back up: the same design goes to the cart');
+    await p.getByRole('button', { name: 'Try again' }).click(); await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: 'Preview' }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: 'Add to cart' }).click(); await p.waitForURL(S + '/cart/**'); ok((await cart(p)).length === 1, 'back up: the same design goes to the cart');
   },
   // ---------------------------------------------------------------- P1: the popup, the site's name, the quiet copy
 
@@ -166,14 +166,14 @@ const T = {
     await popupOf(p).locator('.x').click(); await popupOf(p).waitFor({ state: 'detached' });
     ok(p.url().startsWith(S + MUG), 'closed: back on the product page', p.url());
     await btn(p).tap(); const f = frameOf(p);
-    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين المج/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Go to the cart|أضف للسلة/ }).click();
+    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين المج/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click();
     await p.waitForURL(S + '/cart/**'); ok(await popupOf(p).count() === 0, 'the store’s own page went to the cart, not the frame'); ok(!p.errs.length, 'no script errors', p.errs);
   },
   async popupBroken() { // the file did not load: the button is a plain link, and the design still reaches the cart
     const p = await fresh(); await p.route('**/js/popup.js', (r) => r.abort());
     await p.goto(S + MUG, { waitUntil: 'load' }); await btn(p).tap(); await p.waitForURL(D + '/**');
     ok(p.url().startsWith(D + '/'), 'without the file the button opens the page itself', p.url()); ok(await popupOf(p).count() === 0, 'and there is no popup');
-    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين المج/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Go to the cart|أضف للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
+    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين المج/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
     ok((await cart(p)).length === 1, 'and the plain page still carries the design to the cart');
   },
   async wrongSite() { // a copy of the site with the same secret does not speak in its name, and its button goes away

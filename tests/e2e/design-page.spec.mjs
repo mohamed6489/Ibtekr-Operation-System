@@ -591,6 +591,50 @@ test('item 7: words being moved are caught by the middle of the design, and a th
   expect(errors).toEqual([]);
 });
 
+// REVIEW try8 item 1: the catching is decided from where the hand has taken the words, not from where they already sit — a step of
+// 1, 2 or 4 px measured from the middle put them back on it every time, so 60 px of hand moved them 0
+test('item 1: a 60 px drag in steps of 1, 2 and 4 px moves the words the whole way, across and down', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors, design } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const board = await page.locator('.board > .m > svg').boundingBox();
+  const words = page.locator('.board > .m > svg [data-obj]').last(); // the template's line of words
+  // where the words are drawn, in screen pixels: their own place in the document, put on the board's box
+  const where = () => words.evaluate((g) => {
+    const box = g.ownerSVGElement.getBoundingClientRect(), vb = g.ownerSVGElement.viewBox.baseVal;
+    const [, x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+    return { x: box.left + (Number(x) / vb.width) * box.width, y: box.top + (Number(y) / vb.height) * box.height };
+  });
+  // the place the design kept for the words, in the design's own millimetres
+  const placed = () => { const o = (design.doc?.objs ?? []).find((x) => x.k === 'text'); return o ? [o.x, o.y] : null; };
+  const mid = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
+  // the words on the middle first: that is where most templates start them, and it is where the small steps were being undone
+  const centre = async () => {
+    const at = await where();
+    await page.mouse.move(at.x, at.y); await page.mouse.down();
+    await page.mouse.move(mid.x + 3, mid.y + 3, { steps: 10 }); await page.mouse.up();
+    await expect.poll(placed, { timeout: 8000 }).toEqual([102.5, 45]);
+  };
+  for (const step of [1, 2, 4]) {
+    for (const axis of ['x', 'y']) {
+      await centre();
+      const before = await placed();
+      const at = await where();
+      await page.mouse.move(at.x, at.y); await page.mouse.down();
+      for (let i = 1; i <= 60 / step; i++) await page.mouse.move(at.x + (axis === 'x' ? i * step : 0), at.y + (axis === 'y' ? i * step : 0));
+      await page.mouse.up();
+      // the design is kept a moment after the hand lets go
+      await expect.poll(async () => JSON.stringify(await placed()), { timeout: 8000 }).not.toBe(JSON.stringify(before));
+      const after = await placed();
+      // the 60 px of the hand, read in the design's millimetres and put back on the screen
+      const moved = (axis === 'x' ? after[0] - before[0] : after[1] - before[1])
+        * ((axis === 'x' ? board.width : board.height) / (axis === 'x' ? design.doc.w : design.doc.h));
+      expect(Math.abs(moved - 60), `${step} px steps, ${axis}: the words follow the hand the whole 60 px`).toBeLessThanOrEqual(2);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 // the pictures the review asks for: 390 and 820 with the templates, the picked words with a working toolbar and «في السلة», and 1440
 // with the words.
 test('the review’s pictures: templates, picked words with the toolbar awake, and the in-cart screen', async ({ page }) => {

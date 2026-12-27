@@ -259,7 +259,9 @@ export function mount(host, o) {
     const obj = hist.doc.objs.find((x) => x.id === hit);
     if (!obj) return;
     select(hit);
-    drag = { kind: 'move', id: hit, before: D.clone(hist.doc), moved: false, at: p, last: { x: e.clientX, y: e.clientY }, start: { x: obj.x, y: obj.y } };
+    // free is where the hand has taken it with nothing taken off it: every step of the move adds to it from the pick, and the
+    // catching is decided from it (REVIEW try8 item 1)
+    drag = { kind: 'move', id: hit, before: D.clone(hist.doc), moved: false, at: p, last: { x: e.clientX, y: e.clientY }, start: { x: obj.x, y: obj.y }, free: { x: obj.x, y: obj.y } };
     hist.end();
     e.preventDefault();
   });
@@ -279,9 +281,13 @@ export function mount(host, o) {
       drag.last = { x: e.clientX, y: e.clientY };
       if (!drag.moved && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) return;
       if (Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01) drag.moved = true;
+      // the free place takes every step of the hand, and the catching is decided from it: measured from where the thing already
+      // sits, every step under 7 px put it back on the middle again, so a whole 60 px drag in steps of 1, 2 or 4 px moved it 0
+      // (REVIEW try8 item 1)
+      drag.free.x += dx; drag.free.y += dy;
       // 7 px of the screen from the middle of the width or the height, the way the prototype lines a thing up: inside that the
       // element sits on the middle exactly, and a thin green line says which middle it caught (REVIEW 7)
-      let nx = obj.x + dx, ny = obj.y + dy;
+      let nx = drag.free.x, ny = drag.free.y;
       state.snapX = Math.abs(nx - doc.w / 2) < 7 * kx; if (state.snapX) nx = doc.w / 2;
       state.snapY = Math.abs(ny - doc.h / 2) < 7 * ky; if (state.snapY) ny = doc.h / 2;
       D.moveObj(doc, drag.id, nx, ny);

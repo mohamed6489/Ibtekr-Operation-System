@@ -1977,6 +1977,15 @@ test('P5: the mug is shown round with a flat way out, and an engraved cup is sho
     // and it is the design: the etched drawing is not blank where the template put its marks
     const inked = await frost.evaluate((n) => n.querySelectorAll('path, rect, text, circle, ellipse, image').length);
     expect(inked, 'the etching carries the drawing').toBeGreaterThan(0);
+    // the etching sits on the middle of the glass, with glass on both sides of it: the face is centred on the body and inside it, so the
+    // clip cannot be eating the design at either edge (his review of 11:27 PM — at 1440 it looked as if it ran off the right side)
+    const geo = await engraved.evaluate((n) => {
+      const svg = n.querySelector('svg.cupart'), body = svg.querySelector('path').getBBox();
+      return { bodyL: body.x, bodyR: body.x + body.width, faceL: 96, faceR: 426 };
+    });
+    expect(Math.abs((geo.faceL + geo.faceR) / 2 - (geo.bodyL + geo.bodyR) / 2), 'the face is centred on the glass').toBeLessThanOrEqual(2);
+    expect(geo.faceL - geo.bodyL, 'glass to the left of the etching').toBeGreaterThan(20);
+    expect(geo.bodyR - geo.faceR, 'glass to the right of the etching').toBeGreaterThan(20);
     await page.screenshot({ path: `${dir}/cup-engrave-${w}.png` });
     expect(e2, `${w}`).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

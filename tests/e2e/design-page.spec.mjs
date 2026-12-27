@@ -1896,8 +1896,24 @@ test('P5: the canvas is drawn per direction at its own size, and the hood’s ba
   expect(new Set(back.map((t) => t.w + 'x' + t.h))).toEqual(new Set(['281.25x306.25']));
   expect(hood.areas.find((a) => a.side === 'back').first.endsWith('-back')).toBe(true);
   // and on the screen: the landscape canvas draws its own sheet, not a small portrait drawing in the middle
-  const { errors } = await openProduct(page, 'canvas', { lang: 'ar' });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${dir}/canvas-portrait-1440.png` });
-  expect(errors).toEqual([]);
+  // and on the screen: each direction's own board, at the direction's own proportion — looked at, not only asserted in the data
+  const want = { p: 300 / 400, l: 434.78 / 313.04, q: 373.91 / 373.91 };
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const { errors } = await openProduct(page, 'canvas', { lang: 'ar' });
+    // the choices live in the product's own tab
+    const itemTab = page.locator('.tabs [data-tab="item"]');
+    if (await itemTab.count()) await itemTab.click();
+    for (const d of ['p', 'l', 'q']) {
+      await page.locator(`button[data-opt="dir"][data-value="${d}"]`).click();
+      await page.waitForTimeout(350);
+      // what is drawn: the sheet's own box, in the units the page draws it in
+      const box = await page.locator('.board svg').first().getAttribute('viewBox');
+      const [, , vw, vh] = String(box).split(/\s+/).map(Number);
+      expect(Math.abs(vw / vh - want[d]), `${d} at ${w}: viewBox ${box}`).toBeLessThan(0.03);
+      await page.screenshot({ path: `${dir}/canvas-${d}-${w}.png` });
+    }
+    expect(errors).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
 });

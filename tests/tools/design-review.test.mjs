@@ -1,0 +1,84 @@
+// P7: «تصميمات العملاء» — the four lists of the review, and the rules the plan fixes for them (PLAN section 5).
+//
+// A row is in exactly one list, the oldest is first, and «متأخر» starts at 24 hours — the settings' own default — in words as well as in
+// colour. «ابدأ المراجعة» walks the waiting designs one after another, and there is no approving several at once.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const src = readFileSync(new URL('../../app/js/pages/design-review.js', import.meta.url), 'utf8');
+const win = {};
+vm.runInNewContext(src, { window: win, document: { createElement: () => ({}) } });
+const R = win.IBDesignReview;
+// the module runs in its own realm: its arrays are plain JSON, so they are compared as JSON
+const j = (v) => JSON.parse(JSON.stringify(v));
+const NOW = '2026-12-28T12:00:00.000Z';
+const at = (h) => new Date(Date.parse(NOW) - h * 3600_000).toISOString();
+
+const row = (o) => ({ id: o.id || 'd' + (o.no || 1), no: o.no || 1, status: o.status || 'pending_review', status_at: o.status_at || at(1), ...o });
+
+test('a design is in exactly one of the four lists, and a draft is in none of them', () => {
+  const rows = [
+    row({ id: 'a', status: 'pending_review' }), row({ id: 'b', status: 'needs_changes' }), row({ id: 'c', status: 'approved' }),
+    row({ id: 'd', status: 'printed' }), row({ id: 'e', status: 'draft' }), row({ id: 'f', status: 'in_cart' }),
+  ];
+  const g = R.groups(rows, NOW);
+  const all = [...g.review, ...g.customer, ...g.ready, ...g.printed].map((r) => r.id).sort();
+  assert.deepEqual(j(all), ['a', 'b', 'c', 'd'], 'the four that are in a list, and only them');
+  assert.equal(new Set(all).size, all.length, 'nothing is in two lists');
+  for (const key of ['review', 'customer', 'ready', 'printed']) for (const r of g[key]) assert.equal(r.list, key);
+});
+
+test('the oldest is first in every list', () => {
+  const rows = [
+    row({ id: 'new', no: 3, status_at: at(1) }), row({ id: 'old', no: 1, status_at: at(30) }), row({ id: 'mid', no: 2, status_at: at(5) }),
+  ];
+  assert.deepEqual(j(R.groups(rows, NOW).review.map((r) => r.id)), ['old', 'mid', 'new']);
+});
+
+test('«متأخر» starts at 24 hours, and it is a word and not only a colour', () => {
+  const rows = [row({ id: 'late', status_at: at(25) }), row({ id: 'fine', status_at: at(23) })];
+  const g = R.groups(rows, NOW);
+  assert.deepEqual(j(g.review.map((r) => [r.id, r.late])), [['late', true], ['fine', false]]);
+  const html = R.html(g, { lang: 'ar' });
+  assert.match(html, /data-design="late" data-late="1"/);
+  assert.match(html, /class="late"[^>]*>متأخر</, 'the word is there, not just the class');
+  assert.doesNotMatch(html, /data-design="fine" data-late="1"/);
+  // and the wait is said in the customer's own units
+  assert.match(html, /25 س/, 'twenty-five hours reads «25 س»');
+});
+
+test('«ابدأ المراجعة» is the waiting designs, oldest first, one after another', () => {
+  const rows = [
+    row({ id: 'r2', status: 'pending_review', status_at: at(2) }),
+    row({ id: 'r1', status: 'pending_review', status_at: at(9) }),
+    row({ id: 'c1', status: 'needs_changes', status_at: at(30) }),
+  ];
+  assert.deepEqual(j(R.queue(rows, NOW).map((r) => r.id)), ['r1', 'r2'], 'the customer list is not in the review queue');
+});
+
+test('the search runs over the four lists at once: order, design, customer, product', () => {
+  const rows = [
+    row({ id: 'a', no: 1052, status: 'pending_review', order_no: 185231, customer: 'سارة', product: 'المج السحري' }),
+    row({ id: 'b', no: 1053, status: 'approved', order_no: 185999, customer: 'منى', product: 'التيشيرت' }),
+    row({ id: 'c', no: 1054, status: 'printed', order_no: 186000, customer: 'سارة', product: 'الكوبايات' }),
+  ];
+  const g = R.groups(rows, NOW);
+  assert.deepEqual(j(R.search(g, '185999').ready.map((r) => r.id)), ['b'], 'by order number');
+  assert.deepEqual(j(R.search(g, 'D-1052').review.map((r) => r.id)), ['a'], 'by design number');
+  assert.deepEqual(j(R.search(g, 'سارة').printed.map((r) => r.id)), ['c'], 'by customer');
+  assert.deepEqual(j([...R.search(g, 'سارة').review, ...R.search(g, 'سارة').printed].map((r) => r.id).sort()), ['a', 'c'], 'across the lists');
+  assert.deepEqual(j(R.search(g, 'التيشيرت').ready.map((r) => r.id)), ['b'], 'by product');
+  assert.deepEqual(j(R.search(g, '').review), [], 'an empty search is not everything');
+});
+
+test('each list carries the one action the plan gives it', () => {
+  const html = R.html(R.groups([row({ status: 'pending_review' }), row({ id: 'x', status: 'needs_changes' }), row({ id: 'y', status: 'approved' }), row({ id: 'z', status: 'printed' })], NOW), { lang: 'ar' });
+  for (const act of ['data-act="review"', 'data-act="resend"', 'data-act="file"', 'data-act="order"']) assert.match(html, new RegExp(act));
+  assert.match(html, /مستني المراجعة/);
+  assert.match(html, /جاهز للطباعة/);
+  // an empty list says so instead of showing a bare table
+  const empty = R.html(R.groups([], NOW), { lang: 'ar' });
+  assert.match(empty, /مفيش حاجة هنا/);
+});

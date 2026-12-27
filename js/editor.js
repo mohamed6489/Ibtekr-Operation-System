@@ -6,6 +6,7 @@
 import { renderSvg, shapePath } from './render.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
+import { FIX_TEXT, NOTE_TEXT, fixNote, notesForSheet } from './notes.js';
 
 // Nothing that is not a node ever reaches the screen (REVIEW-P3-fix1 point 3): a `null` from a part that is not there used to be
 // printed as the word «null» beside the words and in the row of versions. Every append and every replaceChildren goes through these.
@@ -1928,6 +1929,12 @@ export function mount(host, o) {
     const pick = faces[at] || { v: activeVariant(), id: String(area.id), a: area };
     const shown = pick.a;
     const doc = (histories.get(vkey(pick.v.id, shown.id)) || hist).doc;
+    // the five alerts of this sheet (P5): what is wrong on the paper the customer is looking at, and the way to fix it
+    // what the template itself gives, so «untouched» is the same set of objects and not a guess
+    const tplRow = shown.first ? tplOf(shown.first) : null;
+    const pristine = tplRow ? D.applyTemplate(D.newDoc({ area: { w: shown.w, h: shown.h } }), tplRow).objs : null;
+    const notes = notesForSheet({ doc, area: shown, px: Object.fromEntries(sizes), pristine,
+      shape: { ...(config.shape || {}), first: shown.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } });
     // the version's own name on the step: its choices in the customer's language («أسود · رجالي · L»), as the page's chips do
     const versionName = () => {
       if (variants.length < 2) return '';
@@ -1960,12 +1967,29 @@ export function mount(host, o) {
     box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
     state.confirmed = false;
     const side = el('section', { class: 'pvs' });
+    // «قبل ما تكمّل»: the five alerts of this sheet, each with the way to fix it (P5). An error — something hanging over the edge, or
+    // words that cannot be read — holds the cart back until it is fixed; a warning is the customer's to go past.
+    const fixers = {
+      clamp: (note) => { const next = fixNote(note, doc, shown); if (!next) return false; const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; h.push(next); state.sel = null; commit(); drawAll(); return true; },
+      photos: () => { state.step = 'design'; state.tab = 'photo'; drawAll(); return true; },
+      templates: () => { state.step = 'design'; state.tab = 'tpl'; drawAll(); return true; },
+      bigger: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.z = Math.max(Number(o.z) || 0, 2); h.push(next); commit(); drawAll(); return true; },
+      font: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.f = (config.fonts || [])[0]?.id; h.push(next); commit(); drawAll(); return true; },
+    };
+    const notesList = notes.length ? el('div', { class: 'notes', role: 'status' },
+      ...notes.map((note) => el('div', { class: 'note ' + (note.level === 'error' ? 'bad' : 'warn') },
+        el('p', { text: (NOTE_TEXT[lang] || NOTE_TEXT.ar)[note.k] || '' }),
+        el('button', { type: 'button', class: 'btn line', text: (FIX_TEXT[lang] || FIX_TEXT.ar)[note.fix] || (lang === 'en' ? 'Fix it' : 'صلّحها'),
+          onclick: () => { fixers[note.fix]?.(note); } })))) : null;
+    const blocked = notes.some((note) => note.level === 'error');
+    if (blocked) { go.setAttribute('aria-disabled', 'true'); go.setAttribute('title', (NOTE_TEXT[lang] || NOTE_TEXT.ar).cut); }
     go.onclick = () => {
       // the preview is the last screen before the cart, so the gate and the questions are asked again here: a design that came back to
       // this screen from an older state does not reach «أضف للسلة» (P5, the design group's point 3). Not by redrawing from inside the
       // preview — that is the page's own recursion, and it left the screen empty.
       if (gateShut()) { state.step = 'design'; drawAll(); return; }
       if (unanswered()) { state.step = 'questions'; drawAll(); return; }
+      if (notes.some((note) => note.level === 'error')) { addKids(side, el('p', { class: 'err', role: 'alert', text: (NOTE_TEXT[lang] || NOTE_TEXT.ar).cut })); return; }
       if (!state.confirmed) { addKids(side, el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
       goToCart(go, price);
     };
@@ -1998,6 +2022,7 @@ export function mount(host, o) {
         el('b', { text: (config.product && config.product.name) || '' }),
         el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),
         el('span', { class: 'no num', text: 'D-' + (design.no || '') })),
+      notesList,
       el('label', { class: 'check' }, box, el('span', { text: T('confirm') })),
       el('p', { class: 's', text: T('confirmNote') }),
       go,

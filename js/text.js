@@ -23,6 +23,7 @@ export const TEXT = {
     allOccasions: 'الكل', noTemplates: 'مفيش قوالب للمناسبة دي',
     photos: 'صوري', upload: 'ارفع صورة', uploading: 'بنرفع الصورة…', photoHint: 'JPG أو PNG أو WebP لحد 20 ميجا.',
     photoBad: 'الصورة دي دقتها قليلة على المقاس ده، وهتطلع مش واضحة.',
+    oneInk: 'الحفر بلون واحد، فمفيش اختيار لون.',
     noPhotos: 'لسه مرفعتش صور. ارفع صورة من جهازك.', deletePhoto: 'امسح الصورة', photoGone: 'الصورة اتشالت، و«تراجع» بيرجّعها.',
     // the product's own cap, said with its number: the customer knows what to do instead of reading «something failed»
     photoFull: (n) => `وصلت لأقصى عدد صور (${n}). امسح صورة الأول`,
@@ -78,6 +79,7 @@ export const TEXT = {
     allOccasions: 'All', noTemplates: 'No templates for this occasion',
     photos: 'My photos', upload: 'Upload a photo', uploading: 'Uploading…', photoHint: 'JPG, PNG or WebP, up to 20 MB.',
     photoBad: 'This photo is small for this size, and will look soft.',
+    oneInk: 'Engraving is one colour, so there is no colour to pick.',
     noPhotos: 'No photos yet. Upload one from your device.', deletePhoto: 'Delete the photo', photoGone: 'The photo is gone, and undo brings it back.',
     photoFull: (n) => `You have reached the most photos this product takes (${n}). Delete one first.`,
     addPhoto: 'Place the photo', replacePhoto: 'Replace the photo', pickFrame: 'Pick a photo frame first',

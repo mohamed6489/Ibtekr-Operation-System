@@ -452,6 +452,8 @@ export function mount(host, o) {
   // «الطبقات» orders words and pictures over each other: a product that is one photo and nothing else (the jigsaw, the teddy, the
   // memory game) has nothing to order, so it has no layers tab (REVIEW point 18)
   const hasLayers = allowedTabs.has('layers') || allowedTabs.has('text') || allowedTabs.has('tpl') || allowedTabs.has('bg');
+  // a product whose row says `copy` takes the same design on every piece, so the row of faces offers «انسخه على الباقي»
+  const copyAll = !!(config.shape && config.shape.copy) && areas.length > 1;
   const TAB_KEYS = ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => (k === 'layers' ? hasLayers : allowedTabs.has(k)));
   if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
   const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
@@ -1282,6 +1284,27 @@ export function mount(host, o) {
     );
   }
 
+  /** «انسخه على الباقي» (REVIEW point 17): the design on the open face goes onto every other face of this variant. It is one step
+   *  of undo for all of them, and a face that already carries the same design is left alone. */
+  function copyToRest() {
+    const from = hist.doc;
+    const mine = state.order.map((id) => String(id)).filter((id) => id !== String(area.id));
+    let changed = 0;
+    for (const id of mine) {
+      const h = histories.get(vkey(state.variant, id));
+      if (!h) continue;
+      if (JSON.stringify(D.toServer(h.doc).objs) === JSON.stringify(D.toServer(from).objs)) continue;
+      h.end();
+      const next = D.clone(from);
+      next.w = h.doc.w;
+      next.h = h.doc.h;
+      h.push(next);
+      changed += 1;
+    }
+    if (changed) { drawAreas(); commit({ paint: false }); }
+    return changed;
+  }
+
   function drawAreas() {
     if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); return; }
     // an album whose photos are not in yet: its pages are not open, so the row of pages is not on the screen either
@@ -1294,13 +1317,18 @@ export function mount(host, o) {
     strip.replaceChildren(...state.order.map((one, i) => {
       const a = areas.find((x) => String(x.id) === one);
       if (!a) return null;
+      // a small picture of what is on that face (REVIEW point 17): the customer sees the piece, not only its name
+      const thumb = el('span', { class: 'th', 'aria-hidden': 'true' });
+      const there = histories.get(vkey(state.variant, one));
+      if (there) thumb.innerHTML = renderSvg(there.doc, { w: there.doc.w, h: there.doc.h, shape: a.shape || 'rect' }, drawOpts('th-' + one));
       const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(one === id), 'data-area': one },
-        el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
+        thumb, el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
       b.onclick = () => goArea(one);
       return b;
     }).filter(Boolean), // a page in the order with no area is not a button and never the word «null» on the screen (REVIEW point 7)
     // the page-order bar keeps its own container: the row of pages is one button per page, and these three are not pages
     el('div', { class: 'mv' },
+      copyAll ? el('button', { type: 'button', class: 'copy-all', 'aria-label': T('copyAll'), title: T('copyAll'), onclick: copyToRest }, icon(ICON.copy)) : null,
       el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),
       el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down)),
       // the prototype's own popup (P3-fix1, point 4): drag a page or move it with an arrow, and the order can be put back
@@ -1515,9 +1543,21 @@ export function mount(host, o) {
         onclick: () => { state.pvAt = Math.max(0, at - 1); drawPreview(); } }),
       el('button', { type: 'button', class: 'btn line', 'aria-label': T('next'), text: T('next'), disabled: at === faces.length - 1,
         onclick: () => { state.pvAt = Math.min(faces.length - 1, at + 1); drawPreview(); } })) : null;
+    // «ننسخ التصميم ده على الباقي؟» — the question comes with the preview when the product takes the same design on every piece and
+    // the faces do not all carry it yet (REVIEW point 17). «انسخ» puts the open face on the rest; «سيبهم» leaves each piece as it is
+    const differs = copyAll && state.order.some((id) => {
+      const h = histories.get(vkey(state.variant, id));
+      return h && String(id) !== String(shown.id) && JSON.stringify(D.toServer(h.doc).objs) !== JSON.stringify(D.toServer(doc).objs);
+    });
+    const ask = differs && state.copyAsk !== false ? el('div', { class: 'ask' },
+      el('p', { class: 's', text: T('copyAsk') }),
+      el('div', { class: 'acts' },
+        el('button', { type: 'button', class: 'btn green', text: T('copyYes'), onclick: () => { goArea(shown.id); copyToRest(); drawPreview(); } }),
+        el('button', { type: 'button', class: 'btn line', text: T('copyNo'), onclick: () => { state.copyAsk = false; drawPreview(); } }))) : null;
     side.append(
       el('h1', { text: T('happyWith') }),
       pager,
+      ask,
       el('div', { class: 'pinfo' },
         el('b', { text: (config.product && config.product.name) || '' }),
         el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),

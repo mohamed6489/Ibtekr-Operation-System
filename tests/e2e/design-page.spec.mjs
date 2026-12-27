@@ -1090,6 +1090,37 @@ test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the pic
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 17 — the row of faces shows the pieces, and copies one onto the rest
+test('P3-fix1 (point 17): every face has its own picture in the row, «انسخه على الباقي» puts the open face on the rest, and the preview asks first', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = seed('products.page.json').find((p) => p.key === 'card');
+  const areas = card.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('card'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^card-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: card.shape, print: card.print, ink: card.ink, tools: card.tools, copy: true, multi: card.multi, gate: card.gate, pages: card.pages, fields: card.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(4, { timeout: 15000 });
+  // each face carries a picture of its own sheet
+  await expect(page.locator('.areas button[data-area] .th')).toHaveCount(4);
+  await expect(page.locator('.areas button[data-area] .th > svg')).toHaveCount(4);
+  const sheets = () => sheetsOf(saves(calls).at(-1)?.doc);
+  // put a template on the front face, then copy it onto the rest
+  await page.locator('.tabs [data-tab=tpl]').click();
+  await page.locator('.tps .tp').nth(1).click();
+  await expect.poll(() => (sheets().find((s) => s.id === 'front')?.objs ?? []).length, { timeout: 8000 }).toBeGreaterThan(0);
+  // the preview asks first, because the faces do not carry the same design yet — «سيبهم» leaves each piece as it is
+  await page.locator('.bar .btn.gold').click();
+  await expect(page.locator('.ask .s')).toHaveText(/ننسخ التصميم/);
+  await page.locator('.ask .btn.line').click();
+  await expect(page.locator('.ask')).toHaveCount(0);
+  await page.getByRole('button', { name: 'ارجع عدّل' }).click();
+  // and «انسخه على الباقي» in the row puts the open face on the rest: one undo step, every piece carries it
+  await page.locator('.areas .copy-all').click();
+  await expect.poll(() => sheets().filter((s) => (s.objs ?? []).length > 0).length, { timeout: 8000 }).toBe(4);
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: point 14 — the calendar's month grid on the page
 test('P3-fix1 (point 14): January\'s page opens with its name, the year and its days printed under the weekdays', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

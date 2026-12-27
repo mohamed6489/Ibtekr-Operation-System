@@ -32,4 +32,4 @@ npx playwright test -c tests/playwright.config.mjs tests/e2e/design-page.spec.mj
 - `build-page-seed.mjs` بيعمل نسخة من كل قالب لكل وش مختلف المقاس: الكانفاس 3 اتجاهات (`canvas-cv-full`، `-l`، `-q`) والهودي ضهره (`hood-blank-back`). التيشيرت (وشين بنفس المقاس) فضل رسمة واحدة.
 - الـseed اتولّد تاني: **197 قالب** (176 + 14 نسخة كانفاس + 7 نسخة ضهر هودي).
 - الاختبار: «P5: the canvas is drawn per direction at its own size, and the hood's back at the back's» + **design-page 71/71** كله نجح.
-- صورة اتشافتها: `test-results/shots/canvas-portrait-1440.png` (اللوحة الطولية 300×400 صح). اتجاه العرضي متأكد منه بالداتا (434.78×313.04) مش بصورة.
+- **شافها بعينه:** 6 صور في `test-results/shots/canvas-{p,l,q}-{1440,390}.png` — الطولي (390) والعرضي (1440) والمربع (390) كل واحد بلوحته ونسبته، والاختيار المحدد هو الصح، والمقاسات بتتقلب مع الاتجاه (40×30 عرضي، 30×40 طولي، 30×30 مربع). الاختبار بيدوس `button[data-opt="dir"][data-value="…"]` ويتحقق من `viewBox` اللوحة.

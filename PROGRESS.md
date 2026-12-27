@@ -18,3 +18,18 @@ Resume here after an interrupted session. Each item is a commit; a commit's mess
 - [ ] 1. قوالب الكانفاس بمقاس كل اتجاه (p/l/q) زي `make(a)`، ومراجعة أي منتج أوجهه مختلفة (ضهر الهودي).
 - [x] 2. نسبة ورقة cal و desk في المعاينة — `--pv-ar` من الورقة + `width:min(100%, calc(var(--pv-h) * var(--pv-ar)))` و`height:auto`؛ اختبار «the month products' preview keeps the paper's own proportion at 1440 and at 390» (فشل على الـCSS القديم، نجح على الجديد).
 - [x] 3. مفيش «عاين» ولا سلة قبل البوابة والأسئلة — السيرفر جاهز (`confirm` و`to_cart` بيرفضوا)، والصفحة اتعدلت (`unanswered()` + `gateShut()` على «عاين» وعلى شاشة المعاينة). **design-page e2e: 69/69 نجحوا** على التغيير ده بعد إصلاحه. أول تشخيص كان غلط: قلت «أحمر قبل شغلي» لأن `git stash push` على ملف متسجّل ما stashش حاجة، فالاختبار اشتغل بتغييري فعلًا. السبب الحقيقي: `drawPreview()` كانت بتنادي `drawAll()` جوه نفسها (البوابة مقفولة → إعادة رسم → تكرار) فالصفحة كانت بتفضل فاضية. اتصلح: الحارس اتنقل على زرار «أضف للسلة» (`go.onclick`)، والـ`gateNeed`/`shutGate` اترفعوا فوق شريط الأدوات عشان «عاين» يسألهم قبل ما القسم يوصل.
+
+## تشغيل الـe2e (كل جولة)
+```
+cd /workspace/repo2
+(setsid nohup npm run serve > /tmp/serve.log 2>&1 < /dev/null &)   # سيرفر على 4173 — أي restart للصندوق بيمسحه
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4173/    # لازم 200 قبل ما playwright يبدأ
+npx playwright test -c tests/playwright.config.mjs tests/e2e/design-page.spec.mjs --workers=3   # ~3.6 دقيقة، 70 اختبار
+```
+من غير السيرفر: `Error: Timed out waiting 60000ms from config.webServer`. الـbash cap 120 ثانية، فشغّله في الخلفية (`setsid nohup … > /tmp/e2e.log`) واقرا اللوج.
+
+## ب. التصميم — نقطة 1 (لسه، والتحليل جاهز)
+- **الداتا جاهزة:** منتج `canvas` عنده 3 مساحات بمقاسات مختلفة (`p` 300×400، `l` 434.78×313.04، `q` 373.91×373.91)، كل واحدة عليها `opt: 'dir'` و`opt_value`، والصفحة بتفتح مساحة الاتجاه المختار بس (`design/js/editor.js:1193`).
+- **الناقص:** القوالب اتولدت مرة واحدة بمقاس 300×400 (`canvas-cv-full` … كلهم `w: 300, h: 400`)، والرسم بـ`preserveAspectRatio="xMidYMid meet"` (`design/js/render.js` → `artEl`) فبيطلع صغير في النص على مساحة العرضي، بدل ما ياخد نصف اللوحة العرضي والباقي أبيض — وده اللي في المراجعة.
+- **الحل المقترح:** `build-page-seed.mjs` يولّد نسخة من كل قالب كانفاس لكل اتجاه بمقاس مساحته (زي `make(a)`: `page/range.js:43` `G.full('cv-full')` بيتنادى بالمقاس)، ويتربط بمساحته بـ`first_template`.
+- **يتشيك كمان:** ضهر الهودي (`hood`) — أوجه مختلفة بنفس المشكلة.

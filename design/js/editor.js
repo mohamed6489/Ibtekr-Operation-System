@@ -271,6 +271,11 @@ export function mount(host, o) {
   const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
   /** A question the product must have answered and has not: the preview and the cart wait for it, in the page as the server does. */
   const unanswered = () => questions.some((one) => one.q && one.q.need && answerOf(one.key).trim() === '');
+  /** How many photos the product wants before its pages open, and whether they are shut: defined here, above the top bar, because the
+   *  preview button asks them and it is drawn before the album's own section is reached (the page showed nothing at all when the
+   *  question came before its answer). */
+  function gateNeed() { return Number(config.shape && config.shape.gate) || 0; }
+  function shutGate() { const need = gateNeed(); return need > 0 && !state.gateOpen; }
   if (steps) { activeVariant().order = openPages(); state.order = activeVariant().order; }
   // a face that opens with a choice is in the design only while the choice says so — at the first draw too (the back of a t-shirt)
   if (areas.some((a) => a.opt)) syncAreas();
@@ -1303,13 +1308,13 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the album's gate
   /** How many photos the product wants before its pages open: its own number, and none for every other product. */
-  const gateOf = () => Number(config.shape && config.shape.gate) || 0;
+  const gateOf = gateNeed;
   /** The pages do not open before the photos: while the gate is shut, the strip of pages is shut with it. */
   // the gate opens once and stays open (P3-fix1, point 2): deleting a picture later does not shut the pages the customer already has,
   // and the fact that it opened is kept with the design so a reload does not lock it again
   // the gate is shut until the customer lays the album out, not until the count is reached (REVIEW-P3-fix1 point 9): twenty photos
   // in, the gate is still the screen, with «رتّب الألبوم» on it. Once it is open it stays open (point 2 of the first review).
-  const gateShut = () => { const need = gateOf(); return need > 0 && !state.gateOpen; };
+  const gateShut = shutGate;
   function drawGate() {
     const need = gateOf();
     if (!need) { gateEl.hidden = true; setKids(gateEl, ); return; }
@@ -1903,9 +1908,6 @@ export function mount(host, o) {
   addKids(root, preview);
 
   function drawPreview() {
-    // the preview is the last screen before the cart, so it is the place the gate and the questions are checked again: a design that
-    // came back to this screen from an older state does not reach «أضف للسلة» (P5, the design group's point 3)
-    if (gateShut() || unanswered()) { state.step = gateShut() ? 'design' : 'questions'; drawAll(); return; }
     preview.hidden = state.step !== 'preview';
     ed.hidden = state.step === 'preview';
     if (state.step !== 'preview') { setKids(preview, ); return; }
@@ -1955,6 +1957,11 @@ export function mount(host, o) {
     state.confirmed = false;
     const side = el('section', { class: 'pvs' });
     go.onclick = () => {
+      // the preview is the last screen before the cart, so the gate and the questions are asked again here: a design that came back to
+      // this screen from an older state does not reach «أضف للسلة» (P5, the design group's point 3). Not by redrawing from inside the
+      // preview — that is the page's own recursion, and it left the screen empty.
+      if (gateShut()) { state.step = 'design'; drawAll(); return; }
+      if (unanswered()) { state.step = 'questions'; drawAll(); return; }
       if (!state.confirmed) { addKids(side, el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
       goToCart(go, price);
     };

@@ -759,3 +759,19 @@ Deno.test('design editor: the sentence fixes a version, and an edit after it can
   // and a sentence ticked on an older copy is refused: the version must be the one on the screen
   assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 409);
 });
+
+// P5 · the AI preview is closed: the door answers 403 `off`, and nothing is called and nothing is written (the spending is a decision
+// the owner has not taken, and a call here would be money spent on a page a customer is only looking at)
+Deno.test('design editor: the AI preview is closed — 403 off, with no call and no row touched', async () => {
+  const { db, page, deps } = setup();
+  const calls: string[] = [];
+  deps.fetchImpl = (async (url: unknown) => { calls.push(String(url)); return new Response('{}', { status: 200 }); }) as unknown as typeof fetch;
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const before = db.rows('designs').length;
+  const r = await page({ action: 'ai_preview', id: d.id, token: d.token, area: AREA, prompt: 'a birthday mug' });
+  assertEquals([r.status, r.body], [403, { error: 'off' }]);
+  assertEquals(calls, [], 'no network call at all');
+  assertEquals(db.rows('designs').length, before, 'and no row written');
+  // it is a customer's action, not the store's: the store's signed door does not take it either
+  assertEquals((await page({ action: 'ai_preview' })).status, 403, 'closed with or without a design');
+});

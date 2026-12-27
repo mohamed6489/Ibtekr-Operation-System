@@ -216,9 +216,20 @@ add_action(
 		}
 		// الاختيار اللي الزبون حدده بيروح مع اللينك، والبوب أب (ملف صفحة التصميم) بيفتحها فوق الصفحة. لو الملف ماتحمّلش، الزرار لينك عادي.
 		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-ibtekr-design]");if(!a)return;var f=a.closest("form.cart"),v=f&&f.querySelector("[name=variation_id]"),u=new URL(a.href);if(v&&+v.value)u.searchParams.set("variation",v.value);else u.searchParams.delete("variation");a.href=u.toString()},true)</script>' . "\n";
-		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
+		echo '<style>.ibtekr-design-button{--btn-bgcolor:var(--btn-accented-bgcolor);--btn-bgcolor-hover:var(--btn-accented-bgcolor-hover);--btn-color:var(--btn-accented-color);--btn-color-hover:var(--btn-accented-color-hover);--btn-brd-radius:var(--btn-accented-brd-radius)}</style>' . "\n"; // بشكل «أضف للسلة» بتاع القالب
+		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" data-page="' . esc_url( ibtekr_design_list()['page'] ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
 	}
 );
+// WP Rocket مابياخدش نسخة من ملف البوب أب على الموقع: الملف بيتقري من صفحة التصميم نفسها، فأي تحديث فيه بيوصل على طول
+foreach ( array( 'rocket_exclude_js', 'rocket_minify_excluded_external_js' ) as $ibtekr_design_hook ) {
+	add_filter(
+		$ibtekr_design_hook,
+		function ( $list ) {
+			$page = wp_parse_url( ibtekr_design_list()['page'], PHP_URL_HOST );
+			return $page ? array_merge( (array) $list, array( $page ) ) : $list;
+		}
+	);
+}
 // في القوايم: زرار المنتج بيفتح صفحته، مش بيضيفه على طول
 add_filter(
 	'woocommerce_product_supports',

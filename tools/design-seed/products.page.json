@@ -508,7 +508,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2157,7 +2157,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2280,7 +2280,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2401,7 +2401,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2526,7 +2526,7 @@
    "bg"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2707,7 +2707,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2790,7 +2790,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,
@@ -2873,7 +2873,7 @@
    "text"
   ],
   "copy": false,
-  "multi": true,
+  "multi": false,
   "gate": null,
   "pages": null,
   "photos": 8,

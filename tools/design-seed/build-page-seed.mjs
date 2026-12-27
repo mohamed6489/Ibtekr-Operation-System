@@ -44,7 +44,13 @@ const STEPS = {
 const limitsWin = {};
 // `P` is the raw table the team's file builds its products from (name, price, pieces, w, h, dpi, file, …): the two products without a
 // board live in it and in no other list, and their pages are printed, so their dpi and their size come from here too
-const dataSrc = readFileSync(join(proto, 'src/data.js'), 'utf8').replace('window.DASIGN =', 'window.__P = P; window.DASIGN =');
+const rawData = readFileSync(join(proto, 'src/data.js'), 'utf8');
+// several variants of one design are the team's own list, written in the team's file and nowhere in the page's tables: `multi:
+// ['tee', 'hood'].includes(id)` (review of p3-fix1, point 11 — the pillow and the necklace are not made several times at once).
+// Read here as data, so the seed carries the list instead of the page naming a product.
+const MULTI = new Set((/multi:\s*\[([^\]]*)\]\.includes\(id\)/.exec(rawData)?.[1] ?? '').split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean));
+if (!MULTI.size) throw new Error('the team\'s list of multi products was not found in src/data.js');
+const dataSrc = rawData.replace('window.DASIGN =', 'window.__P = P; window.DASIGN =');
 new Function('window', dataSrc)(limitsWin);
 const LIMITS = new Map();
 const take = (c) => ({ mm: (c.sides || []).map((x) => [x.w, x.h]), dpi: c.dpi, file: c.file, photos: c.photos, letters: c.letters, safe: c.safe });
@@ -219,7 +225,10 @@ for (const [key, p] of Object.entries(P)) {
     inkNote: p.inkNote ? { ar: p.inkNote[0], en: p.inkNote[1] } : null,
     note: p.note ? { ar: p.note[0], en: p.note[1] } : null,
     tools: tabsOf(p),
-    copy: !!p.copy, multi: !!p.fields, gate: p.gate ?? null,
+    // several variants of one design are the team's own row (review of p3-fix1, point 11): the t-shirt and the hoodie, the two the
+    // team's file marks `multi`, and only where the product's choices are a switch or a segment (page/any.js) — the pillow and the
+    // necklace are not made several times at once
+    copy: !!p.copy, multi: MULTI.has(key) && fieldsOf(p).some((f) => Array.isArray(f.choices) && f.choices.length), gate: p.gate ?? null,
     pages: p.many ? (p.areas || []).length : null,
     // the most photos the design takes: the team's number, never below the gate, and never below the picture slots the product opens
     // on (the memory game's page has twelve cards while the team's row says one)
@@ -262,6 +271,12 @@ c.letters, safe: c.margin\`). \`gate\` is the least a product needs and \`photos
 
 ## Differences, product by product
 ${rows.length ? rows.join('\n') : '- none'}
+
+## The cups' white engraving (review of p3-fix1, second review, point 5)
+
+The prototype puts the product's own picture under the design (\`page/app.js\`, the layers), so the etched glass reads white against
+the glass and not against the page's cream. The page here has no product picture under the design yet; it belongs to P5 (the preview
+and the cart), so it is written here and not done now.
 `);
 // the team's own numbers, kept beside the seed so the check on them runs without the prototype folder: `limits.json`
 writeFileSync(join(HERE, 'limits.json'), JSON.stringify([...LIMITS].map(([key, v]) => ({ key, ...v })), null, 1) + '\n');

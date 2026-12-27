@@ -296,8 +296,12 @@ export function configOf(parts) {
       // what the product calls itself on the buttons («عاين المج» / «عاين الكوسترات»), whether the hand beside the design is the mug's,
       // and the product's own line about its ink — rows on the product's own row, never a product's name in this file
       // the database row carries `name_buttons`; the seed's own row calls the same two names `it`, and the page reads one shape
-      // the product's own page layout for its month, «cal» or «desk» (review of p3-fix1, point 2)
+      // the product's own page layout for its month, «under» or «beside» (review of p3-fix1, point 2)
       layout: typeof shape?.layout === 'string' ? shape.layout : null,
+      // the threads a sewn name may be made in (the page's own list), and the print size of one piece where the board holds many
+      threads: Array.isArray(shape?.threads) ? shape.threads.filter((x) => /^#[0-9a-f]{6}$/i.test(String(x))) : [],
+      // the print size of one piece where the board holds many (the memory game's card), for the print file in P6
+      card: shape?.card_mm && typeof shape.card_mm === 'object' ? { w: Number(shape.card_mm.w) || null, h: Number(shape.card_mm.h) || null } : null,
       // the choices the design starts on (REVIEW-P3-fix1 point 6): the product's own rows, so the size is never empty
       opts: shape?.opts && typeof shape.opts === 'object' && !Array.isArray(shape.opts) ? { ...shape.opts } : {},
       it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),

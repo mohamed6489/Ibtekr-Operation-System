@@ -6,7 +6,7 @@ size in millimetres) come from `src/data.js`, which is where the page reads them
 c.letters, safe: c.margin`). `gate` is the least a product needs and `photos` the most it takes.
 
 ## Differences, product by product
-- **memo**: photos 1 → 12
+- **memo**: photos 1 → 12 · size 60×60 → 224×168 mm
 
 ## The cups' white engraving (review of p3-fix1, second review, point 5)
 

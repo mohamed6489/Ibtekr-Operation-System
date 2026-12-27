@@ -230,12 +230,15 @@ test('P3-fix1: every product’s size, dpi, photos and letters are the team’s 
     const t = team.get(p.key);
     assert.ok(t, p.key + ' is a product the team’s file knows');
     assert.equal(p.dpi, t.dpi, p.key + ' dpi');
-    if (t.mm.length && p.areas.length) assert.deepEqual([p.areas[0].w, p.areas[0].h], t.mm[0], p.key + ' size in millimetres');
     if (p.key === 'memo') {
-      // the one exception, written here and in QUESTIONS.md: the team's row says one photo, the page has twelve cards
+      // the one exception, written here and in QUESTIONS.md: the team's row says one photo and one card's size (60×60), the page has
+      // twelve cards on a board of its own (1120×840 at five units to the millimetre) — and that one card's size is kept on the row
       assert.deepEqual([t.photos, p.photos], [1, 12]);
+      assert.deepEqual(p.card, { w: t.mm[0][0], h: t.mm[0][1] }, 'one card is the team’s size');
+      assert.deepEqual([p.areas[0].w, p.areas[0].h], [224, 168], 'the board is the page’s own');
       continue;
     }
+    if (t.mm.length && p.areas.length) assert.deepEqual([p.areas[0].w, p.areas[0].h], t.mm[0], p.key + ' size in millimetres');
     if (t.photos != null) assert.ok(p.photos >= t.photos, p.key + ' takes at least the team’s photos');
     if (t.letters != null) assert.ok(p.letters <= Math.max(t.letters, 60) || p.letters === t.letters, p.key + ' letters');
   }
@@ -383,4 +386,23 @@ test('multi: the t-shirt and the hoodie only, whatever other products have choic
   // the choices themselves are still every product's own rows
   assert.ok(products.find((p) => p.key === 'cush').fields.length > 0);
   assert.ok(products.find((p) => p.key === 'neck').fields.length > 0);
+});
+
+// review of 09f046c2 (second), point 4: the memory game is designed on the board its twelve cards are laid out on, and the size of one
+// card is kept on its own row for the print file
+test('review point 4: the memory game\'s board is the whole board, and one card\'s size is kept apart', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const memo = products.find((p) => p.key === 'memo');
+  // 1120 × 840 in the page's own units, five units to the millimetre
+  assert.deepEqual([memo.areas[0].w, memo.areas[0].h], [224, 168]);
+  assert.deepEqual(memo.card, { w: 60, h: 60 });
+  const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
+  const tpl = templates.find((t) => t.id === 'memo-photo');
+  const frames = tpl.elements.filter((e) => e.k === 'frame');
+  assert.equal(frames.length, 12, 'twelve cards');
+  // every card is inside the board, none past either side
+  for (const f of frames) {
+    assert.ok(f.x - f.w / 2 >= -1 && f.x + f.w / 2 <= memo.areas[0].w + 1, 'card inside the board');
+    assert.ok(f.y - f.h / 2 >= -1 && f.y + f.h / 2 <= memo.areas[0].h + 1, 'card inside the board');
+  }
 });

@@ -931,6 +931,21 @@ export function mount(host, o) {
       } else addKids(body, el('p', { class: 's', text: T('noWords') }));
       if (add) addKids(body, add);
       if (withChoices) { addKids(body, el('h3', { text: T('choices') })); choiceRows(body); }
+      // the thread the name is sewn in: the product's own list (or the page's eight), under the name, as the prototype has it
+      const threads = (config.shape && config.shape.threads) || [];
+      if (threads.length && single) addKids(body, el('div', { class: 'f' }, el('span', { text: T('thread') }),
+        el('div', { class: 'seg wide' }, ...threads.map((hex) => {
+          const on = String(hist.doc.objs.find((x) => x.k === 'text')?.c || '') === String(hex);
+          const b = el('button', { type: 'button', 'data-thread': hex, 'aria-pressed': String(on), 'aria-label': hex, title: hex }, el('i', { class: 'sw', style: 'background:' + hex }));
+          b.onclick = () => {
+            const d = D.clone(hist.doc);
+            const one = d.objs.find((x) => x.k === 'text');
+            if (!one) return;
+            one.c = String(hex);
+            hist.end(); hist.push(d); commit();
+          };
+          return b;
+        }))));
       return;
     }
     const longest = (s) => Math.max(...String(s).split('\n').map((l) => l.length));

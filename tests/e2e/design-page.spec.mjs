@@ -69,7 +69,7 @@ const prodOf = (key) => {
     rows: { ...rows,
       areas: p.areas.map((a, i) => ({ id: key + '-' + a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: a.price || 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, page_key: a.page ?? null, question: a.question ?? null })),
       templates: mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })) },
-    shape: { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields, layout: p.layout, opts: p.opts, mug: p.mug, letters: p.letters, name_buttons: p.it },
+    shape: { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields, layout: p.layout, opts: p.opts, mug: p.mug, letters: p.letters, name_buttons: p.it, threads: p.threads, card: p.card },
   };
 };
 const openProduct = async (page, key, opts = {}) => {
@@ -1811,5 +1811,39 @@ test('review of 09f046c2 (second), point 5: a product with no «المنتج» t
     // with the square beside the name, not the name alone
     const box = await swatches.first().locator('.sw').boundingBox();
     expect(box.width, key + ': مربع اللون').toBeGreaterThan(8);
+  }
+});
+
+test('review of 09f046c2 (second), point 4: the memory game\'s board holds all twelve cards, none past its sides', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await openProduct(page, 'memo');
+  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+  // the board the cards are laid out on, not one card's own 60 mm
+  const vb = await page.locator('.board svg').first().getAttribute('viewBox');
+  expect(vb).toBe('0 0 224 168');
+  // twelve cards, and every one of them inside the board on the screen
+  const board = await page.locator('.board svg').first().boundingBox();
+  const cards = page.locator('.board [data-obj]');
+  await expect(cards).toHaveCount(12);
+  for (const box of await cards.evaluateAll((ns) => ns.map((n) => { const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }))) {
+    expect(box.x, 'الكارت جوّه اللوحة').toBeGreaterThanOrEqual(board.x - 1);
+    expect(box.x + box.w, 'الكارت جوّه اللوحة').toBeLessThanOrEqual(board.x + board.width + 1);
+    expect(box.y, 'الكارت جوّه اللوحة').toBeGreaterThanOrEqual(board.y - 1);
+    expect(box.y + box.h, 'الكارت جوّه اللوحة').toBeLessThanOrEqual(board.y + board.height + 1);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('review of 09f046c2 (second), point 5: the pillow and the bag choose the thread their name is sewn in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [key, count] of [['cush', 8], ['pack', 6]]) {
+    const { calls } = await openProduct(page, key);
+    await page.locator('.tabs [data-tab=text]').click();
+    const threads = page.locator('.panel [data-thread]');
+    await expect(threads, key + ': الخيوط').toHaveCount(count);
+    // the page opens with a name on the board, and pressing a thread sews it in that colour
+    const pick = await threads.nth(1).getAttribute('data-thread');
+    await threads.nth(1).click();
+    await expect.poll(() => (sheetsOf(saves(calls).at(-1)?.doc)[0]?.objs || []).find((o) => o.k === 'text')?.c, { timeout: 8000 }).toBe(pick);
   }
 });

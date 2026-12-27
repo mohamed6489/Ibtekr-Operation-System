@@ -1727,3 +1727,89 @@ for (const key of process.env.SHOTS_DIR ? seed('products.page.json').map((p) => 
     }
   });
 }
+
+// ---------------------------------------------------------------- review of 09f046c2 (second): the preview and the price
+test('review of 09f046c2 (second), point 1: the preview\'s sheet keeps its own box, and the page\'s own buttons are reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openProduct(page, 'cal');
+  await page.locator('.areas button[data-area="cal-1"]').click();
+  await page.locator('.bar .btn.gold').first().click();
+  await expect(page.locator('.pvwrap')).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const r = (s) => { const n = document.querySelector(s); const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+    return { sheet: r('.shot .sheet'), shot: r('.shot'), bar: r('.bar'), add: r('.pvs .btn.gold') };
+  });
+  // the sheet is inside its own picture box, not over the page
+  expect(boxes.sheet.w, 'العرض جوّه الصورة').toBeLessThanOrEqual(boxes.shot.w + 1);
+  expect(boxes.sheet.h, 'الطول جوّه الصورة').toBeLessThanOrEqual(boxes.shot.h + 1);
+  expect(boxes.sheet.y, 'الشيت مش فوق الهيدر').toBeGreaterThanOrEqual(boxes.bar.h - 1);
+  // and «أضف للسلة» is on the screen and pressable
+  await expect(page.locator('.pvs .btn.gold')).toBeVisible();
+  await expect(page.locator('.pvs .btn.gold')).toBeInViewport();
+});
+
+test('review of 09f046c2 (second), point 6: two variants are two prices', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openProduct(page, 'tee', { price: 420 });
+  // the back on the first variant, then a second variant with the back too
+  await page.locator('.tabs [data-tab=item]').click();
+  await page.locator('.panel .check input').check();
+  await page.locator('.vars .btn.line', { hasText: 'ضيف اختيار تاني' }).click();
+  await page.locator('.tabs [data-tab=item]').click();
+  await page.locator('.panel .check input').check();
+  await page.locator('.bar .btn.gold').first().click();
+  // (420 + 90) twice: the price is every variant's own, not the one on the screen
+  await expect(page.locator('.pvs .btn.gold')).toContainText('1020');
+});
+
+test('review of 09f046c2 (second), point 2: the preview picture fits the screen at 1440 and 390, whole', async ({ page }) => {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await openProduct(page, 'tee');
+    await page.locator('.bar .btn.gold').first().click();
+    await expect(page.locator('.pvwrap')).toBeVisible();
+    const box = await page.evaluate(() => { const n = document.querySelector('.shot .sheet') || document.querySelector('.shot > svg'); const b = n.getBoundingClientRect(); return { top: b.y, bottom: b.y + b.height, h: innerHeight }; });
+    // the whole picture is on the screen: its bottom is above the screen's own bottom
+    expect(box.bottom, `الصورة كاملة على ${w}`).toBeLessThanOrEqual(box.h + 1);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test('review of 09f046c2 (second), point 3: the canvas\'s direction opens one board at a time, on cv-full, and the size reads left to right', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'canvas');
+  // the product opens on its own first direction, one board and not three
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(1);
+  await expect(page.locator('.areas button[data-area="canvas-p"]')).toHaveCount(1);
+  // «عرضي»: the landscape board takes the screen at once, and the design on it is the product's first template
+  await page.locator('.tabs [data-tab=item]').click();
+  await page.locator('.panel [data-opt=dir][data-value="l"]').click();
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(1);
+  await expect(page.locator('.areas button[data-area="canvas-l"]')).toHaveCount(1);
+  // the order holds the open faces only: the other two keep their work without being printed
+  await expect.poll(() => (orderOf(saves(calls).at(-1)?.doc) || []).join(), { timeout: 8000 }).toBe('canvas-l');
+  // cv-full is the picture's own place: the landscape board opens with it, not empty
+  const frame = sheetsOf(saves(calls).at(-1)?.doc).find((sh) => String(sh.id) === 'canvas-l').objs.find((o) => o.k === 'frame');
+  expect(frame, 'اللوحة بتفتح على cv-full').toBeTruthy();
+  // and the size is written the way it is read
+  const size = page.locator('.panel [data-opt=size]').first();
+  await expect(size.locator('span[dir=ltr]')).toHaveCount(1);
+  await expect(size.locator('span[dir=ltr]')).toHaveText(/^\d+×\d+$/);
+  expect(errors).toEqual([]);
+});
+
+test('review of 09f046c2 (second), point 5: a product with no «المنتج» tab shows its colour under its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const key of ['cush', 'neck', 'brace', 'pack']) {
+    const { p } = await openProduct(page, key);
+    expect(p.fields.length, key + ' has a colour row').toBeGreaterThan(0);
+    // there is no «المنتج» tab, and the colour is in the tab the product does have
+    await expect(page.locator('.tabs [data-tab=item]'), key).toHaveCount(0);
+    await page.locator('.tabs [data-tab=text]').click();
+    const swatches = page.locator(`.panel [data-opt="${p.fields[0].key}"]`);
+    await expect(swatches, key + ' shows its colour').toHaveCount(p.fields[0].choices.length);
+    // with the square beside the name, not the name alone
+    const box = await swatches.first().locator('.sw').boundingBox();
+    expect(box.width, key + ': مربع اللون').toBeGreaterThan(8);
+  }
+});

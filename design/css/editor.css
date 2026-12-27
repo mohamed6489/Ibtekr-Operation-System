@@ -59,7 +59,11 @@ img{display:block;max-width:100%}
 .board > .m > svg{display:block;flex:none;margin:auto;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);background:var(--color-bg-base)}
 /* a product whose sheet is bigger than its design (the two calendars): the sheet holds the month and the design in the picture's own
    place, and the marks over the board are measured from the design, not from the sheet (review of 09f046c2, point 1) */
-.board > .m > .sheet{position:relative;flex:none;margin:auto;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);overflow:hidden;background:var(--color-bg-base)}
+.sheet{position:relative}
+.board > .m > .sheet{flex:none;margin:auto;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);overflow:hidden;background:var(--color-bg-base)}
+/* the preview shows the same sheet: it keeps its own box there too, so the month and the design sit inside it and not over the page
+   (review of 09f046c2, point 1 of the second review) */
+.shot .sheet{width:100%;margin:0 auto;border-radius:var(--radius-sm);overflow:hidden;box-shadow:0 2px 18px rgb(46 42 27 / .16)}
 .board > .m > .sheet > .mon{position:absolute;inset:0;pointer-events:none}
 .board > .m > .sheet > .dsg{touch-action:none}
 .sb{position:absolute;border:1px dashed var(--color-brand-default);border-radius:2px;pointer-events:none;opacity:.9}
@@ -201,8 +205,11 @@ img{display:block;max-width:100%}
 /* the preview: the design big on one side, and «شكله عاجبك؟» with the product, the sentence and the cart on the other (REVIEW item 13) */
 .pv{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:24px 16px;overflow:auto;background:var(--color-bg-tint)}
 .pv .pvwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;width:100%;max-width:1180px;align-items:start}
-.pv .shot{width:100%}
-.pv .shot svg{display:block;width:100%;height:auto;box-shadow:0 2px 18px rgb(46 42 27 / .16)}
+.pv .shot{width:100%;display:flex;justify-content:center;align-items:flex-start}
+.pv .shot > svg{display:block;width:100%;height:auto;max-height:min(calc(100vh - 220px), 76vh);box-shadow:0 2px 18px rgb(46 42 27 / .16)}
+/* the picture fits the screen the way the prototype's `.scene` does: a tall design is shown whole, never cut at the bottom (review of
+   09f046c2, second review, point 2). The sheet takes its height from the room it has and its width from its own proportions. */
+.pv .shot .sheet{height:min(calc(100vh - 220px), 76vh);width:auto;max-width:100%;margin:0}
 .pv .pvs{display:grid;gap:12px;align-content:start;padding:20px;border-radius:var(--radius-md);background:var(--color-bg-base);box-shadow:0 2px 18px rgb(46 42 27 / .08)}
 .pv .pvs h1{margin:0;font-size:24px;line-height:1.4;font-weight:800;color:var(--color-brand-default)}
 .pv .pinfo{display:grid;gap:2px;padding:10px 12px;border-radius:var(--radius-md);background:var(--color-bg-tint)}

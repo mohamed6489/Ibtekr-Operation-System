@@ -319,3 +319,11 @@ img{display:block;max-width:100%}
 .pvf .num { font-variant-numeric: tabular-nums; color: var(--muted, #6b6558); }
 .pvf b { font-weight: 700; }
 .pvf .btn { min-height: 34px; }
+
+/* the small picture on each face in the row, and the «ننسخ على الباقي؟» question in the preview (REVIEW point 17) */
+.areas button .th { display: inline-grid; place-items: center; width: 34px; height: 26px; border-radius: 6px; overflow: hidden;
+  background: #fff; border: 1px solid var(--line); }
+.areas button .th svg { width: 100%; height: 100%; display: block; }
+.areas .copy-all { min-width: 36px; }
+.ask { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; background: var(--cream); }
+.ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }

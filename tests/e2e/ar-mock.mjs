@@ -58,7 +58,7 @@ const reaches = (roles, level, m) => { const want = roles || []; const main = wa
 export function arRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const A = mock.ar;
   const tbl = /^\/rest\/v1\/(ar_items|ar_subs|ar_hidden|ar_learned|ar_runs|ar_approvals|ar_states)$/.exec(path);
-  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs|ar_approval_decide)$/.exec(path);
+  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs|ar_approval_decide|ar_review)$/.exec(path);
   if (!tbl && !rpc) return null;
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!A) return tbl ? refuse(404, 'PGRST205', 'Could not find the table \'public.' + tbl[1] + '\' in the schema cache') : refuse(404, 'PGRST202', 'Could not find the function public.' + rpc[1] + ' in the schema cache');
@@ -71,6 +71,8 @@ export function arRoute(c) {
 
   if (rpc) {
     const name = rpc[1]; A.calls.push({ fn: name, args: b });
+    // 0318: the week's review file — null without cs.view, {} before the first batch
+    if (name === 'ar_review') return json(200, view === 'N' ? null : copy(A.review || {}));
     if (name === 'ar_settings') return json(200, view === 'N' ? null : copy(((mock.settings || []).find((x) => x.section === 'ar') || {}).data || {}));
     if (name === 'ar_approvals_list') {
       const st = b.p_status === undefined ? 'pending' : b.p_status;

@@ -232,7 +232,11 @@ test('P3-fix1: every product’s size, dpi, photos and letters are the team’s 
   for (const p of products) {
     const t = team.get(p.key);
     assert.ok(t, p.key + ' is a product the team’s file knows');
-    assert.equal(p.dpi, t.dpi, p.key + ' dpi');
+    // the engraving products are the second exception, written here and in QUESTIONS.md: the team's row leaves the resolution empty
+    // because the file was meant to be outlines, and the row now carries 600 for the black-and-white fallback a laser takes when a
+    // font cannot give outlines (PLAN section 13)
+    if (p.print === 'engrave' && !(t.dpi > 0)) assert.equal(p.dpi, 600, p.key + ' engraves at 600');
+    else assert.equal(p.dpi, t.dpi, p.key + ' dpi');
     if (p.key === 'memo') {
       // the one exception, written here and in QUESTIONS.md: the team's row says one photo and one card's size (60×60), the page has
       // twelve cards on a board of its own (1120×840 at five units to the millimetre) — and that one card's size is kept on the row

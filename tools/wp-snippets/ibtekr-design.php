@@ -316,7 +316,8 @@ add_action(
 				$inCart++;
 				continue;
 			}
-			$key = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no, 'price' => $price ) ) );
+			$edit = isset( $line['edit'] ) && is_string( $line['edit'] ) && 0 === strpos( $line['edit'], 'https://' ) ? $line['edit'] : '';
+			$key  = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no, 'price' => $price, 'label' => $label, 'edit' => $edit ) ) );
 			if ( $key ) {
 				$added++;
 			} else {
@@ -463,7 +464,14 @@ add_filter(
 	'woocommerce_get_item_data',
 	function ( $rows, $line ) {
 		if ( ! empty( $line['ibtekr_design']['no'] ) ) {
-			$rows[] = array( 'key' => ibtekr_design_t( 'تصميمك', 'Your design' ), 'value' => 'D-' . absint( $line['ibtekr_design']['no'] ) );
+			// كل سطر بيقول تصميمه هو واختياره هو (P5): رقمه، والاسم اللي السيرفر بعته («أسود · L»)، ولينك يرجّع العميل لنسخته
+			$label = isset( $line['ibtekr_design']['label'] ) ? (string) $line['ibtekr_design']['label'] : '';
+			$value = 'D-' . absint( $line['ibtekr_design']['no'] ) . ( '' !== $label ? ' · ' . $label : '' );
+			$rows[] = array( 'key' => ibtekr_design_t( 'تصميمك', 'Your design' ), 'value' => $value );
+			$edit   = isset( $line['ibtekr_design']['edit'] ) ? (string) $line['ibtekr_design']['edit'] : '';
+			if ( '' !== $edit && 0 === strpos( $edit, 'https://' ) ) {
+				$rows[] = array( 'key' => ibtekr_design_t( 'تعديل', 'Change' ), 'value' => $edit );
+			}
 		}
 		return $rows;
 	},
@@ -476,6 +484,12 @@ add_action(
 		if ( ! empty( $line['ibtekr_design']['id'] ) ) {
 			$item->update_meta_data( IBTEKR_DESIGN_META, $line['ibtekr_design']['id'] );
 			$item->update_meta_data( IBTEKR_DESIGN_NO, absint( $line['ibtekr_design']['no'] ) );
+			if ( ! empty( $line['ibtekr_design']['label'] ) ) {
+				$item->update_meta_data( '_ibtekr_design_label', (string) $line['ibtekr_design']['label'] );
+			}
+			if ( ! empty( $line['ibtekr_design']['edit'] ) ) {
+				$item->update_meta_data( '_ibtekr_design_edit', (string) $line['ibtekr_design']['edit'] );
+			}
 		}
 	},
 	10,
@@ -486,7 +500,8 @@ add_action(
 	function ( $item_id, $item ) { // «حسابي» والإيميلات
 		$no = absint( $item->get_meta( IBTEKR_DESIGN_NO ) );
 		if ( $no ) {
-			echo '<p class="ibtekr-design-no">' . esc_html( ibtekr_design_t( 'تصميمك', 'Your design' ) . ': D-' . $no ) . '</p>';
+			$label = (string) $item->get_meta( '_ibtekr_design_label' );
+			echo '<p class="ibtekr-design-no">' . esc_html( ibtekr_design_t( 'تصميمك', 'Your design' ) . ': D-' . $no . ( '' !== $label ? ' · ' . $label : '' ) ) . '</p>';
 		}
 	},
 	10,

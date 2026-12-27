@@ -841,6 +841,7 @@ export function mount(host, o) {
   // how many photos this product takes: the product's own number, never a number written into the page
   const capOf = () => Number(config.limits && config.limits.photos) || 8;
   const photoFull = () => { panel.append(el('p', { class: 'err', text: T('photoFull', capOf()) })); };
+  const photoBusy = () => { panel.append(el('p', { class: 'err', text: T('photoBusy') })); };
   function placePhoto(assetId) {
     const doc = D.clone(hist.doc);
     const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
@@ -894,15 +895,25 @@ export function mount(host, o) {
       btn.removeAttribute('aria-disabled');
       // the cap is full: the server says which, and the page says the number and what to do
       if (start.status === 409 && start.data && start.data.error === 'photos') return photoFull();
+      if (start.status === 409 && start.data && start.data.error === 'rows') return photoBusy();
       panel.append(el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') }));
       return;
     }
     const put = await uploadFile(start.data.url, file, start.data.headers || {});
     if (!put.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('failed') })); return; }
-    const done = await photoDone({ path: start.data.path });
+    // the file is in the bucket already: a storage that blinked, or a connection that dropped, is retried on the SAME path before
+    // the customer is told it failed — a new attempt would take a new row and the picture would be uploaded twice (his review of
+    // P2-fix2, point 1)
+    let done = await photoDone({ path: start.data.path });
+    for (let tries = 0; tries < 2 && !done.ok && (done.status === 503 || done.status === 0); tries++) {
+      await new Promise((ok) => setTimeout(ok, 700 * (tries + 1)));
+      done = await photoDone({ path: start.data.path });
+    }
     btn.removeAttribute('aria-disabled');
     if (!done.ok) {
       if (done.status === 409 && done.data && done.data.error === 'photos') return photoFull();
+      // the design's rows are full, not its photos: the customer waits a moment instead of deleting a picture they may not have
+      if (done.status === 409 && done.data && done.data.error === 'rows') return photoBusy();
       panel.append(el('p', { class: 'err', text: T('failed') }));
       return;
     }

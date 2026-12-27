@@ -296,7 +296,10 @@ Deno.test('design editor: a photo the customer deleted stops counting, comes bac
   await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: doc() });
   assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 2, notes: [] })).body, { confirmed: 2 });
   assertEquals(storage['designs/' + start.body.path], undefined, 'the deleted photo’s file is gone');
-  assertEquals(db.rows('design_assets').length, 0, 'and its row');
+  // its row stays marked: the upload link lives two hours and can still put a file in the bucket, and a row that is gone cannot
+  // name it (his review of P2-fix2, point 2)
+  assertEquals(db.rows('design_assets').length, 1);
+  assertEquals(db.rows('design_assets')[0].removed_at != null, true);
 });
 
 Deno.test('design editor: Turnstile on the save and on every photo, not only on the start (REVIEW 17)', async () => {
@@ -480,7 +483,7 @@ Deno.test('design editor: the shape, the tools, the ink and the limits come from
   storage['designs/' + one.body.path] = bytes;
   assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: one.body.path })).status, 200);
   const two = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
-  assertEquals(two, { status: 409, body: { error: 'photos' } }, 'the product says one photo');
+  assertEquals(two, { status: 409, body: { error: 'photos', max: 1 } }, 'the product says one photo, and says which number');
 });
 
 Deno.test('design editor: several variants at once are one group of designs (P3 · options)', async () => {
@@ -498,4 +501,95 @@ Deno.test('design editor: several variants at once are one group of designs (P3 
   // and one design without the flag has no group at all
   const alone = (await page({ action: 'start', product: EN, variation: 9104 })).body;
   assertEquals(alone.group, null);
+});
+
+// ---------------------------------------------------------------- his review of P2-fix2 (three «لازم» points, plus the product's own cap)
+// The upload link outlives its row, so a row is the last thing to go; and a page that closed mid-upload must not hold a photo's place
+// for three hours.
+
+Deno.test('design editor: eight uploads that never arrived do not fill the design (P2-fix2 review · point 1)', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  const bytes = png(1200, 900).length;
+  for (let i = 0; i < 8; i++) {
+    const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes });
+    assertEquals(start.status, 200, 'upload ' + (i + 1) + ' starts');
+    // the file never arrives: the server says so, and that upload stops taking one of the design's photo places at once
+    assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path })).status, 400);
+  }
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes })).status, 200,
+    'the ninth upload is allowed: a file that never arrived is not a photo of this design');
+  assertEquals(db.rows('design_assets').length, 9, 'and every one of those rows is still there for the cleanup');
+});
+
+Deno.test('design editor: the row ceiling answers «rows», not «delete a photo» (P2-fix2 review · point 1)', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  // a mug takes eight photos, so its design may hold twenty-four rows; twenty-four young marked rows fill that ceiling without one
+  // photo being on the design
+  for (let i = 0; i < 24; i++) {
+    await db.from('design_assets').insert({ design_id: d.id, storage_path: `${d.id}/r${i}.png`, mime: 'image/png', bytes: 3, w: 1200, h: 900, kind: 'original', removed_at: NOW });
+  }
+  assertEquals(await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 }),
+    { status: 409, body: { error: 'rows' } }, 'its own code, so the page says «try again» and not «delete a photo»');
+});
+
+Deno.test('design editor: confirm keeps the young rows marked and drops only the old ones (P2-fix2 review · point 2)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  const young = `${d.id}/young.png`, old = `${d.id}/old.png`;
+  const at = (hours: number) => new Date(Date.parse(NOW) - hours * 60 * 60_000).toISOString();
+  await db.from('design_assets').insert({ design_id: d.id, storage_path: young, mime: 'image/png', bytes: 3, w: 1200, h: 900, kind: 'original', removed_at: NOW, created_at: at(1) });
+  await db.from('design_assets').insert({ design_id: d.id, storage_path: old, mime: 'image/png', bytes: 3, w: 1200, h: 900, kind: 'original', removed_at: NOW, created_at: at(5) });
+  storage['designs/' + young] = new Uint8Array([1, 2, 3]);
+  storage['designs/' + old] = new Uint8Array([1, 2, 3]);
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 0, notes: [] })).body, { confirmed: 0 });
+  assertEquals(storage['designs/' + young], undefined, 'both files go with the copy that gets printed');
+  assertEquals(storage['designs/' + old], undefined);
+  const left = db.rows('design_assets').map((a: any) => a.storage_path);
+  assertEquals(left, [young], 'the row younger than the upload link’s life stays marked, the older one goes');
+});
+
+Deno.test('design editor: a row is deleted only when its file really went — in photo_start and in confirm (P2-fix2 review · point 3)', async () => {
+  const broken = () => {
+    const s = setup();
+    const from = s.db.storage.from.bind(s.db.storage);
+    s.db.storage.from = (bucket: string) => ({ ...from(bucket), remove: async () => ({ data: null, error: { message: 'storage down', statusCode: '500' } }) });
+    return s;
+  };
+  // the sweep in photo_start
+  const a = broken();
+  const da = await a.started();
+  const stale = `${da.id}/stale.png`;
+  await a.db.from('design_assets').insert({ design_id: da.id, storage_path: stale, mime: 'image/png', bytes: 3, kind: 'original', created_at: new Date(Date.parse(NOW) - 4 * 60 * 60_000).toISOString() });
+  a.storage['designs/' + stale] = new Uint8Array([1, 2, 3]);
+  assertEquals((await a.page({ action: 'photo_start', id: da.id, token: da.token, mime: 'image/png', bytes: 3 })).status, 200);
+  assertEquals(a.db.rows('design_assets').some((r: any) => r.storage_path === stale), true, 'the file did not go, so its row stays');
+  // the confirm
+  const b = broken();
+  const db2 = await b.started();
+  const gone = `${db2.id}/gone.png`;
+  await b.db.from('design_assets').insert({ design_id: db2.id, storage_path: gone, mime: 'image/png', bytes: 3, w: 1200, h: 900, kind: 'original', removed_at: NOW, created_at: new Date(Date.parse(NOW) - 5 * 60 * 60_000).toISOString() });
+  b.storage['designs/' + gone] = new Uint8Array([1, 2, 3]);
+  assertEquals((await b.page({ action: 'confirm', id: db2.id, token: db2.token, version: 0, notes: [] })).status, 200);
+  assertEquals(b.db.rows('design_assets').length, 1, 'the row stays: it is the only thing that still names the file');
+});
+
+Deno.test('design editor: an album reaches its forty photos, and the forty-first is refused with its own number (P2-fix2 review)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  db.patch('design_products', DP, { photos: 40 });
+  const bytes = png(1200, 900);
+  for (let i = 0; i < 40; i++) {
+    const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+    assertEquals(start.status, 200, 'photo ' + (i + 1) + ' starts');
+    storage['designs/' + start.body.path] = bytes;
+    assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: start.body.path })).status, 200, 'photo ' + (i + 1) + ' is the design’s');
+  }
+  assertEquals(db.rows('design_assets').filter((a: any) => a.w != null && a.removed_at == null).length, 40, 'forty on the album');
+  assertEquals(await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length }),
+    { status: 409, body: { error: 'photos', max: 40 } }, 'the forty-first, with the product’s own number');
+  // and a mug is still eight
+  const mug = setup();
+  assertEquals((await mug.page({ action: 'config', product: EN })).body.limits.photos, 8);
 });

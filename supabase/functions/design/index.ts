@@ -57,6 +57,15 @@ const UNFINISHED_MINUTES = 180;
 // the design's rows in all, the ones the customer deleted included: without a ceiling of its own, delete-then-upload fills the table
 // for ever. 24 is three times the eight a design may hold, which is room for a customer who changes their mind twice (P3)
 const MAX_PHOTO_ROWS = 24;
+// an upload that has started and not finished is one of the product's photos only while it is plausibly still on its way: ten
+// minutes. After that it is still a row — it counts towards the design's rows and the cleanup finds it — but it does not take a
+// photo's place for three hours because a page was closed (his review of P2-fix2, point 1).
+const PHOTO_HOLD_MINUTES = 10;
+/** How many photo calls one design gets in the hour: forty, and four for every photo the product takes, because a forty-photo album
+ *  spends delete and undo out of the same allowance and would stall halfway (his review of P2-fix2). */
+const photoCalls = (cap: number) => Math.max(LIMITS.photo[0], cap * 4);
+/** The design's rows in all: three for every photo it may hold, and never fewer than the plan's twenty-four. */
+const photoRows = (cap: number) => Math.max(MAX_PHOTO_ROWS, cap * 3);
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
 const nowIso = () => new Date().toISOString();
@@ -277,7 +286,7 @@ async function assetsOf(db: Db, designId: string): Promise<Set<string>> {
   return new Set((data ?? []).map((r: Json) => String(r.id)));
 }
 
-async function confirm({ db }: Deps, args: Json): Promise<Answer> {
+async function confirm({ db, now }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
@@ -293,12 +302,15 @@ async function confirm({ db }: Deps, args: Json): Promise<Answer> {
     if (data?.reason === 'version') return [409, { error: 'version', version: Number(data.version) || 0 }];
     return [404, { error: 'design' }];
   }
-  // the photos the customer deleted: the rows stayed for «تراجع», the files go with the copy that gets printed
-  const { data: gone } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).not('removed_at', 'is', null);
+  // the photos the customer deleted: the rows stayed for «تراجع», and the files go with the copy that gets printed. A row younger
+  // than the upload link's own life stays marked — the link can still put a file in the bucket, and a row that is gone cannot name
+  // it. And a row goes only when its file really went (his review of P2-fix2, points 2 and 3)
+  const { data: gone } = await db.from('design_assets').select('id, storage_path, created_at').eq('design_id', d.id).not('removed_at', 'is', null);
   const paths = (gone ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
   if (paths.length) {
-    await db.storage.from('designs').remove(paths);
-    await db.from('design_assets').delete().eq('design_id', d.id).not('removed_at', 'is', null);
+    const { error: goneErr } = await db.storage.from('designs').remove(paths);
+    const old = (gone ?? []).filter((r: Json) => String(r.created_at) < new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
+    if (!goneErr && old.length) await db.from('design_assets').delete().in('id', old.map((r: Json) => r.id));
   }
   return [200, { confirmed: version }];
 }
@@ -311,7 +323,8 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   const who = await human(deps, args, req);
   if (who === 'off') return [403, { error: 'off' }];
   if (who === 'no') return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
-  const photoLimit = await within(db, d.id, 'photo');
+  const cap = photoCapOf(await shapeOf(db, d.design_product_id));
+  const photoLimit = await within(db, d.id, 'photo', photoCalls(cap));
   if (photoLimit === 'error') return [503, { error: 'limit' }];
   if (photoLimit === 'over') return [429, { error: 'rate' }];
   const mime = String(args.mime ?? '');
@@ -319,23 +332,27 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   const bytes = Number(args.bytes);
   const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
   if (!ext || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > max) return [400, { error: 'photo' }];
-  // an upload that started and never said it was done (no width: the server never read its bytes) is not one of the eight for
-  // ever: it is cleared an hour later, and only verified, undeleted photos are counted. Its file goes first: a row deleted on its
-  // own left the picture in the bucket for good, with nothing left to name it (REVIEW item 5)
-  const { data: stale } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).is('w', null)
-    .lt('created_at', new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
+  // an upload that started and never said it was done (no width: the server never read its bytes) is cleared three hours later —
+  // longer than the upload link itself lives. Its file goes first, and the row goes only when the file really went: a row deleted
+  // on its own left the picture in the bucket for good, with nothing left to name it (REVIEW item 5, his review point 3)
+  const staleBefore = new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString();
+  const { data: stale } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).is('w', null).lt('created_at', staleBefore);
   const stalePaths = (stale ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
-  if (stalePaths.length) await db.storage.from('designs').remove(stalePaths);
-  await db.from('design_assets').delete().eq('design_id', d.id).is('w', null)
-    .lt('created_at', new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
-  // the eight count what is on the design now: a photo the server has seen and the customer has not deleted, and an upload that is
-  // still on its way (a row with no width yet). A second tab's upload is not a free one (P3 · the photo cap)
-  const { data: rows, error: re } = await db.from('design_assets').select('id, w, removed_at').eq('design_id', d.id);
+  if (stalePaths.length) {
+    const { error: gone } = await db.storage.from('designs').remove(stalePaths);
+    if (!gone) await db.from('design_assets').delete().in('id', (stale ?? []).map((r: Json) => r.id));
+  }
+  // what takes a photo's place: a picture the server has seen and the customer has not deleted, and an upload that is still on its
+  // way — but only for ten minutes, so a page closed mid-upload does not hold a place for three hours
+  const { data: rows, error: re } = await db.from('design_assets').select('id, w, removed_at, created_at').eq('design_id', d.id);
   if (re) fail('design_assets', re);
   const all = rows ?? [];
-  const cap = photoCapOf(await shapeOf(db, d.design_product_id));
-  if (all.filter((r: Json) => r.removed_at == null).length >= cap) return [409, { error: 'photos' }];
-  if (all.length >= Math.max(MAX_PHOTO_ROWS, cap * 3)) return [409, { error: 'photos' }];
+  const held = new Date(Date.parse(now()) - PHOTO_HOLD_MINUTES * 60_000).toISOString();
+  const taken = all.filter((r: Json) => r.removed_at == null && (r.w != null || String(r.created_at) >= held)).length;
+  if (taken >= cap) return [409, { error: 'photos', max: cap }];
+  // the rows in all have a ceiling of their own, and it says so with its own code: «try again in a while» is the truth, and
+  // «delete a photo» is not, when the design holds none (his review point 1)
+  if (all.length >= photoRows(cap)) return [409, { error: 'rows' }];
   const path = `${d.id}/${crypto.randomUUID()}.${ext}`;
   const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
   if (error || !signed?.signedUrl) fail('photo_start', error);
@@ -381,7 +398,7 @@ async function photoDone({ db, env, now }: Deps, args: Json): Promise<Answer> {
   // the order went through: nothing about the design is the customer's any more, its half-finished uploads included
   if (d.locked_at) return [409, { error: 'locked' }];
   // a finish is its own call, and its own limit: counting it against the upload's forty made one picture cost two of them
-  const doneLimit = await within(db, d.id, 'photo_done');
+  const doneLimit = await within(db, d.id, 'photo_done', Math.max(LIMITS.photo_done[0], photoCapOf(await shapeOf(db, d.design_product_id)) * 4));
   if (doneLimit === 'error') return [503, { error: 'limit' }];
   if (doneLimit === 'over') return [429, { error: 'rate' }];
   const path = String(args.path ?? '');
@@ -397,6 +414,9 @@ async function photoDone({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const { data: meta, error: me } = await db.storage.from('designs').info(path);
   if (me || !meta) {
     if (me && !missingInStorage(me)) return [503, { error: 'storage' }];
+    // the file has not arrived: this upload stops taking one of the product's photo places at once, and its row stays — a retry on
+    // the same path takes it back through design_photo_set, which clears the mark (his review point 1)
+    await db.from('design_assets').update({ removed_at: now() }).eq('id', row.id);
     return [400, { error: 'photo' }];
   }
   const size = Number(meta.size);
@@ -429,7 +449,7 @@ async function photoRemove({ db, now }: Deps, args: Json): Promise<Answer> {
   if (!d) return [404, { error: 'design' }];
   // a design that was ordered is not the customer's to change any more — not its pictures either (REVIEW item 3)
   if (d.locked_at) return [409, { error: 'locked' }];
-  const photoLimit = await within(db, d.id, 'photo');
+  const photoLimit = await within(db, d.id, 'photo', photoCalls(photoCapOf(await shapeOf(db, d.design_product_id))));
   if (photoLimit === 'error') return [503, { error: 'limit' }];
   if (photoLimit === 'over') return [429, { error: 'rate' }];
   const id = String(args.asset ?? '');
@@ -445,7 +465,7 @@ async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
-  const photoLimit = await within(db, d.id, 'photo');
+  const photoLimit = await within(db, d.id, 'photo', photoCalls(photoCapOf(await shapeOf(db, d.design_product_id))));
   if (photoLimit === 'error') return [503, { error: 'limit' }];
   if (photoLimit === 'over') return [429, { error: 'rate' }];
   const id = String(args.asset ?? '');

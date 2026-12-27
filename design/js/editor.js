@@ -53,36 +53,55 @@ export function mount(host, o) {
   // opens with are the customer's to change, and this first copy is saved like any other change.
   // One sheet per print area (P3): a mug has one, a set of coasters has four pieces, a calendar thirteen pages — each with its own
   // steps of undo, and the list is the customer's order, the first page being the cover.
-  const empty = !(design.doc && Array.isArray(design.doc.objs) && design.doc.objs.length);
-  const sheetOf = (id) => (design.doc && Array.isArray(design.doc.areas) ? design.doc.areas.find((x) => String(x.id) === String(id)) : null);
-  const histories = new Map(areas.map((a, i) => {
-    const sheet = sheetOf(a.id);
+  const empty = !(design.doc && (Array.isArray(design.doc.objs) || Array.isArray(design.doc.areas) || Array.isArray(design.doc.variants)));
+  // The document, read once into the shape the page works in (P3-fix1, points 3/4/5): a list of variants, each with its own choices
+  // and its own sheets in its own page order. The old shapes still open — a v1 document is one variant with one sheet, a v2 document
+  // is one variant with a sheet per area in the order it was saved.
+  const savedVariants = Array.isArray(design.doc?.variants) ? design.doc.variants
+    : [{ id: 'v1', opts: design.doc?.opts ?? {}, order: Array.isArray(design.doc?.areas) ? design.doc.areas.map((x) => String(x.id)) : null,
+      areas: Array.isArray(design.doc?.areas) ? design.doc.areas : (design.doc && Array.isArray(design.doc.objs) ? [{ id: String(areas[0]?.id ?? 'a1'), w: design.doc.w, h: design.doc.h, bg: design.doc.bg, objs: design.doc.objs }] : []) }];
+  const variants = savedVariants.map((v, i) => ({
+    id: String(v.id || 'v' + (i + 1)),
+    opts: { ...(v.opts && typeof v.opts === 'object' ? v.opts : {}) },
+    order: (Array.isArray(v.order) && v.order.length ? v.order.map(String) : areas.map((a) => String(a.id))).filter((id) => areas.some((a) => String(a.id) === id)),
+    sheets: Array.isArray(v.areas) ? v.areas : [],
+  }));
+  if (!variants.length) variants.push({ id: 'v1', opts: {}, order: areas.map((a) => String(a.id)), sheets: [] });
+  const vkey = (vid, aid) => vid + '|' + aid;
+  const histories = new Map();
+  for (const v of variants) for (const [i, a] of areas.entries()) {
+    const sheet = v.sheets.find((x) => String(x.id) === String(a.id));
     let doc;
     if (sheet) doc = { v: 1, w: sheet.w || a.w, h: sheet.h || a.h, bg: sheet.bg || null, objs: (sheet.objs || []).map((o) => ({ ...o })) };
-    else if (areas.length === 1 && design.doc && Array.isArray(design.doc.objs)) doc = design.doc;
+    else if (areas.length === 1 && design.doc && Array.isArray(design.doc.objs)) doc = { ...design.doc };
     else {
       doc = D.newDoc({ area: a });
-      if (empty && i === 0 && (config.templates || []).length) D.applyTemplate(doc, config.templates[0]);
+      // every face and page opens on its own first template (point 12), and the first one on the product's first template
+      const first = a.first || (i === 0 ? (config.templates || [])[0]?.id : null);
+      const tpl = (config.templates || []).find((t) => t.id === first) || (i === 0 ? (config.templates || [])[0] : null);
+      if (empty && tpl) D.applyTemplate(doc, tpl);
     }
-    return [String(a.id), new D.History(doc)];
-  }));
-  let hist = histories.get(String(area.id)) || histories.values().next().value;
+    histories.set(vkey(v.id, a.id), new D.History(doc));
+  }
+  const activeVariant = () => variants.find((v) => v.id === state.variant) || variants[0];
+  let hist = histories.get(vkey(variants[0].id, area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, order: areas.map((a) => String(a.id)) };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, variant: (typeof design.doc?.active === 'string' && variants.some((v) => v.id === design.doc.active) ? design.doc.active : variants[0].id), order: [] };
+  state.order = activeVariant().order;
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   // the choices this design was made in, kept with the document so the maker reads them beside the file; a product that is not
   // made in choices has none, and one that can be made several times at once also starts its second version from this bar
   const fields = (config.shape && config.shape.multi && Array.isArray(config.shape.fields) ? config.shape.fields : [])
     .filter((f) => f && f.key && Array.isArray(f.choices) && f.choices.length);
-  const opts = { ...(design.doc && design.doc.opts && typeof design.doc.opts === 'object' ? design.doc.opts : {}) };
+  const opts = activeVariant().opts;
   // «أسئلة» (P4): the product is designed by answering, not by drawing. Every area is a page and carries its own question, the
   // answers are kept with the document (opts), and a page is open only when its answer is there — the first page is always open
   const steps = !!(config.shape && config.shape.steps);
   const questions = steps ? areas.filter((a) => a && a.question && a.page).map((a) => ({ area: a, q: a.question, key: a.page })) : [];
   const answerOf = (key) => { const v = opts[key]; return typeof v === 'string' ? v : ''; };
   const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
-  if (steps) state.order = openPages();
+  if (steps) { activeVariant().order = openPages(); state.order = activeVariant().order; }
   let qi = 0;
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
@@ -817,7 +836,7 @@ export function mount(host, o) {
   /** The page an answer lands on: its words go on the page's own sheet, in the middle of the print area, so the file the maker gets
    *  has the customer's words in it — the same text object any other shape uses. */
   function putAnswer(one) {
-    const h = histories.get(String(one.area.id));
+    const h = histories.get(vkey(state.variant, one.area.id));
     if (!h) return;
     const text = answerOf(one.key).trim();
     const d = D.clone(h.doc);
@@ -840,7 +859,7 @@ export function mount(host, o) {
 
   function drawQPreview(one, host = qs.querySelector('.q-shot')) {
     if (!host) return;
-    const h = histories.get(String(one.area.id));
+    const h = histories.get(vkey(state.variant, one.area.id));
     if (!h) return;
     const a = one.area;
     host.replaceChildren();
@@ -870,7 +889,7 @@ export function mount(host, o) {
       }));
     } else {
       const input = el('input', { type: 'text', class: 'q-in', value: answerOf(one.key), maxLength: Number(q.max) || D.MAX_LINE_CHARS, dir: 'auto', 'aria-label': label, placeholder: label });
-      input.oninput = () => { opts[one.key] = input.value; putAnswer(one); state.order = openPages(); scheduleSave(); drawQPreview(one); };
+      input.oninput = () => { opts[one.key] = input.value; putAnswer(one); activeVariant().order = openPages(); state.order = activeVariant().order; scheduleSave(); drawQPreview(one); };
       field = input;
     }
     const note = el('p', { class: 's', text: q.need ? miss : '' });
@@ -937,20 +956,26 @@ export function mount(host, o) {
   // the document as the server keeps it: one sheet for a product with one print area (the shape phase 2 stored), a sheet per area
   // for the rest, in the customer's order — the first page is the cover
   function docForSave() {
-    const keep = Object.keys(opts).length ? { opts: { ...opts } } : {};
-    if (areas.length <= 1) return { ...D.toServer(hist.doc), ...keep };
-    const sheets = [];
-    for (const id of state.order) {
-      const h = histories.get(String(id));
-      if (!h) continue;
-      const sheet = D.toServer(h.doc);
-      sheets.push({ id: String(id), bg: sheet.bg, objs: sheet.objs });
+    const out = [];
+    for (const v of variants) {
+      const sheets = [];
+      for (const id of v.order) {
+        const h = histories.get(vkey(v.id, id));
+        if (!h) continue;
+        const sheet = D.toServer(h.doc);
+        sheets.push({ id: String(id), w: h.doc.w, h: h.doc.h, bg: sheet.bg, objs: sheet.objs });
+      }
+      if (!sheets.length) continue;
+      const one = { id: v.id, order: sheets.map((x) => x.id), areas: sheets };
+      if (Object.keys(v.opts).length) one.opts = { ...v.opts };
+      out.push(one);
     }
-    return { v: 2, areas: sheets, ...keep };
+    if (!out.length) return { v: 1, ...D.toServer(hist.doc) };
+    return { v: 3, active: state.variant, variants: out };
   }
 
   function goArea(id) {
-    const next = histories.get(String(id));
+    const next = histories.get(vkey(state.variant, id));
     if (!next || next === hist) return;
     hist = next;
     area = areas.find((a) => String(a.id) === String(id)) || area;
@@ -968,9 +993,83 @@ export function mount(host, o) {
     commit({ paint: false, rebuild: false });
   }
 
+  // ---------------------------------------------------------------- the variants of one design (P3-fix1, point 9)
+  /** A new variant of the same design: its own copy of the sheets, its own choices, in the same document — nothing is lost, and the
+   *  first variant keeps its id and its work. */
+  function addVariant(from = activeVariant()) {
+    if (variants.length >= 6) return;
+    const n = variants.length + 1;
+    let id = 'v' + n;
+    while (variants.some((v) => v.id === id)) id = 'v' + (Number(id.slice(1)) + 1);
+    const copy = { id, opts: { ...from.opts }, order: [...from.order], sheets: [] };
+    for (const aid of from.order) {
+      const h = histories.get(vkey(from.id, aid));
+      if (!h) continue;
+      copy.sheets.push({ id: aid, w: h.doc.w, h: h.doc.h, bg: h.doc.bg, objs: h.doc.objs.map((o) => ({ ...o })) });
+    }
+    variants.push(copy);
+    for (const a of areas) {
+      const sheet = copy.sheets.find((x) => String(x.id) === String(a.id));
+      histories.set(vkey(id, a.id), new D.History(sheet ? { v: 1, w: sheet.w, h: sheet.h, bg: sheet.bg, objs: sheet.objs.map((o) => ({ ...o })) } : D.newDoc({ area: a })));
+    }
+    switchVariant(id);
+  }
+
+  function switchVariant(id) {
+    const v = variants.find((x) => x.id === id);
+    if (!v) return;
+    state.variant = v.id;
+    state.order = v.order;
+    state.sel = null;
+    hist = histories.get(vkey(v.id, area.id)) || histories.get(vkey(v.id, v.order[0])) || hist;
+    area = areas.find((a) => String(a.id) === String(v.order[0])) || area;
+    drawAll();
+    commit();
+  }
+
+  function dropVariant(id) {
+    if (variants.length < 2) return;
+    const at = variants.findIndex((v) => v.id === id);
+    if (at < 0) return;
+    variants.splice(at, 1);
+    for (const a of areas) histories.delete(vkey(id, a.id));
+    if (state.variant === id) { state.variant = variants[0].id; state.order = variants[0].order; hist = histories.get(vkey(variants[0].id, area.id)) || hist; }
+    drawAll();
+    commit();
+  }
+
+  /** «طبّق التصميم ده على الكل»: the sheets of this variant go on every other variant, keeping their own choices. */
+  function applyToAll() {
+    const from = activeVariant();
+    for (const v of variants) {
+      if (v.id === from.id) continue;
+      for (const aid of from.order) {
+        const h = histories.get(vkey(from.id, aid));
+        if (!h) continue;
+        const mine = histories.get(vkey(v.id, aid));
+        if (!mine) continue;
+        mine.end();
+        mine.push({ v: 1, w: h.doc.w, h: h.doc.h, bg: h.doc.bg, objs: h.doc.objs.map((o) => ({ ...o })) });
+      }
+      v.order = [...from.order];
+    }
+    drawAll();
+    commit();
+  }
+
   function drawVariants() {
-    if (!fields.length) { vars.hidden = true; vars.replaceChildren(); return; }
+    if (!fields.length && variants.length < 2) { vars.hidden = true; vars.replaceChildren(); return; }
     vars.hidden = false;
+    // a chip for every variant, the one on the screen marked, and «×» to drop it
+    const chips = variants.length > 1 ? el('div', { class: 'vchips', role: 'tablist' }, ...variants.map((v, i) => {
+      const name = T('variantN', i + 1) + (v.opts.color ? ' · ' + (fields.find((f) => f.key === 'color')?.choices || []).find((c) => String(c.value) === v.opts.color)?.ar : '') + (v.opts.size ? ' · ' + v.opts.size : '');
+      const chip = el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': String(v.id === state.variant), 'data-variant': v.id }, el('span', { text: name }));
+      chip.onclick = () => switchVariant(v.id);
+      const x = el('button', { type: 'button', class: 'x', 'aria-label': T('dropVariant'), title: T('dropVariant') }, el('span', { text: '×' }));
+      x.onclick = (e) => { e.stopPropagation(); dropVariant(v.id); };
+      return el('span', { class: 'vchip' }, chip, x);
+    })) : null;
+    if (!fields.length) { vars.replaceChildren(chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
     const label = (c) => (lang === 'en' ? c.en : c.ar) || String(c.value);
     const rows = fields.map((f) => {
       const choices = el('span', { class: 'seg' }, ...f.choices.map((c) => {
@@ -982,8 +1081,9 @@ export function mount(host, o) {
       }));
       return el('div', { class: 'row' }, el('b', { text: (lang === 'en' ? f.en : f.ar) || f.key }), choices);
     });
-    const more = o.newVariant ? el('button', { class: 'btn line', type: 'button', text: T('variant'), onclick: () => o.newVariant({ ...opts }) }) : null;
-    vars.replaceChildren(...rows, more);
+    const more = el('button', { class: 'btn line', type: 'button', text: T('variant'), onclick: () => addVariant() });
+    const all = variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : null;
+    vars.replaceChildren(...(chips ? [chips] : []), ...rows, more, all);
   }
 
   function drawAreas() {

@@ -10,6 +10,8 @@
 export const DOC_VERSION = 1;
 export const MAX_OBJS = 40;
 export const MAX_AREAS = 40;
+/** Several variants of one design at the same time (a white M and a black L): six is more than the page offers. */
+export const MAX_VARIANTS = 6;
 export const MAX_PHOTOS = 8;
 export const MAX_TEXT_OBJS = 20;
 export const MAX_LINES = 6;
@@ -147,10 +149,62 @@ function cleanOpts(input, fields, pages) {
   return Object.keys(out).length ? out : null;
 }
 
+/** One variant's sheets, in the customer's order: every sheet is one of the product's own areas, the order is a list of their ids
+ *  (the first is the cover), and a sheet that cannot be read refuses the save. */
+function cleanVariant(one, ctx, byId, variantId) {
+  if (!isObj(one)) return null;
+  const sheets = [];
+  const seen = new Set();
+  for (const raw of (Array.isArray(one.areas) ? one.areas : []).slice(0, MAX_AREAS)) {
+    if (!isObj(raw)) continue;
+    const id = String(raw.id ?? '');
+    const area = byId.get(id);
+    if (!area || seen.has(id)) continue;
+    seen.add(id);
+    const sheet = cleanSheet(raw, area, ctx);
+    if (!sheet) return null;
+    sheets.push({ id, w: round(area.w), h: round(area.h), bg: sheet.bg, objs: sheet.objs });
+  }
+  if (!sheets.length) return null;
+  // the order the customer put the pages in: only the sheets this variant has, each once, and anything it left out goes on the end
+  const wanted = Array.isArray(one.order) ? one.order.map((x) => String(x)) : [];
+  const order = [];
+  for (const id of wanted) if (seen.has(id) && !order.includes(id)) order.push(id);
+  for (const sh of sheets) if (!order.includes(sh.id)) order.push(sh.id);
+  const byOrder = order.map((id) => sheets.find((sh) => sh.id === id));
+  const out = { id: variantId, areas: byOrder, order };
+  const opts = cleanOpts(one.opts, ctx.fields, ctx.pages);
+  if (opts) out.opts = opts;
+  return out;
+}
+
+/** The document as the customer's page keeps it (P3-fix1, settled once): one document holds every variant of the design, each with its
+ *  own choices and its own sheets in its own page order, and the variant the customer is on. P5's preview and cart lines read it. */
+function cleanV3(input, ctx, byId) {
+  const list = Array.isArray(input.variants) ? input.variants : [];
+  const variants = [];
+  for (const [i, one] of list.slice(0, MAX_VARIANTS).entries()) {
+    const id = typeof one?.id === 'string' && /^[a-z0-9-]{1,12}$/i.test(one.id) ? one.id : 'v' + (i + 1);
+    if (variants.some((v) => v.id === id)) continue;
+    const made = cleanVariant(one, ctx, byId, id);
+    if (!made) return null;
+    variants.push(made);
+  }
+  if (!variants.length) return null;
+  const active = variants.some((v) => v.id === input.active) ? input.active : variants[0].id;
+  const doc = { v: 3, active, variants };
+  return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
+}
+
 export function cleanDoc(input, ctx = {}) {
   if (!isObj(input)) return null;
   const areas = Array.isArray(ctx.areas) && ctx.areas.length
     ? ctx.areas.map((a) => ({ id: String(a.id), w: num(a.w), h: num(a.h) })) : null;
+  // the whole document (v3): every variant with its own choices and its own page order. A product with one area uses it too, because
+  // the choices and the variants are the design's, not the area's
+  if (Number(input.v) === 3 && areas) {
+    return cleanV3(input, ctx, new Map(areas.map((a) => [a.id, a])));
+  }
   // several: each sheet in its own area's millimetres, and the list is the order the customer put the pieces and pages in
   if (Array.isArray(input.areas) && areas && areas.length > 1) {
     const byId = new Map(areas.map((a) => [a.id, a]));

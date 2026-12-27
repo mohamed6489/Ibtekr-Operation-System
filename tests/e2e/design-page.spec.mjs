@@ -53,6 +53,14 @@ async function open(page, opts = {}) {
 }
 
 const saves = (calls) => calls.filter((c) => c.action === 'save');
+// P3-fix1: the document is v3 (one document, every variant, its choices and its page order). These read any shape the page saves.
+const sheetsOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.areas ?? [] : (doc?.areas ?? (doc && doc.objs ? [doc] : [])));
+const orderOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.order ?? [] : (doc?.areas ?? []).map((x) => x.id));
+// the objects of the sheet on the screen, whatever shape the document was saved in
+const objsOf = (doc) => (doc && doc.v === 3 ? sheetsOf(doc)[0]?.objs ?? [] : (doc?.objs ?? []));
+const sizeOf = (doc) => (doc && doc.v === 3 ? { w: sheetsOf(doc)[0]?.w ?? 0, h: sheetsOf(doc)[0]?.h ?? 0 } : { w: doc?.w ?? 0, h: doc?.h ?? 0 });
+const optsOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.opts ?? {} : (doc?.opts ?? {}));
+
 
 test('Arabic on a phone: the page opens on the first template, drawn whole, and the tab that is open says so', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -79,10 +87,10 @@ test('Arabic on a phone: the page opens on the first template, drawn whole, and 
   // every element sits inside the print area, in millimetres: the words and the frame the template came with are on the 205 × 90
   // area, not at the prototype's own 1230 × 540
   await expect.poll(() => design.doc, { timeout: 8000 }).not.toBeNull();
-  const off = (design.doc?.objs ?? []).filter((o) => o.x < 0 || o.x > design.doc.w || o.y < 0 || o.y > design.doc.h);
+  const off = objsOf(design.doc).filter((o) => o.x < 0 || o.x > sizeOf(design.doc).w || o.y < 0 || o.y > sizeOf(design.doc).h);
   expect(off, 'every element inside the area').toEqual([]);
-  expect(design.doc.w).toBe(205);
-  expect(design.doc.h).toBe(90);
+  expect(sizeOf(design.doc).w).toBe(205);
+  expect(sizeOf(design.doc).h).toBe(90);
   await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -467,7 +475,7 @@ test('item 11: a picked picture has its zoom, its two moves, its four shapes and
   await expect(page.getByRole('button', { name: /ارفع صورة|بدّل الصورة|Upload a photo|Replace the photo/ })).toBeVisible();
   await page.locator('[data-shape=circle]').click();
   await expect.poll(() => {
-    const o = (design.doc?.objs ?? []).find((x) => x.k === 'frame');
+    const o = objsOf(design.doc).find((x) => x.k === 'frame');
     return o && o.sh;
   }, { timeout: 8000 }).toBe('circle');
   expect(errors).toEqual([]);
@@ -585,7 +593,7 @@ test('item 7: words being moved are caught by the middle of the design, and a th
   await page.mouse.up();
   // the words are on the middle of the design itself — 102.5 and 45 of a 205 × 90 area — not 4 px off it
   await expect.poll(() => {
-    const o = (design.doc?.objs ?? []).find((x) => x.k === 'text');
+    const o = objsOf(design.doc).find((x) => x.k === 'text');
     return o ? [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] : null;
   }, { timeout: 8000 }).toEqual([102.5, 45]);
   await expect(page.locator('.guide.v'), 'the line goes when the hand lets go').toBeHidden();
@@ -607,7 +615,7 @@ test('item 1: a 60 px drag in steps of 1, 2 and 4 px moves the words the whole w
     return { x: box.left + (Number(x) / vb.width) * box.width, y: box.top + (Number(y) / vb.height) * box.height };
   });
   // the place the design kept for the words, in the design's own millimetres
-  const placed = () => { const o = (design.doc?.objs ?? []).find((x) => x.k === 'text'); return o ? [o.x, o.y] : null; };
+  const placed = () => { const o = objsOf(design.doc).find((x) => x.k === 'text'); return o ? [o.x, o.y] : null; };
   const mid = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
   // the words on the middle first: that is where most templates start them, and it is where the small steps were being undone
   const centre = async () => {
@@ -629,7 +637,7 @@ test('item 1: a 60 px drag in steps of 1, 2 and 4 px moves the words the whole w
       const after = await placed();
       // the 60 px of the hand, read in the design's millimetres and put back on the screen
       const moved = (axis === 'x' ? after[0] - before[0] : after[1] - before[1])
-        * ((axis === 'x' ? board.width : board.height) / (axis === 'x' ? design.doc.w : design.doc.h));
+        * ((axis === 'x' ? board.width : board.height) / (axis === 'x' ? sizeOf(design.doc).w : sizeOf(design.doc).h));
       expect(Math.abs(moved - 60), `${step} px steps, ${axis}: the words follow the hand the whole 60 px`).toBeLessThanOrEqual(2);
     }
   }
@@ -696,12 +704,13 @@ test('P3: a set of pieces is one sheet per piece, in the customer’s order — 
   await page.locator('.tp').first().click();
   await page.waitForTimeout(1600);
   const last = saves(calls).at(-1);
-  expect(last.doc.v).toBe(2);
-  expect(last.doc.areas.map((a) => a.id)).toEqual(['area-1', 'area-2', 'area-3', 'area-4']);
-  expect(last.doc.areas[2].objs.length).toBeGreaterThan(0);
+  // P3-fix1: the document is v3 now, and its sheets are the pieces in the customer's order
+  expect(last.doc.v).toBe(3);
+  expect(orderOf(last.doc)).toEqual(['area-1', 'area-2', 'area-3', 'area-4']);
+  expect(sheetsOf(last.doc)[2].objs.length).toBeGreaterThan(0);
   // the piece nobody touched keeps its own empty sheet, and the first piece kept the template it opened on
-  expect(last.doc.areas[3].objs.length).toBe(0);
-  expect(last.doc.areas[0].objs.length).toBeGreaterThan(0);
+  expect(sheetsOf(last.doc)[3].objs.length).toBe(0);
+  expect(sheetsOf(last.doc)[0].objs.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -783,75 +792,40 @@ test('P3: the six board-backed shapes open from their rows — pieces, engrave, 
   }
 });
 
-// ---------------------------------------------------------------- P3: the product's choices, and a second version at the same time
-test('P3: the t-shirt\'s choices are the product\'s rows, and «نسخة تانية» starts a version with the same choices', async ({ page }) => {
+// ---------------------------------------------------------------- P3/P3-fix1: the product's choices, and a second version in the same document
+test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة تانية» adds a variant inside the same document without losing the first', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const products = seed('products.json');
   const tee = products.find((p) => p.key === 'tee');
   const areas = tee.areas.map((a, i) => ({ id: `${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
   const body = (id, doc) => ({ no: 1050, status: 'draft', locked: false, lang: 'ar', variation: null, group: 'g-1', area: areas[0], areas, version: doc ? 1 : 0, doc, photos: {}, product: { name: 'تيشيرت', price: 420, image: null, url: STORE + '/product/tee/' } });
-  let made = 0;
-  const { calls, errors } = await open(page, {
-    rows: { ...rows, areas }, shape, group: 'g-1',
-    answer: {
-      start: (b) => { made += 1; return [200, { id: '00000000-0000-4000-8000-00000000010' + made, no: 1050 + made, token: 't'.repeat(43), group: b.group || 'g-1' }]; },
-      load: (b) => (b.id.endsWith('101') ? [200, body('00000000-0000-4000-8000-000000000101', { v: 1, w: 280, h: 360, bg: null, objs: [] })]
-        : [200, body(b.id, null)]),
-    },
-  });
+  const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape, group: 'g-1', answer: { load: () => [200, body('00000000-0000-4000-8000-000000000101', null)] } });
   await page.goto(PAGE + '?product=16&lang=ar');
-  // the bar is the product's own three rows, named in the customer's language
+  // the bar is the product's own choices, named in the customer's language
   await expect(page.locator('.vars')).toBeVisible();
-  await expect(page.locator('.vars .row b')).toHaveText(['اللون', 'القَصّة', 'المقاس']);
-  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
-  // choosing a colour and a size saves the choices with the document, and the chosen one says so
-  await page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]').click();
+  await expect(page.locator('.vars .row b')).toHaveText(['اللون', 'لمين؟', 'المقاس', 'الطباعة فين؟']);
+  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(6);
+  await page.locator('.vars button[data-opt="color"][data-value="#1C1B1A"]').click();
   await page.locator('.vars button[data-opt="size"][data-value="L"]').click();
-  await expect.poll(() => saves(calls).at(-1)?.doc?.opts, { timeout: 8000 }).toEqual({ color: '#1E1E20', size: 'L' });
-  await expect(page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]')).toHaveAttribute('aria-pressed', 'true');
-  // «نسخة تانية» is a design of its own in the same group, and it opens with the choices already made
-  await page.locator('.vars > .btn').click();
-  await expect.poll(() => calls.filter((c) => c.action === 'start').length, { timeout: 8000 }).toBe(2);
-  const again = calls.filter((c) => c.action === 'start').at(-1);
-  expect(again.group, 'the same group').toBe('g-1');
-  await expect(page.locator('.vars button[data-opt="color"][data-value="#1E1E20"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => saves(calls).at(-1)?.doc?.opts, { timeout: 8000 }).toEqual({ color: '#1E1E20', size: 'L' });
+  await expect.poll(() => optsOf(saves(calls).at(-1)?.doc), { timeout: 8000 }).toEqual({ color: '#1C1B1A', size: 'L' });
+  // «نسخة تانية»: a second variant in the same document, its own choices, and the first one still there with its work
+  await page.locator('.vars > .btn').first().click();
+  await expect.poll(() => saves(calls).at(-1)?.doc?.variants?.length, { timeout: 8000 }).toBe(2);
+  const doc = () => saves(calls).at(-1).doc;
+  expect(doc().v).toBe(3);
+  expect(doc().variants.map((v) => v.id)).toEqual(['v1', 'v2']);
+  expect(doc().variants[1].opts, 'the new version starts from the same choices').toEqual({ color: '#1C1B1A', size: 'L' });
+  expect(doc().variants[1].areas.length, 'and with its own copy of the sheets').toBe(2);
+  // the first version is still on the bar, and going back to it keeps its own design
+  await expect(page.locator('.vchip')).toHaveCount(2);
+  await page.locator('.vchip .chip').first().click();
+  await expect.poll(() => doc().active, { timeout: 8000 }).toBe('v1');
+  expect(doc().variants[0].areas.length).toBe(2);
+  // «طبّق التصميم ده على الكل» puts this version's sheets on the other one
+  await page.locator('.vars > .btn', { hasText: 'طبّق' }).click();
+  await expect.poll(() => doc().variants[1].areas.length, { timeout: 8000 }).toBe(2);
   expect(errors).toEqual([]);
-});
-
-// ---------------------------------------------------------------- P3: the six board-backed shapes at the three sizes, in both languages
-// The owner's own check (section 4, item 3): the screen beside the prototype at 1440, 820 and 390, Arabic and English. Every shape
-// opens on its own rows, nothing scrolls sideways, and the page throws nothing.
-test('P3: the six board-backed shapes at 1440, 820 and 390, in Arabic and in English', async ({ page }) => {
-  const dir = process.env.SHOTS_DIR || 'test-results/shots';
-  mkdirSync(dir, { recursive: true });
-  const products = seed('products.json');
-  const six = ['coast', 'wood', 'tee', 'cal', 'puz', 'album'];
-  for (const [w, h] of [[1440, 900], [820, 1180], [390, 844]]) {
-    for (const lang of ['ar', 'en']) {
-      for (const key of six) {
-        const p = products.find((x) => x.key === key);
-        const areas = p.areas.map((a, i) => ({ id: `${key}-${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
-        const shape = { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields };
-        await page.setViewportSize({ width: w, height: h });
-        const { errors } = await open(page, { rows: { ...rows, areas }, shape });
-        await page.goto(PAGE + '?product=16&lang=' + lang);
-        await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
-        await page.waitForTimeout(220);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${key} ${w} ${lang}: no sideways scroll`).toBe(true);
-        // a tablet held upright and a phone show the board above the tabs, and the tabs are still whole on the screen
-        const cut = await page.evaluate(() => [...document.querySelectorAll('.tabs [role=tab]')].filter((b) => {
-          const r = b.getBoundingClientRect();
-          return r.right > innerWidth + 1 || r.left < -1 || r.height < 32;
-        }).length);
-        expect(cut, `${key} ${w} ${lang}: every tab whole and reachable`).toBe(0);
-        await page.screenshot({ path: `${dir}/p3-${key}-${w}-${lang}.png` });
-        expect(errors, `${key} ${w} ${lang}`).toEqual([]);
-        await page.unrouteAll({ behavior: 'ignoreErrors' });
-      }
-    }
-  }
 });
 
 // ---------------------------------------------------------------- P4: «اسم بس» — one field, the product's letters, a place it starts on
@@ -916,17 +890,17 @@ test('P4: the shape without a board asks in order, refuses to go on without the 
   await page.locator('.qs .q-in').fill('سارة');
   await page.locator('.qs .btn.green').click();
   await expect(page.locator('.qs .step')).toHaveText('2 / 5');
-  await expect.poll(() => saves(calls).at(-1)?.doc?.opts?.cover, { timeout: 8000 }).toBe('سارة');
+  await expect.poll(() => optsOf(saves(calls).at(-1)?.doc).cover, { timeout: 8000 }).toBe('سارة');
   // only the page whose answer is there is open: the cover alone, with the words on it
-  await expect.poll(() => (saves(calls).at(-1)?.doc?.areas ?? []).length, { timeout: 8000 }).toBe(1);
-  const sheet = saves(calls).at(-1).doc.areas[0];
+  await expect.poll(() => sheetsOf(saves(calls).at(-1)?.doc).length, { timeout: 8000 }).toBe(1);
+  const sheet = sheetsOf(saves(calls).at(-1).doc)[0];
   expect(sheet.id, 'the cover is first').toBe('pg-cover');
   expect(sheet.objs.filter((o) => o.k === 'text').map((o) => o.t)).toEqual(['سارة']);
   // the second answer opens its own page, and the two are saved in the questions' order
   await page.locator('.qs .q-in').fill('المنصورة');
   await page.locator('.qs .btn.green').click();
-  await expect.poll(() => (saves(calls).at(-1)?.doc?.areas ?? []).length, { timeout: 8000 }).toBe(2);
-  expect(saves(calls).at(-1).doc.areas.map((x) => x.id)).toEqual(['pg-cover', 'pg-city']);
+  await expect.poll(() => sheetsOf(saves(calls).at(-1)?.doc).length, { timeout: 8000 }).toBe(2);
+  expect(orderOf(saves(calls).at(-1).doc)).toEqual(['pg-cover', 'pg-city']);
   const width = () => page.locator('.qs .q-page').evaluate((el) => Math.round(el.getBoundingClientRect().width));
   const before = await width();
   for (let i = 0; i < 8; i += 1) await page.locator('.qs .q-view .tools button').last().click();

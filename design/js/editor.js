@@ -3,7 +3,7 @@
 // words in both languages, its toolbar (undo, redo, zoom, duplicate, forward, back, delete), the safety margin, the mug's handles, a
 // «+» on an empty photo frame, and the resize and rotate handles it draws round whatever is selected.
 // The drawing is render.js and the document is doc.js; this file is only the screen.
-import { renderSvg } from './render.js';
+import { renderSvg, shapePath } from './render.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
 
@@ -57,7 +57,7 @@ export function mount(host, o) {
   const hist = new D.History(start);
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
@@ -108,13 +108,18 @@ export function mount(host, o) {
       svg.style.width = Math.max(80, Math.round(doc.w * k)) + 'px';
       svg.style.height = Math.max(60, Math.round(doc.h * k)) + 'px';
     }
-    // the safety margin: the thin line just inside the print area, where the prototype draws it, with its name at the start of the
-    // line (the right in Arabic, the left in English) — REVIEW item 6
+    drawOverlays();
+  }
+
+  // everything drawn over the board — the safety margin, the two «إيد المج», the «+» on an empty place and the box round what is
+  // picked — placed from where the design really is on the screen. It is put back whenever the board is scrolled, so a design shown
+  // bigger than its board and its marks travel together (REVIEW item 12)
+  function drawOverlays() {
     const box = holder.firstElementChild ? holder.firstElementChild.getBoundingClientRect() : null;
     const frame = board.getBoundingClientRect();
     if (box) {
-      const safeMm = Math.min(3, Math.min(doc.w, doc.h) * 0.1);
-      const inset = Math.max(3, Math.round((safeMm / doc.w) * box.width));
+      const safeMm = Math.min(3, Math.min(hist.doc.w, hist.doc.h) * 0.1);
+      const inset = Math.max(3, Math.round((safeMm / hist.doc.w) * box.width));
       margin.style.left = Math.round(box.left - frame.left + inset) + 'px';
       margin.style.top = Math.round(box.top - frame.top + inset) + 'px';
       margin.style.width = Math.round(box.width - inset * 2) + 'px';
@@ -126,6 +131,7 @@ export function mount(host, o) {
     drawPluses();
     drawSel();
   }
+  holder.addEventListener('scroll', () => { if (!dead) drawOverlays(); }, { passive: true });
 
   // «+» on every place that has no photo yet: the way to put one there, exactly where the prototype draws it (REVIEW item 4)
   function drawPluses() {
@@ -216,16 +222,28 @@ export function mount(host, o) {
     // letter inside a line, a picture inside a frame and a shape's own path all pick their own element
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const near = under && under.closest ? under.closest('[data-obj]') : null;
+    const kindOf = (id) => hist.doc.objs.find((x) => x.id === id)?.k;
+    // the template's own drawing is not something the customer picks on the board: in the prototype it is reached from «الطبقات»
+    // alone, and a tap on a balloon dragged the whole drawing with it (REVIEW item 9)
     let hit = near ? near.getAttribute('data-obj') : null;
+    if (hit && kindOf(hit) === 'art') hit = null;
     if (!hit) {
       // the middle of a line of words is mostly the space between letters, and a shape's middle is its own empty inside: when
       // nothing named is under the finger, the topmost element whose own box holds the point is the one that was touched
       for (const g of [...holder.querySelectorAll('[data-obj]')].reverse()) {
+        const id = g.getAttribute('data-obj');
+        if (kindOf(id) === 'art') continue;
         const r = g.getBoundingClientRect();
-        if (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2) { hit = g.getAttribute('data-obj'); break; }
+        if (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2) { hit = id; break; }
       }
     }
-    if (!hit) { select(null); return; }
+    if (!hit) {
+      select(null);
+      // a design shown bigger than its board is moved by dragging the empty space round it: at 180 % on a phone the rest of it was
+      // out of reach, with no way to scroll to it (REVIEW item 12)
+      if (state.zoom > 1) { drag = { kind: 'pan', x: e.clientX, y: e.clientY, left: holder.scrollLeft, top: holder.scrollTop, moved: false }; e.preventDefault(); }
+      return;
+    }
     const obj = hist.doc.objs.find((x) => x.id === hit);
     if (!obj) return;
     select(hit);
@@ -235,6 +253,8 @@ export function mount(host, o) {
   });
   addEventListener('pointermove', (e) => {
     if (!drag) return;
+    // the board under a bigger design: the hand moves the design, the design stays where it was drawn
+    if (drag.kind === 'pan') { holder.scrollLeft = drag.left - (e.clientX - drag.x); holder.scrollTop = drag.top - (e.clientY - drag.y); return; }
     const p = pointOf(e);
     const doc = D.clone(hist.doc);
     const obj = doc.objs.find((x) => x.id === drag.id);
@@ -282,7 +302,7 @@ export function mount(host, o) {
     // «اتحفظ» stands there with its tick from the moment the page opens: a new design opens on a template and is saved at once, and
     // a line that only appears after the first save looks like the design was never kept (REVIEW item 7)
     const status = state.conflict ? null
-      : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: T('saveFailed') }))
+      : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; state.rateLimited = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: state.rateLimited ? T('busyNow') : T('saveFailed') }))
         : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
           : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
     const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: T('previewItem'), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
@@ -300,8 +320,8 @@ export function mount(host, o) {
     const out = el('span', { class: 'num', text: Math.round(state.zoom * 100) + '%' });
     const has = Boolean(state.sel);
     tools.replaceChildren(
-      ibtn('undo', ICON.undo, () => { if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false); }, !hist.canUndo),
-      ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false); }, !hist.canRedo),
+      ibtn('undo', ICON.undo, () => { if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canUndo),
+      ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canRedo),
       el('i', { class: 'sep' }),
       ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }),
       out,
@@ -372,11 +392,17 @@ export function mount(host, o) {
 
   function panelPhotos(body) {
     const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
-    const up = el('button', { class: 'btn green', type: 'button' }, icon(ICON.photo), el('span', { text: T('upload') }));
+    const sel = hist.doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
+    const up = el('button', { class: 'btn green', type: 'button' }, icon(ICON.photo), el('span', { text: sel && sel.p ? T('replacePhoto') : T('upload') }));
     up.onclick = () => input.click();
-    input.onchange = async () => { const f = input.files && input.files[0]; if (f) await addPhoto(f, up); input.value = ''; };
+    input.onchange = async () => { const f = input.files && input.files[0]; if (f) await addPhoto(f, up, sel ? sel.id : null); input.value = ''; };
+    // a picture picked on the board brings its own tools: zoom, the two moves, the frame's shape, and the button that swaps it
+    // (REVIEW item 11) — the prototype's own set, in its own order
+    if (sel) body.append(photoTools(sel));
     body.append(el('div', { class: 'drop' }, up, input, el('small', { text: T('photoHint') })));
-    const mine = Object.keys(photos);
+    // a photo the customer deleted leaves «صوري» at once: it is out of the design, so it is not one of the pictures they may put
+    // back, and a photo put on the design after that was one the server had already thrown away (REVIEW item 2)
+    const mine = Object.keys(photos).filter((id) => livePhotos.has(id));
     if (!mine.length) { body.append(el('p', { class: 's', text: T('noPhotos') })); return; }
     const grid = el('div', { class: 'pics' });
     for (const id of mine) {
@@ -394,6 +420,44 @@ export function mount(host, o) {
   }
 
   const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
+
+  // the tools of the picture that is picked, word for word from the prototype: «قرّب الصورة»، «حرّكها يمين وشمال»، «حرّكها فوق
+  // وتحت»، «شكل الإطار» بأربع أشكال، و«بدّل الصورة» في زر الرفع تحتهم (REVIEW item 11)
+  function photoTools(sel) {
+    const box = el('div', { class: 'f' });
+    const live = (patch) => { const d = D.clone(hist.doc); D.setPhotoView(d, sel.id, patch); hist.edit(d); drawStage(); };
+    const done = () => { hist.end(); commit({ rebuild: false }); };
+    const slider = (label, min, max, value, key) => {
+      const inp = el('input', { type: 'range', min, max, step: '0.01', value: String(value), 'aria-label': label, dir: 'ltr' });
+      inp.oninput = () => live({ [key]: Number(inp.value) });
+      inp.onchange = done;
+      return el('label', { class: 'f range' }, el('span', { text: label }), inp);
+    };
+    if (sel.p) {
+      box.append(
+        slider(T('zoomPhoto'), 1, 3, Number(sel.zm ?? 1), 'zm'),
+        slider(T('moveX'), 0, 1, Number(sel.px ?? 0.5), 'px'),
+        slider(T('moveY'), 0, 1, Number(sel.py ?? 0.5), 'py'),
+      );
+    }
+    if (sel.k === 'frame') {
+      const shapes = [['rect', T('rect')], ['circle', T('circle')], ['arch', T('arch')], ['heart', T('heart')]];
+      const row = el('div', { class: 'seg wide' }, ...shapes.map(([k, label]) => {
+        const b = el('button', { type: 'button', 'aria-label': label, title: label, 'data-shape': k, 'aria-pressed': String((sel.sh || 'rect') === k) }, shapeIcon(k));
+        b.onclick = () => { const d = D.clone(hist.doc); D.setFrameShape(d, sel.id, k); hist.end(); hist.push(d); commit(); };
+        return b;
+      }));
+      box.append(el('div', { class: 'f' }, el('span', { text: T('frameShape') }), row));
+    }
+    return box;
+  }
+
+  // the four shapes of a frame, drawn from the same path the design itself is drawn with
+  function shapeIcon(k) {
+    const s = svgEl('svg', { viewBox: '-1 -1 32 32', 'aria-hidden': 'true', class: 'sh' });
+    s.append(svgEl('path', { d: shapePath(k, 30, 30) }));
+    return s;
+  }
 
   function panelText(body) {
     const doc = hist.doc;
@@ -420,19 +484,21 @@ export function mount(host, o) {
       body.append(add);
       return;
     }
-    const ta = el('textarea', { rows: 2, 'aria-label': T('words'), dir: 'auto', value: sel.t });
-    const count = el('small', { text: t.chars(Math.max(...sel.t.split('\n').map((l) => l.length))) + '/' + D.MAX_LINE_CHARS });
+    const longest = (s) => Math.max(...String(s).split('\n').map((l) => l.length));
+    const ta = el('textarea', { rows: 2, 'aria-label': T('yourWords'), dir: 'auto', value: sel.t });
+    // «الحروف في السطر 15/60», as the prototype counts it (REVIEW item 14)
+    const count = el('small', { class: 'cnt' }, el('span', { text: T('lettersInLine') + ' ' }), el('b', { class: 'num', text: longest(sel.t) + '/' + D.MAX_LINE_CHARS }));
     // typing is one edit, and it does not redraw the panel: the box keeps its focus and its place, and «تراجع» comes back to the
     // words that were there before the customer touched them (REVIEW items 3 and 4)
     ta.oninput = () => {
       const d = D.clone(hist.doc);
       D.setText(d, sel.id, { t: ta.value });
       hist.edit(d);
-      count.textContent = t.chars(Math.max(...ta.value.split('\n').map((l) => l.length))) + '/' + D.MAX_LINE_CHARS;
+      count.querySelector('b').textContent = longest(ta.value) + '/' + D.MAX_LINE_CHARS;
       drawStage(); drawTools(); drawBar(); scheduleSave();
     };
     ta.onblur = () => hist.end();
-    body.append(el('label', { class: 'f' }, el('span', { text: T('words') }), ta, count));
+    body.append(el('label', { class: 'f' }, el('span', { text: T('yourWords') }), ta, count));
     const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...(config.fonts || []).map((f) => {
       const b = el('button', { type: 'button', 'aria-label': f[lang] || f.id, title: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id), text: lang === 'en' ? 'Abc' : 'ابتكر' });
       b.style.setProperty('font-family', `'${familyOf(f.id)}'`);
@@ -544,7 +610,21 @@ export function mount(host, o) {
     const list = el('ul', { class: 'lay' });
     for (const x of [...doc.objs].reverse()) {
       const row = el('li', { 'data-id': x.id, class: (state.sel === x.id ? 'on ' : '') + (x.off ? 'off' : '') });
-      const grip = el('i', { class: 'lg' }, icon(ICON.grip));
+      // the dots are the handle that orders the layers: they say what they do, they can be dragged, and the same thing is done
+      // from the keyboard with the arrows (REVIEW item 7)
+      const grip = el('button', { class: 'lg', type: 'button', 'data-grip': x.id, 'aria-label': T('orderLayer', name(x)), title: T('orderLayer', name(x)) }, icon(ICON.grip));
+      grip.onpointerdown = (e) => startOrder(e, x.id);
+      grip.onkeydown = (e) => {
+        const step = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault(); e.stopPropagation();
+        const d = D.clone(hist.doc);
+        const before = d.objs.findIndex((o) => o.id === x.id);
+        D.raise(d, x.id, step);
+        if (d.objs.findIndex((o) => o.id === x.id) === before) return; // the end of the list: nothing to move
+        hist.end(); hist.push(d); commit();
+        panel.querySelector(`[data-grip="${x.id}"]`)?.focus();
+      };
       const nm = el('button', { class: 'lm', type: 'button', 'aria-pressed': String(state.sel === x.id) }, pic(x), el('span', { class: 'cut', text: name(x) }));
       nm.onclick = () => select(x.id);
       const eye = el('button', { class: 'ib', type: 'button', 'aria-label': x.off ? T('show') : T('hide'), title: x.off ? T('show') : T('hide'), 'aria-pressed': String(!x.off) }, icon(x.off ? ICON.eyeoff : ICON.eye));
@@ -571,6 +651,52 @@ export function mount(host, o) {
   }
 
   function removeSelected() { if (!state.sel) return; const d = D.clone(hist.doc); D.removeObj(d, state.sel); state.sel = null; hist.end(); hist.push(d); commit(); }
+
+  // ---------------------------------------------------------------- ordering the layers
+  // A layer is dragged by its dots to its new place in the list, or moved one step with the up and down arrows on the same dots.
+  // The list is the design top first and the document bottom first, so a drop on the row at the top is the last place in the document.
+  let order = null;
+  function startOrder(e, id) {
+    if (e.button !== 0 || state.step !== 'design') return;
+    const list = panel.querySelector('.lay:not(.base)');
+    if (!list) return;
+    const rows = [...list.querySelectorAll('li')];
+    if (rows.length < 2) return;
+    e.preventDefault();
+    const first = rows[0].getBoundingClientRect();
+    const gap = rows.length > 1 ? rows[1].getBoundingClientRect().top - first.top - first.height : 6;
+    order = { id, rows, top: first.top, h: first.height, gap: Math.max(0, gap), at: rows.findIndex((r) => r.getAttribute('data-id') === id) };
+    rows[order.at].classList.add('drag');
+    addEventListener('pointermove', moveOrder);
+    addEventListener('pointerup', endOrder);
+    addEventListener('pointercancel', endOrder);
+  }
+  function orderAt(e) {
+    const step = order.h + order.gap;
+    return Math.max(0, Math.min(order.rows.length - 1, Math.round((e.clientY - order.top - order.h / 2) / step)));
+  }
+  function moveOrder(e) {
+    if (!order) return;
+    const i = orderAt(e);
+    order.rows.forEach((r, n) => r.classList.toggle('over', n === i && n !== order.at));
+  }
+  function endOrder(e) {
+    if (!order) return;
+    removeEventListener('pointermove', moveOrder);
+    removeEventListener('pointerup', endOrder);
+    removeEventListener('pointercancel', endOrder);
+    const { id, rows, at } = order;
+    const i = orderAt(e);
+    order = null;
+    if (i === at) { drawPanel(); return; }
+    const d = D.clone(hist.doc);
+    const from = d.objs.findIndex((o) => o.id === id);
+    if (from < 0) return;
+    const [one] = d.objs.splice(from, 1);
+    d.objs.splice(Math.max(0, Math.min(d.objs.length, d.objs.length - i)), 0, one);
+    hist.end(); hist.push(d); commit();
+    panel.querySelector(`[data-grip="${id}"]`)?.focus();
+  }
 
   function drawPanel() {
     const body = el('div', { class: 'body' });
@@ -621,19 +747,22 @@ export function mount(host, o) {
     if (used) panel.append(el('p', { class: 's', text: T('photoGone') }));
   }
 
-  // after «تراجع»: a photo the document names again is the customer's again
-  function revivePhotos() {
+  // after «تراجع»: a photo the document names again is the customer's again — and the save that follows waits for the server to
+  // have it back, so the picture is not dropped from the design again by the save itself (REVIEW item 2)
+  async function revivePhotos() {
     const named = new Set(hist.doc.objs.map((x) => x.p).filter(Boolean));
-    for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); if (photoRestore) photoRestore({ asset: id }); }
+    const waits = [];
+    for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); waits.push(photoRestore ? photoRestore({ asset: id }) : null); }
+    if (waits.length) await Promise.all(waits);
   }
 
-  async function addPhoto(file, btn) {
+  async function addPhoto(file, btn, into = null) {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
     const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
     if (file.size > limit) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
     btn.setAttribute('aria-disabled', 'true');
     const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
-    if (!start.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('saveFailed') })); return; }
+    if (!start.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
     const put = await uploadFile(start.data.url, file, start.data.headers || {});
     if (!put.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('failed') })); return; }
     const done = await photoDone({ path: start.data.path });
@@ -642,6 +771,12 @@ export function mount(host, o) {
     photos[done.data.id] = done.data.url;
     sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
     livePhotos.add(done.data.id);
+    // «بدّل الصورة»: the new picture goes into the place that was picked, instead of a second frame beside it
+    if (into) {
+      const d = D.clone(hist.doc);
+      if (D.setPhoto(d, into, done.data.id)) { state.sel = into; hist.end(); hist.push(d); commit(); }
+      return;
+    }
     placePhoto(done.data.id);
   }
 
@@ -665,6 +800,12 @@ export function mount(host, o) {
     if (dead) return;
     if (r.ok) { state.version = r.data.version ?? version; state.savedAt = Date.now(); state.saveFailed = false; }
     else if (r.status === 409) { state.conflict = true; dirty = false; }
+    else if (r.status === 429) {
+      // too many calls from this design in the hour: the page says what is true instead of blaming the customer's connection
+      // (REVIEW item 20), and waits longer before it tries again
+      state.rateLimited = true; state.saveFailed = true; dirty = true;
+      clearTimeout(retry); retry = setTimeout(() => { if (!dead) { state.rateLimited = false; flush(); } }, 15000);
+    }
     else {
       // the work stays on the screen, the customer is told, and it tries again by itself (REVIEW item 10)
       state.saveFailed = true; dirty = true;
@@ -675,15 +816,18 @@ export function mount(host, o) {
     if (pending) { pending = false; flush(); }
   }
 
-  /** Nothing may go to the cart until the latest change is on the server. */
+  /** Nothing may go to the cart until the latest change is on the server: two tries with a breath between them, never a burst.
+   *  One tap on the cart while a save was failing sent twenty-five saves one after the other, and the customer's own rate limit
+   *  shut the cart on them (REVIEW item 4). */
   async function savedUpToDate() {
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 2; i++) {
       if (!inflight && !dirty) return !state.saveFailed;
       if (!inflight) await flush();
-      else await new Promise((ok) => setTimeout(ok, 120));
+      else await new Promise((ok) => setTimeout(ok, 150));
       if (state.conflict) return false;
+      if (i === 0) await new Promise((ok) => setTimeout(ok, 600));
     }
-    return false;
+    return !inflight && !dirty && !state.saveFailed;
   }
 
   // ---------------------------------------------------------------- the preview and the cart
@@ -697,48 +841,66 @@ export function mount(host, o) {
     const doc = hist.doc;
     const shot = el('div', { class: 'shot' });
     shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('pv'));
+    // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
+    // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
+    const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);
+    const tpl = art ? tplOf(art.tpl) : null;
+    const price = Number(config.product && config.product.price) || null;
+    const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
     const box = el('input', { type: 'checkbox', id: 'ok' });
-    const go = el('button', { class: 'btn gold', type: 'button', text: T('toCart'), 'aria-disabled': 'true' });
+    const go = el('button', { class: 'btn gold', type: 'button', text: label, 'aria-disabled': 'true' });
     // ticking the sentence only lets the button go: nothing is rebuilt under the customer's finger
     box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
     state.confirmed = false;
+    const side = el('section', { class: 'pvs' });
     go.onclick = () => {
-      if (!state.confirmed) { preview.append(el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
-      goToCart(go);
+      if (!state.confirmed) { side.append(el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
+      goToCart(go, price);
     };
-    const back = el('button', { class: 'btn line', type: 'button', text: T('prev') });
+    const back = el('button', { class: 'btn line', type: 'button', text: T('keepEditing') });
     back.onclick = () => { state.step = 'design'; drawAll(); };
-    preview.replaceChildren(
-      shot,
-      el('div', { class: 'acts' }, back, go),
+    side.append(
+      el('h1', { text: T('happyWith') }),
+      el('div', { class: 'pinfo' },
+        el('b', { text: (config.product && config.product.name) || '' }),
+        el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),
+        el('span', { class: 'no num', text: 'D-' + (design.no || '') })),
       el('label', { class: 'check' }, box, el('span', { text: T('confirm') })),
       el('p', { class: 's', text: T('confirmNote') }),
+      go,
+      back,
     );
+    preview.replaceChildren(el('div', { class: 'pvwrap' }, shot, side));
   }
 
-  async function goToCart(btn) {
+  async function goToCart(btn, price = null) {
+    const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
     btn.setAttribute('aria-disabled', 'true'); btn.textContent = T('adding');
     const ok = await savedUpToDate();
     if (!ok) {
-      btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart');
-      preview.append(el('p', { class: 'err', role: 'alert', text: state.conflict ? T('conflictText') : T('saveFailed') }));
+      btn.removeAttribute('aria-disabled'); btn.textContent = label;
+      preview.append(el('p', { class: 'err', role: 'alert', text: state.conflict ? T('conflictText') : state.rateLimited ? T('busyNow') : T('saveFailed') }));
       if (state.conflict) drawPanel();
       return;
     }
     const c = await confirmDesign({ version: state.version, notes: state.notes || [] });
-    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); preview.append(el('p', { class: 'err', role: 'alert', text: T('saveFailed') })); return; }
+    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; preview.append(el('p', { class: 'err', role: 'alert', text: c.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
     const r = await cart();
-    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); preview.append(el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
+    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; preview.append(el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
     leave(r.url);
   }
 
   // ---------------------------------------------------------------- the keys
   host.addEventListener('keydown', (e) => {
+    // a key pressed inside a box belongs to the box: the arrows in a line of words moved the design instead of the cursor, and the
+    // box lost the focus the customer was typing in (REVIEW item 8)
+    const box = e.target;
+    if (box && box.closest && box.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
       if (e.shiftKey) { if (hist.canRedo) hist.redo(); } else if (hist.canUndo) hist.undo();
-      hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false);
+      hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
       return;
     }
     if (e.key === 'Escape' && state.sel) { e.preventDefault(); select(null); return; } // Escape closes the selection, not the popup around us

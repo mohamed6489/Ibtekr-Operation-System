@@ -129,6 +129,26 @@ export function setPhoto(doc, id, assetId) {
   return o;
 }
 
+/** Which part of the picture a frame shows: how near it is (zm, 1 = whole), and where its centre sits (px, py, 0..1) — the
+ *  prototype's «قرّب الصورة» and its two moves (REVIEW item 11). */
+export function setPhotoView(doc, id, { zm, px, py } = {}) {
+  const o = doc.objs.find((e) => e.id === id && (e.k === 'frame' || e.k === 'photo'));
+  if (!o) return null;
+  if (Number.isFinite(zm)) o.zm = round(clamp(zm, 1, 4));
+  if (Number.isFinite(px)) o.px = round(clamp(px, 0, 1));
+  if (Number.isFinite(py)) o.py = round(clamp(py, 0, 1));
+  return o;
+}
+
+/** The shape a frame cuts its picture in: the prototype's four — rectangle, circle, arch, heart (REVIEW item 11). */
+export const SHAPES = ['rect', 'circle', 'arch', 'heart'];
+export function setFrameShape(doc, id, sh) {
+  const o = doc.objs.find((e) => e.id === id && e.k === 'frame');
+  if (!o) return null;
+  o.sh = SHAPES.includes(sh) ? sh : 'rect';
+  return o;
+}
+
 export function setText(doc, id, patch) {
   const o = doc.objs.find((e) => e.id === id && e.k === 'text');
   if (!o) return null;

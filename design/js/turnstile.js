@@ -1,8 +1,11 @@
 // Turnstile, only when the function asks for it: the page never talks to Cloudflare before that, and a page that cannot reach it
 // still lets the customer try — the function decides. The site key comes in the function's own answer (403 'turnstile'), so no key
 // is written into this page.
+// One widget for the whole page, put in and taken out again for each token: the page asks for a token on every save, and a fresh
+// hidden box for each of them stayed in the document for good — a hundred saves left a hundred widgets behind (REVIEW item 19).
 const SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 let loading = null;
+let box = null; // the one widget the page keeps: emptied and removed after every token
 
 const load = () => (loading ??= new Promise((ok, no) => {
   const s = document.createElement('script');
@@ -12,20 +15,31 @@ const load = () => (loading ??= new Promise((ok, no) => {
   document.head.append(s);
 }));
 
+const drop = (id) => {
+  try { if (id !== null && window.turnstile) window.turnstile.remove(id); } catch { /* the widget is already gone */ }
+  if (box && box.parentNode) box.parentNode.removeChild(box);
+  box = null;
+};
+
 /** One token from an invisible widget, or null when the check cannot run here. */
 export async function getToken(siteKey) {
+  let id = null;
   try {
     const ts = await load();
     if (!ts || !siteKey) return null;
-    const box = document.createElement('div');
+    drop(id);
+    box = document.createElement('div');
     box.hidden = true;
     document.body.append(box);
     return await new Promise((ok) => {
-      const timer = setTimeout(() => ok(null), 15_000);
-      ts.render(box, { sitekey: siteKey, size: 'invisible', callback: (token) => { clearTimeout(timer); ok(token); }, 'error-callback': () => { clearTimeout(timer); ok(null); } });
-      try { ts.execute(box); } catch { clearTimeout(timer); ok(null); }
+      let done = false;
+      const finish = (token) => { if (done) return; done = true; clearTimeout(timer); drop(id); ok(token); };
+      const timer = setTimeout(() => finish(null), 15_000);
+      id = ts.render(box, { sitekey: siteKey, size: 'invisible', callback: finish, 'error-callback': () => finish(null) });
+      try { ts.execute(id); } catch { finish(null); }
     });
   } catch {
+    drop(id);
     return null;
   }
 }

@@ -39,7 +39,13 @@ const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'phot
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
-const LIMITS = { start: [20, 60], save: [120, 60], photo: [40, 60], confirm: [20, 60] } as const; // [calls, minutes]
+// [calls, minutes]. A save is one change the customer made, and the page saves every 1.2 s of quiet: someone working normally for
+// ten minutes makes a few hundred of them, so the save limit is far above that and the page's own retry is what keeps a broken
+// connection from spending them (REVIEW items 4 and 21)
+const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], confirm: [20, 60] } as const; // [calls, minutes]
+// A start from one network address: 20 an hour is nothing for the shared address a phone network gives thousands of people, so it is
+// 200 while Turnstile is on, and the old 20 only where there is no Turnstile at all (REVIEW item 21)
+const START_OPEN = 200;
 const HEAD_BYTES = 512 * 1024; // a phone photo's EXIF can be 70 KB before the frame header: read enough to find it
 const UNFINISHED_MINUTES = 60; // an upload that never said it was done stops counting as one of the eight after an hour
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -85,9 +91,12 @@ async function templatesOf(db: Db, designProduct: string): Promise<Json[]> {
   if (error) fail('design_product_templates', error);
   const ids = [...new Set((links ?? []).map((r: Json) => String(r.template_id)))];
   if (!ids.length) return [];
+  // the templates in the order they were made in — the prototype's own order — never in whatever order the database hands them
+  // back: without it «the first template» was a different one from one call to the next, and a design opened on a different one
+  // each time (REVIEW item 6). `position` is the seed's own order; the id breaks a tie so two calls always answer the same thing
   const { data, error: e } = await db.from('design_templates')
-    .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count')
-    .in('id', ids).eq('archived', false);
+    .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count, position')
+    .in('id', ids).eq('archived', false).order('position').order('id');
   if (e) fail('design_templates', e);
   return data ?? [];
 }
@@ -104,8 +113,8 @@ async function occasionsOf(db: Db): Promise<Json[]> {
 
 /** One answer for a limit: a hash of the network address (never the address), or of the design for its own calls.
  *  'error' is its own answer: a limit that cannot be read is not the same as a call that may pass (REVIEW item 14). */
-async function within(db: Db, key: string, action: keyof typeof LIMITS): Promise<'ok' | 'over' | 'error'> {
-  const [limit, minutes] = LIMITS[action];
+async function within(db: Db, key: string, action: keyof typeof LIMITS, limit = LIMITS[action][0]): Promise<'ok' | 'over' | 'error'> {
+  const minutes = LIMITS[action][1];
   const { data, error } = await db.rpc('design_rate_take', { p_key: await tokenHash(key), p_action: action, p_limit: limit, p_minutes: minutes });
   if (error) return 'error';
   return data === false ? 'over' : 'ok';
@@ -155,7 +164,7 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
     const ok = await turnstileOk({ secret, token: args.turnstile, ip: clientIp(req), fetchImpl });
     if (!ok) return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
   }
-  const startLimit = await within(db, clientIp(req) || 'unknown', 'start');
+  const startLimit = await within(db, clientIp(req) || 'unknown', 'start', env.TURNSTILE_SECRET ? START_OPEN : LIMITS.start[0]);
   if (startLimit === 'error') return [503, { error: 'limit' }];
   if (startLimit === 'over') return [429, { error: 'rate' }];
   const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
@@ -278,7 +287,12 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
   if (!ext || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > max) return [400, { error: 'photo' }];
   // an upload that started and never said it was done (no width: the server never read its bytes) is not one of the eight for
-  // ever: it is cleared an hour later, and only verified, undeleted photos are counted
+  // ever: it is cleared an hour later, and only verified, undeleted photos are counted. Its file goes first: a row deleted on its
+  // own left the picture in the bucket for good, with nothing left to name it (REVIEW item 5)
+  const { data: stale } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).is('w', null)
+    .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
+  const stalePaths = (stale ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
+  if (stalePaths.length) await db.storage.from('designs').remove(stalePaths);
   await db.from('design_assets').delete().eq('design_id', d.id).is('w', null)
     .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
   const count = await assetsOf(db, d.id);
@@ -325,6 +339,11 @@ async function photoDone({ db, env }: Deps, args: Json): Promise<Answer> {
 async function photoRemove({ db, now }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
+  // a design that was ordered is not the customer's to change any more — not its pictures either (REVIEW item 3)
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const photoLimit = await within(db, d.id, 'photo');
+  if (photoLimit === 'error') return [503, { error: 'limit' }];
+  if (photoLimit === 'over') return [429, { error: 'rate' }];
   const id = String(args.asset ?? '');
   if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
   const { data, error } = await db.from('design_assets').update({ removed_at: now() }).eq('design_id', d.id).eq('id', id).select('id');
@@ -337,6 +356,10 @@ async function photoRemove({ db, now }: Deps, args: Json): Promise<Answer> {
 async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const photoLimit = await within(db, d.id, 'photo');
+  if (photoLimit === 'error') return [503, { error: 'limit' }];
+  if (photoLimit === 'over') return [429, { error: 'rate' }];
   const id = String(args.asset ?? '');
   if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
   const { data, error } = await db.from('design_assets').update({ removed_at: null }).eq('design_id', d.id).eq('id', id).select('id');

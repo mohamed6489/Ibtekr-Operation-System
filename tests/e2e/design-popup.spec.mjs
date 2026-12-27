@@ -66,7 +66,7 @@ async function toCart(frame) {
   await expect(frame.locator('.tabs [role=tab]').first()).toBeVisible();
   await frame.getByRole('button', { name: 'عاين المج' }).click();
   await frame.locator('.pv input[type=checkbox]').check();
-  await frame.getByRole('button', { name: 'كمّل للسلة' }).click();
+  await frame.getByRole('button', { name: /كمّل للسلة/ }).click();
 }
 
 const BTN = '.ibtekr-design-cart [data-ibtekr-design]';

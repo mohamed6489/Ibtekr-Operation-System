@@ -53,7 +53,8 @@ async function start(siteKey = null) {
   if (r.status === 409 && r.data.error === 'variation') return stop(t.choose, t.chooseText, link(t.back, r.data.url ?? STORE, 'main'));
   if (r.status === 404) return stop(t.none, t.noneText, link(t.shop, STORE, 'main'));
   if (r.status === 403) return stop(t.off, t.offText, link(t.shop, STORE, 'main'));
-  if (r.status === 429) return stop(t.failed, t.offline, busy(t.reload, begin));
+  // too many designs from this network in the hour: the truth, not «the connection stopped» (REVIEW item 20)
+  if (r.status === 429) return stop(t.busyNow, t.busyText, busy(t.reload, begin));
   return stop(t.lost, t.lostText, busy(t.reload, begin));
 }
 
@@ -65,7 +66,24 @@ async function open() {
   if (design.locked) return locked(design);
   const c = await call('config', { product, lang });
   if (!c.ok) return stop(t.lost, t.lostText, busy(t.reload, open));
-  edit(design, c.data);
+  const config = c.data;
+  // a product with no print area yet — the t-shirt and the wood until P3: the page says so instead of opening an editor with nothing
+  // to design on, which is what a customer met before (REVIEW item 15)
+  if (!(config.areas || []).length) return stop(t.noAreas, t.noAreasText, link(t.shop, STORE, 'main'), design.product && design.product.url ? link(t.back, design.product.url) : null);
+  // a design that is already in the cart: carrying on with it changes the line that is in the cart, so the customer chooses — the
+  // design they made, or a new one — before anything can be edited (REVIEW item 1)
+  if (design.status === 'in_cart') return inCart(design, config);
+  edit(design, config);
+}
+
+function inCart(design, config) {
+  const p = design.product || {};
+  const picture = p.image && /^https:\/\//.test(p.image) ? el('img', { src: p.image, alt: '', width: 88, height: 88 }) : null;
+  const card = el('div', { className: 'piece' }, picture, el('div', {}, el('b', { textContent: p.name || '' }), el('div', { className: 'no num', textContent: 'D-' + (design.no || '') })));
+  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.inCart }), card, el('p', { className: 'lead', textContent: t.inCartText }),
+    el('div', { className: 'acts' },
+      busy(t.keepCart, () => edit(design, config)),
+      busy(t.again, async () => { drop(product, variation); mine = null; await start(); }))));
 }
 
 function locked(design) {

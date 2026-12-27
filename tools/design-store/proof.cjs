@@ -29,10 +29,12 @@ const design = async (p, path, { again = false } = {}) => { // product page → 
   // the design opens on its own, on the first template; the way out is «عاين المج», the sentence, then «كمّل للسلة»
   if (again) await f.getByRole('button', { name: /Start a new design|ابدأ تصميم جديد/ }).click();
   await f.locator('.tabs [role=tab]').first().waitFor();
-  const no = (await f.locator('.bar .no').innerText()).trim();
-  const price = await f.locator('.pv .price, .bar .price').first().innerText().catch(() => '');
   await f.getByRole('button', { name: /Preview|عاين المج/ }).click();
   await f.locator('.pv input[type=checkbox]').check();
+  // the design's number and its price are on the preview step now (the page has no number bar any more), and the price is on the
+  // cart button itself — REVIEW item 17
+  const no = (await f.locator('.pv .no').innerText()).trim();
+  const price = (await f.locator('.pv .btn.gold').innerText()).trim();
   const add = f.getByRole('button', { name: /Go to the cart|كمّل للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
   await add.click(); await p.waitForURL(S + '/cart/**'); return { no, price };
 };
@@ -89,11 +91,14 @@ const T = {
     await p.goto(url); ok(p.url().startsWith(S + '/cart') && (await cart(p)).length === 1, 'the real number works'); const q = await fresh(); await q.goto(url); ok(/works once/.test((await q.locator('body').innerText())), 'the same number again, by somebody else: refused'); await q.goto(S + '/cart/'); ok((await cart(q)).length === 0, 'and his cart is empty');
     const rows = sql(`select hash, used_at is not null used from design_links order by created_at desc limit 1`)[0]; ok(rows.used && !url.includes(rows.hash), 'we keep the number as a fingerprint only');
   },
-  async options() { // a product with sizes
+  async options() { // a product with sizes: the size travels with the page, and a product with no print area yet says so
     const p = await fresh(); await p.goto(S + TEE, { waitUntil: 'load' }); await btn(p).click(); await frameOf(p).getByRole('heading', { name: 'Choose the options first' }).waitFor(); ok(true, 'no size chosen: the page asks for it'); await frameOf(p).getByRole('link', { name: 'Back to the product' }).click(); await popupOf(p).waitFor({ state: 'detached' }); ok(p.url().startsWith(S + TEE), 'and the way back closes the popup, not the product page', p.url());
     await p.selectOption('#size', 'L'); await p.waitForTimeout(500); await btn(p).click(); await popupOf(p).locator('iframe').waitFor(); const vsrc = await popupOf(p).locator('iframe').getAttribute('src'); ok(vsrc.includes('variation=' + ID.tee_L), 'the chosen size travels with the page in the popup', vsrc);
-    await frameOf(p).locator('.tabs [role=tab]').first().waitFor(); await frameOf(p).getByRole('button', { name: 'Preview' }).click(); await frameOf(p).locator('.pv input[type=checkbox]').check(); await frameOf(p).getByRole('button', { name: 'Go to the cart' }).click(); await p.waitForURL(S + '/cart/**'); const r = await cart(p); ok(r.length === 1 && /450/.test(r[0]) && /L/.test(r[0]), 'size L in the cart at its own price', r);
-    const id = await checkout(p); const m = meta(id)[0].lines[0]; ok(m.variation === ID.tee_L && m.total === '450' && !!m.design, 'the order has the size, the price and the design', m); deliver(); const s = inSystem(id).lines[0]; ok(s.total === 450 && s.status === 'pending_review', 'and so does the system', s);
+    // the t-shirt has no print area until P3: the page says so instead of opening an editor with nothing to design on (REVIEW items
+    // 15 and 17). Its cart line at the size's price is P3's to prove, when the product has somewhere to print.
+    await frameOf(p).getByRole('heading', { name: /no print area|مكان طباعة/ }).waitFor();
+    ok(await frameOf(p).locator('.tabs [role=tab]').count() === 0, 'no editor for a product with nothing to design on');
+    ok(!p.errs.length, 'no script errors', p.errs);
   },
   async places() { // every place a theme draws the button; the cached page is thrown away when a product opens or closes
     const p = await fresh(); for (const [path, n] of [[MUG, 2], [TEE, 2], [CANDLE, 0]]) { await p.goto(S + path + '?sticky=1'); const c = [await p.locator('[data-ibtekr-design]').count(), await p.locator('.single_add_to_cart_button').count(), await p.locator('#sticky [data-ibtekr-design]').count()]; ok(c[0] === n && c[1] === (n ? 0 : 2) && c[2] === (n ? 1 : 0), `${path} the page and the theme's own bar: ${n ? '«Start designing» twice, no «Add to cart»' : 'as they were'}`, c); }

@@ -201,12 +201,12 @@ test('a save that fails says so, and the cart waits for a save that works', asyn
   await expect(page.locator('.bar .saved')).toContainText('مقدرناش نحفظ', { timeout: 8000 });
   await page.getByRole('button', { name: 'عاين المج' }).click();
   await page.locator('.pv input[type=checkbox]').check();
-  await page.getByRole('button', { name: 'كمّل للسلة' }).click();
+  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
   await expect(page.locator('.pv .err')).toContainText('مقدرناش نحفظ');
   expect(calls.some((c) => c.action === 'confirm'), 'nothing was confirmed on a copy that was never saved').toBe(false);
   // the connection comes back: it saves by itself, and the way to the cart opens
   broken = false;
-  await page.getByRole('button', { name: 'كمّل للسلة' }).click();
+  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
   await page.waitForURL(/ibtekr-design=/, { timeout: 20000 });
   const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
   expect(last.slice(-2)).toEqual(['confirm', 'to_cart']);

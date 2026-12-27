@@ -41,11 +41,13 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
   // the default font is one: clear the flag everywhere before setting it, so a second run does not meet the unique index
   const def = seedData.fonts.find((f) => f.def);
   if (def) await store.update('design_fonts', { is_default: false }, ['slug', 'neq', def.id]);
+  // the file's own order is the prototype's order, and it is kept in the row: «the first template» is the same one on every call
+  const pos = new Map(seedData.templates.map((t, i) => [t.id, i]));
   for (const part of chunk(seedData.templates, 50)) {
     await store.upsert('design_templates', part.map((t) => ({
       id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ ?? [], bg: t.bg ?? null, artwork: t.art ?? null,
       elements: t.elements ?? [], w_mm: t.w ?? null, h_mm: t.h ?? null, size_w: t.size?.w ?? null, size_h: t.size?.h ?? null,
-      artwork_over: t.over ?? null, pinned: !!t.pinned, archived: false, used_count: t.used ?? 0,
+      artwork_over: t.over ?? null, pinned: !!t.pinned, archived: false, used_count: t.used ?? 0, position: pos.get(t.id) ?? 0,
     })), 'id');
     counts.templates += part.length;
   }

@@ -51,7 +51,7 @@ const COLUMNS: Record<string, string[]> = {
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
     'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout', 'card_mm', 'threads'], // 0904 (the shapes) + 0906 + 0907 + 0908
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
-    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines'], // 0900 (the editor) + 0904 + 0909
+    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at'], // 0900 (the editor) + 0904 + 0909 + 0911
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question'], // 0900 + 0904 + 0905
   design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0901: the seed's own order
@@ -284,9 +284,11 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
   const calls: Call[] = [];
   let serial = 1000;
 
+  let designNo = 1000; // designs.no is a sequence in the database (0310): every row gets its own number, never the same one twice
   function complete(table: string, row: Row): Row {
     const full: Row = Object.fromEntries(COLUMNS[table].map((c) => [c, null]));
     Object.assign(full, clone(DEFAULTS[table] ?? {}), clone(row));
+    if (table === 'designs' && row.no == null) { designNo += 1; full.no = designNo; }
     if (SERIAL[table] && full.id == null) {
       serial += 1;
       full.id = SERIAL[table] === 'uuid' ? `00000000-0000-4000-8000-${String(serial).padStart(12, '0')}` : serial;
@@ -441,10 +443,44 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     return b;
   }
 
+  // 0911: the cart's rows — one for each of the design's variants, written together under the design's own lock, and the rows of the
+  // variants that are gone deleted. This mirrors the migration's function, so the tests read the same answers the database gives.
+  function designCartRows(args: any) {
+    const rows = tables.designs;
+    const d = rows.find((r) => r.id === args.p_id && r.token_hash === args.p_hash);
+    if (!d) return { ok: false, reason: 'design' };
+    if (d.locked_at) return { ok: false, reason: 'locked' };
+    const g = d.variant_group ?? d.id;
+    const kept: unknown[] = [];
+    const out: any[] = [];
+    const at = new Date().toISOString();
+    for (const one of (args.p_rows ?? []) as any[]) {
+      if (one?.key == null) continue;
+      let row = rows.find((r) => r.variant_group === g && r.variant_key === one.key && r.id !== d.id);
+      if (!row) {
+        row = complete('designs', { design_product_id: d.design_product_id, variation_id: one.variation ?? null, variant_group: g, variant_key: one.key,
+          lang: d.lang, token_hash: one.hash, area_id: d.area_id, status: 'in_cart', doc: one.doc, doc_version: 1, confirmed_version: 1,
+          confirmed_at: at, price: one.price ?? null, cart_at: at, lines: [] });
+        rows.push(row);
+      } else {
+        row.doc = one.doc; row.doc_version = Number(row.doc_version) + 1; row.confirmed_version = row.doc_version;
+        row.price = one.price ?? null; row.cart_at = at; row.status = 'in_cart';
+      }
+      kept.push(row.id);
+      out.push({ id: row.id, key: one.key, price: row.price });
+    }
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const r = rows[i];
+      if (r.variant_group === g && r.id !== d.id && r.order_id == null && !kept.includes(r.id)) rows.splice(i, 1);
+    }
+    d.variant_group = g;
+    return { ok: true, group: g, rows: out };
+  }
+
   async function rpc(name: string, args: unknown = {}) {
     const call: Call = { op: 'rpc', name, args: clone(args) };
     calls.push(call);
-    const fn = opts.rpc?.[name];
+    const fn = opts.rpc?.[name] ?? (name === 'design_cart_rows' ? designCartRows : undefined);
     if (!fn) { call.error = err('PGRST202', `Could not find the function public.${name}`); return { data: null, error: call.error }; }
     // a fake that throws an Error carrying a SQLSTATE `code` plays a database error (raise exception … using errcode); anything else is a test bug
     try { return { data: await fn(args), error: null }; } catch (e) { const code = (e as { code?: unknown })?.code; if (typeof code !== 'string') throw e; const hint = (e as { hint?: unknown })?.hint; call.error = { ...err(code, String((e as Error).message ?? code)), ...(typeof hint === 'string' ? { hint } : {}) }; return { data: null, error: call.error }; }

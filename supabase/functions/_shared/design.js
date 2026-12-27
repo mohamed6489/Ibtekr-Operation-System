@@ -42,6 +42,14 @@ export async function storeSign(secret, time, body) {
   const key = await crypto.subtle.importKey('raw', enc.encode(String(secret)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`${PURPOSE}\n${time}\n${body}`)));
 }
+/** A cart line's price, signed on its own (P5, point 7): the store charges what this function worked out, and a line whose number was
+ *  changed on the way is not charged at all. The design's id and the price are inside the signature, so one line's signature never
+ *  pays for another's. */
+export async function lineSign(secret, design, price) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(secret)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`ibtekr-design.line.v1\n${String(design)}\n${Number(price)}`)));
+}
+
 /** Is this call the store's? No secret configured = nobody is. */
 export async function storeOk({ secret, time, sign, body, now }) {
   if (typeof secret !== 'string' || !secret.trim() || !/^\d{9,11}$/.test(String(time ?? '')) || !HEX64.test(String(sign ?? ''))) return false;

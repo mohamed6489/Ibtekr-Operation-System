@@ -13,7 +13,10 @@ const read = (name) => JSON.parse(readFileSync(join(HERE, name), 'utf8'));
 
 /** The seed files, as they are on disk. */
 export function loadSeed() {
-  return { templates: read('templates.json'), occasions: read('occasions.json'), fonts: read('fonts.json'), products: read('products.json'), areas: read('areas.json') };
+  // the customer's page is the reference (REVIEW-P3): its own tables, built by build-page-seed.mjs from page/products.js and
+  // page/range.js — the faces, their names in both languages, the cut, the first template of each face, the options, the ink, the
+  // tabs, the note, the product's name on the buttons and the templates. `src/data.js` is the demo team page and is not used here.
+  return { templates: read('templates.page.json'), occasions: read('occasions.json'), fonts: read('fonts.json'), products: read('products.page.json'), areas: read('areas.json') };
 }
 
 const chunk = (list, n = 200) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };

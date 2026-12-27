@@ -38,13 +38,16 @@ function memoryStore() {
   };
 }
 
-test('the prototype’s library is in the seed: 110 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
-  assert.equal(seedFiles.templates.length, 110);
+// P3-fix1: the seed is built from the customer's page (page/products.js and page/range.js), not from src/data.js — so its numbers
+// are the page's own: 176 templates across 33 products, and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
+// millimetre = 205 × 90).
+test('the page’s library is in the seed: 176 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  assert.equal(seedFiles.templates.length, 176);
   assert.equal(seedFiles.occasions.length, 8);
   assert.equal(seedFiles.fonts.length, 6);
   const mug = seedFiles.products.find((p) => p.key === 'mug');
   assert.ok(mug, 'the mug is a row in the seed, not a line of code');
-  assert.deepEqual(mug.areas.map((a) => [a.side, a.w, a.h]), [['front', 205, 90]], 'the prototype’s print size');
+  assert.deepEqual(mug.areas.map((a) => [a.side, a.w, a.h]), [['wrap', 205, 90]], 'the page’s print size');
   assert.ok(seedFiles.templates.filter((t) => t.art).length > 80, 'the drawings came with them');
   for (const t of seedFiles.templates) {
     assert.match(t.id, /^[a-z0-9][a-z0-9-]{1,40}$/, t.id);
@@ -63,7 +66,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
   const second = await seed(store, seedFiles, { storeProductId: 16 });
   assert.deepEqual(second, first, 'the same run, the same counts');
   assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
-  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 110, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 176, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
   assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
   const mug = store.tables.design_products[0];
   assert.equal(mug.product_id, 16);
@@ -73,13 +76,13 @@ test('the seed runs twice and writes no second copy of anything', async () => {
 test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
   const store = memoryStore();
   const counts = await seed(store, seedFiles, {});
-  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [110, 8, 6, 0]);
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [176, 8, 6, 0]);
   assert.equal(store.tables.design_products, undefined);
 });
 
 test('the seed is files, not a migration', () => {
   const files = readdirSync(new URL('../../tools/design-seed/', import.meta.url)).map(String);
-  for (const f of ['templates.json', 'occasions.json', 'fonts.json', 'products.json', 'seed.mjs']) assert.ok(files.includes(f), f);
+  for (const f of ['templates.page.json', 'occasions.json', 'fonts.json', 'products.page.json', 'seed.mjs']) assert.ok(files.includes(f), f);
   assert.doesNotMatch(read('tools/design-seed/seed.mjs'), /insert into|create table/i, 'no SQL of its own');
   const migrations = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).map(String);
   const editor = migrations.filter((m) => /^0900_/.test(m));
@@ -105,7 +108,8 @@ test('every product of the six shapes is in the seed with its own areas, tools a
   // a page each, and the first page is the cover
   const cal = seedFiles.products.find((p) => p.key === 'cal');
   assert.equal(cal.areas.length, 13);
-  assert.deepEqual([cal.areas[0].ar, cal.areas[1].ar], ['الغلاف', 'صفحة 1']);
+  // P3-fix1: the page names its own pages — the cover, then the months themselves
+  assert.deepEqual([cal.areas[0].ar, cal.areas[1].ar], ['الغلاف', 'يناير']);
   // engraving is one ink and no photos
   const wood = seedFiles.products.find((p) => p.key === 'wood');
   assert.deepEqual([wood.print, wood.ink, wood.tools.includes('photo')], ['engrave', '#5A3416', false]);
@@ -122,7 +126,8 @@ test('two products seed as two rows, each with its own areas — and nothing in 
   assert.deepEqual([counts.products, counts.areas], [2, 4 + 11]);
   const rows = store.tables.design_products;
   assert.deepEqual(rows.map((r) => [r.product_id, r.shape]), [[7001, 'pieces'], [7002, 'album']]);
-  assert.deepEqual(rows.map((r) => [r.gate, r.photos, r.copy]), [[null, 8, true], [20, 40, false]]);
+  // P3-fix1: the album's photo count is the page's own gate (20), not the demo page's 40
+  assert.deepEqual(rows.map((r) => [r.gate, r.photos, r.copy]), [[null, 8, true], [20, 20, false]]);
   const areas = store.tables.design_areas;
   assert.equal(areas.filter((a) => a.design_product_id === rows[0].id).length, 4);
   assert.equal(areas.filter((a) => a.design_product_id === rows[1].id).length, 11);
@@ -134,29 +139,32 @@ test('two products seed as two rows, each with its own areas — and nothing in 
   }
 });
 
-// P3, «اختيارات المنتج»: the choices a product is made in are its own rows, so a new product in these shapes is data only
-test('P3: the products made in choices carry them as rows — colour, cut, size — and no other product carries any', () => {
-  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.json', import.meta.url), 'utf8'));
+// P3, «اختيارات المنتج»: the choices a product is made in are its own rows, taken from the page itself (P3-fix1)
+test('P3: the products made in choices carry them as rows — the page\'s own colours, who it is for, sizes and printed sides', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
   const withFields = products.filter((p) => p.fields.length);
-  assert.deepEqual(withFields.map((p) => p.key).sort(), ['hood', 'tee']);
-  for (const p of withFields) {
-    assert.equal(p.multi, true, p.key + ' is made more than once at a time');
-    assert.deepEqual(p.fields.map((f) => f.key), ['color', 'cut', 'size']);
-    for (const f of p.fields) {
-      assert.ok(f.ar && f.en, p.key + ' ' + f.key + ' is named in both languages');
-      assert.ok(f.choices.length >= 2);
-      const values = f.choices.map((c) => c.value);
-      assert.equal(new Set(values).size, values.length, p.key + ' ' + f.key + ' offers each value once');
-      for (const c of f.choices) assert.ok(c.ar && c.en, p.key + ' ' + f.key + ' names every choice in both languages');
-    }
-    for (const c of p.fields[0].choices) assert.match(c.value, /^#[0-9A-F]{6}$/, 'a colour is a hex the page can paint');
+  assert.deepEqual(withFields.map((p) => p.key).sort(), ['baby', 'brace', 'canvas', 'cap', 'cush', 'hood', 'neck', 'pack', 'tee', 'tote']);
+  const tee = products.find((p) => p.key === 'tee');
+  assert.deepEqual(tee.fields.map((f) => f.key), ['color', 'who', 'size', 'back']);
+  assert.equal(tee.fields[0].choices.length, 6, 'six shirt colours, as the page draws them');
+  assert.deepEqual(tee.fields[0].choices.map((c) => c.value), ['#FFFFFF', '#EADFC8', '#1C1B1A', '#1F2A44', '#005642', '#6E1526']);
+  assert.deepEqual(tee.fields[1].choices.map((c) => c.value), ['m', 'w', 'k']);
+  // the sizes follow «لمين؟», and the canvas' sizes follow its direction, each with its price
+  assert.equal(tee.fields[2].by, 'who');
+  assert.deepEqual(Object.keys(tee.fields[2].choicesBy), ['m', 'w', 'k']);
+  const canvas = products.find((p) => p.key === 'canvas');
+  assert.equal(canvas.fields[1].by, 'dir');
+  assert.equal(canvas.fields[1].choicesBy.p.find((c) => c.value === 'b').price, 420);
+  for (const p of withFields) for (const f of p.fields) {
+    assert.ok(f.ar && f.en, p.key + ' ' + f.key + ' is named in both languages');
+    for (const c of f.choices || []) assert.ok(c.ar && c.en, p.key + ' ' + f.key + ' names every choice in both languages');
   }
-  assert.equal(products.filter((p) => p.multi && !p.fields.length).length, 0, 'every product made more than once says in what');
 });
+
 
 // P4, «أسئلة»: the two products without a board are questions, one per page, and a page appears when its answer is there
 test('P4: the shape without a board is questions on rows — a page per question, in both languages, and the answer that opens it', () => {
-  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.json', import.meta.url), 'utf8'));
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
   const withSteps = products.filter((p) => p.steps.length);
   assert.deepEqual(withSteps.map((p) => p.key).sort(), ['book', 'choc']);
   for (const p of withSteps) {

@@ -2570,6 +2570,12 @@ Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد 
   const N = imgMount(none, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
   for (const action of ['image_quote', 'campaign']) { const r = await call(N.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'frame_model'], action + ' ' + JSON.stringify(r.body)); }
   assertEquals([N.asked.length, N.db.rows('ai_runs').length], [0, 0], 'nothing asked, nothing reserved');
+  // a frame model not in the tool's catalog (the page's state) = 409 model_gone, nothing estimated or submitted (security review 27 Dec)
+  const gone = structuredClone(none) as any; gone.mkt_campaigns[0].state.w.media.video.frame = { tool: 'higgsfield', model: 'gone/model' };
+  const G = imgMount(gone, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } }); let est = 0;
+  (G.deps as any).higgsfield = { estimate: async () => { est++; return 0.04; }, submit: async () => { est++; return 'x'; }, status: async () => ({ done: false }) };
+  for (const action of ['image_quote', 'campaign']) { const r = await call(G.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'model_gone'], action + ' ' + JSON.stringify(r.body)); }
+  assertEquals([est, G.db.rows('ai_runs').length], [0, 0], 'nothing estimated, submitted or reserved');
   const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool, frame: FRAME[tool] }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
   const H = imgMount(vidImg('higgsfield'), { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
   const sent: any[] = [];

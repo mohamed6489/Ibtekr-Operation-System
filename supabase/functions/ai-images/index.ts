@@ -2004,7 +2004,13 @@ function pickGone(t: Json): string | null {
 }
 const goneRes = (tool: string) => json(409, { error: 'model_gone', tool });
 // Safwat 27 Dec («الموديل ده انا مخترتوش»): a video's frames with no model picked for them are refused — the page asks first
-const frameNeed = (pick: IPick | null) => (pick && (pick as Json).need ? json(409, { error: 'frame_model', tool: pick.tool }) : null);
+// and a picked one the tool's list does not hold now (or that takes no reference) = 409 model_gone — the page's state never names a
+// model sent to a tool outside its catalog (security review 27 Dec)
+const frameNeed = (pick: IPick | null) => {
+  if (!pick) return null; if ((pick as Json).need) return json(409, { error: 'frame_model', tool: pick.tool });
+  if (pick.type === 'ref' && pick.tool !== 'space' && (!IT.modelsOf(pick.tool).some((x: Json) => x.id === pick.model) || !IT.supports(pick.tool, pick.model, 'ref'))) return goneRes(pick.tool);
+  return null;
+};
 function imagePickOf(t: Json, cfg?: ImgCfg): IPick | null {
   // Safwat 7 Dec: a video's frames on the image side of its own video tool (IBImageTools.framePickOf) — the Space / an old tool = null
   if (t.kind === 'فيديو') { if (!cfg || !isObj(t.w)) return null; const vt = campaignTool(cfg, t.w, t.piece); const wm: Json = isObj(t.w.media) ? t.w.media : {}; return vt.own ? IT.framePickOf(vt.tool, wm.post ?? null, isObj(wm.video) ? wm.video.frame ?? null : null) : null; } // the campaign's own tool only (an old one keeps its path)

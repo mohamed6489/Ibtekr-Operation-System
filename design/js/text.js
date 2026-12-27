@@ -26,6 +26,8 @@ export const TEXT = {
     oneInk: 'الحفر بلون واحد، فمفيش اختيار لون.',
     earlier: 'قدّم الصفحة', later: 'أخّر الصفحة',
     photoBusy: 'جرّب تاني بعد شوية.',
+    gateTitle: 'ابدأ بصورك', gateText: (n) => `الألبوم محتاج ${n} صورة على الأقل. اختارهم كلهم مرة واحدة، وإحنا نرتّبهم على الصفحات وتعدّل براحتك.`,
+    gatePick: 'اختار صورك', gateMore: 'زوّد صور', gateCount: (have, need) => `${have} من ${need} صورة`,
     noPhotos: 'لسه مرفعتش صور. ارفع صورة من جهازك.', deletePhoto: 'امسح الصورة', photoGone: 'الصورة اتشالت، و«تراجع» بيرجّعها.',
     // the product's own cap, said with its number: the customer knows what to do instead of reading «something failed»
     photoFull: (n) => `وصلت لأقصى عدد صور (${n}). امسح صورة الأول`,
@@ -84,6 +86,8 @@ export const TEXT = {
     oneInk: 'Engraving is one colour, so there is no colour to pick.',
     earlier: 'Move this page earlier', later: 'Move this page later',
     photoBusy: 'Try again in a little while.',
+    gateTitle: 'Start with your photos', gateText: (n) => `The album needs at least ${n} photos. Pick them all at once; we lay them out on the pages and you change what you like.`,
+    gatePick: 'Choose your photos', gateMore: 'Add more photos', gateCount: (have, need) => `${have} of ${need} photos`,
     noPhotos: 'No photos yet. Upload one from your device.', deletePhoto: 'Delete the photo', photoGone: 'The photo is gone, and undo brings it back.',
     photoFull: (n) => `You have reached the most photos this product takes (${n}). Delete one first.`,
     addPhoto: 'Place the photo', replacePhoto: 'Replace the photo', pickFrame: 'Pick a photo frame first',

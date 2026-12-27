@@ -1666,3 +1666,62 @@ test('review of 09f046c2, point 3: after «رجّع الترتيب» the first �
   await expect.poll(print, { timeout: 8000 }).not.toBe(beforePopup);
   expect(errors).toEqual([]);
 });
+
+test('review of 09f046c2, point 1: the month and the design do not share a place, both fit at 1440 and 390, and the safe line is on the picture', async ({ page }) => {
+  const rect = async (sel) => page.locator(sel).boundingBox();
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    // the wall calendar: the picture on top, the month under it
+    const cal = await openProduct(page, 'cal');
+    await page.locator('.areas button[data-area="cal-1"]').click();
+    await expect(page.locator('.board .mon')).toHaveCount(1);
+    const design = await rect('.board .dsg'), month = await rect('.board .mon');
+    expect(design.y + design.height, 'الشهر تحت الصورة مش عليها').toBeLessThanOrEqual(month.y + month.height + 1);
+    expect(month.y, 'الشهر تحت الصورة مش عليها').toBeGreaterThanOrEqual(design.y + design.height - 1);
+    for (const [what, b] of [['اللوح', design], ['الشهر', month]]) {
+      expect(b.x, what + ' جوّه الشاشة').toBeGreaterThanOrEqual(-1);
+      expect(b.y, what + ' جوّه الشاشة').toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width, what + ' جوّه الشاشة').toBeLessThanOrEqual(w + 1);
+      expect(b.y + b.height, what + ' جوّه الشاشة').toBeLessThanOrEqual(h + 1);
+    }
+    // «مساحة الأمان» is on the picture, not over the month
+    const safe = await rect('.board .sb');
+    expect(safe.y, 'خط الأمان على الصورة').toBeGreaterThanOrEqual(design.y - 1);
+    expect(safe.y + safe.height, 'خط الأمان على الصورة').toBeLessThanOrEqual(design.y + design.height + 1);
+    expect(cal.errors).toEqual([]);
+    // the desk calendar: the month beside the picture, on its left, and the two do not overlap
+    const desk = await openProduct(page, 'desk');
+    await page.locator('.areas button[data-area="desk-1"]').click();
+    await expect(page.locator('.board .mon')).toHaveCount(1);
+    const d2 = await rect('.board .dsg'), m2 = await rect('.board .mon');
+    expect(m2.x + m2.width, 'الشهر جنب الصورة مش عليها').toBeLessThanOrEqual(d2.x + 1);
+    expect(d2.x, 'الشهر جنب الصورة مش عليها').toBeGreaterThanOrEqual(m2.x + m2.width - 1);
+    for (const [what, b] of [['اللوح', d2], ['الشهر', m2]]) {
+      expect(b.x, what + ' جوّه الشاشة').toBeGreaterThanOrEqual(-1);
+      expect(b.y, what + ' جوّه الشاشة').toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width, what + ' جوّه الشاشة').toBeLessThanOrEqual(w + 1);
+      expect(b.y + b.height, what + ' جوّه الشاشة').toBeLessThanOrEqual(h + 1);
+    }
+    expect(desk.errors).toEqual([]);
+  }
+});
+
+// ---------------------------------------------------------------- the 33 products' screens, looked at one by one (review of 09f046c2)
+// These run only when SHOTS_DIR is set: they are for looking at, not for passing, and they write a picture of every product at the two
+// widths the customer uses. `SHOTS_DIR=/tmp/shots npx playwright test -g shot:`
+for (const key of process.env.SHOTS_DIR ? seed('products.page.json').map((p) => p.key) : []) {
+  test('shot: ' + key, async ({ page }) => {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const { p } = await openProduct(page, key);
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/${key}-${w}.png` });
+      // a product with pages: its second page too (the calendar's January, the album's first page), which is the one the review read
+      if ((p.pages || 0) > 1) {
+        await page.locator(`.areas button[data-area="${key}-1"]`).click();
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${process.env.SHOTS_DIR}/${key}-1-${w}.png` });
+      }
+    }
+  });
+}

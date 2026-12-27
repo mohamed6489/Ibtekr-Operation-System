@@ -4,4 +4,4 @@
 alter table public.design_products
   add column if not exists layout text;
 
-comment on column public.design_products.layout is 'the page''s own layout of the month, «cal» (under the picture) or «desk» (beside it)';
+comment on column public.design_products.layout is 'the page''s own layout of the month, «under» (under the picture) or «beside» (beside it)';

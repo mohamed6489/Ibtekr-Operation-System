@@ -55,6 +55,10 @@ function ibtekr_design_api() {
 		if ( ! $hook || 0 !== strpos( (string) $hook->get_name(), 'ibtekr-ops:' ) || '' === (string) $hook->get_secret() ) {
 			continue;
 		}
+		// نسخة تجريبية من الموقع فيها الـ webhooks المنسوخة من الحي كمان: اللي السيرفر بتاعها مش مسموح هناك مابيتاخدش
+		if ( function_exists( 'ibtekr_quiet_allowed' ) && ! ibtekr_quiet_allowed( wp_parse_url( (string) $hook->get_delivery_url(), PHP_URL_HOST ) ) ) {
+			continue;
+		}
 		if ( preg_match( '~^(https://[a-z0-9]+\.supabase\.co/functions/v1/)woo-webhook$~', (string) $hook->get_delivery_url(), $m ) ) {
 			$api = array( 'url' => $m[1] . 'design', 'secret' => $hook->get_secret() );
 			break;

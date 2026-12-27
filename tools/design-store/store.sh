@@ -215,7 +215,9 @@ WPCONF
   "${PSQL[@]}" -c "update products set lang = case id when $(id mug_ar) then 'ar' else 'en' end, translation_ids = jsonb_build_object('en', $(id mug_en), 'ar', $(id mug_ar)) where id in ($(id mug_en), $(id mug_ar)); insert into design_products (product_id, shape, active) values ($(id mug_en), 'full', true), ($(id board), 'engrave', true), ($(id tee), 'options', true)" || die 'design products'
   # المج ومقاسه وقوالبه من الـ seed (tools/design-seed): الصف الوحيد اللي بيتفتح للعميل في P2. و«--open» بيفتحه في المتجر المحلي بس،
   # لأن ملف الـ seed سايبه مقفول لحد ما مقاسه الحقيقي يتحدد، والمتجر المحلي هو اللي proof بيمشي عليه (REVIEW بند 16)
-  node "$REPO/tools/design-seed/seed-sql.mjs" "$(id mug_en)" --open > "$S/run/design-seed.sql" || die 'design seed sql'
+  # ولوح الخشب بتاع المبتكر التاني بياخد مكان حفر مستطيل في المتجر المحلي بس، عشان الأوردر اللي فيه مبتكرين تصميمه يوصل لكل واحد
+  # (REVIEW بند 11) — ملف الـ seed و products.json سايبين زي ما هما
+  node "$REPO/tools/design-seed/seed-sql.mjs" "$(id mug_en)" --open --board="$(id board)" > "$S/run/design-seed.sql" || die 'design seed sql'
   PGOPTIONS='-c client_min_messages=warning' "${PSQL[@]}" -f "$S/run/design-seed.sql" >/dev/null || die 'design seed'
   wp option delete ibtekr_design_list >/dev/null 2>&1; wp eval 'ibtekr_design_refresh();'; say 'installed. Next: store.sh proof'
 }

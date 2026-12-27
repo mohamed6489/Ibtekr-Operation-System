@@ -64,6 +64,10 @@ img{display:block;max-width:100%}
   writing-mode:vertical-rl;letter-spacing:2px;pointer-events:none;white-space:nowrap}
 .side.start{left:10px}
 .side.end{right:10px}
+/* the middle of the design, while something is being lined up with it: a thin green line, as the prototype draws it (REVIEW 7) */
+.guide{position:absolute;background:var(--color-brand-default);pointer-events:none;z-index:1}
+.guide.v{top:0;bottom:0;width:1.2px}
+.guide.h{left:0;right:0;height:1.2px}
 
 /* the «+» on a place that has no photo yet: the way to put one there, exactly where the prototype draws it */
 .fplus{position:absolute;display:grid;place-items:center;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-on-brand);
@@ -132,8 +136,9 @@ img{display:block;max-width:100%}
 .f.range input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--color-brand-default);cursor:pointer}
 .seg.wide button{display:grid;place-items:center}
 .seg .sh{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2}
-.fonts{display:flex;flex-wrap:wrap;gap:6px}
-.fonts button{min-width:52px;min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base);font-size:17px}
+/* the fonts are the prototype's grid: three to a row, each as wide as the others (REVIEW 10) */
+.fonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fonts button{min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base);font-size:17px;overflow:hidden}
 .fonts button[aria-pressed=true]{border-color:var(--color-brand-default);box-shadow:inset 0 0 0 2px var(--color-brand-default)}
 
 /* the colour: a square of shade and light, a strip of hues, then the colour itself and its code (the prototype's palette) */
@@ -220,7 +225,10 @@ img{display:block;max-width:100%}
   .bar{padding:6px 8px;padding-inline-end:calc(8px + 52px);gap:8px}
   .bar .steps{display:none}
   .bar .saved span{display:none}
-  .chips{flex-direction:column;align-items:stretch}
+  /* one row of occasions that is dragged sideways, the templates right under it — the prototype's own row, not a full line
+     each, which pushed the templates out of sight (REVIEW 6) */
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-14px;padding-inline:14px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
   .chip{min-height:44px;text-align:center}
   .tps{grid-template-columns:repeat(auto-fill,minmax(min(100%,132px),1fr));gap:10px}
   .pal-sv{height:120px}

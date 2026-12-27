@@ -35,8 +35,8 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
       { id: '00000000-0000-4000-8000-0000000aa002', design_product_id: DP, side: 'back', name_ar: 'ضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 1 },
     ],
     design_templates: [
-      { id: 'mug-party', name_ar: 'بلالين', name_en: 'Balloons', occasions: ['birthday'], bg: '#FFF7EF', artwork: '<rect width="205" height="90" fill="#FFF7EF"/>', elements: [], pinned: true, archived: false, used_count: 41 },
-      { id: 'mug-arches', name_ar: 'قوسين', name_en: 'Two arches', occasions: ['love'], bg: '#F3D9CF', artwork: '<rect width="205" height="90" fill="#F3D9CF"/>', elements: [], archived: false, used_count: 38 },
+      { id: 'mug-party', name_ar: 'بلالين', name_en: 'Balloons', occasions: ['birthday'], bg: '#FFF7EF', artwork: '<rect width="205" height="90" fill="#FFF7EF"/>', elements: [], position: 0, pinned: true, archived: false, used_count: 41 },
+      { id: 'mug-arches', name_ar: 'قوسين', name_en: 'Two arches', occasions: ['love'], bg: '#F3D9CF', artwork: '<rect width="205" height="90" fill="#F3D9CF"/>', elements: [], position: 1, archived: false, used_count: 38 },
       { id: 'mug-old', name_ar: 'قديم', name_en: 'Old', occasions: [], bg: null, artwork: null, elements: [], archived: true, used_count: 0 },
     ],
     design_product_templates: [
@@ -92,7 +92,8 @@ Deno.test('design editor: the page is given the product’s own areas, templates
   assertEquals(r.status, 200);
   assertEquals(r.body.product.name, 'المج السحري', 'the customer’s language');
   assertEquals(r.body.areas.map((a: any) => [a.id, a.w, a.h]), [[AREA, 205, 90], ['00000000-0000-4000-8000-0000000aa002', 205, 90]]);
-  assertEquals(r.body.templates.map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered');
+  // the order is the seed's own `position`, then the id — not the order the database happens to hand them back (REVIEW 6)
+  assertEquals(r.body.templates.map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered, and the rest keep their position');
   assertEquals(r.body.fonts.map((f: any) => f.id), ['cairo', 'aref-ruqaa'], 'a switched-off font is not offered');
   assertEquals(r.body.fonts.map((f: any) => f.family), ['Cairo', 'Aref Ruqaa'], 'the family the page draws with, not the slug');
   assertEquals(r.body.occasions.map((o: any) => o.id), ['birthday', 'love']);
@@ -199,7 +200,8 @@ Deno.test('design editor: the limits answer 429, and a design that is not ours a
   const { page, started } = setup();
   const d = await started();
   let last = 0;
-  for (let i = 0; i < 121; i++) last = (await page({ action: 'save', id: d.id, token: d.token, version: i, area: AREA, doc: doc() })).status;
+  // 600 saves an hour for one design (REVIEW 4): the 601st is the one the limit answers
+  for (let i = 0; i < 601; i++) last = (await page({ action: 'save', id: d.id, token: d.token, version: i, area: AREA, doc: doc() })).status;
   assertEquals(last, 429, 'the per-design limit');
   for (const action of ['save', 'confirm', 'photo_start']) {
     assertEquals((await page({ action, id: '00000000-0000-4000-8000-00000000dead', token: 'a'.repeat(43), version: 0, area: AREA, doc: doc() })).status, 404, action);

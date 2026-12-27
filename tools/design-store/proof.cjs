@@ -26,7 +26,7 @@ const fresh = async () => { const c = await browser.newContext({ ignoreHTTPSErro
 const design = async (p, path, { again = false } = {}) => { // product page → «ابدأ التصميم» → the popup → a design → the cart
   await p.goto(S + path, { waitUntil: 'load' }); await btn(p).click();
   const f = frameOf(p);
-  // the design opens on its own, on the first template; the way out is «عاين المج», the sentence, then «كمّل للسلة»
+  // the design opens on its own, on the first template; the way out is «عاين المج», the sentence, then «أضف للسلة»
   if (again) await f.getByRole('button', { name: /Start a new design|ابدأ تصميم جديد/ }).click();
   await f.locator('.tabs [role=tab]').first().waitFor();
   await f.getByRole('button', { name: /Preview|عاين المج/ }).click();
@@ -35,7 +35,7 @@ const design = async (p, path, { again = false } = {}) => { // product page → 
   // cart button itself — REVIEW item 17
   const no = (await f.locator('.pv .no').innerText()).trim();
   const price = (await f.locator('.pv .btn.gold').innerText()).trim();
-  const add = f.getByRole('button', { name: /Go to the cart|كمّل للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
+  const add = f.getByRole('button', { name: /Go to the cart|أضف للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
   await add.click(); await p.waitForURL(S + '/cart/**'); return { no, price };
 };
 const cart = async (p) => p.locator('tr.cart_item, .cart_item').evaluateAll((r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
@@ -166,14 +166,14 @@ const T = {
     await popupOf(p).locator('.x').click(); await popupOf(p).waitFor({ state: 'detached' });
     ok(p.url().startsWith(S + MUG), 'closed: back on the product page', p.url());
     await btn(p).tap(); const f = frameOf(p);
-    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين المج/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Go to the cart|كمّل للسلة/ }).click();
+    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين المج/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Go to the cart|أضف للسلة/ }).click();
     await p.waitForURL(S + '/cart/**'); ok(await popupOf(p).count() === 0, 'the store’s own page went to the cart, not the frame'); ok(!p.errs.length, 'no script errors', p.errs);
   },
   async popupBroken() { // the file did not load: the button is a plain link, and the design still reaches the cart
     const p = await fresh(); await p.route('**/js/popup.js', (r) => r.abort());
     await p.goto(S + MUG, { waitUntil: 'load' }); await btn(p).tap(); await p.waitForURL(D + '/**');
     ok(p.url().startsWith(D + '/'), 'without the file the button opens the page itself', p.url()); ok(await popupOf(p).count() === 0, 'and there is no popup');
-    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين المج/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Go to the cart|كمّل للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
+    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين المج/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Go to the cart|أضف للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
     ok((await cart(p)).length === 1, 'and the plain page still carries the design to the cart');
   },
   async wrongSite() { // a copy of the site with the same secret does not speak in its name, and its button goes away

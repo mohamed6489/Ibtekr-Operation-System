@@ -204,12 +204,12 @@ test('a save that fails says so, and the cart waits for a save that works', asyn
   await expect(page.locator('.bar .saved')).toContainText('مقدرناش نحفظ', { timeout: 8000 });
   await page.getByRole('button', { name: 'عاين المج' }).click();
   await page.locator('.pv input[type=checkbox]').check();
-  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
+  await page.getByRole('button', { name: /أضف للسلة/ }).click();
   await expect(page.locator('.pv .err')).toContainText('مقدرناش نحفظ');
   expect(calls.some((c) => c.action === 'confirm'), 'nothing was confirmed on a copy that was never saved').toBe(false);
   // the connection comes back: it saves by itself, and the way to the cart opens
   broken = false;
-  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
+  await page.getByRole('button', { name: /أضف للسلة/ }).click();
   await page.waitForURL(/ibtekr-design=/, { timeout: 20000 });
   const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
   expect(last.slice(-2)).toEqual(['confirm', 'to_cart']);
@@ -373,7 +373,7 @@ test('item 4: one tap on the cart while saving fails asks the server twice, not 
   await page.getByRole('button', { name: 'عاين المج' }).click();
   await page.locator('.pv input[type=checkbox]').check();
   const before = saves(calls).length;
-  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
+  await page.getByRole('button', { name: /أضف للسلة/ }).click();
   await expect(page.locator('.pv .err')).toContainText('مقدرناش نحفظ');
   const burst = saves(calls).length - before;
   expect(burst, `saves sent by the one tap: ${burst}`).toBeLessThanOrEqual(2);
@@ -487,4 +487,152 @@ test('item 12: a design shown bigger than the board can be moved to the part tha
   const after = await page.evaluate(() => document.querySelector('.board .m').scrollLeft);
   expect(after, 'the hand moved the design').toBeGreaterThan(0);
   expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- the eleven points of the try6 review (items 1-11)
+// Each of these fails on try6 (1219bae3) and passes on try7.
+
+test('item 3: picking words wakes the toolbar — «امسح» و«كرّر» work, «لقدّام»/«لورا» stop at the ends, «−» at 100 %', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const tool = (label) => page.locator(`.tools [aria-label="${label}"]`);
+  // nothing is picked: the tools that need something to work on are faded, and the board is at its own size
+  await expect(tool('امسح')).toBeDisabled();
+  await expect(tool('كرّر')).toBeDisabled();
+  await expect(tool('صغّر')).toBeDisabled();
+  // a line of words is picked from the words list: the toolbar is the customer's again without touching anything else
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.words .btn').first().click();
+  await expect(page.locator('textarea')).toBeVisible();
+  await expect(tool('امسح'), '«امسح» after a pick').toBeEnabled();
+  await expect(tool('كرّر'), '«كرّر» after a pick').toBeEnabled();
+  // the ends of the list, as in the prototype: these words are the top layer, so «لقدّام» has nowhere to go and «لورا» has
+  await expect(tool('لقدّام'), 'the top layer: «لقدّام» has nowhere to go').toBeDisabled();
+  await expect(tool('لورا')).toBeEnabled();
+  // the bottom layer — the template's drawing — has nowhere back to go, and can come forward
+  await page.locator('.tabs [data-tab=layers]').click();
+  await page.locator('.lay:not(.base) li').last().locator('.lm').click();
+  await expect(tool('لورا'), 'the bottom layer: «لورا» has nowhere to go').toBeDisabled();
+  await expect(tool('لقدّام')).toBeEnabled();
+  // «−» is the customer's again one step up, and stops again when the board is back at 100 %
+  await tool('كبّر').click();
+  await expect(tool('صغّر')).toBeEnabled();
+  await tool('صغّر').click();
+  await expect(tool('صغّر')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('item 4: a save that takes 2.5 s is waited for — the cart opens instead of «مقدرناش نحفظ»', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await open(page, { slow: 2500 });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=bg]').click();
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
+  await page.waitForTimeout(1300); // the save is out, and it has not answered yet
+  await page.getByRole('button', { name: 'عاين المج' }).click();
+  await page.locator('.pv input[type=checkbox]').check();
+  await page.getByRole('button', { name: /أضف للسلة/ }).click();
+  // the page waits for the save that is out: it reaches the store, and nothing said the save had failed
+  await page.waitForURL(/ibtekr-design=/, { timeout: 25000 });
+  const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
+  expect(last.slice(-2)).toEqual(['confirm', 'to_cart']);
+  expect(errors).toEqual([]);
+});
+
+test('item 6: the occasions are one row on a phone and on a tablet, and the templates sit right under them', async ({ page }) => {
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const { errors } = await open(page);
+    await page.goto(PAGE + '?product=16&lang=ar');
+    await page.locator('.tabs [data-tab=tpl]').click();
+    await expect(page.locator('.chips .chip').first()).toBeVisible();
+    const m = await page.evaluate(() => {
+      const tops = [...document.querySelectorAll('.chips .chip')].map((b) => Math.round(b.getBoundingClientRect().top));
+      const tp = document.querySelector('.tps .tp'), body = document.querySelector('.panel .body');
+      return { rows: [...new Set(tops)].length, chips: tops.length, gap: tp && body ? Math.round(tp.getBoundingClientRect().top - body.getBoundingClientRect().top) : null };
+    });
+    expect(m.chips, `${w}: the occasions are all there`).toBeGreaterThan(2);
+    expect(m.rows, `${w}: one row of occasions, not a full line each`).toBe(1);
+    expect(m.gap, `${w}: the templates are right under that row`).toBeLessThan(120);
+    expect(errors).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+});
+
+test('item 7: words being moved are caught by the middle of the design, and a thin green line says so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors, design } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const svg = await page.locator('.board > .m > svg').boundingBox();
+  const words = page.locator('.board > .m > svg [data-obj]').last(); // the template's line of words
+  // where the words really are: their own place in the document, in millimetres, put on the board's box — a text's box on the screen
+  // is the box of its letters, which sits lower than the place it is drawn at
+  const at = await words.evaluate((g) => {
+    const box = g.ownerSVGElement.getBoundingClientRect(), vb = g.ownerSVGElement.viewBox.baseVal;
+    const [, x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform'));
+    return { x: box.left + (Number(x) / vb.width) * box.width, y: box.top + (Number(y) / vb.height) * box.height };
+  });
+  const mid = { x: svg.x + svg.width / 2, y: svg.y + svg.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  // the hand stops 4 px away from the middle, on both axes: inside the prototype's 7 px, so the words are caught by it
+  await page.mouse.move(mid.x + 4, mid.y + 4, { steps: 12 });
+  await expect(page.locator('.guide.v'), 'the line of the middle, across').toBeVisible();
+  await expect(page.locator('.guide.h'), 'the line of the middle, down').toBeVisible();
+  await page.mouse.up();
+  // the words are on the middle of the design itself — 102.5 and 45 of a 205 × 90 area — not 4 px off it
+  await expect.poll(() => {
+    const o = (design.doc?.objs ?? []).find((x) => x.k === 'text');
+    return o ? [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] : null;
+  }, { timeout: 8000 }).toEqual([102.5, 45]);
+  await expect(page.locator('.guide.v'), 'the line goes when the hand lets go').toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// the pictures the review asks for: 390 and 820 with the templates, the picked words with a working toolbar and «في السلة», and 1440
+// with the words.
+test('the review’s pictures: templates, picked words with the toolbar awake, and the in-cart screen', async ({ page }) => {
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    for (const lang of ['ar', 'en']) {
+      await page.setViewportSize({ width: w, height: h });
+      const first = await open(page);
+      await page.goto(PAGE + '?product=16&lang=' + lang);
+      await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+      await page.locator('.tabs [data-tab=tpl]').click();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${dir}/try7-templates-${w}-${lang}.png` });
+      await page.locator('.tabs [data-tab=text]').click();
+      await page.locator('.words .btn').first().click();
+      await expect(page.locator('textarea')).toBeVisible();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${dir}/try7-text-${w}-${lang}.png` });
+      expect(first.errors, `${w} ${lang}`).toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      // a design that is already in the cart: the screen that says so
+      const cart = await open(page, { status: 'in_cart' });
+      await page.goto(PAGE + '?product=16&lang=' + lang);
+      await expect(page.locator('.center h1')).toBeVisible();
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: `${dir}/try7-incart-${w}-${lang}.png` });
+      expect(cart.errors, `${w} ${lang} in cart`).toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  }
+  // 1440: the words
+  for (const lang of ['ar', 'en']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { errors } = await open(page);
+    await page.goto(PAGE + '?product=16&lang=' + lang);
+    await page.locator('.tabs [data-tab=text]').click();
+    await page.locator('.words .btn').first().click();
+    await expect(page.locator('textarea')).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${dir}/try7-text-1440-${lang}.png` });
+    expect(errors, `1440 ${lang}`).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
 });

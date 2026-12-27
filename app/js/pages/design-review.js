@@ -1,0 +1,116 @@
+// «تصميمات العملاء» — the four lists of the review (PLAN section 5, «تصميمات العملاء»; docs/superpowers/plans/2026-12-23-design-editor.md).
+//
+// The four are the design's own status, and nothing else: a design waiting for us to look at it, one waiting for the customer, one
+// approved and on its way to the maker, and one the maker has printed. A row belongs to exactly one of them, so a design can never be
+// in two lists at once and never fall out of all four.
+//
+// The rules the plan fixes: the oldest first in every list, and «متأخر» in red after 24 hours (the review settings' own default). The
+// search runs over the four lists at once — an order number, a design number, a customer, a product. «ابدأ المراجعة» opens the waiting
+// designs one after another, oldest first, and there is no approving several at once.
+//
+// Pure on purpose: the page draws it, and a test reads it without a browser.
+(function () {
+  'use strict';
+
+  // the design's status, the list it puts it in, and the one thing the row can do from there
+  const LISTS = [
+    { key: 'review', status: 'pending_review', ar: 'مستني المراجعة', en: 'Waiting for review', action: 'راجعه', act: 'review' },
+    { key: 'customer', status: 'needs_changes', ar: 'مستني العميل', en: 'Waiting for the customer', action: 'ابعت اللينك تاني', act: 'resend' },
+    { key: 'ready', status: 'approved', ar: 'جاهز للطباعة', en: 'Ready to print', action: 'ملف الطباعة', act: 'file' },
+    { key: 'printed', status: 'printed', ar: 'اتطبع', en: 'Printed', action: 'افتح الأوردر', act: 'order' },
+  ];
+  const BY_STATUS = new Map(LISTS.map((l) => [l.status, l]));
+  const LATE_AFTER_MIN = 24 * 60;
+
+  const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const str = (v) => (v === null || v === undefined ? '' : String(v));
+
+  /** Which of the four a design is in, or null for one that is still the customer's (draft, in the cart). */
+  function listOf(row) {
+    const list = BY_STATUS.get(str(row && row.status));
+    return list ? list.key : null;
+  }
+
+  /** Minutes a design has been waiting in its list, from the moment it got there. */
+  function waitedMin(row, now) {
+    const at = Date.parse(str(row && (row.status_at || row.updated_at)));
+    const t = Date.parse(now);
+    if (!Number.isFinite(at) || !Number.isFinite(t)) return null;
+    return Math.max(0, Math.round((t - at) / 60000));
+  }
+
+  /** Late: the plan's own 24 hours, in every list. The colour says it, and so does the word — never the colour alone. */
+  function lateOf(row, now) {
+    const m = waitedMin(row, now);
+    return m !== null && m >= LATE_AFTER_MIN;
+  }
+
+  const sortOldest = (a, b) => {
+    const x = Date.parse(str(a.status_at || a.updated_at)) || 0, y = Date.parse(str(b.status_at || b.updated_at)) || 0;
+    return x - y || (num(a.no) || 0) - (num(b.no) || 0);
+  };
+
+  /** The four lists, each oldest first, each row carrying its own list, how long it waited, and whether it is late. */
+  function groups(rows, now) {
+    const out = { review: [], customer: [], ready: [], printed: [] };
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const key = listOf(row);
+      if (!key) continue;
+      out[key].push({ ...row, list: key, waited: waitedMin(row, now), late: lateOf(row, now) });
+    }
+    for (const key of Object.keys(out)) out[key].sort(sortOldest);
+    return out;
+  }
+
+  /** «ابدأ المراجعة»: the waiting designs, oldest first. One decision, then the next — there is no approving several at once. */
+  function queue(rows, now) {
+    return groups(rows, now).review;
+  }
+
+  /** The four lists at once: an order number, a design number, a customer, a product — and only the lists the caller may see. */
+  function search(groupsIn, q) {
+    const needle = str(q).trim().toLowerCase();
+    const out = { review: [], customer: [], ready: [], printed: [] };
+    if (!needle) return out;
+    // the design's number is written «D-1052» everywhere the team sees it, so that is what they will type
+    const hay = (r) => [r.order_no, r.no, 'D-' + str(r.no), r.customer, r.product, r.phone].map(str).join(' ').toLowerCase();
+    for (const key of Object.keys(out)) out[key] = (groupsIn[key] || []).filter((r) => hay(r).includes(needle));
+    return out;
+  }
+
+  const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mins = (m) => (m === null ? '' : m < 60 ? m + ' د' : m < 48 * 60 ? Math.floor(m / 60) + ' س' : Math.floor(m / (24 * 60)) + ' يوم');
+
+  /**
+   * The lists as HTML. Every row says the design, the order, the customer and the product, how long it has waited, and its one
+   * action; a late row says «متأخر» in words as well as in colour, because a colour alone is not something everyone can read.
+   */
+  function html(groupsIn, opts) {
+    const lang = opts && opts.lang === 'en' ? 'en' : 'ar';
+    const parts = [];
+    for (const list of LISTS) {
+      const rows = (groupsIn && groupsIn[list.key]) || [];
+      const head = '<div class="dlist-head"><h3>' + esc(lang === 'en' ? list.en : list.ar) + '</h3><span class="count">' + rows.length + '</span></div>';
+      if (!rows.length) {
+        parts.push('<section class="dlist" data-list="' + list.key + '">' + head + '<p class="empty">' + esc(lang === 'en' ? 'Nothing here' : 'مفيش حاجة هنا') + '</p></section>');
+        continue;
+      }
+      const body = rows.map((r) => {
+        const no = 'D-' + (num(r.no) ?? '');
+        const late = r.late ? '<span class="late" title="' + esc(lang === 'en' ? 'waiting more than 24 hours' : 'مستني أكتر من ٢٤ ساعة') + '">' + esc(lang === 'en' ? 'late' : 'متأخر') + '</span>' : '';
+        return '<tr data-design="' + esc(r.id) + '" data-late="' + (r.late ? '1' : '0') + '">'
+          + '<td class="num">' + esc(no) + late + '</td>'
+          + '<td>' + esc(r.order_no ? '#' + r.order_no : '') + '</td>'
+          + '<td>' + esc(r.customer) + '</td>'
+          + '<td>' + esc(r.product) + '</td>'
+          + '<td class="wait">' + esc(mins(r.waited)) + '</td>'
+          + '<td class="act"><button type="button" class="btn s" data-act="' + esc(list.act) + '" data-design="' + esc(r.id) + '">' + esc(lang === 'en' ? list.action : list.action) + '</button></td>'
+          + '</tr>';
+      }).join('');
+      parts.push('<section class="dlist" data-list="' + list.key + '">' + head + '<table class="tbl"><tbody>' + body + '</tbody></table></section>');
+    }
+    return parts.join('');
+  }
+
+  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, listOf, waitedMin, lateOf, groups, queue, search, html };
+})();

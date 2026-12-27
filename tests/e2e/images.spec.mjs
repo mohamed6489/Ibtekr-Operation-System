@@ -287,7 +287,7 @@ test('decision 11 — the admin links the system\'s Magnific account from «إع
   await expect(page.locator('#cb-text')).toContainText('owner@ibtekr.club');
   expect(mock.oauthStates.map((s) => s.used)).toEqual([true]);
   expect(mock.magnific.linked).toBe(true);
-  expect(mock.bridgeCalls.map((c) => c.action).filter((a) => a !== 'bridge_status')).toEqual(['bridge_link', 'bridge_callback']);
+  expect(mock.bridgeCalls.map((c) => c.action).filter((a) => a !== 'bridge_status' && a !== 'bridge_tool_last')).toEqual(['bridge_link', 'bridge_callback']);
   await page.locator('#cb-back').click();
   await expect(page).toHaveURL(/#settings-integrations$/); // batch 2 decision 12: the callback returns to the settings
   await page.evaluate(() => { location.hash = 'products-tool-images'; });

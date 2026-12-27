@@ -1,12 +1,13 @@
 name: Deploy design page
 # «اعمل تصميمك» (docs/superpowers/plans/2026-12-23-design-editor.md): publishes design/ as the branch `deploy-design`, exactly as deploy.yml
 # publishes app/ as `deploy`. Hostinger's Git auto-deployment links that branch to design.ibtekr.club. No FTP, no secrets.
-# main is what customers open. During the trial the working branch publishes the trial copy with design-trial.yml instead;
+# main is what customers open; the working branch publishes too until the page goes live, and its name comes off this list then. A trial
+# on a temporary Supabase branch publishes its own copy (design-trial.yml in commit adc4a68c, removed after the P2 trial);
 # tests/functions/design-page.test.mjs keeps a trial address from reaching main.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, claude/kind-einstein-rqdy7b]
     paths: ['design/**', '.github/workflows/deploy-design.yml']
 permissions:
   contents: write

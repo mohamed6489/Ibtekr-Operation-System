@@ -109,6 +109,10 @@ function sheetNode(m, layout, lang, designSvg, wide) {
   const sheet = el('div', { class: 'sheet' });
   if (wide) sheet.style.width = '100%';
   sheet.style.aspectRatio = `${g.sheet.w}/${g.sheet.h}`;
+  // the paper's own proportion, for the stylesheet: the preview's box is the smaller of the room it has and the height it may take
+  // times this ratio, so a narrow screen shrinks the sheet whole instead of stretching it or leaving it small in a corner (the design
+  // group's point 2 of his review of bdc1276a)
+  sheet.style.setProperty('--pv-ar', String(g.sheet.w / g.sheet.h));
   const mon = place(el('div', { class: 'mon' }), g, monthBox(g, m));
   mon.innerHTML = monthLayer(m, layout, lang);
   const dsg = place(el('div', { class: 'dsg' }), g, g.image);

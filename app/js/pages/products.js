@@ -150,6 +150,24 @@
   }
 
   // ---------------- «السجل» ----------------
+  // the two copies of a product apart on the site (Safwat 27 Dec — 2026-12-27-products-fixes.md decision 2): 'ar' = the English one is off
+  // the shop and the Arabic still published · 'en' = the other way. A strip over the records says how many; each can be shown or evened
+  // out — the Arabic takes the English copy's own state, by a person's press only (never by itself).
+  const splitOf = (p) => (p.twin && p.wooStatus !== 'publish' && p.arStatus === 'publish' ? 'ar' : p.twin && p.wooStatus === 'publish' && p.arStatus && p.arStatus !== 'publish' ? 'en' : '');
+  function evenOut(kind, l) {
+    const off = kind === 'ar'; const n = l.length === 1 ? 'منتج واحد' : K.n0(l.length) + ' منتج';
+    K.confirm({ title: off ? 'تحويل النسخة العربي زي الإنجليزي؟' : 'نشر النسخة العربي؟', text: off ? 'النسخة العربي بتاعة ' + n + ' هتختفي من الموقع وتاخد حالة الإنجليزي (مسودة أو في انتظار المراجعة).' : 'النسخة العربي بتاعة ' + n + ' هتظهر للعملاء على الموقع زي الإنجليزي.', body: whoList(l), okLabel: off ? 'حوّل العربي' : 'انشر العربي',
+      onOk: () => write((pg) => PR().batch(l.map((p) => ({ id: p.id, status: p.wooStatus })), pg), off ? 'النسخة العربي بقت زي الإنجليزي' : 'النسخة العربي اتنشرت', null, l.length) });
+  }
+  function splitStrip() {
+    const L = all(); const C = can(); const g = { ar: L.filter((p) => splitOf(p) === 'ar'), en: L.filter((p) => splitOf(p) === 'en') };
+    if (st.split && !g[st.split].length) st.split = '';
+    if (!g.ar.length && !g.en.length) return null;
+    const line = (k, text, act) => (g[k].length ? h('div', { class: 'pr-split-r', 'data-psplit': k }, h('span', null, h('b', null, K.n0(g[k].length) + ' منتج'), ' ' + text), h('div', { class: 'acts-inline' },
+      Button({ size: 'sm', label: st.split === k ? 'اعرض الكل' : 'اعرضهم', attrs: { 'data-psplit-show': k }, onClick: () => { const on = st.split === k; clearFilters(); st.status = 'all'; st.sel.clear(); st.split = on ? '' : k; R(); } }),
+      C.bulk ? Button({ size: 'sm', type: 'primary', label: act, attrs: { 'data-psplit-fix': k }, onClick: () => evenOut(k, g[k]) }) : null)) : null);
+    return h('div', { class: 'card pr-split', 'data-psplits': '' }, line('ar', 'مش منشور بالإنجليزي والعربي لسه ظاهر للعملاء', 'حوّل العربي زيه'), line('en', 'منشور بالإنجليزي والعربي مش ظاهر', 'انشر العربي'));
+  }
   const catHit = (c) => st.f.category.some((f) => c === f || c.startsWith(f + ' › '));
   function filtered() {
     const q = st.q.trim().toLowerCase();
@@ -158,6 +176,7 @@
       if (st.status === 'draft' && siteSt(p) !== 'draft') return false;
       if (st.status === 'pending' && siteSt(p) !== 'pending') return false;
       if (st.status === 'out' && stockStateOf(p) !== 'نفد') return false;
+      if (st.split && splitOf(p) !== st.split) return false;
       if (q && !(p.nameEn.toLowerCase().includes(q) || p.nameAr.includes(q) || p.sku.toLowerCase().includes(q))) return false;
       // B3 (the owner, 11 Nov): several picks per filter — a product passes on any of them (a category = itself or anything under it)
       if (st.f.vendor.length && !st.f.vendor.includes(p.vendor)) return false;
@@ -179,7 +198,7 @@
   }
   function statusChips() {
     const c = counts(); const it = [['all', 'الكل'], ['published', 'منشور'], ['draft', 'مسودة'], ['pending', 'في انتظار المراجعة'], ['trash', 'المهملات']]; // B3: no «نفد» tab (the «المخزون» filter has it)
-    return h('div', { class: 'chips', role: 'group', 'aria-label': 'الحالة' }, it.map(([id, l]) => chipBtn(l + ' ' + K.n0(c[id]), st.status === id, () => { st.status = id; if (st.f.status) st.f.status = []; st.sel.clear(); st.pageN = 0; go(id === 'trash' ? 'products-trash' : 'products-records'); }, { 'data-pstatus': id })));
+    return h('div', { class: 'chips', role: 'group', 'aria-label': 'الحالة' }, it.map(([id, l]) => chipBtn(l + ' ' + K.n0(c[id]), st.status === id, () => { st.status = id; st.split = ''; if (st.f.status) st.f.status = []; st.sel.clear(); st.pageN = 0; go(id === 'trash' ? 'products-trash' : 'products-records'); }, { 'data-pstatus': id })));
   }
   // the owner 12 Nov («دخل الفلتر … جوه زرار الفلتر وحطوا جمب الترتيب … في كل الجداول»): the five filters live in one «فلتر» button next
   // to the sort — each group with its ticks (a search box past six values; the categories main, then their subs with «-»)
@@ -191,7 +210,7 @@
     q.addEventListener('input', () => { st.q = q.value; st.pageN = 0; const p = q.selectionStart; R(); const n = document.querySelector('#pg-products input[type=search]'); if (n) { n.focus(); n.setSelectionRange(p, p); } });
     return h('label', { class: 'search-field' }, Icon('search', 'sm'), q);
   }
-  const clearFilters = () => { st.f = { vendor: [], brand: [], category: [], stock: [], type: [], status: [], price: [], sales: [], size: [] }; st.q = ''; st.pageN = 0; };
+  const clearFilters = () => { st.f = { vendor: [], brand: [], category: [], stock: [], type: [], status: [], price: [], sales: [], size: [] }; st.q = ''; st.split = ''; st.pageN = 0; };
   // phase 5.5 decision 5 (owner 1 Nov): the kit's closed filter + sort + chips in the records card header, next to the columns button — the same look as every table
   const PR_SORTS = [['new', 'الإضافة: الأحدث للأقدم'], ['old', 'الإضافة: الأقدم للأحدث'], ['sales-desc', 'مرات البيع: الأكتر للأقل'], ['sales-asc', 'مرات البيع: الأقل للأكتر'], ['price-desc', 'السعر: الأعلى للأقل'], ['price-asc', 'السعر: الأقل للأعلى'], ['stock-asc', 'المخزون: الأقل الأول (للتزويد)'], ['stock-desc', 'المخزون: الأكتر الأول'], ['missing', 'ناقصها بيانات الأول'], ['name', 'الاسم: A → Z']];
   const sellPrice = (p) => Number(p.type === 'Variable' ? p.price : p.sale) || 0;
@@ -209,6 +228,7 @@
     const chips = []; const STL = { published: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة', out: 'نفد' };
     const cnt = (patch) => { const sv = { status: st.status, f: st.f, q: st.q }; st.status = patch.status || 'all'; st.f = Object.assign({ vendor: [], brand: [], category: [], stock: [], type: [], status: [], price: [], sales: [], size: [] }, patch.f || {}); st.q = patch.q || ''; const n = filtered().length; Object.assign(st, sv); return n; };
     const ch = (key, label, patch, reset) => chips.push({ key, label, count: cnt(patch), remove: () => { reset(); st.sel.clear(); st.pageN = 0; R(); } });
+    if (st.split) chips.push({ key: 'split', label: st.split === 'ar' ? 'العربي منشور والإنجليزي لأ' : 'الإنجليزي منشور والعربي لأ', count: all().filter((p) => splitOf(p) === st.split).length, remove: () => { st.split = ''; st.sel.clear(); st.pageN = 0; R(); } });
     if (st.q) ch('q', 'بحث: ' + st.q, { q: st.q }, () => { st.q = ''; });
     if (STL[st.status]) ch('status', 'الحالة: ' + STL[st.status], { status: st.status }, () => { st.status = 'all'; });
     Object.keys(FLBL).forEach((k) => (st.f[k] || []).forEach((v) => ch(k + ':' + v, FLBL[k] + ': ' + (k === 'price' || k === 'sales' ? numLbl(v) : v), { f: { [k]: [v] } }, () => { st.f[k] = st.f[k].filter((x) => x !== v); }))); // B3: a chip per pick
@@ -235,7 +255,7 @@
   function recordsView() {
     // the owner (1 Nov): the records newest first by default (the site's ids grow with creation — the mirror has no creation date)
     const list = sortProducts(filtered().slice());
-    const any = Object.values(st.f).some((a) => a.length) || st.q; const C = can();
+    const any = Object.values(st.f).some((a) => a.length) || st.q || st.split; const C = can();
     const L = all(); const vendors = [...new Set(L.map((p) => p.vendor).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     const brandNames = (PR() ? PR().brands() : []).map((b) => b.name).sort((a, b) => a.localeCompare(b));
     const catOpts = PD.catOptions(PR() ? PR().categories() : []); // B3: main, then its subs with «-» / «--» / «---»
@@ -292,7 +312,7 @@
     const pager = list.length ? h('div', { class: 'pager t-small' }, h('span', { 'data-pager': '' }, K.n0(st.pageN * PAGE + 1) + '–' + K.n0(st.pageN * PAGE + shown.length) + ' من ' + K.n0(list.length)),
       h('span', { class: 'acts-inline' }, Button({ size: 'sm', label: 'السابق', disabled: st.pageN === 0, onClick: () => { st.pageN--; R(); window.scrollTo(0, 0); } }), Button({ size: 'sm', label: 'التالي', disabled: st.pageN >= pages - 1, onClick: () => { st.pageN++; R(); window.scrollTo(0, 0); } }))) : null;
     // the kit's line under the title: «اليوم … · N من M منتج» (2026-11-13-table-head.md)
-    return [statusChips(), filters, bulk, h('section', { class: 'card sec own-filter pr-rec', 'data-th-noun': 'منتج|المنتجات', 'data-th-count': list.length + '/' + all().length }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'سجل المنتجات')), h('div', { class: 'acts' }, searchBox(), prFilter, prSortMenu())), h('div', { class: 'sec-b' }, prChips(list), table, pager))];
+    return [splitStrip(), statusChips(), filters, bulk, h('section', { class: 'card sec own-filter pr-rec', 'data-th-noun': 'منتج|المنتجات', 'data-th-count': list.length + '/' + all().length }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'سجل المنتجات')), h('div', { class: 'acts' }, searchBox(), prFilter, prSortMenu())), h('div', { class: 'sec-b' }, prChips(list), table, pager))];
   }
   /* phase 13 decision 56 (owner 11 Nov — «تاب للأقسام جوه المنتجات يبان فيها كل قسم والأقسام الفرعية اللي تحتيه مع إمكانية إضافة قسم جديد أو
      أقسام فرعية»), its look by B4 (the owner, 11 Nov): the site's tree (the mirror woo_categories) — a main category is a green card
@@ -902,20 +922,33 @@
   const brandAttrNote = (state) => (state === 'no_attribute' ? 'البراند اتحفظ، بس الموقع مافيهوش خاصية Brand (pa_brand) تتحط فيها'
     : state === 'failed' || state === 'partial' ? 'البراند اتحفظ، بس خاصية Brand على المنتج ماتحدّثتش — احفظ البراند تاني' : '');
   // one write at a time; the popup stays open until the site answers (a refusal keeps it open with the reason)
-  // more than 25 products: a progress popup «اتعدل X من Y…» while the requests go one after the other (the owner, 28 Oct)
+  // more than 10 products (one request): a progress popup «اتعدل X من Y…» while the requests go one after the other. Safwat 27 Dec
+  // (2026-12-27-products-fixes.md decision 1): what did not go through is said by name in the same popup with «جرّب الناقص تاني» — the
+  // same values again (r.failedUpdates), never computed a second time. → true (all of it) · 'partial' · false
   async function write(run, okMsg, m, total) {
     if (st.busy) { K.toast(MSG.busy, 'error'); return false; }
     st.busy = true; let pm = null;
-    const prog = (done, all) => { if (!pm) return; pm.setBody(U.ProgressBar('brand', all ? done / all : 0), h('p', { class: 't-small', style: 'margin:8px 0 0', 'data-progress': '' }, 'اتعدل ' + K.n0(done) + ' من ' + K.n0(all) + '…')); };
-    if (total > 25) { if (m) m.close(); m = null; pm = U.Modal({ title: 'بنعدّل على الموقع…', body: [], footer: [] }); prog(0, total); }
+    const prog = (done, all) => { if (!pm) return; pm.setBody(U.ProgressBar('brand', all ? done / all : 0), h('p', { class: 't-small', style: 'margin:8px 0 0', 'data-progress': '' }, 'تم ' + K.n0(done) + ' من ' + K.n0(all) + '…')); };
+    if (total > 10) { if (m) m.close(); m = null; pm = U.Modal({ title: 'بنعدّل على الموقع…', body: [], footer: [], canClose: () => false }); prog(0, total); }
     try {
       const r = await run(prog);
       if (!r.ok) { K.toast(fail(r), 'error'); return false; }
       if (r.result === 'skipped') { K.toast(MSG[r.reason] || MSG.push_disabled, 'error'); if (m) m.close(); return false; }
-      const failed = r.failedIds || []; const ba = brandAttrNote(r.brandAttr);
+      const failed = (r.failedIds || []).concat(r.arFailedIds || []); const ba = brandAttrNote(r.brandAttr); const left = r.failedUpdates || [];
+      st.sel.clear(); if (m) m.close(); R();
+      if (left.length) { if (pm) { pm.close(); pm = null; } leftPopup(r, okMsg, total || left.length); if (ba) K.toast(ba, 'error'); return 'partial'; }
+      if (r.arFailed) { K.toast('اتحفظ في النسخة الإنجليزي بس — العربي ماتحدّثش، جرّب تاني', 'error'); return 'partial'; }
       K.toast((failed.length ? okMsg + ' — ماتحفظش في ' + failed.length + ' منتج' : okMsg) + (ba ? ' — ' + ba : ''), failed.length || ba ? 'error' : 'success');
-      st.sel.clear(); if (m) m.close(); R(); return true;
+      return failed.length ? 'partial' : true;
     } finally { st.busy = false; if (pm) pm.close(); }
+  }
+  function leftPopup(r, okMsg, total) {
+    const left = r.failedUpdates; const arOnly = new Set((r.arFailedIds || []).map(Number));
+    const li = (u) => { const p = byId(u.id); return h('li', { 'data-left-id': String(u.id) }, Thumb(p && p.img), h('span', null, h('b', null, p ? nameOf(p) : '#' + u.id), h('small', null, [p && p.sku, arOnly.has(Number(u.id)) ? 'اتحفظ بالإنجليزي بس — العربي ماتحدّثش' : 'ماتحفظش'].filter(Boolean).join(' · ')))); };
+    const m = U.Modal({ title: K.n0(left.length) + ' منتج ماكملش من ' + K.n0(Math.max(total, left.length)), body: [
+      h('div', { 'data-write-left': String(left.length) }, U.InlineNote({ kind: 'warning', children: (total > left.length ? 'الباقي اتحفظ (' + K.n0(total - left.length) + ' منتج). ' : '') + 'الموقع اتأخر أو ماقبلش التعديل على المنتجات دي. «جرّب الناقص تاني» بيبعت نفس القيم بالظبط ليهم هما بس.' }),
+        h('ul', { class: 'pr-who' }, left.slice(0, WHO_MAX).map(li), left.length > WHO_MAX ? h('li', { class: 'more' }, 'و' + K.n0(left.length - WHO_MAX) + ' كمان') : null))],
+      footer: [Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() }), Button({ type: 'primary', label: 'جرّب الناقص تاني', attrs: { 'data-write-again': '' }, onClick: () => { m.close(); write((pg) => PR().batch(left, pg), okMsg, null, left.length); } })] });
   }
   // several products → products_batch (products.bulk); one product (its row menu / its page) → product_save (products.edit)
   const batch = (l, fields, onProgress) => {
@@ -926,7 +959,7 @@
   // Safwat 19 Dec (confirmed-word decision 10): products of one maker to draft / back on the shop → ask to set his follow-up label
   const oneMakerOf = (l) => { const ids = [...new Set(l.map((p) => p.vendorId).filter(Boolean).map(String))]; return ids.length === 1 && l.every((p) => p.vendorId) ? ids[0] : null; };
   const followUp = (l, kind) => { const vid = oneMakerOf(l); if (vid && window.IBMakerLabels && window.IBMakerLabels.askAfter) setTimeout(() => window.IBMakerLabels.askAfter(vid, kind), 0); };
-  function toDraft(l) { K.confirm({ title: 'تحويل ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' لمسودة؟', text: names(l) + ' هيختفوا من الموقع لحد ما تنشرهم تاني. الأوردرات القديمة مش هتتأثر.', okLabel: 'حوّل لمسودة', onOk: async () => { if (await write((pg) => batch(l, { status: 'draft' }, pg), 'اتحولوا لمسودة على الموقع', null, l.length)) followUp(l, 'paused'); } }); }
+  function toDraft(l) { K.confirm({ title: 'تحويل ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' لمسودة؟', text: names(l) + ' هيختفوا من الموقع لحد ما تنشرهم تاني. الأوردرات القديمة مش هتتأثر.', okLabel: 'حوّل لمسودة', onOk: async () => { if ((await write((pg) => batch(l, { status: 'draft' }, pg), 'اتحولوا لمسودة على الموقع', null, l.length)) === true) followUp(l, 'paused'); } }); }
   // comments decision 59 (the owner 15 Nov — «اضافة حالة pending review … في التعديل الجماعي — سميها تحويل لفي انتظار المراجعة»): the
   // products that are not there already go to WooCommerce's «pending» (off the shop until someone publishes them)
   function toPending(l) {

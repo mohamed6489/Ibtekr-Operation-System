@@ -454,6 +454,10 @@ export function mount(host, o) {
         // one history for the whole design: the last step comes off the face it was taken on, and the page goes there so the
         // customer sees what changed (REVIEW point 20)
         const last = undoSteps[stepAt - 1];
+        if (last && last.multi) {
+          for (const { h, before } of last.multi) h.replace(before);
+          stepAt = Math.max(0, stepAt - 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
+        }
         if (last && last.key !== vkey(state.variant, area.id)) goStep(last);
         if (!hist.canUndo) return; hist.undo(); stepAt = Math.max(0, stepAt - 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
       }, stepAt === 0 && !lastPhotoEdit),
@@ -1331,20 +1335,29 @@ export function mount(host, o) {
   function copyToRest() {
     const from = hist.doc;
     const mine = state.order.map((id) => String(id)).filter((id) => id !== String(area.id));
-    let changed = 0;
+    const done = [];
     for (const id of mine) {
       const h = histories.get(vkey(state.variant, id));
       if (!h) continue;
       if (JSON.stringify(D.toServer(h.doc).objs) === JSON.stringify(D.toServer(from).objs)) continue;
       h.end();
+      const before = D.clone(h.doc);
       const next = D.clone(from);
       next.w = h.doc.w;
       next.h = h.doc.h;
       h.push(next);
-      changed += 1;
+      done.push({ h, before });
     }
-    if (changed) { drawAreas(); commit({ paint: false }); }
-    return changed;
+    // the whole copy is one step of the customer's history (REVIEW-P3-fix1 point 15): «تراجع» puts every piece back at once, not one
+    // piece per press. It is the last step, so it is what the next undo takes off.
+    if (done.length) {
+      undoSteps.length = stepAt;
+      undoSteps.push({ key: vkey(state.variant, area.id), variant: state.variant, area: String(area.id), multi: done });
+      stepAt = undoSteps.length;
+      drawAreas();
+      commit({ paint: false });
+    }
+    return done.length;
   }
 
   function drawAreas() {

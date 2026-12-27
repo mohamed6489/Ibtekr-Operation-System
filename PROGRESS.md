@@ -2,7 +2,7 @@
 
 Resume here after an interrupted session. Each item is a commit; a commit's message carries the numbers of that version.
 
-## أ. سطور السلة (9 نقاط) — عليه الدور
+## أ. سطور السلة (9 نقاط) — خلصت كلها
 - [x] 1. صف لكل نسخة مربوط بـ`variant_key` — 425416de (0911 + `design_cart_rows`).
 - [x] 2. كل ضغطة تحدّث `doc` لكل صف — نفس الـRPC.
 - [x] 3. النسخة الممسوحة تخرج من السلة — نفس الـRPC (`delete … where variant_group = g`).
@@ -15,21 +15,33 @@ Resume here after an interrupted session. Each item is a commit; a commit's mess
 
 ## ب. التصميم (4 نقاط)
 > نقطة 4: `seed-sql.mjs` بقى بيقرا `*.page.json`، و`card_mm` للعبة الذاكرة بس — خلصت.
-- [ ] 1. قوالب الكانفاس بمقاس كل اتجاه (p/l/q) زي `make(a)`، ومراجعة أي منتج أوجهه مختلفة (ضهر الهودي).
-- [x] 2. نسبة ورقة cal و desk في المعاينة — `--pv-ar` من الورقة + `width:min(100%, calc(var(--pv-h) * var(--pv-ar)))` و`height:auto`؛ اختبار «the month products' preview keeps the paper's own proportion at 1440 and at 390» (فشل على الـCSS القديم، نجح على الجديد).
-- [x] 3. مفيش «عاين» ولا سلة قبل البوابة والأسئلة — السيرفر جاهز (`confirm` و`to_cart` بيرفضوا)، والصفحة اتعدلت (`unanswered()` + `gateShut()` على «عاين» وعلى شاشة المعاينة). **design-page e2e: 69/69 نجحوا** على التغيير ده بعد إصلاحه. أول تشخيص كان غلط: قلت «أحمر قبل شغلي» لأن `git stash push` على ملف متسجّل ما stashش حاجة، فالاختبار اشتغل بتغييري فعلًا. السبب الحقيقي: `drawPreview()` كانت بتنادي `drawAll()` جوه نفسها (البوابة مقفولة → إعادة رسم → تكرار) فالصفحة كانت بتفضل فاضية. اتصلح: الحارس اتنقل على زرار «أضف للسلة» (`go.onclick`)، والـ`gateNeed`/`shutGate` اترفعوا فوق شريط الأدوات عشان «عاين» يسألهم قبل ما القسم يوصل.
+- [x] 1. قوالب الكانفاس بمقاس كل اتجاه — `build-page-seed.mjs` بيعمل نسخة لكل وش مختلف المقاس (كانفاس 3 اتجاهات 21 قالب، هودي ضهره 7)، والـseed 197 قالب. الاختبار: «the canvas is drawn per direction at its own size, and the hood's back at the back's» + **شافها بعينه** في `test-results/shots/canvas-{p,l,q}-{1440,390}.png`.
+- [ ] 2. نسبة ورقة cal و desk في المعاينة (الأصغر من العرض المتاح و(الارتفاع × النسبة)).
+- [x] 3. مفيش «عاين» ولا سلة قبل البوابة والأسئلة — السيرفر بيرفض `confirm`/`to_cart`، والصفحة بتمنع «عاين» وبترجّع العميل للبوابة/الأسئلة من زرار السلة. **design-page 71/71**. (تصحيح: التشخيص الأول «أحمر قبل شغلي» كان غلط — `git stash push` على ملف متسجّل ما stashش حاجة. السبب الحقيقي كان `drawPreview()` بتنادي `drawAll()` جوه نفسها.)
+- [x] 4. `seed-sql.mjs` على `*.page.json`، و`card_mm` للذاكرة بس.
 
 ## تشغيل الـe2e (كل جولة)
 ```
-cd /workspace/repo2
-(setsid nohup npm run serve > /tmp/serve.log 2>&1 < /dev/null &)   # سيرفر على 4173 — أي restart للصندوق بيمسحه
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4173/    # لازم 200 قبل ما playwright يبدأ
-npx playwright test -c tests/playwright.config.mjs tests/e2e/design-page.spec.mjs --workers=3   # ~3.6 دقيقة، 70 اختبار
+(setsid nohup npm run serve > /tmp/serve.log 2>&1 < /dev/null &)   # 4173 — أي restart للصندوق بيمسحه
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4173/    # لازم 200
+npx playwright test -c tests/playwright.config.mjs tests/e2e/design-page.spec.mjs --workers=3   # ~3.7 دقيقة، 71 اختبار
 ```
-من غير السيرفر: `Error: Timed out waiting 60000ms from config.webServer`. الـbash cap 120 ثانية، فشغّله في الخلفية (`setsid nohup … > /tmp/e2e.log`) واقرا اللوج.
+الـbash cap 120 ثانية: شغّله في الخلفية واقرا اللوج.
 
-## ب. التصميم — نقطة 1: خلصت
-- `build-page-seed.mjs` بيعمل نسخة من كل قالب لكل وش مختلف المقاس: الكانفاس 3 اتجاهات (`canvas-cv-full`، `-l`، `-q`) والهودي ضهره (`hood-blank-back`). التيشيرت (وشين بنفس المقاس) فضل رسمة واحدة.
-- الـseed اتولّد تاني: **197 قالب** (176 + 14 نسخة كانفاس + 7 نسخة ضهر هودي).
-- الاختبار: «P5: the canvas is drawn per direction at its own size, and the hood's back at the back's» + **design-page 71/71** كله نجح.
-- **شافها بعينه:** 6 صور في `test-results/shots/canvas-{p,l,q}-{1440,390}.png` — الطولي (390) والعرضي (1440) والمربع (390) كل واحد بلوحته ونسبته، والاختيار المحدد هو الصح، والمقاسات بتتقلب مع الاتجاه (40×30 عرضي، 30×40 طولي، 30×30 مربع). الاختبار بيدوس `button[data-opt="dir"][data-value="…"]` ويتحقق من `viewBox` اللوحة.
+## ج. P5
+- [x] جملة التأكيد بتثبّت نسخة، وأي تعديل بعدها يلغيها — `71892dcc` («the sentence fixes a version, and an edit after it cancels it»).
+- [ ] التنبيهات الخمسة بدرجاتهم و«صلّحها»، لكل واحد اختبار وعكسه.
+  - **الوضع:** `NOTE_KINDS = ['weak','empty','untouched','cut','unreadable']` في `supabase/functions/_shared/design-doc.js` وبتتحفظ مع التأكيد، بس **مفيش تنبيه بيتولد في الصفحة** (مفيش ذكر ليهم في `design/js/`). الشغل كله لسه: كشف الحالة + نص + «صلّحها» + درجة + اختبار وعكسه.
+- [ ] صورة التصميم في السلة والأوردر والإيميل لكل سطر بنسخته.
+- [ ] المج 3D وبديله 2D، وحفر الكوبايات على صورة المنتج.
+- [ ] معاينة الذكاء الاصطناعي مقفولة (403 off) من غير أي نداء.
+- [ ] زيادة المكان التاني: كود الموقع بياخدها من السيرفر.
+
+## د. P6 → P9
+- [ ] P6: صفحة «اعمل تصميمك» في السيستم، teach-map وui-rhythm، والصلاحية من السيرفر.
+- [ ] P7: المراجعة وملفات الطباعة (PDF/PNG/SVG/ورقة مواصفات)، المقاس بالبكسل، وعينة من كل نوع.
+- [ ] P8: بوابة المبتكر وDokan، والرسايل fakes.
+- [ ] P9: الرحلة كاملة، والمراجعة الأمنية سطر سطر.
+
+## التسليم
+- [ ] FINAL-try1: bundle (من 368377e7) + REPORT.md + QUESTIONS.md + logs/ + shots/ + samples/ + DONE.txt آخر ملف.

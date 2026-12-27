@@ -36,7 +36,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
@@ -709,6 +709,12 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
   return [200, { ...lines[0], lines }];
 }
 
+/** The AI preview is closed (P5): the page has its button and the product has its own key, and this door answers 403 `off` without
+ *  calling anything — no model, no image service, no money. The spending is a decision the owner has not taken yet. */
+async function aiPreview(_deps: Deps, _args: Json): Promise<Answer> {
+  return [403, { error: 'off' }];
+}
+
 async function lock({ db, now }: Deps, args: Json): Promise<Answer> {
   const ids = [...new Set((Array.isArray(args.designs) ? args.designs : []).filter(isId))].slice(0, 100);
   if (!ids.length) return [400, { error: 'designs' }];
@@ -753,6 +759,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'photo_remove') return json(...await photoRemove(deps, args));
     if (action === 'photo_restore') return json(...await photoRestore(deps, args));
     if (action === 'open_link') return json(...await openLink(deps, args));
+    if (action === 'ai_preview') return json(...await aiPreview(deps, args));
     return json(...await toCart(deps, args));
   } catch (e) {
     console.error('design ' + action + ': ' + errText(e));

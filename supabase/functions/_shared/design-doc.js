@@ -123,9 +123,19 @@ function cleanSheet(input, area, ctx = {}) {
  *  Which of the two a save is comes from the document itself (`areas`), so a design the customer made on the mug opens on the same
  *  mug. A document that cannot be read at all → null (the caller answers 400 'doc'). */
 /** The choices the product is made in (colour, cut, size): only the product's own keys and only values it offers, six at most. */
-function cleanOpts(input, fields) {
-  if (!isObj(input) || !Array.isArray(fields) || !fields.length) return null;
+function cleanOpts(input, fields, pages) {
+  if (!isObj(input)) return null;
+  const list = Array.isArray(pages) ? pages : [];
   const out = {};
+  // the answers of a shape without a board (P4): a page's own key, a string as long as that question allows
+  for (const p of list.slice(0, 60)) {
+    const key = String(p?.key ?? '');
+    if (!/^[a-z][a-z0-9_]{0,19}$/.test(key)) continue;
+    const v = input[key];
+    if (typeof v !== 'string' || !v.trim()) continue;
+    out[key] = v.trim().slice(0, Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(p.max)) || MAX_LINE_CHARS)));
+  }
+  if (!Array.isArray(fields) || !fields.length) return Object.keys(out).length ? out : null;
   for (const f of fields.slice(0, 6)) {
     const key = String(f?.key ?? '');
     if (!/^[a-z][a-z0-9_]{0,19}$/.test(key)) continue;
@@ -159,7 +169,7 @@ export function cleanDoc(input, ctx = {}) {
     }
     if (!sheets.length) return null;
     const doc = { v: 2, areas: sheets };
-    const opts = cleanOpts(input.opts, ctx.fields);
+    const opts = cleanOpts(input.opts, ctx.fields, ctx.pages);
     if (opts) doc.opts = opts;
     return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
   }
@@ -168,7 +178,7 @@ export function cleanDoc(input, ctx = {}) {
   const one = cleanSheet(input, area, ctx);
   if (!one) return null;
   const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), bg: one.bg, objs: one.objs };
-  const opts = cleanOpts(input.opts, ctx.fields);
+  const opts = cleanOpts(input.opts, ctx.fields, ctx.pages);
   if (opts) doc.opts = opts;
   return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
 }

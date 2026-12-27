@@ -483,7 +483,8 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   const single = singleOf(sec.store) as boolean;
   const design = agents.find((a) => a.id === 'designer' && !a.archived_at);
   const facts = countFacts({ delay: (ctx.settings.makers ?? {}).delay, orders, items, vendors, productLead, bankless: bank, lots, tickets, designRole: design ? String(design.role ?? '') : '',
-    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships }, ctx.cairo.day, ctx.nowMs) as Json;
+    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships,
+    membersActive: Array.isArray(ctx.members) ? ctx.members.length : null }, ctx.cairo.day, ctx.nowMs) as Json; // the team the tick already read (context) — no second look
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;
 }

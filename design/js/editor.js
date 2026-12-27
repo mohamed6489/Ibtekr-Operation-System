@@ -87,7 +87,7 @@ export function mount(host, o) {
   let hist = histories.get(vkey(variants[0].id, area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, variant: (typeof design.doc?.active === 'string' && variants.some((v) => v.id === design.doc.active) ? design.doc.active : variants[0].id), order: [] };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, gateOpen: design.doc?.gate === true, variant: (typeof design.doc?.active === 'string' && variants.some((v) => v.id === design.doc.active) ? design.doc.active : variants[0].id), order: [] };
   state.order = activeVariant().order;
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   // the choices this design was made in, kept with the document so the maker reads them beside the file; a product that is not
@@ -148,7 +148,9 @@ export function mount(host, o) {
   const gateEl = el('section', { class: 'gate', hidden: true });
   // «أسئلة» (P4): the whole screen for the shape without a board
   const qs = el('section', { class: 'qs', hidden: true });
-  stage.append(live, gateEl, qs, vars, strip, board, tools);
+  // «رتّب الصفحات» (P3-fix1, point 4): the pages in their order, dragged or moved with two arrows, with the order to come back to
+  const arrange = el('section', { class: 'arrange', hidden: true, role: 'dialog', 'aria-label': '' });
+  stage.append(live, gateEl, qs, vars, strip, board, tools, arrange);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
   host.replaceChildren(root);
@@ -434,9 +436,9 @@ export function mount(host, o) {
   // the tabs this product has (PLAN section 3): a board that is engraved has no photos and no background, a puzzle has nothing but
   // photos — and it is the product's own row that says so, never its name. «الطبقات» is every product's.
   const allowedTabs = new Set((config.shape && config.shape.tools) || ['tpl', 'photo', 'text', 'bg']);
-  const TAB_KEYS = ['tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => k === 'layers' || allowedTabs.has(k));
+  const TAB_KEYS = ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => k === 'layers' || allowedTabs.has(k));
   if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
-  const TAB_ICON = { tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
+  const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
   function drawTabs() {
     tabs.replaceChildren(...TAB_KEYS.map((k) => {
       const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), 'data-tab': k, title: T('tabs')[k] }, icon(TAB_ICON[k]), el('span', { text: T('tabs')[k] }));
@@ -490,6 +492,34 @@ export function mount(host, o) {
     body.append(list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
   }
 
+  /** «رتّب الألبوم» (P3-fix1, point 1): every picture the customer uploaded goes into an empty place, page by page in the order the
+   *  pages are in — the prototype's own `spread`/`layout`. A page that is already full is left as the customer arranged it. */
+  function spreadPhotos() {
+    const list = [...livePhotos];
+    if (!list.length) return;
+    let at = 0;
+    for (const id of state.order) {
+      const h = histories.get(vkey(state.variant, id));
+      if (!h) continue;
+      const d = D.clone(h.doc);
+      let touched = false;
+      for (const o of d.objs) {
+        if (at >= list.length) break;
+        if (o.k !== 'frame' || o.p) continue;
+        o.p = list[at++]; o.zm = 1; o.px = 0.5; o.py = 0.5; touched = true;
+      }
+      // a page whose template has no place of its own still takes one: the album's pages are for the pictures
+      if (!touched && at < list.length && !d.objs.some((o) => o.k === 'frame')) {
+        const f = D.addFrame(d, list[at++]);
+        if (f) touched = true;
+      }
+      if (touched) { h.end(); h.push(d); }
+      if (at >= list.length) break;
+    }
+    drawAll();
+    commit();
+  }
+
   function panelPhotos(body) {
     const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
     const sel = hist.doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
@@ -516,6 +546,10 @@ export function mount(host, o) {
       one.append(pick, x);
       grid.append(one);
     }
+    // several pages or cards: one button lays every picture the customer uploaded onto the empty places, page by page
+    // several pages or cards: one button lays every picture the customer uploaded onto the pages, in their order
+    const spread = state.order.length > 1 && mine.length > 1 ? el('button', { class: 'btn line wide', type: 'button', text: T('spreadAlbum'), onclick: spreadPhotos }) : null;
+    if (spread) body.append(spread);
     body.append(el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
   }
 
@@ -557,6 +591,40 @@ export function mount(host, o) {
     const s = svgEl('svg', { viewBox: '-1 -1 32 32', 'aria-hidden': 'true', class: 'sh' });
     s.append(svgEl('path', { d: shapePath(k, 30, 30) }));
     return s;
+  }
+
+  /** «المنتج» (P3-fix1, point 10): the choices the product is made in, in their own tab and not over the board — the colours, who it is
+   *  for, the sizes that follow, and the printed sides with their price. The rows are the product's own; no product's name is here. */
+  function panelItem(body) {
+    if (!fields.length) { body.append(el('p', { class: 's', text: T('noChoices') })); return; }
+    for (const f of fields) {
+      const label = el('h3', { text: (lang === 'en' ? f.en : f.ar) || f.key });
+      const chosen = opts[f.key];
+      const list = f.choicesBy && f.by ? (f.choicesBy[opts[f.by]] || []) : (f.choices || []);
+      const seg = el('div', { class: 'seg wide', role: 'group', 'aria-label': (lang === 'en' ? f.en : f.ar) || f.key },
+        ...list.map((c) => {
+          const hex = /^#[0-9a-f]{6}$/i.test(String(c.value)) ? String(c.value) : null;
+          const b = el('button', { type: 'button', 'data-opt': f.key, 'data-value': String(c.value), 'aria-pressed': String(chosen === String(c.value)), title: (lang === 'en' ? c.en : c.ar) || String(c.value) },
+            hex ? el('i', { class: 'sw', style: 'background:' + hex }) : null,
+            el('span', { text: (lang === 'en' ? c.en : c.ar) || String(c.value) }),
+            c.price ? el('small', { class: 'num', text: ' +' + c.price }) : null);
+          b.onclick = () => {
+            opts[f.key] = String(c.value);
+            // a choice that others follow (the sizes after «لمين؟») starts on its first value again
+            for (const other of fields) if (other.by === f.key) { const first = (other.choicesBy?.[String(c.value)] || [])[0]; if (first) opts[other.key] = String(first.value); }
+            drawPanel(); drawVariants(); commit();
+          };
+          return b;
+        }));
+      // the printed sides: a tick that adds the back face to this design
+      if (f.check) {
+        const box = el('input', { type: 'checkbox', checked: opts[f.key] === '1' });
+        box.onchange = () => { opts[f.key] = box.checked ? '1' : ''; syncAreas(); drawPanel(); drawVariants(); commit(); };
+        body.append(el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }))));
+        continue;
+      }
+      body.append(el('div', { class: 'f' }, label, seg));
+    }
   }
 
   function panelText(body) {
@@ -809,6 +877,16 @@ export function mount(host, o) {
     panel.querySelector(`[data-grip="${id}"]`)?.focus();
   }
 
+  /** A face that opens with a choice (the back, the canvas' direction) is in the design only while the choice says so. */
+  function syncAreas() {
+    const open = areas.filter((a) => !a.opt || String(opts[a.opt] ?? '') === String(a.optValue ?? ''));
+    const ids = open.map((a) => String(a.id));
+    const order = state.order.filter((id) => ids.includes(id));
+    for (const id of ids) if (!order.includes(id)) order.push(id);
+    activeVariant().order = order;
+    state.order = activeVariant().order;
+  }
+
   function drawPanel() {
     const body = el('div', { class: 'body' });
     if (state.conflict) {
@@ -816,7 +894,8 @@ export function mount(host, o) {
       open.onclick = () => openLatest();
       body.append(el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
     }
-    if (state.tab === 'tpl') panelTemplates(body);
+    if (state.tab === 'item') panelItem(body);
+    else if (state.tab === 'tpl') panelTemplates(body);
     else if (state.tab === 'photo') panelPhotos(body);
     else if (state.tab === 'text') panelText(body);
     else if (state.tab === 'bg') panelBg(body);
@@ -924,12 +1003,15 @@ export function mount(host, o) {
   /** How many photos the product wants before its pages open: its own number, and none for every other product. */
   const gateOf = () => Number(config.shape && config.shape.gate) || 0;
   /** The pages do not open before the photos: while the gate is shut, the strip of pages is shut with it. */
-  const gateShut = () => { const need = gateOf(); return need > 0 && livePhotos.size < need; };
+  // the gate opens once and stays open (P3-fix1, point 2): deleting a picture later does not shut the pages the customer already has,
+  // and the fact that it opened is kept with the design so a reload does not lock it again
+  const gateShut = () => { const need = gateOf(); return need > 0 && !state.gateOpen && livePhotos.size < need; };
   function drawGate() {
     const need = gateOf();
     if (!need) { gateEl.hidden = true; gateEl.replaceChildren(); return; }
     const have = livePhotos.size;
-    const shut = have < need;
+    if (have >= need && !state.gateOpen) { state.gateOpen = true; scheduleSave(); }
+    const shut = gateShut();
     gateEl.hidden = !shut;
     board.hidden = shut;
     tools.hidden = shut;
@@ -979,7 +1061,9 @@ export function mount(host, o) {
       out.push(one);
     }
     if (!out.length) return { v: 1, ...D.toServer(hist.doc) };
-    return { v: 3, active: state.variant, variants: out };
+    const doc = { v: 3, active: state.variant, variants: out };
+    if (state.gateOpen) doc.gate = true; // the pages opened once: they stay open after a reload
+    return doc;
   }
 
   function goArea(id) {
@@ -1078,22 +1162,67 @@ export function mount(host, o) {
       return el('span', { class: 'vchip' }, chip, x);
     })) : null;
     if (!fields.length) { vars.replaceChildren(chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
-    const label = (c) => (lang === 'en' ? c.en : c.ar) || String(c.value);
-    const rows = fields.map((f) => {
-      const choices = el('span', { class: 'seg' }, ...f.choices.map((c) => {
-        const hex = /^#[0-9a-f]{6}$/i.test(String(c.value)) ? String(c.value) : null;
-        const b = el('button', { type: 'button', 'data-opt': f.key, 'data-value': String(c.value), 'aria-pressed': String(opts[f.key] === String(c.value)), title: label(c) },
-          hex ? el('i', { class: 'sw', style: 'background:' + hex }) : null, el('span', { text: label(c) }));
-        b.onclick = () => { opts[f.key] = String(c.value); drawVariants(); commit(); };
-        return b;
-      }));
-      return el('div', { class: 'row' }, el('b', { text: (lang === 'en' ? f.en : f.ar) || f.key }), choices);
-    });
+    // the choices themselves are in the «المنتج» tab (point 10); the bar keeps the variants and the way to another one
+    const rows = [];
     const full = variants.length >= 6;
     const more = el('button', { class: 'btn line', type: 'button', text: full ? T('variantCap') : T('variant'), disabled: full, title: full ? T('variantCap') : '', onclick: () => addVariant() });
     if (full) more.classList.add('bad');
     const all = variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : null;
     vars.replaceChildren(...(chips ? [chips] : []), ...rows, more, all);
+  }
+
+  /** The order the customer set, kept aside while the popup is open so «رجّع الترتيب» can put it back. */
+  let orderBefore = null;
+
+  function openArrange() {
+    orderBefore = [...state.order];
+    arrange.hidden = false;
+    drawArrange();
+  }
+
+  function closeArrange(keep) {
+    if (!keep && orderBefore) { state.order = [...orderBefore]; }
+    orderBefore = null;
+    arrange.hidden = true;
+    arrange.replaceChildren();
+    drawAreas();
+    commit();
+  }
+
+  function drawArrange() {
+    const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;
+    const row = (id, i) => {
+      const a = areas.find((x) => String(x.id) === String(id));
+      if (!a) return null;
+      const up = el('button', { type: 'button', class: 'ib', 'aria-label': T('earlier'), disabled: i === 0 }, el('span', { text: '↑' }));
+      up.onclick = () => { moveArea(id, -1); drawArrange(); };
+      const down = el('button', { type: 'button', class: 'ib', 'aria-label': T('later'), disabled: i === state.order.length - 1 }, el('span', { text: '↓' }));
+      down.onclick = () => { moveArea(id, 1); drawArrange(); };
+      const line = el('div', { class: 'row', draggable: 'true', 'data-page': String(id) },
+        el('span', { class: 'n num', text: String(i + 1) }), el('b', { text: name(a) }), el('span', { class: 'sp' }), up, down);
+      line.ondragstart = (e) => { e.dataTransfer?.setData('text/plain', String(id)); };
+      line.ondragover = (e) => { e.preventDefault(); };
+      line.ondrop = (e) => {
+        e.preventDefault();
+        const from = String(e.dataTransfer?.getData('text/plain') || '');
+        if (!from || from === String(id)) return;
+        const at = state.order.indexOf(from);
+        if (at < 0) return;
+        state.order.splice(at, 1);
+        state.order.splice(state.order.indexOf(String(id)), 0, from);
+        drawArrange();
+        drawAreas();
+      };
+      return line;
+    };
+    const done = el('button', { class: 'btn green', type: 'button', text: T('done'), onclick: () => closeArrange(true) });
+    const back = el('button', { class: 'btn line', type: 'button', text: T('arrangeUndo'), onclick: () => closeArrange(false) });
+    arrange.replaceChildren(
+      el('h2', { text: T('arrangePages') }),
+      el('p', { class: 's', text: T('arrangeHint') }),
+      el('div', { class: 'rows' }, ...state.order.map(row).filter(Boolean)),
+      el('div', { class: 'acts' }, back, done),
+    );
   }
 
   function drawAreas() {
@@ -1112,9 +1241,11 @@ export function mount(host, o) {
         el('span', { class: 'n', text: String(i + 1) }), el('span', { class: 't', text: name(a) }));
       b.onclick = () => goArea(one);
       return b;
-    }), pages ? el('div', { class: 'mv' },
+    }), el('div', { class: 'mv' },
       el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),
-      el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down))) : null);
+      el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down)),
+      // the prototype's own popup (P3-fix1, point 4): drag a page or move it with an arrow, and the order can be put back
+      el('button', { type: 'button', class: 'arrange-open', 'aria-label': T('arrangePages'), title: T('arrangePages'), onclick: openArrange }, icon(ICON.layers))));
   }
 
   // ---------------------------------------------------------------- the photos

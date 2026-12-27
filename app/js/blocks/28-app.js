@@ -1448,10 +1448,10 @@
     // decision 41 (owner 10 Nov — «يقولي حط المعلومات هنا ويديني لينك أفتح منه البوب أب… خلّي كل الأكشنز نفس الكلام»): an open_form is
     // a link under the answer, the popup opens when the member clicks it; the other actions run as before
     // the owner 15 Nov (2026-11-15-assistant-categories.md): a plan_categories is a link too — «راجع الأقسام» opens the review, the member publishes
-    const acts = r.actions || []; m.forms = acts.filter((a) => a.name === 'open_form' || a.name === 'plan_categories' || a.name === 'plan_requests'); m.files = acts.filter((a) => a.name === 'offer_file').slice(0, 5);
+    const acts = r.actions || []; m.forms = acts.filter((a) => a.name === 'open_form' || a.name === 'plan_categories' || a.name === 'plan_requests' || a.name === 'plan'); m.files = acts.filter((a) => a.name === 'offer_file').slice(0, 5);
     m.ask = (acts.filter((a) => a.name === 'ask_choice').slice(-1)[0] || {}).input || null; // the owner 18 Nov: the manager's choices as buttons / data as a popup
     aiBusy(false); aiDraw();
-    aiExecActions(acts.filter((a) => a.name !== 'open_form' && a.name !== 'plan_categories' && a.name !== 'plan_requests' && a.name !== 'offer_file' && a.name !== 'ask_choice'));
+    aiExecActions(acts.filter((a) => a.name !== 'open_form' && a.name !== 'plan_categories' && a.name !== 'plan_requests' && a.name !== 'plan' && a.name !== 'offer_file' && a.name !== 'ask_choice'));
   }
   // Safwat 15 Dec — the member's answer on the sensitive-data card: «وافق» = the same message again with those kinds, for it only
   function aiConsentPick(m, t) {
@@ -1492,7 +1492,7 @@
     m = U.Modal({ title: 'توزيع المهام على الفريق (' + items.length + ')', body: body(), footer: [U.Button({ label: 'اقفل', onClick: () => m.close() }),
       U.Button({ type: 'primary', label: 'ابعت الباقي', attrs: { 'data-req-send-all': '' }, onClick: async () => { for (let k = 0; k < items.length; k += 1) if (!(done[k] && done[k].ok)) await send(k); } })] });
   }
-  function aiOpenLink(a) { if (a.name === 'plan_requests') { aiOpenRequests(a.input); return; } if (a.name === 'plan_categories') { aiOpenPlan(a.input); return; } try { aiTools().open_form(a.input || {}); } catch (e) { aiSay('ما قدرتش أفتح البوب أب: ' + (e && e.message ? e.message : '')); } }
+  function aiOpenLink(a) { if (a.name === 'plan_requests') { aiOpenRequests(a.input); return; } if (a.name === 'plan') { if (window.IBPlanCard) window.IBPlanCard.open(a.input || {}); return; } if (a.name === 'plan_categories') { aiOpenPlan(a.input); return; } try { aiTools().open_form(a.input || {}); } catch (e) { aiSay('ما قدرتش أفتح البوب أب: ' + (e && e.message ? e.message : '')); } }
   // ---- phase 13 decision 42: a file the assistant found → a download link; the page's own adapter signs it (the Storage policies decide)
   async function aiFile(a) {
     const i = a.input || {}; let url = null; let why = '';
@@ -1640,8 +1640,8 @@
       if (m.sent && m.via && !m.live && window.IBBrainShare) kids.push(h('p', { class: 'ai-shared t-small', 'data-ai-shared': (m.shared || []).join(' ') }, Icon('lock', 'sm'), h('span', null, m.shared && m.shared.length ? 'اتبعتله: رسالتك + ' + window.IBBrainShare.names(m.shared) : 'اتبعتله: رسالتك بس — من غير بيانات من السيستم')));
       if (m.tries) kids.push(h('div', { class: 'ai-actions ai-tries' }, (window.IBBrain ? window.IBBrain.EXAMPLES : AI_EXAMPLES).map((x) => h('span', { class: 'chip' }, x))));
       if (m.pick) kids.push(m.pick.done ? h('p', { class: 'ai-done t-small' }, m.pick.done) : h('div', { class: 'ai-actions ai-pick', 'data-ai-pick': '' }, m.pick.options.map((x, i) => Button({ size: 'sm', label: x, attrs: { 'data-i18n-off': '' }, onClick: () => { m.pick.done = x; aiRun(m.pick.texts[i]); } }))));
-      if (m.forms && m.forms.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.forms.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-open': a.name === 'plan_categories' ? 'category_plan' : a.name === 'plan_requests' ? 'request_plan' : (a.input && a.input.form) || '',
-        onClick: (e) => { e.preventDefault(); aiOpenLink(a); } }, Icon('plus', 'sm'), a.name === 'plan_categories' ? 'راجع الأقسام (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan_requests' ? 'راجع الطلبات (' + ((a.input && a.input.items) || []).length + ') ↗' : 'افتح بوب أب «' + aiFormLabel(a) + '» ↗'))));
+      if (m.forms && m.forms.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.forms.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-open': a.name === 'plan_categories' ? 'category_plan' : a.name === 'plan_requests' ? 'request_plan' : a.name === 'plan' ? 'plan' : (a.input && a.input.form) || '',
+        onClick: (e) => { e.preventDefault(); aiOpenLink(a); } }, Icon('plus', 'sm'), a.name === 'plan_categories' ? 'راجع الأقسام (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan_requests' ? 'راجع الطلبات (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan' ? 'راجع الخطة (' + ((a.input && a.input.plan && a.input.plan.steps) || []).length + ') ↗' : 'افتح بوب أب «' + aiFormLabel(a) + '» ↗'))));
       if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => (m.consent ? aiConsentPick(m, t) : m.mean ? aiMeanPick(m, t) : aiRun(t, m.brain ? { brain: m.brain } : null)) }));
       if (m.files && m.files.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.files.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-file': (a.input && a.input.source) || '',
         onClick: (e) => { e.preventDefault(); aiFile(a); } }, Icon('download', 'sm'), 'تنزيل «' + String((a.input && a.input.name) || 'الملف') + '»'))));

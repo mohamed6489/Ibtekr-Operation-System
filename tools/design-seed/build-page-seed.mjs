@@ -128,8 +128,12 @@ for (const [key, p] of Object.entries(P)) {
     areas, templates: mine.map((t) => t.id),
   });
 }
+// The files the seed will read once the switch is complete (products.json and templates.json are still the old pair until the
+// questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).
+const outTemplates = templates.map((t) => ({ ...t, occ: [], used: 0, pinned: false, active: true, w: t.size.w, h: t.size.h,
+  products: t.products, elements: t.elements }));
 writeFileSync(join(HERE, 'products.page.json'), JSON.stringify(products, null, 1) + '\n');
-writeFileSync(join(HERE, 'templates.page.json'), JSON.stringify(templates, null, 1) + '\n');
+writeFileSync(join(HERE, 'templates.page.json'), JSON.stringify(outTemplates, null, 1) + '\n');
 const byShape = products.reduce((m, r) => ({ ...m, [r.shape]: (m[r.shape] || 0) + 1 }), {});
 console.log('products', products.length, JSON.stringify(byShape));
 console.log('templates', templates.length, 'areas', products.reduce((n, p) => n + p.areas.length, 0));

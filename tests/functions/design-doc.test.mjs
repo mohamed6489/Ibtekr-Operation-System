@@ -125,3 +125,37 @@ test('P4: a text is cut to the product\'s letter count, and «اسم بس» is o
   const full = configOf({ product: { id: 16 }, areas: [], templates: [], fonts: [], occasions: [], limits: {}, shape: { shape: 'full', letters: 60 } });
   assert.equal(full.shape.single, false);
 });
+
+// P3-fix1: the document shape, settled once (points 3, 4, 5, and P5 reads it): every variant of a design, its choices and its own
+// page order in one document — and a document saved in the old shape still opens.
+test('P3-fix1: one document holds every variant, each with its choices and its page order — and the old shapes still read', () => {
+  const fields = [{ key: 'color', choices: [{ value: '#FFFFFF' }, { value: '#1C1B1A' }] }];
+  const two = { areas: [{ id: 'a1', w: 205, h: 90 }, { id: 'a2', w: 205, h: 90 }], fonts: ['Cairo'], defaultFont: 'Cairo', templates: [], assets: new Set(), fields };
+  const sheet = (id, word) => ({ id, bg: null, objs: [{ id: 't-' + id, k: 'text', t: word, f: 'Cairo', c: '#005642', z: 9, al: 'center', x: 100, y: 40 }] });
+  const out = cleanDoc({ v: 3, active: 'v2', variants: [
+    { id: 'v1', opts: { color: '#FFFFFF' }, order: ['a1'], areas: [sheet('a1', 'أبيض')] },
+    { id: 'v2', opts: { color: '#1C1B1A' }, order: ['a2', 'a1'], areas: [sheet('a1', 'أسود'), sheet('a2', 'ضهر')] },
+  ] }, two);
+  assert.equal(out.v, 3);
+  assert.equal(out.active, 'v2');
+  assert.equal(out.variants.length, 2);
+  // every variant keeps its own choices, and its sheets in its own order — the first page is the cover
+  assert.deepEqual(out.variants[0].opts, { color: '#FFFFFF' });
+  assert.deepEqual(out.variants[1].opts, { color: '#1C1B1A' });
+  assert.deepEqual(out.variants[1].order, ['a2', 'a1']);
+  assert.deepEqual(out.variants[1].areas.map((x) => x.id), ['a2', 'a1']);
+  assert.equal(out.variants[1].areas[0].objs[0].t, 'ضهر');
+  // an area of another product, or the same page twice, is dropped; an order that names something else is not obeyed
+  const odd = cleanDoc({ v: 3, variants: [{ id: 'v1', order: ['nope', 'a1', 'a1'], areas: [sheet('a1', 'س'), sheet('zz', 'x'), sheet('a1', 'مكرر')] }] }, two);
+  assert.deepEqual(odd.variants[0].areas.map((x) => x.id), ['a1']);
+  assert.deepEqual(odd.variants[0].order, ['a1']);
+  // a variant with no sheet at all refuses the save, and so does a document with no variant
+  assert.equal(cleanDoc({ v: 3, variants: [{ id: 'v1', areas: [] }] }, two), null);
+  assert.equal(cleanDoc({ v: 3, variants: [] }, two), null);
+  // the old shapes still open: v1 (one sheet) and v2 (a sheet per area)
+  const one = cleanDoc({ v: 1, w: 205, h: 90, objs: [{ ...text() }] }, { ...CTX });
+  assert.equal(one.v, 1);
+  const old2 = cleanDoc({ v: 2, areas: [{ id: 'a1', bg: null, objs: [] }, { id: 'a2', bg: null, objs: [] }] }, two);
+  assert.equal(old2.v, 2);
+  assert.deepEqual(old2.areas.map((x) => x.id), ['a1', 'a2']);
+});

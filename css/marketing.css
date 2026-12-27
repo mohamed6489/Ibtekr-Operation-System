@@ -478,6 +478,7 @@ body.cal-dragging,body.cal-dragging * { cursor:grabbing !important;user-select:n
 .cw-av-r { display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);min-width:0 }
 .cw-av-r>b { display:flex;align-items:center;gap:6px }
 .cw-gen { display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--color-border-subtle) }
+.cw-vwait { display:inline-flex;align-items:center;gap:8px;min-height:var(--ctl-sm);color:var(--color-text-secondary);font-size:13px;cursor:default } /* Safwat 27 Dec: the worm instead of «حدّث» */
 .cw-prog { flex:1 1 200px;height:8px;border-radius:999px;background:var(--color-bg-layout);overflow:hidden }.cw-prog i { display:block;height:100%;background:var(--color-brand-default);transition:width .3s }
 @media (prefers-reduced-motion:reduce) { .cw-prog i { transition:none } }
 .cw-method { display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap }

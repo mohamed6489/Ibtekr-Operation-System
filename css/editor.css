@@ -57,6 +57,11 @@ img{display:block;max-width:100%}
 /* a design shown bigger than its board scrolls inside it, and the hand drags the empty space round it (REVIEW item 12); margin:auto
    keeps it in the middle while it fits, and does not cut off its start once it does not */
 .board > .m > svg{display:block;flex:none;margin:auto;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);background:var(--color-bg-base)}
+/* a product whose sheet is bigger than its design (the two calendars): the sheet holds the month and the design in the picture's own
+   place, and the marks over the board are measured from the design, not from the sheet (review of 09f046c2, point 1) */
+.board > .m > .sheet{position:relative;flex:none;margin:auto;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);overflow:hidden;background:var(--color-bg-base)}
+.board > .m > .sheet > .mon{position:absolute;inset:0;pointer-events:none}
+.board > .m > .sheet > .dsg{touch-action:none}
 .sb{position:absolute;border:1px dashed var(--color-brand-default);border-radius:2px;pointer-events:none;opacity:.9}
 .sb span{position:absolute;inset-block-start:-9px;inset-inline-start:6px;padding:0 4px;font-size:11px;line-height:16px;font-weight:600;
   color:var(--color-brand-default);background:var(--color-bg-base);white-space:nowrap}

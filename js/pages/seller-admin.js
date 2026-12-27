@@ -15,9 +15,10 @@
   const L = () => window.IBSellerLines;
   const SAY = () => window.IBSellerSay;
   const SL = () => window.IBSellerLine;
-  const RUN_KEYS = ['welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch'];
+  const RUN_KEYS = ['welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
   const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>';
-  const st = { tab: 'run', raw: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50 };
+  const st = { tab: 'run', raw: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
+    voiceStats: null, voiceAsked: false, voice: null };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const R = () => { if (window.IBPages.current === 'seller') window.IBPages.render('seller'); };
 
@@ -26,6 +27,8 @@
     const x = await L().settings(); st.loading = false;
     if (!x.ok) { st.err = x.message; st.raw = null; R(); return; }
     st.raw = x.data || {}; st.may = x.canEdit; st.draft = clone(SAY().clean(st.raw)); R();
+    // the files' counts are asked for only when they matter (an editor, the paid voice on) — never a function call with every visit
+    if (!st.voiceAsked && st.may && SAY().clean(st.raw).azure === true) { st.voiceAsked = true; voiceStats(); }
   }
   const saved = () => SAY().clean(st.raw || {});
   const pick = (o, keys) => keys.reduce((a, k) => { a[k] = o[k]; return a; }, {});
@@ -60,7 +63,9 @@
     const draft = st.draft; st.raw = x.data || {}; const fresh = clone(SAY().clean(st.raw));
     // keep what is still being typed on the other tab: only the keys written take the server's answer
     st.draft = draft ? Object.assign(draft, pick(fresh, Object.keys(row).concat('on'))) : fresh;
-    K.toast(said, 'success'); R(); return true;
+    K.toast(said, 'success'); R();
+    if (!st.voiceAsked && st.may && fresh.azure === true) { st.voiceAsked = true; voiceStats(); } // the paid voice just turned on: its counts once
+    return true;
   }
   const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.');
   const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.');
@@ -97,6 +102,48 @@
   }
 
   // ------------------------------------------------------------------ «التشغيل والترحيب»
+  // the Azure voices as people say them (the ids are Microsoft's; the list and the default are IBSellerSay's)
+  const VOICE_ERR = { voice_off: 'الصوت المدفوع مقفول — شغّله الأول', not_linked: 'مفتاح Azure مش مربوط أو الاختبار فشل', cap: 'السقف الشهري خلص — ارفعه من «مصادر الذكاء»', busy: 'في حد تاني بيولّد دلوقتي — استنى شوية', azure: 'Azure رفض الطلب — راجع المفتاح والمنطقة', network: 'تعذّر الاتصال — جرّب تاني', storage: 'الملف اتعمل بس ماعرفناش نحفظه', row: 'الملف اتعمل بس السطر ماحفظش' };
+  const AZURE_VOICE_W = { 'ar-EG-SalmaNeural': 'سلمى (مصرية)', 'ar-EG-ShakirNeural': 'شاكر (مصري)', 'ar-SA-ZariyahNeural': 'زارية (سعودية)',
+    'ar-SA-HamedNeural': 'حامد (سعودي)', 'ar-AE-FatimaNeural': 'فاطمة (إماراتية)', 'ar-AE-HamdanNeural': 'حمدان (إماراتي)',
+    'ar-SY-AmanyNeural': 'أماني (شامية)', 'ar-MA-MounaNeural': 'منى (مغربية)' };
+  // the link's state as the settings page holds it (its api reads the cards; nothing is fetched here)
+  function azureState() {
+    const sp = window.IBPages.all().settings;
+    const list = sp && sp.api && sp.api.integrations ? sp.api.integrations() || [] : [];
+    const a = list.find((x) => x && x.id === 'azure') || null;
+    const ready = !!(a && a.link && a.link.ready);
+    const paused = !!(a && a.paused);
+    return { ready, paused, state: paused ? 'موقوف مؤقتًا' : ready ? 'مربوط' : 'مش مربوط', test: a && a.link ? a.link.test : null,
+      open: () => { const s2 = window.IBPages.all().settings; if (s2 && s2.api && s2.api.openIntegrations) s2.api.openIntegrations('ai'); else location.hash = '#settings-integrations'; } };
+  }
+  // the lines' audio (Safwat 27 Dec — brief-azure-voice.md §3): the files are made on the server, one a line, and the page only asks
+  // for the next batch and shows how far it got. A line already made is skipped there (same words, same voice), so pressing again
+  // costs nothing for what exists.
+  const fnClient = () => (window.IBSupabase && window.IBSupabase.client) || null;
+  async function voiceStats() {
+    const cl = fnClient(); if (!cl) return;
+    try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'stats' } }); if (!error && data && typeof data === 'object') { st.voiceStats = data; st.voiceAsked = true; R(); } } catch (e) { /* the line says it is not known */ }
+  }
+  async function voiceRun() {
+    const cl = fnClient(); if (!cl || (st.voice && st.voice.busy)) return;
+    const stats = st.voiceStats || {};
+    st.voice = { busy: true, gen: 0, skipped: 0, failed: 0, used: Number(stats.chars_used) || 0, cap: Number(stats.cap) || 0, after: 0, err: '' };
+    R();
+    for (let i = 0; i < 40; i++) { // 40 × 10 lines a press: 400 at most, then press again (a long run is not one stuck request)
+      let r = null;
+      try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'gen', limit: 10, after: st.voice.after } }); r = error ? { error: 'failed' } : (data || {}); }
+      catch (e) { r = { error: 'network' }; }
+      if (r.error) { st.voice.err = String(r.error); break; }
+      st.voice.gen += Number(r.generated) || 0; st.voice.skipped += Number(r.skipped) || 0; st.voice.failed += Number(r.failed) || 0;
+      if (Number(r.used)) st.voice.used = Number(r.used); if (Number(r.cap)) st.voice.cap = Number(r.cap); if (Number(r.after)) st.voice.after = Number(r.after);
+      R();
+      if (!r.more) break;
+    }
+    st.voice.busy = false; R();
+    K.toast(st.voice.err ? VOICE_ERR[st.voice.err] || ('وقفت: ' + st.voice.err) : 'اتعمل ' + st.voice.gen + ' صوت للسطور', st.voice.err ? 'error' : 'success');
+    voiceStats();
+  }
   function speak(line, lang) {
     const S = window.speechSynthesis; if (!S || !window.SpeechSynthesisUtterance) { K.toast('المتصفح ده مالوش صوت — جرّب من متصفح تاني.', 'error'); return; }
     S.cancel(); const u = new window.SpeechSynthesisUtterance(line); u.lang = lang === 'en' ? 'en-US' : 'ar-EG'; u.rate = st.draft.rate; u.pitch = st.draft.pitch;
@@ -126,13 +173,36 @@
     const more = K.Section('الشحن المجاني وتخيّل', [two(
       text('sel-ship', 'حد الشحن المجاني (ج.م)', d.freeShip || '', (v) => { d.freeShip = Math.max(0, Math.min(1e6, Math.round(Number(String(v).replace(/[^\d.]/g, '')) || 0))); }, { inputmode: 'numeric', dir: 'ltr', help: 'لما الزائر عنده سلة أقل منه بيسمع «فاضلك … وشحنك ببلاش». صفر = الحالة دي مابتتقالش.' }),
       text('sel-imagine', 'لينك «تخيّل»', d.imagine, (v) => { d.imagine = String(v).trim(); }, { dir: 'ltr', maxlength: 300, help: 'زرار «جرّب تخيّل» للزائر اللي لفّ على منتجات كتير — لينك يبدأ بـ https://. فاضي = من غير زرار.' }))], null, { th: false, cols: false });
+    // the paid voice (Safwat 27 Dec — brief-azure-voice.md): its key is written in «الإعدادات › الربط بالمنصات» like every other platform
+    // key, so this page never holds one. What it shows is the link's state, and what it edits is the voice itself.
+    const AZ = azureState();
     const rates = [['0.8', 'أبطأ'], ['0.9', 'هادي'], ['1', 'عادي'], ['1.1', 'أسرع شوية'], ['1.25', 'سريع']];
     const pitches = [['0.8', 'أتقل'], ['0.9', 'تقيل شوية'], ['1', 'عادي'], ['1.1', 'أخف شوية'], ['1.25', 'أخف']];
     const near = (list, v) => list.reduce((a, b) => (Math.abs(Number(b[0]) - v) < Math.abs(Number(a[0]) - v) ? b : a))[0];
     const voice = K.Section('الصوت', [
       K.Switch({ id: 'sel-voice', label: 'الزائر يقدر يسمع الكلام', checked: d.voice, disabled: !st.may, help: 'صوت متصفح الزائر نفسه (ببلاش) — بعد ما يدوس بس، وجنبه «اسكت» بيفتكرها جهازه.', onChange: (v) => { d.voice = v; R(); } }),
       two(U.Select({ id: 'sel-rate', label: 'السرعة', value: near(rates, d.rate), search: false, disabled: !st.may, options: rates.map(([value, label]) => ({ value, label })), onChange: (v) => { d.rate = Number(v); R(); } }),
-        U.Select({ id: 'sel-pitch', label: 'طبقة الصوت', value: near(pitches, d.pitch), search: false, disabled: !st.may, options: pitches.map(([value, label]) => ({ value, label })), onChange: (v) => { d.pitch = Number(v); R(); } }))],
+        U.Select({ id: 'sel-pitch', label: 'طبقة الصوت', value: near(pitches, d.pitch), search: false, disabled: !st.may, options: pitches.map(([value, label]) => ({ value, label })), onChange: (v) => { d.pitch = Number(v); R(); } })),
+      // ---- the paid voice: Azure Speech (Safwat 27 Dec). The link is opened, never typed here; the switch is locked until it is ready.
+      h('div', { class: 'sel-ro', 'data-sel-azure': AZ.state },
+        h('div', { class: 't-small sub' }, 'صوت Azure (الصوت المدفوع)'),
+        h('div', { class: 'acts-inline start' }, K.Tag(AZ.paused ? 'orange' : AZ.ready ? 'success' : 'neutral', AZ.state),
+          h('span', { class: 't-small help' }, AZ.test && AZ.test.ok ? 'آخر اختبار: ' + (AZ.test.account || 'تمام') : 'المفتاح بيتحط في «الإعدادات › الربط بالمنصات» — مش هنا.'),
+          st.may ? Button({ size: 'sm', type: 'text', label: 'افتح الربط', attrs: { 'data-sel-azure-link': '' }, onClick: AZ.open }) : null)),
+      K.Switch({ id: 'sel-azure', label: 'الصوت المدفوع شغّال', checked: !!d.azure, disabled: !st.may || !AZ.ready || AZ.paused,
+        help: AZ.ready && !AZ.paused ? 'الصوت بيتولّد على السيرفر ويتحفظ مرة لكل سطر — الزائر بيسمعه بعد ما يدوس بس، ومفيش نداء لـ Azure مع كل زيارة.'
+          : 'مقفول لحد ما المفتاح يتربط ويعدّي الاختبار من «الربط بالمنصات».', onChange: (v) => { d.azure = v; R(); } }),
+      U.Select({ id: 'sel-azure-voice', label: 'صوت Azure', value: d.azureVoice, search: false, disabled: !st.may || !d.azure,
+        options: (SAY().AZURE_VOICES || []).map((v) => ({ value: v, label: AZURE_VOICE_W[v] || v })), onChange: (v) => { d.azureVoice = v; R(); } }),
+      // the files themselves: how many lines have one, the month's characters, and one button that makes the rest in batches
+      h('div', { class: 'sel-ro', 'data-sel-voice': st.voiceStats ? 'stats' : 'none' },
+        h('div', { class: 't-small sub' }, 'أصوات السطور'),
+        h('div', { class: 't-small' }, st.voiceStats
+          ? 'في صوت لـ ' + Number(st.voiceStats.done || 0) + ' سطر · الشهر ده ' + Number(st.voiceStats.chars_used || 0) + ' حرف' + (st.voiceStats.cap != null ? ' من ' + Number(st.voiceStats.cap) : '')
+          : (!d.azure ? 'شغّل الصوت المدفوع الأول — الأصوات بتتعمل مرة لكل سطر' : st.voiceAsked ? 'الحالة مش ظاهرة دلوقتي' : 'بنقرا الحالة…')),
+        st.voice && st.voice.busy ? h('div', { class: 't-small help', 'data-sel-voice-run': 'busy' }, 'بنجهّز… اتعمل ' + st.voice.gen + ' · اتخطّى ' + st.voice.skipped + ' · فشل ' + st.voice.failed) : null,
+        st.voice && !st.voice.busy && (st.voice.gen || st.voice.err) ? h('div', { class: 't-small help', 'data-sel-voice-run': st.voice.err || 'done' }, st.voice.err ? (VOICE_ERR[st.voice.err] || st.voice.err) : ('خلص: ' + st.voice.gen + ' صوت جديد · ' + st.voice.skipped + ' كان موجود')) : null),
+      st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: st.voice && st.voice.busy ? 'بنولّد…' : 'ولّد أصوات السطور', disabled: !!(st.voice && st.voice.busy), attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
       null, { th: false, cols: false });
     return [onCard, welcome, offer, more, voice, st.may ? saveBar(RUN_KEYS, saveRun) : null];
   }

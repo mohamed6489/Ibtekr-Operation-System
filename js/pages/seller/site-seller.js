@@ -93,12 +93,31 @@
 
   let info = null, pick = null, host = null, root = null, open = false;
   const voice = () => { const sy = window.speechSynthesis; if (!sy || !info || !info.say.voice) return null; const v = sy.getVoices().find((x) => (x.lang || '').toLowerCase().startsWith(LANG)); return v || null; };
-  function speak(text) {
+  // the line's own file when the seller's page has made one for these exact words (Safwat 27 Dec — brief-azure-voice.md §3: made on the
+  // server once, served as a link); anything else — no file, a dead link, a browser that refuses it — is the browser's own voice as before
+  let audio = null;
+  function talk(on) { const ic = root && root.querySelector('.ic'); if (ic) ic.classList.toggle('talk', !!on); }
+  function speakBrowser(text) {
     const sy = window.speechSynthesis, v = voice(); if (!sy || !v) return;
     sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = info.say.rate; u.pitch = info.say.pitch;
-    const ic = root.querySelector('.ic'); ic.classList.add('talk'); u.onend = u.onerror = () => ic.classList.remove('talk'); sy.speak(u);
+    talk(true); u.onend = u.onerror = () => talk(false); sy.speak(u);
   }
-  const hush = () => { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } const ic = root && root.querySelector('.ic'); if (ic) ic.classList.remove('talk'); };
+  function playFile(url, text) {
+    try {
+      const a = new Audio(url); a.preload = 'auto'; audio = a;
+      const back = () => { if (audio === a) audio = null; talk(false); if (text) speakBrowser(text); };
+      a.onended = () => { if (audio === a) audio = null; talk(false); };
+      a.onerror = back;
+      talk(true);
+      const r = a.play(); if (r && typeof r.catch === 'function') r.catch(back);
+      return true;
+    } catch (e) { audio = null; return false; }
+  }
+  function speak(text) {
+    if (info && info.voice && playFile(String(info.voice), text)) return;
+    speakBrowser(text);
+  }
+  const hush = () => { try { if (audio) { audio.pause(); audio = null; } } catch (e) { /* no file */ } try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } talk(false); };
   const words = () => [pick && pick.line, pick && pick.offer, info.line, S.modeLine(info, LANG)].filter(Boolean).join(' ');
 
   function bubble() {

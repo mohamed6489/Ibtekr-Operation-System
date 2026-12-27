@@ -18,7 +18,7 @@
   const RUN_KEYS = ['welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
   const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>';
   const st = { tab: 'run', raw: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
-    voiceStats: null, voiceAsked: false, voice: null };
+    voiceStats: null, voiceAsked: false, voice: null, voiceLines: null, voiceKey: '', wordsBusy: '' };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const R = () => { if (window.IBPages.current === 'seller') window.IBPages.render('seller'); };
 
@@ -144,6 +144,92 @@
     K.toast(st.voice.err ? VOICE_ERR[st.voice.err] || ('وقفت: ' + st.voice.err) : 'اتعمل ' + st.voice.gen + ' صوت للسطور', st.voice.err ? 'error' : 'success');
     voiceStats();
   }
+  // ---- a line's own audio, beside it in «كلام المنتجات» (Safwat 27 Dec): the file's state for the exact words on screen, «اسمع» for
+  // the one that has it, «ولّد الصوت» for the one that has none (or whose words changed), and the same for the English line.
+  const vKey = (id, lang) => id + ':' + lang;
+  const voiceRowsOf = (list) => {
+    const out = [];
+    for (const x of list) {
+      if (x.kind !== 'kept' || !x.row) continue; // only the team's own words are voiced (the auto line changes with the data)
+      if (x.row.ar) out.push({ id: x.rec.id, lang: 'ar', text: String(x.row.ar) });
+      if (x.row.en) out.push({ id: x.rec.id, lang: 'en', text: String(x.row.en) });
+    }
+    return out.slice(0, 100);
+  };
+  async function loadVoice(list) {
+    const cl = fnClient(); if (!cl) return;
+    const rows = voiceRowsOf(list);
+    st.voiceKey = rows.map((r) => r.id + r.lang).join(',');
+    if (!rows.length) { st.voiceLines = new Map(); R(); return; }
+    try {
+      const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'state', rows } });
+      if (error || !data || !Array.isArray(data.rows)) { st.voiceLines = st.voiceLines || new Map(); R(); return; }
+      const m = new Map();
+      for (const r of data.rows) m.set(vKey(Number(r.id), String(r.lang)), { state: String(r.state || 'none'), url: r.url ? String(r.url) : null });
+      st.voiceLines = m; R();
+    } catch (e) { st.voiceLines = st.voiceLines || new Map(); R(); }
+  }
+  let audioNow = null;
+  const playVoice = (url) => {
+    try {
+      if (audioNow) { audioNow.pause(); audioNow = null; }
+      const a = new Audio(url); audioNow = a;
+      a.onended = () => { if (audioNow === a) audioNow = null; };
+      a.play().catch(() => { if (audioNow === a) audioNow = null; });
+    } catch (e) { K.toast('المتصفح ماعرفش يشغّل الصوت ده', 'error'); }
+  };
+  async function voiceOne(x, lang) {
+    const cl = fnClient(); if (!cl) return;
+    const k = vKey(x.rec.id, lang);
+    if (!st.voiceLines) st.voiceLines = new Map();
+    const had = st.voiceLines.get(k) || null;
+    st.voiceLines.set(k, { state: 'busy', url: had ? had.url : null });
+    R();
+    let r = null;
+    try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'gen', only: [{ id: x.rec.id, lang }], limit: 1 } }); r = error ? { error: 'failed' } : (data || {}); }
+    catch (e) { r = { error: 'network' }; }
+    if (r.error) K.toast(VOICE_ERR[r.error] || ('وقفت: ' + r.error), 'error');
+    else if (r.generated) K.toast('الصوت اتعمل', 'success');
+    else K.toast(r.skipped ? 'السطر زي ما هو — الصوت موجود' : 'مفيش جديد', 'success');
+    try {
+      const { data } = await cl.functions.invoke('seller-voice', { body: { action: 'state', rows: [{ id: x.rec.id, lang, text: String(x.row[lang] || '') }] } });
+      const one = data && Array.isArray(data.rows) ? data.rows[0] : null;
+      if (one) st.voiceLines.set(k, { state: String(one.state || 'none'), url: one.url ? String(one.url) : null });
+    } catch (e) { /* the chip keeps what it had */ }
+    R(); voiceStats();
+  }
+  const VOICE_ST = { ok: ['success', 'صوت ✓'], stale: ['orange', 'الصوت قديم'], none: ['neutral', 'مفيش صوت'], off: ['neutral', 'الصوت مقفول'], busy: ['neutral', 'بنولّد…'] };
+  // the two actions of a line, for each language: «جدّد الكلام» (a model draft, the AI cap) and the voice (its file, the characters cap).
+  // The words draft opens the form with it filled — he reads it, edits it, saves it: nothing is written behind his back.
+  async function regenWords(x, lang) {
+    const cl = fnClient(); if (!cl) return;
+    st.wordsBusy = vKey(x.rec.id, lang); R();
+    let r = null;
+    try {
+      const { data, error } = await cl.functions.invoke('ai-content', { body: { action: 'seller_line', lang, name: x.rec.nameAr || x.rec.nameEn || '', facts: x.facts } });
+      r = error ? { error: 'failed' } : (data || {});
+    } catch (e) { r = { error: 'network' }; }
+    st.wordsBusy = ''; R();
+    if (r.error) { K.toast(r.error === 'busy' ? 'الموديل مشغول — جرّب بعد شوية' : 'ماعرفناش نكتب السطر — جرّب تاني', 'error'); return; }
+    const said = String(r.line || '');
+    if (!said) { K.toast('الموديل مارجّعش سطر — جرّب تاني', 'error'); return; }
+    lineForm(x, { [lang]: said });
+  }
+  function lineActions(x) {
+    return h('div', { class: 'sel-voice' }, ...[['ar', 'عربي'], ['en', 'إنجليزي']].map(([lang, label]) => {
+      const text = x.row ? String(x.row[lang] || '') : '';
+      const v = text && st.voiceLines ? st.voiceLines.get(vKey(x.rec.id, lang)) : null;
+      const state = !text ? 'none' : v ? v.state : 'none';
+      const t = !text ? ['neutral', 'مفيش صوت'] : (VOICE_ST[state] || VOICE_ST.none);
+      const busy = st.wordsBusy === vKey(x.rec.id, lang);
+      return h('span', { class: 'sel-voice-b', 'data-sel-voice-b': vKey(x.rec.id, lang) + ':' + state },
+        K.Tag(t[0], label + ': ' + t[1]),
+        state === 'ok' && v && v.url ? Button({ size: 'sm', type: 'text', icon: 'play', label: 'اسمع', attrs: { 'data-sel-voice-play': vKey(x.rec.id, lang) }, onClick: () => playVoice(v.url) }) : null,
+        st.may && text && (state === 'none' || state === 'stale') ? Button({ size: 'sm', type: 'text', label: 'ولّد الصوت', attrs: { 'data-sel-voice-one': vKey(x.rec.id, lang) }, onClick: () => voiceOne(x, lang) }) : null,
+        st.may ? Button({ size: 'sm', type: 'text', label: busy ? 'بيكتب…' : 'جدّد الكلام', disabled: busy, attrs: { 'data-sel-words': vKey(x.rec.id, lang) }, onClick: () => regenWords(x, lang) }) : null);
+    }));
+  }
+
   function speak(line, lang) {
     const S = window.speechSynthesis; if (!S || !window.SpeechSynthesisUtterance) { K.toast('المتصفح ده مالوش صوت — جرّب من متصفح تاني.', 'error'); return; }
     S.cancel(); const u = new window.SpeechSynthesisUtterance(line); u.lang = lang === 'en' ? 'en-US' : 'ar-EG'; u.rate = st.draft.rate; u.pitch = st.draft.pitch;
@@ -301,16 +387,17 @@
       return { rec, row, facts: f, said: now.text, kind: now.stale ? 'review' : row ? 'kept' : 'auto' }; });
   }
   const FROM = { instinct: 'إنستينكت', manual: 'الفريق', auto: 'تلقائي' };
-  function lineForm(it) {
+  function lineForm(it, pre) {
     const auto = { ar: SL().autoLine(it.facts, 'ar'), en: SL().autoLine(it.facts, 'en') };
-    const m = K.form({ title: it.rec.nameAr || it.rec.nameEn || ('منتج #' + it.rec.id), values: { ar: (it.row && it.row.ar) || '', en: (it.row && it.row.en) || '' }, wide: true,
-      note: () => h('div', { class: 'stack' }, it.kind === 'review' ? U.InlineNote({ kind: 'warning', children: 'بيانات المنتج (مقاس · لون · خامة · براند · ستايل · الأكثر مبيعًا) اتغيّرت من ساعة ما الكلام ده اتكتب — فالبائع بيقول التلقائي لحد ما تراجعه وتحفظ.' }) : null,
+    const m = K.form({ title: it.rec.nameAr || it.rec.nameEn || ('منتج #' + it.rec.id), values: { ar: (pre && pre.ar) || (it.row && it.row.ar) || '', en: (pre && pre.en) || (it.row && it.row.en) || '' }, wide: true,
+      note: () => h('div', { class: 'stack' }, pre ? U.InlineNote({ children: 'مسودة من الموديل — اقراها وعدّلها زي ما تحب، وهي ماتحفظش غير لما تدوس «حفظ».' }) : null,
+        it.kind === 'review' ? U.InlineNote({ kind: 'warning', children: 'بيانات المنتج (مقاس · لون · خامة · براند · ستايل · الأكثر مبيعًا) اتغيّرت من ساعة ما الكلام ده اتكتب — فالبائع بيقول التلقائي لحد ما تراجعه وتحفظ.' }) : null,
         h('div', { class: 'sel-ro' }, h('div', { class: 't-small sub' }, 'التلقائي من بيانات المنتج:'), words(auto.ar))),
       fields: (f, errs, set) => [K.field.area('ar', 'الكلام بالعربي', f, errs, set, { maxlength: 600, rows: 3, help: 'جملتين بالمصري عن القطعة من بياناتها — من غير «أفضل» ولا أسعار ولا وعود. الضمان في الترحيب مش هنا.' }),
         K.field.area('en', 'بالإنجليزي (اختياري)', f, errs, set, { maxlength: 600, rows: 3 })],
       validate: (f) => { const e = K.req(f, ['ar'], { ar: 'اكتب الكلام بالعربي — أو «رجّع التلقائي»' }); if (/[<>]/.test(f.ar + f.en)) e.ar = 'من غير < >'; return e; },
-      extraFooter: () => (it.row ? Button({ label: 'رجّع التلقائي', attrs: { 'data-sel-line-auto': '' }, onClick: async () => { const x = await L().remove(it.rec.id); if (!x.ok) { K.toast(x.message, 'error'); return; } st.lines.delete(it.rec.id); m.close(); K.toast('البائع هيقول التلقائي على المنتج ده', 'success'); R(); } }) : null),
-      submit: (f) => { L().save(it.rec.id, { ar: f.ar, en: f.en }, it.facts).then(async (x) => { if (!x.ok) { K.toast(x.message, 'error'); return; } const r = await L().get(it.rec.id, true); if (r.ok && r.row) st.lines.set(it.rec.id, r.row); K.toast('اتحفظ — هيتقال على صفحة المنتج', 'success'); R(); }); } });
+      extraFooter: () => (it.row ? Button({ label: 'رجّع التلقائي', attrs: { 'data-sel-line-auto': '' }, onClick: async () => { const x = await L().remove(it.rec.id); if (!x.ok) { K.toast(x.message, 'error'); return; } st.lines.delete(it.rec.id); st.voiceLines = null; st.voiceKey = ''; m.close(); K.toast('البائع هيقول التلقائي على المنتج ده', 'success'); R(); } }) : null),
+      submit: (f) => { L().save(it.rec.id, { ar: f.ar, en: f.en }, it.facts).then(async (x) => { if (!x.ok) { K.toast(x.message, 'error'); return; } const r = await L().get(it.rec.id, true); if (r.ok && r.row) st.lines.set(it.rec.id, r.row); st.voiceLines = null; st.voiceKey = ''; K.toast('اتحفظ — هيتقال على صفحة المنتج', 'success'); R(); }); } });
   }
   // Instinct's file (the array of { id, ar, en, … } or the map { id: { ar, en } }) → a report, then the write
   function rowsOfFile(json) {
@@ -353,10 +440,13 @@
     const q = K.foldAr ? K.foldAr(st.q.trim()) : st.q.trim();
     const shown = all.filter((x) => (st.lf === 'all' || x.kind === st.lf) && (!q || (K.foldAr ? K.foldAr : (s) => s)([x.rec.nameAr, x.rec.nameEn, x.rec.sku, String(x.rec.id)].join(' ')).includes(q)))
       .sort((a, b) => (a.kind === 'review' ? 0 : 1) - (b.kind === 'review' ? 0 : 1) || b.rec.id - a.rec.id);
+    const wantVoice = voiceRowsOf(shown.slice(0, st.shown)).map((r) => r.id + r.lang).join(',');
+    if (st.voiceKey !== wantVoice) setTimeout(() => loadVoice(shown.slice(0, st.shown)), 0);
     const cards = h('div', { class: 'cards' }, K.Stat('المنتجات المنشورة', K.n0(all.length)), K.Stat('عليها كلام محفوظ', K.n0(c.kept)), K.Stat('محتاج مراجعة', K.n0(c.review)), K.Stat('بيتقال التلقائي', K.n0(c.auto)));
     const tag = (x) => (x.kind === 'review' ? K.Tag('orange', 'محتاج مراجعة') : x.kind === 'kept' ? K.Tag('success', FROM[x.row.source] || 'محفوظ') : K.Tag('neutral', 'تلقائي'));
     const rows = shown.slice(0, st.shown).map((x) => [h('div', { class: 'sel-prod' }, h('b', null, x.rec.nameAr || x.rec.nameEn || '—'), h('span', { class: 't-small sub', dir: 'ltr' }, x.rec.sku || ('#' + x.rec.id))),
-      h('span', { class: 't-small sel-said' }, x.said), tag(x), st.may ? Button({ size: 'sm', label: x.kind === 'review' ? 'راجع' : 'تعديل', attrs: { 'data-sel-line': String(x.rec.id) }, onClick: () => lineForm(x) }) : '']);
+      h('div', { class: 'sel-say' }, h('span', { class: 't-small sel-said' }, x.said),
+        x.row && x.row.en ? h('span', { class: 't-small sel-said-en', dir: 'ltr' }, x.row.en) : null, lineActions(x)), tag(x), st.may ? Button({ size: 'sm', label: x.kind === 'review' ? 'راجع' : 'تعديل', attrs: { 'data-sel-line': String(x.rec.id) }, onClick: () => lineForm(x) }) : '']);
     const tabs = K.SubTabs({ label: 'كلام المنتجات', active: st.lf, onChange: (id) => { st.lf = id; st.shown = 50; R(); },
       items: [{ id: 'review', label: 'محتاج مراجعة', count: c.review }, { id: 'all', label: 'كله', count: all.length }, { id: 'auto', label: 'من غير كلام', count: c.auto }] });
     const pickFile = () => { const inp = h('input', { type: 'file', accept: '.json,application/json', class: 'sr-file', onChange: () => { if (inp.files[0]) importFile(inp.files[0]); inp.remove(); } }); document.body.append(inp); inp.click(); };
@@ -366,6 +456,7 @@
       shown.length ? U.Table({ cls: 'dt', caption: 'كلام كل منتج', headers: ['المنتج', 'اللي بيتقال دلوقتي', 'الحالة', ''], rows }) : K.Empty('مفيش منتجات هنا', st.q ? 'جرّب كلمة تانية.' : 'كل المنتجات كلامها مظبوط.'),
       shown.length > st.shown ? Button({ label: 'وريني كمان (' + K.n0(shown.length - st.shown) + ')', attrs: { 'data-sel-more': '' }, onClick: () => { st.shown += 50; R(); } }) : null];
     return [cards, U.InlineNote({ children: 'كل منتج منشور البائع بيقول عنه جملة: المكتوب لو بيانات المنتج زي ما هي، وإلا التلقائي من البيانات. السعر و«الأكثر مبيعًا» والمخزون بيتقروا وقت العرض — مش جوه الكلام.' }),
+      U.InlineNote({ children: '«جدّد الكلام» نداء موديل — بيتحسب على سقف الـ AI الشهري زي أي كتابة، وبيفتح مسودة تراجعها قبل الحفظ. «ولّد الصوت» بيعمل ملف الصوت للسطر (سقفه بالحروف في تاب «التشغيل والترحيب»). السطر اللي الكلام فيه اتغيّر بيبان «الصوت قديم» لحد ما يتولّد تاني.' }),
       noTq(K.TableSection({ title: 'كلام كل منتج', actions: acts, body, noun: ['منتج', 'المنتجات'], count: [Math.min(shown.length, st.shown), all.length] }))];
   }
 

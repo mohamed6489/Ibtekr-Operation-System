@@ -69,7 +69,7 @@ const prodOf = (key) => {
     rows: { ...rows,
       areas: p.areas.map((a, i) => ({ id: key + '-' + a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: a.price || 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, page_key: a.page ?? null, question: a.question ?? null })),
       templates: mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })) },
-    shape: { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields, layout: p.layout, opts: p.opts, mug: p.mug, letters: p.letters, name_buttons: p.it, threads: p.threads, card: p.card },
+    shape: { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields, layout: p.layout, opts: p.opts, mug: p.mug, draw: p.draw, letters: p.letters, name_buttons: p.it, threads: p.threads, card: p.card },
   };
 };
 const openProduct = async (page, key, opts = {}) => {
@@ -1956,20 +1956,27 @@ test('P5: the mug is shown round with a flat way out, and an engraved cup is sho
     expect(errors, `${w}`).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
-  // a cup that is engraved: a real template on it first, then the design sits on the product's picture, dark where it is cut in
+  // a cup that is engraved: a real template on it first, and the etching reads on the cup itself — a glass the page draws, with the
+  // design's marks made white and frosted over it (his review of 11:10 PM: «show me the same thing on a cup», not on a notebook)
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    // the notebook: one engraved face, so the design that lands on it is the one the preview shows
-    const { errors: e2 } = await openProduct(page, 'nb', { lang: 'ar' });
+    const { errors: e2 } = await openProduct(page, 'glass', { lang: 'ar' });
     await page.locator('.tabs [data-tab=tpl]').click();
     const first = page.locator('.panel .grid button, .panel .tpl button, .panel button').first();
     await first.click();
     await page.waitForTimeout(1500);
     await page.getByRole('button', { name: /عاين/ }).first().click();
-    const engraved = page.locator('.pv .shot .engraved');
+    const engraved = page.locator('.pv .shot .engraved.oncup');
     await expect(engraved).toBeVisible();
-    // the design is on it: the face carries a drawing, not an empty sheet
-    await expect(engraved.locator('.roundface svg').first()).toBeVisible();
+    // the cup is drawn, and the design is etched into its face: a drawing on the glass, not an empty sheet
+    await expect(engraved.locator('svg.cupart')).toBeVisible();
+    const frost = engraved.locator('.cupart .frost svg').first();
+    await expect(frost).toBeVisible();
+    const box = await frost.boundingBox();
+    expect(box && box.width > 40 && box.height > 20, 'the etching has room on the cup').toBe(true);
+    // and it is the design: the etched drawing is not blank where the template put its marks
+    const inked = await frost.evaluate((n) => n.querySelectorAll('path, rect, text, circle, ellipse, image').length);
+    expect(inked, 'the etching carries the drawing').toBeGreaterThan(0);
     await page.screenshot({ path: `${dir}/cup-engrave-${w}.png` });
     expect(e2, `${w}`).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

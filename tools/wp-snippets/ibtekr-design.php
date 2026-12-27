@@ -271,23 +271,47 @@ add_action(
 		if ( 200 !== $res['code'] ) {
 			ibtekr_design_back( ibtekr_design_t( 'لينك الإضافة للسلة بيشتغل مرة واحدة. ارجع لتصميمك ودوس «أضف للسلة» تاني.', 'That add-to-cart link works once. Go back to your design and press “Add to cart” again.' ), 'error', $here );
 		}
-		$design    = isset( $res['data']['design'] ) ? (string) $res['data']['design'] : '';
-		$no        = isset( $res['data']['no'] ) ? absint( $res['data']['no'] ) : 0;
-		$product   = isset( $res['data']['product'] ) ? wc_get_product( absint( $res['data']['product'] ) ) : null;
-		$variation = isset( $res['data']['variation'] ) ? wc_get_product( absint( $res['data']['variation'] ) ) : null;
-		if ( '' === $design || ! $product || ! $product->is_purchasable() || ( $variation && $variation->get_parent_id() !== $product->get_id() ) || ( $product->is_type( 'variable' ) && ! $variation ) ) {
-			ibtekr_design_back( ibtekr_design_t( 'المنتج ده مش متاح دلوقتي بالاختيارات دي.', 'This product is not available with these options right now.' ), 'error', $here );
+		// كل متغير سطر في السلة (P5): السيرفر بيرجّع سطور التصميم، وكل واحد بيتضاف لوحده بتصميمه ورقمه. لو السطر في السلة أصلًا
+		// بيتخطى، فضغطة تانية على «أضف للسلة» مابتضيفش نسخة تانية.
+		$lines = isset( $res['data']['lines'] ) && is_array( $res['data']['lines'] ) ? $res['data']['lines'] : array();
+		if ( ! $lines ) {
+			$lines = array( array( 'design' => isset( $res['data']['design'] ) ? $res['data']['design'] : '', 'no' => isset( $res['data']['no'] ) ? $res['data']['no'] : 0, 'product' => isset( $res['data']['product'] ) ? $res['data']['product'] : 0, 'variation' => isset( $res['data']['variation'] ) ? $res['data']['variation'] : 0 ) );
 		}
-		foreach ( WC()->cart->get_cart() as $line ) {
-			if ( isset( $line['ibtekr_design']['id'] ) && $line['ibtekr_design']['id'] === $design ) {
-				ibtekr_design_back( '', '', wc_get_cart_url() ); // التصميم ده في السلة أصلًا
+		$added  = 0;
+		$inCart = 0;
+		foreach ( $lines as $line ) {
+			$design    = isset( $line['design'] ) ? (string) $line['design'] : '';
+			$no        = isset( $line['no'] ) ? absint( $line['no'] ) : 0;
+			$product   = isset( $line['product'] ) ? wc_get_product( absint( $line['product'] ) ) : null;
+			$variation = isset( $line['variation'] ) ? wc_get_product( absint( $line['variation'] ) ) : null;
+			if ( '' === $design || ! $product || ! $product->is_purchasable() || ( $variation && $variation->get_parent_id() !== $product->get_id() ) || ( $product->is_type( 'variable' ) && ! $variation ) ) {
+				continue;
+			}
+			$there = false;
+			foreach ( WC()->cart->get_cart() as $cartLine ) {
+				if ( isset( $cartLine['ibtekr_design']['id'] ) && $cartLine['ibtekr_design']['id'] === $design ) {
+					$there = true;
+				}
+			}
+			if ( $there ) {
+				$inCart++;
+				continue;
+			}
+			$key = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no ) ) );
+			if ( $key ) {
+				$added++;
 			}
 		}
-		$key = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no ) ) );
-		if ( ! $key ) {
-			ibtekr_design_back( '', '', $here ); // ووكومرس نفسه كاتب السبب (خلص من المخزون مثلًا)
+		if ( ! $added && ! $inCart ) {
+			ibtekr_design_back( ibtekr_design_t( 'المنتج ده مش متاح دلوقتي بالاختيارات دي.', 'This product is not available with these options right now.' ), 'error', $here );
 		}
-		ibtekr_design_back( ibtekr_design_t( 'تصميمك اتضاف للسلة.', 'Your design is in the cart.' ), 'success', wc_get_cart_url() );
+		if ( ! $added ) {
+			ibtekr_design_back( '', '', wc_get_cart_url() ); // التصميم (أو سطوره) في السلة أصلًا
+		}
+		$said = $added > 1
+			? ibtekr_design_t( 'تصميمك اتضاف للسلة: كل اختيار سطر لوحده.', 'Your design is in the cart: each choice is a line of its own.' )
+			: ibtekr_design_t( 'تصميمك اتضاف للسلة.', 'Your design is in the cart.' );
+		ibtekr_design_back( $said, 'success', wc_get_cart_url() );
 	},
 	15
 );

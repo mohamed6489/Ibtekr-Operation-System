@@ -100,12 +100,12 @@ Deno.test('design: it opens with its id and its token together, never with one o
   const a = (await page({ action: 'start', product: EN, lang: 'en' })).body, b = (await page({ action: 'start', product: EN, lang: 'ar' })).body;
   // phase 2 adds what the editor needs to open the design: its print area, its document, the version it saves against, its photos
   // the load carries the page's own configuration with it (REVIEW: the load speed), so the page does not ask for it again
+  // `load` no longer builds the configuration (review of p3-fix1, point 17): the page asks for it once, next to the load
   const first = (await page({ action: 'load', id: a.id, token: a.token })).body;
-  const { config: firstConfig, ...rest } = first;
-  assertEquals(rest, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
+  assertEquals(first, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
     area: null, areas: [], group: null, version: 0, doc: null, photos: {},
     product: { name: 'Magic mug', price: 250, image: 'https://shop.test/wp-content/uploads/mug.webp', url: 'https://shop.test/product/magic-mug/' } });
-  assertEquals(Object.keys(firstConfig).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'shape', 'templates', 'turnstile']);
+  assertEquals(Object.keys((await page({ action: 'config', product: EN, lang: 'en' })).body).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'shape', 'templates', 'turnstile']);
   const ar = (await page({ action: 'load', id: b.id, token: b.token })).body.product;
   assertEquals([ar.name, ar.image, ar.url], ['المج السحري', 'https://shop.test/wp-content/uploads/mug.webp', 'https://shop.test/ar/product/magic-mug/']);
   const gone = { status: 404, body: { error: 'design' }, cors: PAGE };
@@ -123,7 +123,9 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   const n = linkOf(url)!;
   assertFalse(n === d.token);
   assertFalse(JSON.stringify(db.writes()).includes(n), 'its print only');
-  assertEquals((await store({ action: 'cart_take', token: n })).body, { design: d.id, no: 1001, lang: 'ar', product: AR, variation: 555 });
+  // one line for a design made once, and the same line in `lines` (P5: the site adds a cart line per entry)
+  assertEquals((await store({ action: 'cart_take', token: n })).body, { design: d.id, no: 1001, lang: 'ar', product: AR, variation: 555,
+    lines: [{ design: d.id, no: 1001, lang: 'ar', product: AR, variation: 555 }] });
   assertEquals(db.row('designs', d.id).status, 'in_cart');
   assertEquals((await store({ action: 'cart_take', token: n })).body, { error: 'link' }, 'once');
   // the customer goes back and adds again: a new number, the old state stays

@@ -51,7 +51,7 @@ const COLUMNS: Record<string, string[]> = {
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
     'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout'], // 0904 (the shapes) + 0906 + 0907 + 0908
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
-    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group'], // 0900 (the editor) + 0904
+    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines'], // 0900 (the editor) + 0904 + 0909
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question'], // 0900 + 0904 + 0905
   design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0901: the seed's own order
@@ -193,7 +193,7 @@ const COLUMNS: Record<string, string[]> = {
 };
 const DEFAULTS: Record<string, Row> = {
   portal_requests: { status: 'pending', details: {} }, // 0287
-  design_products: { shape: 'full', active: false, print: 'print', tools: [], copy: false, multi: false, fields: [] }, designs: { status: 'draft', lang: 'ar', no: 1001, doc_version: 0, notes: [] }, design_assets: { kind: 'original' }, design_fonts: { active: true, weight: 400, position: 0, is_default: false }, design_occasions: { active: true, position: 0 }, design_templates: { archived: false, pinned: false, used_count: 0, elements: [], occasions: [] }, design_product_templates: { active: true }, design_areas: { side: 'front', clip: 'rect', locked: false, extra_price: 0, position: 0, page_key: null, question: null }, // 0310 (the real number is a sequence from 1001)
+  design_products: { shape: 'full', active: false, print: 'print', tools: [], copy: false, multi: false, fields: [] }, designs: { status: 'draft', lang: 'ar', no: 1001, doc_version: 0, notes: [], lines: [] }, design_assets: { kind: 'original' }, design_fonts: { active: true, weight: 400, position: 0, is_default: false }, design_occasions: { active: true, position: 0 }, design_templates: { archived: false, pinned: false, used_count: 0, elements: [], occasions: [] }, design_product_templates: { active: true }, design_areas: { side: 'front', clip: 'rect', locked: false, extra_price: 0, position: 0, page_key: null, question: null }, // 0310 (the real number is a sequence from 1001)
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
   orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },

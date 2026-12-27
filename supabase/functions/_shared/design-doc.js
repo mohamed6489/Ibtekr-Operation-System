@@ -14,6 +14,14 @@ export const MAX_AREAS = 40;
 export const MAX_VARIANTS = 6;
 /** More variants than the page offers: the save is refused with its own error, never quietly cut down to six — a variant the
  *  customer made must never disappear without anyone knowing. */
+/** The cart's own lines (P5): one document per variant of a design that is made several times at once, so each one is a line of its
+ *  own with its own choices, its own number and its own price. A design with one variant is one line and no split; anything that is
+ *  not a v3 document is left to the caller's own single line. */
+export function cartLines(doc) {
+  const variants = isObj(doc) && Number(doc.v) === 3 && Array.isArray(doc.variants) ? doc.variants.filter(isObj) : [];
+  if (variants.length < 2) return null;
+  return variants.map((v) => ({ v: 3, active: v.id, variants: [v] }));
+}
 export const variantsOver = (input) => isObj(input) && Number(input.v) === 3 && Array.isArray(input.variants) && input.variants.length > MAX_VARIANTS;
 export const MAX_PHOTOS = 8;
 export const MAX_TEXT_OBJS = 20;

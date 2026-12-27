@@ -85,7 +85,8 @@ test('the page’s configuration is a list of names: no token, no customer, no p
     occasions: [{ slug: 'birthday', name_ar: 'عيد ميلاد', name_en: 'Birthday' }],
     limits: { photos: 8, maxBytes: 20971520 },
   });
-  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect' });
+  // 0904: the page is also told which choice opens an area, and which template it starts on (P3)
+  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect', opt: null, optValue: null, first: null });
   assert.equal(out.fonts[0].def, true);
   assert.equal(out.templates[0].art, '<rect/>');
   assert.equal(JSON.stringify(out).includes('token'), false);

@@ -369,7 +369,11 @@ export function mount(host, o) {
   }
 
   // ---------------------------------------------------------------- the tabs
-  const TAB_KEYS = ['tpl', 'photo', 'text', 'bg', 'layers'];
+  // the tabs this product has (PLAN section 3): a board that is engraved has no photos and no background, a puzzle has nothing but
+  // photos — and it is the product's own row that says so, never its name. «الطبقات» is every product's.
+  const allowedTabs = new Set((config.shape && config.shape.tools) || ['tpl', 'photo', 'text', 'bg']);
+  const TAB_KEYS = ['tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => k === 'layers' || allowedTabs.has(k));
+  if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
   const TAB_ICON = { tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
   function drawTabs() {
     tabs.replaceChildren(...TAB_KEYS.map((k) => {
@@ -541,7 +545,11 @@ export function mount(host, o) {
     })));
     body.append(fontRow);
     body.append(sizeGroup(sel));
-    body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }), colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
+    const ink = config.shape && config.shape.ink;
+    body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }),
+      // engraving is one burnt colour on the whole product: the customer is not offered a palette the maker cannot print
+      ink ? el('div', { class: 'ink' }, el('i', { style: `background:${ink}` }), el('span', { text: T('oneInk') }))
+        : colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
     // «ترتيب السطور» is the prototype's own box for words of more than one line: on a single line there is nothing to line up, and
     // the panel does not show it (REVIEW item 10)
     if (String(sel.t).includes('\n')) {

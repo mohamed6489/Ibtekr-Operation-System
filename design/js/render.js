@@ -50,8 +50,10 @@ export function shapePath(shape, w, h) {
 const CHAR_W = 0.52;
 const widthOf = (line, z) => [...String(line)].length * z * CHAR_W;
 
-function textEl(o, def) {
-  const z = n(o.z, def.z);
+// A text object's numbers, in the area's own units: what the SVG draws and what the raster draws come from here, so a word sits in
+// the same place in both. Exported because raster.js paints the same lines on a canvas.
+export function textPlan(o) {
+  const z = n(o.z);
   const lines = String(o.t ?? '').split('\n');
   const widest = Math.max(1, ...lines.map((l) => widthOf(l, z)));
   const mw = n(o.mw, 0);
@@ -61,6 +63,11 @@ function textEl(o, def) {
   const anchor = o.al === 'left' ? 'start' : o.al === 'right' ? 'end' : 'middle';
   const anchorX = o.al === 'left' ? r2(-widest * k / 2) : o.al === 'right' ? r2(widest * k / 2) : 0;
   const y0 = r2(-(lines.length - 1) * lead / 2 + size * 0.36);
+  return { lines, size, lead, anchor, anchorX, y0, widest: r2(widest * k) };
+}
+
+function textEl(o, def) {
+  const { lines, size, lead, anchor, anchorX, y0 } = textPlan(o);
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));

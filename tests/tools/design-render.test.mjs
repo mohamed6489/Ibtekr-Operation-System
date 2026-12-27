@@ -30,6 +30,8 @@ test('the same document makes the same picture — twice, and from either copy o
 
 test('the two copies are the same file, byte for byte', () => {
   assert.equal(read('design/js/render.js').compare(read('app/js/design/render.js')), 0);
+  // the raster the print file is made of is copied the same way: it is the same painter in the reviewer's browser
+  assert.equal(read('design/js/raster.js').compare(read('app/js/design/raster.js')), 0, 'design/js/raster.js and app/js/design/raster.js are one file');
 });
 
 test('it imports nothing: the print file in P7 needs the drawing and nothing of the screen', () => {

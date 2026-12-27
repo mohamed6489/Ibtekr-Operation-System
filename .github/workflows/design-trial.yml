@@ -27,14 +27,6 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: the store is the staging copy
-        run: |
-          case "$URL" in https://stage.ibtekr.club|https://stage.ibtekr.club/) echo "staging store: ok";; *) echo "STAGING_WOO_URL is not https://stage.ibtekr.club"; exit 1;; esac
-          code=$(curl -s -o /dev/null -w '%{http_code}' -u "$CK:$CS" "https://stage.ibtekr.club/wp-json/wc/v3/webhooks?per_page=1"); echo "its keys: HTTP $code"; [ "$code" = 200 ]
-        env:
-          URL: ${{ secrets.STAGING_WOO_URL }}
-          CK: ${{ secrets.STAGING_WOO_CK }}
-          CS: ${{ secrets.STAGING_WOO_CS }}
       - name: migrations
         run: node tools/design-trial/db.mjs migrate
         env:
@@ -68,3 +60,11 @@ jobs:
           git commit -qam "design page: the trial copy (temporary Supabase branch)"
           git subtree split --prefix=design -b deploy-design-tmp
           git push --force origin deploy-design-tmp:deploy-design
+      - name: the staging store answers its keys
+        run: |
+          case "$URL" in https://stage.ibtekr.club|https://stage.ibtekr.club/) echo "staging store: ok";; *) echo "STAGING_WOO_URL is not https://stage.ibtekr.club"; exit 1;; esac
+          code=$(curl -s -o /dev/null -w '%{http_code}' -u "$CK:$CS" "https://stage.ibtekr.club/wp-json/wc/v3/webhooks?per_page=1"); echo "its keys: HTTP $code"; [ "$code" = 200 ]
+        env:
+          URL: ${{ secrets.STAGING_WOO_URL }}
+          CK: ${{ secrets.STAGING_WOO_CK }}
+          CS: ${{ secrets.STAGING_WOO_CS }}

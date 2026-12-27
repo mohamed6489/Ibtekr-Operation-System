@@ -197,6 +197,8 @@ function cleanV3(input, ctx, byId) {
   if (!variants.length) return null;
   const active = variants.some((v) => v.id === input.active) ? input.active : variants[0].id;
   const doc = { v: 3, active, variants };
+  // the album's pages opened once and stay open (P3-fix1, point 2): the fact rides with the document
+  if (input.gate === true) doc.gate = true;
   return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
 }
 

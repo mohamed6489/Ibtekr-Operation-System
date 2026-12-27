@@ -750,7 +750,7 @@ test('P3: an album keeps its pages shut until its photos are in, and opens on th
   await expect(page.locator('.gate')).toBeHidden();
   await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('.areas button[data-area]')).toHaveCount(11);
-  await expect(page.locator('.areas .mv button')).toHaveCount(2);
+  await expect(page.locator('.areas .mv button')).toHaveCount(3); // earlier, later, and «رتّب الصفحات»
 });
 
 // ---------------------------------------------------------------- P3: all six board-backed shapes, opened from rows alone
@@ -802,16 +802,17 @@ test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة ت
   const body = (id, doc) => ({ no: 1050, status: 'draft', locked: false, lang: 'ar', variation: null, group: 'g-1', area: areas[0], areas, version: doc ? 1 : 0, doc, photos: {}, product: { name: 'تيشيرت', price: 420, image: null, url: STORE + '/product/tee/' } });
   const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape, group: 'g-1', answer: { load: () => [200, body('00000000-0000-4000-8000-000000000101', null)] } });
   await page.goto(PAGE + '?product=16&lang=ar');
-  // the bar is the product's own choices, named in the customer's language
-  await expect(page.locator('.vars')).toBeVisible();
-  // the rows are the product's own fields, in its own order, each with the number of choices it offers
-  await expect(page.locator('.vars .row b')).toHaveText(tee.fields.map((f) => f.ar));
-  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
+  // the choices are the product's own rows, in the «المنتج» tab (P3-fix1, point 10) — not a strip over the board
+  await expect(page.locator('.tabs [data-tab=item]')).toBeVisible();
+  await page.locator('.tabs [data-tab=item]').click();
+  // the rows with a list of their own are the ones drawn as buttons; the sizes follow «لمين؟» and the back is a tick
+  await expect(page.locator('.panel .f h3')).toHaveText(tee.fields.filter((f) => (f.choices || []).length).map((f) => f.ar));
+  await expect(page.locator('.panel .f').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
   const colour = tee.fields.find((f) => f.key === 'color');
   const size = tee.fields.find((f) => f.key === 'size' && (f.choices || []).length);
   const pick = colour.choices[1].value;
-  await page.locator(`.vars button[data-opt="color"][data-value="${pick}"]`).click();
-  if (size) await page.locator(`.vars button[data-opt="size"][data-value="${size.choices[0].value}"]`).click();
+  await page.locator(`.panel button[data-opt="color"][data-value="${pick}"]`).click();
+  if (size) await page.locator(`.panel button[data-opt="size"][data-value="${size.choices[0].value}"]`).click();
   const want = size ? { color: pick, size: size.choices[0].value } : { color: pick };
   await expect.poll(() => optsOf(saves(calls).at(-1)?.doc), { timeout: 8000 }).toEqual(want);
   // «نسخة تانية»: a second variant in the same document, its own choices, and the first one still there with its work
@@ -971,5 +972,50 @@ test('P3-fix1 (point 12): each face opens on its own first template, not the fir
   await page.locator('.areas button[data-area="a2"]').click();
   await expect.poll(() => words(sheetsOf(saves(calls).at(-1)?.doc)[1]), { timeout: 8000 }).toContain('إحنا سوا');
   expect(words(sheetsOf(saves(calls).at(-1).doc)[0]), 'the first face keeps its own').toContain('كل سنة');
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1: points 1, 2 and 4 — the album, its gate, and the page order
+test('P3-fix1 (points 1, 2 and 4): «رتّب الألبوم» spreads the photos over the pages, the gate stays open, and the order is the customer’s', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.page.json');
+  const album = products.find((p) => p.key === 'album');
+  const areas = album.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const shape = { shape: album.shape, print: album.print, ink: album.ink, tools: album.tools, copy: album.copy, multi: album.multi, gate: album.gate, pages: album.pages, fields: album.fields };
+  // the album's own templates, so every page has the picture places it really has
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('album'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^album-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  // the album's own gate: twenty pictures, so the pages are open
+  const photos = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['asset-' + i, STORE + '/wp-content/uploads/mine.png']));
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape, photos });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const doc = () => saves(calls).at(-1)?.doc;
+  const placed = () => sheetsOf(doc()).reduce((n, s) => n + (s.objs || []).filter((o) => o.k === 'frame' && o.p).length, 0);
+  // the pages are open (the gate's number of photos is already there) and the pictures go onto the pages, not all on the cover
+  await expect(page.locator('.gate')).toBeHidden();
+  await expect(page.locator('.tabs [data-tab=photo]')).toBeVisible({ timeout: 15000 });
+  await page.locator('.tabs [data-tab=photo]').click();
+  await expect(page.locator('.panel')).toBeVisible();
+  await expect(page.locator('.panel .pi')).toHaveCount(20, { timeout: 15000 });
+  await expect(page.locator('.panel .btn', { hasText: 'رتّب الألبوم' })).toBeVisible({ timeout: 15000 });
+  await page.locator('.panel .btn', { hasText: 'رتّب الألبوم' }).click();
+  await expect.poll(placed, { timeout: 8000 }).toBeGreaterThan(4);
+  const perPage = sheetsOf(doc()).map((s) => (s.objs || []).filter((o) => o.k === 'frame' && o.p).length);
+  expect(perPage[0], 'the cover does not hold them all').toBeLessThanOrEqual(2);
+  expect(perPage.filter((n) => n > 0).length, 'they are spread over more than one page').toBeGreaterThan(1);
+  // the gate stays open after a photo is deleted, and that is saved
+  await page.locator('.pi .x').first().click();
+  await expect.poll(() => calls.filter((c) => c.action === 'photo_remove').length, { timeout: 8000 }).toBeGreaterThan(0);
+  await expect(page.locator('.gate')).toBeHidden();
+  await expect.poll(() => doc()?.gate, { timeout: 8000 }).toBe(true);
+  // the page order is the customer's: the popup moves a page, and the order is saved
+  const before = orderOf(doc());
+  await page.locator('.arrange-open').click();
+  await expect(page.locator('.arrange')).toBeVisible();
+  await page.locator('.arrange .row').nth(2).locator('button').first().click();
+  await page.locator('.arrange .btn.green').click();
+  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).not.toEqual(before);
+  const after = orderOf(doc());
+  expect(after.slice(0, 3), 'the third page moved one place earlier').toEqual([before[0], before[2], before[1]]);
   expect(errors).toEqual([]);
 });

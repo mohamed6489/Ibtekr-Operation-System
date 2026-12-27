@@ -30,7 +30,9 @@ async function open(page, opts = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(m.text()); });
   await page.route(PAGE + '**', (r) => { const p = new URL(r.request().url()).pathname, f = new URL('.' + (p === '/' ? '/index.html' : p), root); return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: TYPE[p.split('.').pop()] ?? 'text/html', headers: { 'content-security-policy': CSP, 'referrer-policy': 'no-referrer' } }) : r.fulfill({ status: 404, body: '' }); });
-  await page.route(FN + '/upload/**', (r) => r.fulfill({ status: 200, body: '' }));
+  // the upload itself: what the page sent is kept, so a test can look at the bytes of the design's own picture (P7)
+  const uploads = [];
+  await page.route(FN + '/upload/**', (r) => { uploads.push({ url: r.request().url(), body: r.request().postDataBuffer() }); return r.fulfill({ status: 200, body: '' }); });
   await page.route(STORE + '/**', (r) => (r.request().resourceType() === 'image' ? r.fulfill({ body: PX, contentType: 'image/png' }) : r.fulfill({ body: `<!doctype html><title>store</title><p id="from">${r.request().headers().referer ?? 'direct'}</p>`, contentType: 'text/html' })));
   await page.route(FN, async (r) => {
     const head = { 'access-control-allow-origin': 'https://design.ibtekr.club', 'access-control-allow-headers': 'content-type' };
@@ -52,10 +54,12 @@ async function open(page, opts = {}) {
     if (b.action === 'save') { if (b.version !== design.version) return say(409, { error: 'version', version: design.version }); design.doc = b.doc; design.version += 1; return say(200, { version: design.version }); }
     if (b.action === 'confirm') { design.confirmed = b.version; return say(200, { confirmed: b.version }); }
     if (b.action === 'photo_remove' || b.action === 'photo_restore') return say(200, {});
+    if (b.action === 'preview_start') return say(200, { url: FN + '/upload/' + design.id + '/preview.png', path: design.id + '/preview.png' });
+    if (b.action === 'preview_done') return say(200, { path: b.path, w: 600, h: 263 });
     if (b.action === 'to_cart') return say(200, { url: STORE + '/product/mug/?ibtekr-design=' + 'k'.repeat(43) });
     return say(400, { error: 'unknown_action' });
   });
-  return { calls, errors, design };
+  return { calls, errors, design, uploads };
 }
 
 const saves = (calls) => calls.filter((c) => c.action === 'save');
@@ -2012,5 +2016,34 @@ test('P5: «untouched» clears once the customer’s own word has been saved', a
   await expect.poll(() => saves(calls).some((c) => JSON.stringify(c.doc ?? '').includes('كل سنة')), { timeout: 20000 }).toBe(true);
   await page.getByRole('button', { name: /عاين/ }).first().click();
   await expect(page.locator('.pv .note', { hasText: 'ماغيّرتش فيه حاجة' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// P7: the design's own picture — the page draws it and puts it up before the cart asks for its lines, because the line carries it.
+test('P7: the page draws the design’s picture at 600 across, uploads it once, and the cart is asked after it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors, uploads } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=bg]').click();
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
+  await expect(page.locator('.bar .saved')).toContainText(/اتحفظ|محفوظ/, { timeout: 8000 });
+  await page.getByRole('button', { name: 'عاين المج' }).click();
+  await page.locator('.pv input[type=checkbox]').check();
+  await page.getByRole('button', { name: /أضف للسلة/ }).click();
+  await page.waitForURL(/ibtekr-design=/, { timeout: 20000 });
+  // one picture, uploaded to the design's own path, and only after the confirmation and before the cart
+  const order = calls.map((c) => c.action).filter((a) => ['confirm', 'preview_start', 'preview_done', 'to_cart'].includes(a));
+  expect(order).toEqual(['confirm', 'preview_start', 'preview_done', 'to_cart']);
+  expect(calls.filter((c) => c.action === 'preview_start').length).toBe(1);
+  expect(calls.find((c) => c.action === 'preview_done').path).toMatch(/^[0-9a-f-]{36}\/preview\.png$/);
+  // and what went up is a real PNG, 600 pixels across: the size the cart line and the email need
+  expect(uploads.length).toBe(1);
+  expect(uploads[0].url).toContain('/preview.png');
+  const body = uploads[0].body;
+  expect(body.slice(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const width = body.readUInt32BE(16), height = body.readUInt32BE(20);
+  expect(width).toBe(600);
+  expect(height).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });

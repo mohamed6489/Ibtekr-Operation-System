@@ -704,3 +704,19 @@ test('P3: a set of pieces is one sheet per piece, in the customer’s order — 
   expect(last.doc.areas[0].objs.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+// P2-fix2 review, point 1: the file is in the bucket, so a storage that blinked is retried on the same path — one row, not three.
+test('P2-fix2: a photo_done the storage refused is retried on the same path, not uploaded again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = [];
+  const { calls } = await open(page, { answer: { photo_done: (b) => {
+    seen.push(b.path);
+    return seen.length <= 2 ? [503, { error: 'storage' }] : [200, { id: 'asset-9', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' }];
+  } } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('[data-tab="photo"]').click();
+  await page.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: PX });
+  await expect.poll(() => seen.length, { timeout: 20000 }).toBe(3);
+  expect(new Set(seen).size).toBe(1);
+  expect(calls.filter((c) => c.action === 'photo_start').length).toBe(1);
+});

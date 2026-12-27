@@ -225,7 +225,7 @@ Deno.test('design: an upload that never finished lets go of its file before its 
   const { db, page } = setup({ storage: files });
   const d = (await page({ action: 'start', product: EN })).body;
   const path = `${d.id}/unfinished.png`;
-  // an upload that started and never said it was done: no width, and older than the hour it is given
+  // an upload that started and never said it was done: no width, and older than the three hours it is given
   await db.from('design_assets').insert({ id: '00000000-0000-4000-8000-00000000a005', design_id: d.id, storage_path: path, mime: 'image/png', bytes: 3, kind: 'original', created_at: new Date(Date.parse(NOW) - 4 * 60 * 60_000).toISOString() });
   files[`designs/${path}`] = new Uint8Array([1, 2, 3]);
   assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 })).status, 200);

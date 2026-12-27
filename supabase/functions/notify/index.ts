@@ -61,6 +61,7 @@ import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
 import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
 import { TEAM_LOG, TEAM_SNAP, diff as teamDiff, logWith as teamLogWith, snapshotOf as teamSnapshotOf } from '../_shared/team-changes.js';
 import { AR_LOG, AR_SNAP, arLiveOf, diff as arDiff, logWith as arLogWith, snapshotOf as arSnapshotOf } from '../_shared/ar-changes.js';
+import { GAPS_KEY, LEARN_KEY, learnBatch } from '../_shared/ar-learn-run.ts'; // «السيستم يتعلّم من المحادثات» (0318 — once a week, in this round)
 import { sendReports } from './reports.ts';
 import { sameValue } from '../_shared/same-value.js';
 
@@ -94,7 +95,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta']), // «notif_wa»: the default numbers (sendOutside)
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'ar']), // «notif_wa»: the default numbers (sendOutside)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -407,7 +408,7 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // customer's «أوردر جديد» while he has just ordered (Safwat 26 Dec — «على طول دايمًا»; below)
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
   // decision 21: a round's memory rows in one request (a poke's run reads only the wait's)
-  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire']);
+  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire', LEARN_KEY, GAPS_KEY]);
   const heldRow = await keptRow(deps, kept, 'notify_held');
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
@@ -437,10 +438,11 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const dev = await devCheckNotes(deps, ctx, kept).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
   const media = await mediaExpire(deps, ctx, kept).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
+  const learn = await learnBatch(deps, ctx, kept).catch((e) => { console.error('notify ar learn: ' + quiet(e)); return null; }); // Safwat 27 Dec: the week's questions the system could not answer (0318)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }

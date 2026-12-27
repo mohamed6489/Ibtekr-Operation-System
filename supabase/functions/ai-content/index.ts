@@ -67,6 +67,7 @@ import { SUGGEST_DAYS, buyerRules, windowOf } from '../_shared/mkt-ads.js';
 import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
+import { noteAssistantGap } from '../_shared/ar-learn-run.ts'; // 0318: an assistant's unsure answer, counted (never the member's words)
 import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
@@ -837,6 +838,10 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     const want = askKinds(readable, share, SHARE_MORE);
     if (want.length) return json(200, { result: 'ok', need_data: want, shared: [], model: c.model, cost_usd: Math.round(cost * 1e6) / 1e6, run_id: c.runId });
     out.text = 'محتاج أقرا البيانات الأول قبل ما أقول رقم — قوللي أفتح إيه وأنا أجاوب.';
+    // Safwat 27 Dec (0318): the one case an assistant is unsure of is counted for the week's review file — which assistant and which
+    // kinds it would have needed. Never the member's question, never his name (a count and a date only); a failure here never stops
+    // the answer (the member's line is already decided above)
+    try { await noteAssistantGap(deps, req.agent, readable, deps.now()); } catch { /* the file's own line is the next week's */ }
   }
   const now = deps.now();
   if (!chat) {

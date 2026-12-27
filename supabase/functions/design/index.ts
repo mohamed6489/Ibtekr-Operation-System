@@ -24,7 +24,7 @@
 //   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
-import { MAX_PHOTOS, cleanDoc, cleanNotes, configOf } from '../_shared/design-doc.js';
+import { MAX_PHOTOS, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
@@ -265,6 +265,8 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   if (!areas.length) return [400, { error: 'area' }];
   const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, d.id)]);
   // the document is cleaned against every area the product has: one sheet for a mug, one per piece or page for everything else
+  // seven variants: refused with its own error, so nothing the customer made disappears quietly (the page's own button stops at six)
+  if (variantsOver(args.doc)) return [400, { error: 'variants' }];
   const shape = await shapeOf(db, d.design_product_id);
   const doc = cleanDoc(args.doc, { areas: areas.map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets, fields: shape?.fields, chars: Number(shape?.letters) || undefined,
     pages: areas.filter((a) => a.page_key).map((a) => ({ key: a.page_key, max: Number(a.question?.max) || undefined })) });

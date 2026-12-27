@@ -23,7 +23,7 @@
 //   400 'doc' / 'args' · 401 'signature' · 403 'origin' / 'off' / 'site' / 'turnstile' · 404 'product' / 'design' / 'link'
 //   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
+import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { MAX_PHOTOS, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
@@ -63,6 +63,7 @@ const MAX_PHOTO_ROWS = 24;
 const PHOTO_HOLD_MINUTES = 10;
 /** How many photo calls one design gets in the hour: forty, and four for every photo the product takes, because a forty-photo album
  *  spends delete and undo out of the same allowance and would stall halfway (his review of P2-fix2). */
+const EDIT_DAYS = 30; // the edit link a cart line carries works for a month, and more than once
 const photoCalls = (cap: number) => Math.max(LIMITS.photo[0], cap * 4);
 /** The design's rows in all: three for every photo it may hold, and never fewer than the plan's twenty-four. */
 const photoRows = (cap: number) => Math.max(MAX_PHOTO_ROWS, cap * 3);
@@ -73,7 +74,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, variant_group, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes, lines';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, lines, price';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -520,30 +521,72 @@ async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
   return [200, { restored: id }];
 }
 
+/** What one line of the cart costs (P5, point 7): the product's own price plus what its choices add — a printed side's `add` and a
+ *  choice's own `price`, both read from the product's rows. The browser never names a price; the store is given this one. */
+function priceOf(p: Json, fields: Json, opts: Json): number {
+  let total = Number(p.price) || 0;
+  for (const f of Array.isArray(fields) ? fields : []) {
+    if (!f || !f.key) continue;
+    const val = String(opts?.[f.key] ?? '');
+    if (f.check) { if (val === '1') total += Number(f.add) || 0; continue; }
+    const list = f.choicesBy && f.by ? (f.choicesBy[opts?.[f.by]] || []) : (f.choices || []);
+    const found = (list || []).find((c: Json) => String(c.value) === val);
+    total += Number(found && found.price) || 0;
+  }
+  return Math.max(0, Math.round(total));
+}
+
+/** What a line's choices are called in the customer's language, so the store can name the line it could not add («الأسود، مقاس L»). */
+function labelOf(fields: Json, opts: Json, lang: string): string {
+  const out: string[] = [];
+  for (const f of Array.isArray(fields) ? fields : []) {
+    if (!f || !f.key) continue;
+    const val = String(opts?.[f.key] ?? '');
+    if (!val) continue;
+    if (f.check) { if (val === '1' && (f[lang === 'ar' ? 'ar' : 'en'] || f.name)) out.push(String(f[lang === 'ar' ? 'ar' : 'en'] || f.name)); continue; }
+    const list = f.choicesBy && f.by ? (f.choicesBy[opts?.[f.by]] || []) : (f.choices || []);
+    const found = (list || []).find((c: Json) => String(c.value) === val);
+    const name = found && (found[lang === 'ar' ? 'ar' : 'en'] || found.value);
+    if (name) out.push(String(name));
+  }
+  return out.join('، ');
+}
+
+/** The cart refuses a design nobody confirmed, or one that changed after the sentence was ticked (P5): the customer reads what
+ *  they are buying, and the copy that gets printed is the one they read. */
+function confirmedNow(d: Json): boolean {
+  // a design that was never saved is version 0, and so is the sentence ticked on it: the moment of the confirmation is what says it
+  // happened at all, and the version says it was the copy on the screen
+  if (d.confirmed_at == null) return false;
+  const confirmed = Number(d.confirmed_version);
+  return Number.isFinite(confirmed) && confirmed >= (Number(d.doc_version) || 0);
+}
+
 async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   const p = d && await productOf(db, d.design_product_id);
   if (!d || !p) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
+  if (!confirmedNow(d)) return [409, { error: 'confirm', version: Number(d.doc_version) || 0 }];
   // a design made several times at once is several lines of the cart (P5): one row for each variant, its own number and its own
   // document, all of them in one group. The rows are made once: the ids are kept on the design, so a second press reuses them and
   // the cart never gets the same variant twice.
   const split = cartLines(d.doc);
   if (split) {
-    let made = Array.isArray(d.lines) ? d.lines.filter((x: Json) => x && x.id) : [];
-    if (made.length !== split.length - 1) {
-      made = [];
-      const group = d.variant_group || crypto.randomUUID();
-      for (const one of split.slice(1)) {
-        const lineToken = newToken();
-        const { data, error } = await db.from('designs')
-          .insert({ design_product_id: d.design_product_id, variation_id: d.variation_id, variant_group: group, lang: d.lang, token_hash: await tokenHash(lineToken), area_id: d.area_id, status: 'in_cart', doc: one, doc_version: 1, confirmed_version: 1 })
-          .select('id, no').single();
-        if (error) fail('designs', error);
-        made.push({ id: data.id, no: Number(data.no) });
-      }
-      const { error: e } = await db.from('designs').update({ variant_group: group, lines: made }).eq('id', d.id);
-      if (e) fail('designs', e);
+    // one row for every variant, keyed by the variant's own id: the rows are written together in one call that locks the design's row,
+    // so two presses at once make one set, and a variant keeps its own row and its own number (P5, points 1, 2, 3, 8)
+    const shape = await shapeOf(db, d.design_product_id);
+    const rows = [];
+    for (const one of split) {
+      const v = one.variants[0];
+      rows.push({ key: String(v.id), doc: one, price: priceOf(p, shape?.fields as Json, v.opts || {}), hash: await tokenHash(newToken()), variation: d.variation_id ?? null });
+    }
+    const { data, error } = await db.rpc('design_cart_rows', { p_id: d.id, p_hash: d.token_hash, p_rows: rows });
+    if (error) fail('design_cart_rows', error);
+    if (!isObj(data) || data.ok !== true) {
+      if (data?.reason === 'locked') return [409, { error: 'locked' }];
+      if (data?.reason === 'args') return [400, { error: 'args' }];
+      return [404, { error: 'design' }];
     }
   }
   const token = newToken();
@@ -566,7 +609,7 @@ async function products({ db, env }: Deps): Promise<Answer> {
   return [200, { page: env.DESIGN_PAGE || PAGE, ids: [...new Set((rows ?? []).flatMap(idsOf))].sort((a, b) => Number(a) - Number(b)) }];
 }
 
-async function cartTake({ db }: Deps, args: Json): Promise<Answer> {
+async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
   if (!isToken(args.token)) return [404, { error: 'link' }];
   const { data: id, error } = await db.rpc('design_link_take', { p_hash: await tokenHash(args.token), p_kind: 'cart' });
   if (error) fail('design_link_take', error);
@@ -574,15 +617,38 @@ async function cartTake({ db }: Deps, args: Json): Promise<Answer> {
   const p = d && await productOf(db, d.design_product_id);
   if (!d || !p) return [404, { error: 'link' }];
   if (d.locked_at) return [409, { error: 'locked' }];
+  // the same rule at the door the site comes through: a design that changed after it was confirmed does not enter the cart
+  if (!confirmedNow(d)) return [409, { error: 'confirm' }];
   if (d.status === 'draft') {
     const { error: e } = await db.from('designs').update({ status: 'in_cart' }).eq('id', d.id).eq('status', 'draft');
     if (e) fail('designs', e);
   }
-  // the cart's lines: this design and the rows it made for its other variants (P5). One line each, its own number, in the order the
-  // design's own variants are in — the site adds one cart line per entry and skips a design it already has
-  const rows = [{ id: d.id, no: Number(d.no) }, ...(Array.isArray(d.lines) ? d.lines.filter((x: Json) => x && x.id) : [])];
-  const line = (row: Json) => ({ design: row.id, no: Number(row.no), lang: d.lang, product: productIn(p, d.lang), variation: d.variation_id ?? null });
-  return [200, { ...line(rows[0]), lines: rows.map(line) }];
+  // the cart's lines: the design and the rows of its other variants, one line each in the design's own order, each with its own number,
+  // its own price and its own way back to the variant it is (P5, points 1, 6 and 7). A variant that was deleted has no row: the
+  // function dropped it on the last press.
+  const group = d.variant_group ?? d.id;
+  const { data: made, error: madeErr } = await db.from('designs').select(DESIGN).eq('variant_group', group).not('variant_key', 'is', null).is('order_id', null);
+  if (madeErr) fail('designs', madeErr);
+  const rows = (made ?? []).slice().sort((a: Json, b: Json) => String(a.variant_key ?? '').localeCompare(String(b.variant_key ?? ''), 'en', { numeric: true }));
+  // a design made once is one line, and it is the design itself
+  if (!rows.length) rows.push(d);
+  const lines = [];
+  for (const row of rows) {
+    // «عدّل التصميم»: a link that opens this row's own variant, good more than once and for a month (design_links kind 'edit')
+    const editToken = newToken();
+    const { error: linkErr } = await db.from('design_links').insert({ hash: await tokenHash(editToken), design_id: row.id, kind: 'edit', expires_at: new Date(Date.parse(now()) + EDIT_DAYS * 86_400_000).toISOString() });
+    if (linkErr) fail('design_links', linkErr);
+    // a design made once is one line, and its price is worked out here the same way (point 7): the number the store charges is never
+    // one the browser sent
+    const opts = (Array.isArray(row.doc?.variants) && row.doc.variants[0]?.opts) || {};
+    const fields = (await shapeOf(db, row.design_product_id))?.fields as Json;
+    const price = row.price ?? priceOf(p, fields, opts);
+    const lang = row.lang ?? d.lang;
+    lines.push({ design: row.id, no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
+      variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
+      opts, label: labelOf(fields, opts, lang), edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}` });
+  }
+  return [200, { ...lines[0], lines }];
 }
 
 async function lock({ db, now }: Deps, args: Json): Promise<Answer> {

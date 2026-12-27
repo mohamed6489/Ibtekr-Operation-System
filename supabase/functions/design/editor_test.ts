@@ -5,6 +5,7 @@
 import { assertEquals, assertFalse, assertMatch } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { TEST_SECRET_ALWAYS, TEST_SECRET_FAILS } from '../_shared/design-turnstile.js';
+import { storeSign } from '../_shared/design.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const PAGE = 'https://design.ibtekr.club';
@@ -64,12 +65,19 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
         db.patch('designs', p_id, { doc: p_doc, doc_version: p_version + 1 });
         return { ok: true, version: p_version + 1 };
       },
+      // the number a link carries: once for a cart link, as often as asked for an edit link (0911)
+      design_link_take: ({ p_hash, p_kind }: any) => {
+        const l = db.row('design_links', p_hash, 'hash');
+        if (!l || l.kind !== p_kind || (l.used_at && l.kind !== 'edit') || l.expires_at <= NOW) return null;
+        if (l.kind !== 'edit') db.patch('design_links', p_hash, { used_at: NOW }, 'hash');
+        return l.design_id;
+      },
       design_confirm: ({ p_id, p_hash, p_version, p_notes }: any) => {
         const d = db.row('designs', p_id);
         if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
         if (d.locked_at) return { ok: false, reason: 'locked' };
         if (Number(d.doc_version) !== p_version) return { ok: false, reason: 'version', version: Number(d.doc_version) };
-        db.patch('designs', p_id, { confirmed_version: p_version, notes: p_notes });
+        db.patch('designs', p_id, { confirmed_version: p_version, confirmed_at: NOW, notes: p_notes });
         return { ok: true, version: p_version };
       },
       // 0902 (the photo cap): one call locks the design, counts the photos that are on it and writes this one — the same transaction
@@ -596,4 +604,81 @@ Deno.test('design editor: an album reaches its forty photos, and the forty-first
   // and a mug is still eight
   const mug = setup();
   assertEquals((await mug.page({ action: 'config', product: EN })).body.limits.photos, 8);
+});
+
+// ---------------------------------------------------------------- his review of bdc1276a, the cart's lines (P5)
+// Three variants of one design are three lines of the cart. Each line belongs to its variant — its own number, its own price, its own
+// document, its own way back — and a variant that is deleted leaves the cart with its row.
+
+const cartCall = async (send: (b: unknown, h?: Record<string, string>) => Promise<any>, body: any) => {
+  const raw = JSON.stringify({ site: 'https://shop.test', ...body });
+  const time = String(Math.floor(Date.parse(NOW) / 1000));
+  return send(raw, { 'x-ibtekr-time': time, 'x-ibtekr-sign': await storeSign(ENV.WOO_WEBHOOK_SECRET, time, raw) });
+};
+
+Deno.test('design editor: three variants are three cart lines — each keeps its number, its price and its way back (P5 · the cart’s lines)', async () => {
+  const { db, page, send } = setup();
+  // the product is made in two colours, and the black one costs fifteen more: the price of a line is the product's plus its own choice
+  db.patch('design_products', DP, { fields: [{ key: 'colour', ar: 'اللون', en: 'Colour', choices: [{ value: 'white', price: 0 }, { value: 'black', price: 15 }] }] });
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const three = (ids: string[], colour: Record<string, string>) => ({ v: 3, active: ids[0], w: 205, h: 90, bg: '#FFF7EF',
+    variants: ids.map((id) => ({ id, opts: { colour: colour[id] }, areas: [{ id: AREA, bg: '#FFF7EF', objs: [] }] })) });
+  const save = async (doc: any, version: number) => {
+    const r = await page({ action: 'save', id: d.id, token: d.token, version, doc });
+    assertEquals(r.status, 200, JSON.stringify(r.body));
+    return Number(r.body.version);
+  };
+  const say = async (version: number) => {
+    const r = await page({ action: 'confirm', id: d.id, token: d.token, version });
+    assertEquals(r.status, 200, JSON.stringify(r.body));
+  };
+  const take = async () => {
+    const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+    const n = new URL(url).searchParams.get('ibtekr-design')!;
+    const r = await cartCall(send, { action: 'cart_take', token: n });
+    assertEquals(r.status, 200, JSON.stringify(r.body));
+    return r.body.lines;
+  };
+  const rowsOf = () => db.rows('designs').filter((x: any) => x.variant_key != null);
+
+  // three variants, the second one black
+  const one = await save(three(['v1', 'v2', 'v3'], { v1: 'white', v2: 'black', v3: 'white' }), 0);
+  await say(one);
+  const first = await take();
+  assertEquals(first.map((l: any) => [l.key, l.price]), [['v1', 250], ['v2', 265], ['v3', 250]],
+    'a line for each variant, its own price');
+  assertEquals(new Set(first.map((l: any) => l.no)).size, 3, 'a number of its own for each line');
+  assertEquals(new Set(first.map((l: any) => l.design)).size, 3, 'three rows, not one row three times');
+  assertEquals(db.row('designs', d.id).doc.variants.length, 3, 'the customer’s own design still holds all three');
+  // a second press — two tabs, or the customer pressing twice — writes the same three rows and never a fourth: the rows are found by
+  // the variant’s own key, inside one call that locks the design (point 8)
+  const again = await take();
+  assertEquals(again.map((l: any) => [l.key, l.no, l.design]), first.map((l: any) => [l.key, l.no, l.design]), 'the same rows, the same numbers');
+  assertEquals(rowsOf().length, 3, 'and still three rows');
+
+  // the customer edits one variant: it keeps its row, its number and its place, and its price follows its own choice
+  const two = await save(three(['v1', 'v2', 'v3'], { v1: 'white', v2: 'white', v3: 'white' }), one);
+  await say(two);
+  const second = await take();
+  assertEquals(second.map((l: any) => [l.key, l.no, l.design]), first.map((l: any) => [l.key, l.no, l.design]),
+    'the same three rows, each with the number it had');
+  assertEquals(second.map((l: any) => l.price), [250, 250, 250], 'the black one is now white, and its price is the product’s again');
+
+  // a variant is deleted: it leaves the cart, and cart_take does not bring it back
+  const third = await save(three(['v1', 'v2'], { v1: 'white', v2: 'white' }), two);
+  await say(third);
+  const last = await take();
+  assertEquals(last.map((l: any) => [l.key, l.no]), second.filter((l: any) => l.key !== 'v3').map((l: any) => [l.key, l.no]),
+    'two lines, with the numbers they had, and never three');
+  assertEquals(rowsOf().map((r: any) => r.variant_key).sort(), ['v1', 'v2'], 'the third variant’s row is gone');
+  assertEquals(rowsOf().every((r: any) => r.order_id == null), true);
+
+  // every line has its own way back to its own variant
+  const edits = last.map((l: any) => new URL(l.edit).searchParams.get('edit'));
+  assertEquals(new Set(edits).size, 2, 'a different number for each line');
+  for (const l of last) {
+    const mine = db.rows('design_links').filter((x: any) => x.design_id === l.design && x.kind === 'edit');
+    assertEquals(mine.length >= 1, true, 'a link that opens this line’s own variant');
+    assertEquals(mine.every((x: any) => x.expires_at > NOW), true, 'and it works later than today');
+  }
 });

@@ -100,21 +100,33 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   // the split is the shared file's own, not a copy of it in the function
   assert.match(fn, /import \{[^}]*cartLines[^}]*\} from '\.\.\/_shared\/design-doc\.js';/);
   assert.match(fn, /const split = cartLines\(d\.doc\);/);
-  // the rows it makes are kept on the design, so a second press reuses them instead of making a second set
-  assert.match(fn, /if \(made\.length !== split\.length - 1\)/);
-  assert.match(fn, /\.update\(\{ variant_group: group, lines: made \}\)/);
+  // the rows are written in one call that locks the design's own row (0911), and each one is keyed by its variant's own id — so a
+  // second press finds them instead of making a second set, and a variant keeps its row whatever the order or the count
+  assert.match(fn, /db\.rpc\('design_cart_rows', \{ p_id: d\.id, p_hash: d\.token_hash, p_rows: rows \}\)/);
+  assert.match(fn, /key: String\(v\.id\)/);
+  assert.match(fn, /price: priceOf\(p, shape\?\.fields as Json, v\.opts \|\| \{\}\)/);
   // one token for the whole cart: the link is made once, after the lines
   assert.match(fn, /const token = newToken\(\);\n  const url = cartUrl/);
-  // and `cart_take` answers with the lines, this design first
-  assert.match(fn, /const rows = \[\{ id: d\.id, no: Number\(d\.no\) \}, \.\.\./);
-  assert.match(fn, /return \[200, \{ \.\.\.line\(rows\[0\]\), lines: rows\.map\(line\) \}\];/);
+  // and `cart_take` answers with the rows of the group — the variants' own rows, each with its key, its price and its way back
+  assert.match(fn, /\.not\('variant_key', 'is', null\)/);
+  assert.match(fn, /return \[200, \{ \.\.\.lines\[0\], lines \}\];/);
   // the store's own file adds a line per design and skips one it already has
   const php = readFileSync('tools/wp-snippets/ibtekr-design.php', 'utf8');
   assert.match(php, /\$lines = isset\( \$res\['data'\]\['lines'\] \)/);
   assert.match(php, /foreach \( \$lines as \$line \)/);
   assert.match(php, /\$there = true;/);
   assert.match(php, /\$added > 1/);
-  // the column the rows' ids live in, in a migration that can run twice
+  // the store charges the price the function worked out, signed for its own line, and says which line did not go in and why
+  assert.match(php, /ibtekr_design_line_price\( \$line, \$secret \)/);
+  assert.match(php, /\$skipped\[\] = array\( 'label' => \$label/);
+  assert.match(php, /woocommerce_before_calculate_totals/);
+  assert.match(php, /ibtekr_design_variation_for\( \$product, /);
+  // the columns and the locked write, in migrations that can run twice
   const sql = readFileSync('supabase/migrations/0909_design_cart_lines.sql', 'utf8');
   assert.match(sql, /add column if not exists lines jsonb/);
+  const rows = readFileSync('supabase/migrations/0911_design_cart_rows.sql', 'utf8');
+  assert.match(rows, /add column if not exists variant_key text/);
+  assert.match(rows, /add column if not exists price integer/);
+  assert.match(rows, /for update/);
+  assert.match(rows, /create or replace function public\.design_cart_rows/);
 });

@@ -29,9 +29,19 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
       design_rate_take: () => rate.allowed,
       design_link_take: ({ p_hash, p_kind }: any) => {
         const l = db.row('design_links', p_hash, 'hash');
-        if (!l || l.kind !== p_kind || l.used_at || l.expires_at <= at.now) return null;
-        db.patch('design_links', p_hash, { used_at: at.now }, 'hash');
+        // an edit link is good more than once (the SQL: `used_at is null or kind = 'edit'`), a cart link once
+        if (!l || l.kind !== p_kind || (l.used_at && l.kind !== 'edit') || l.expires_at <= at.now) return null;
+        if (l.kind !== 'edit') db.patch('design_links', p_hash, { used_at: at.now }, 'hash');
         return l.design_id;
+      },
+      // the sentence that fixes the copy (0900): the version on the screen must be the one that is saved
+      design_confirm: ({ p_id, p_hash, p_version, p_notes }: any) => {
+        const row = db.row('designs', p_id);
+        if (!row || row.token_hash !== p_hash) return { ok: false, reason: 'design' };
+        if (row.locked_at) return { ok: false, reason: 'locked' };
+        if (Number(row.doc_version) !== Number(p_version)) return { ok: false, reason: 'version', version: row.doc_version };
+        db.patch('designs', p_id, { confirmed_version: Number(p_version), confirmed_at: at.now, notes: p_notes ?? [] });
+        return { ok: true };
       },
     },
     storage,
@@ -55,6 +65,11 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
 }
 const token43 = (c: string) => c.repeat(43);
 const linkOf = (url: string) => new URL(url).searchParams.get('ibtekr-design');
+// the sentence that fixes the copy is ticked before anything reaches the cart (P5, the review's design point 3)
+const said = async (page: (b: unknown) => Promise<{ status: number; body: any }>, d: { id: string; token: string }) => {
+  const r = await page({ action: 'confirm', id: d.id, token: d.token, version: 0 });
+  if (r.status !== 200) throw new Error('confirm ' + r.status);
+};
 
 Deno.test('design: only our own pages from a browser, and never a wildcard', async () => {
   const { db, page, send } = setup();
@@ -118,14 +133,22 @@ Deno.test('design: it opens with its id and its token together, never with one o
 Deno.test('design: to the cart and back — the number works once, for ten minutes, and says the product in the customer’s language', async () => {
   const { db, at, page, store } = setup();
   const d = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555 })).body;
+  await said(page, d);
   const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
   assertEquals(new URL(url).origin + new URL(url).pathname, 'https://shop.test/ar/product/magic-mug/', 'the linked store, whatever host the mirror names');
   const n = linkOf(url)!;
   assertFalse(n === d.token);
   assertFalse(JSON.stringify(db.writes()).includes(n), 'its print only');
   // one line for a design made once, and the same line in `lines` (P5: the site adds a cart line per entry)
-  assertEquals((await store({ action: 'cart_take', token: n })).body, { design: d.id, no: 1001, lang: 'ar', product: AR, variation: 555,
-    lines: [{ design: d.id, no: 1001, lang: 'ar', product: AR, variation: 555 }] });
+  const taken = (await store({ action: 'cart_take', token: n })).body;
+  // one line, its own variant's key, the price the server worked out, and its own way back to it (P5, points 1, 6, 7)
+  assertMatch(taken.lines[0].edit, /^https:\/\/design\.ibtekr\.club\/\?edit=[A-Za-z0-9_-]{43}$/);
+  // the price comes with its own signature, so the store charges what this function worked out and not what a browser sent
+  assertMatch(taken.priceSig, /^[0-9a-f]{64}$/);
+  const { edit: top, priceSig: topSig, ...rest } = taken;
+  assertEquals({ ...rest, lines: taken.lines.map(({ edit, priceSig, ...line }: any) => ({ ...line, edit: typeof edit, priceSig: /^[0-9a-f]{64}$/.test(priceSig) })) },
+    { design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {},
+      lines: [{ design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, edit: 'string', priceSig: true }] });
   assertEquals(db.row('designs', d.id).status, 'in_cart');
   assertEquals((await store({ action: 'cart_take', token: n })).body, { error: 'link' }, 'once');
   // the customer goes back and adds again: a new number, the old state stays
@@ -135,6 +158,7 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   for (const bad of ['', 'x', null, d.token, token43('a')]) assertEquals((await store({ action: 'cart_take', token: bad })).status, 404);
   const alone = setup({ env: { WOO_URL: undefined } });
   const e = (await alone.page({ action: 'start', product: EN })).body;
+  await said(alone.page, e);
   assertEquals((await alone.page({ action: 'to_cart', id: e.id, token: e.token })).body, { error: 'not_linked' }, 'no store linked');
   assertEquals(alone.db.rows('design_links').length, 0);
 });
@@ -142,6 +166,7 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
 Deno.test('design: the store’s calls are signed — a customer, an old call or another secret gets nothing', async () => {
   const { db, page, store, send } = setup();
   const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  await said(page, d);
   const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
   for (const action of ['products', 'cart_take', 'lock']) {
     assertEquals((await page({ action, token: n, designs: [d.id] })).body, { error: 'signature' }, action);
@@ -159,6 +184,7 @@ Deno.test('design: the store’s calls are signed — a customer, an old call or
 Deno.test('design: after the order it is locked — no way back to the cart, and a second lock changes nothing', async () => {
   const { db, at, page, store } = setup();
   const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  await said(page, d);
   const waiting = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
   assertEquals((await store({ action: 'lock', order: 77, designs: [d.id, 'nope', d.id] })).body, { locked: 1 });
   assertEquals(db.row('designs', d.id).locked_at, NOW);
@@ -186,6 +212,7 @@ Deno.test('design: a limit that cannot be read answers 503 — it is not «allow
 Deno.test('design: the store’s call names its own site — a copy carrying the same secret does not speak in its name', async () => {
   const { page, store } = setup();
   const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  await said(page, d);
   const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
   assertEquals((await store({ action: 'products' })).body, { page: PAGE, ids: [EN, AR] }, 'the linked site');
   for (const site of [null, '', 'https://stage.shop.test', 'https://www.shop.test', 'https://shop.test.evil.test', 'https://evil.test/?u=https://shop.test']) {
@@ -249,4 +276,22 @@ Deno.test('design: the templates come back in the same order on every call, from
   const ids = async () => (await page({ action: 'config', product: EN })).body.templates.map((t: any) => t.id);
   assertEquals(await ids(), ['tpl-a', 'tpl-b', 'tpl-c']);
   assertEquals(await ids(), ['tpl-a', 'tpl-b', 'tpl-c'], 'the same order on the next call');
+});
+
+Deno.test('design: the cart refuses a design nobody confirmed, or one that changed after the sentence (P5)', async () => {
+  const { db, page, store } = setup();
+  const d = (await page({ action: 'start', product: AR, lang: 'ar' })).body;
+  // nothing confirmed yet: no way to the cart
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).status, 409);
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).body, { error: 'confirm', version: 0 });
+  // the sentence ticked on the version that is saved
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 0, notes: [] })).body, { confirmed: 0 });
+  const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+  assertEquals(new URL(url).pathname, '/ar/product/magic-mug/');
+  // a change after the sentence: the cart closes again until the customer reads it once more
+  db.patch('designs', d.id, { doc_version: 1 });
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).body, { error: 'confirm', version: 1 });
+  // and the door the site comes through says the same
+  assertEquals((await store({ action: 'cart_take', token: 'x'.repeat(43) })).status, 404, 'an unknown token is not a design');
+  assertEquals(db.row('designs', d.id).status, 'draft');
 });

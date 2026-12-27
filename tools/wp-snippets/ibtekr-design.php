@@ -277,14 +277,33 @@ add_action(
 		if ( ! $lines ) {
 			$lines = array( array( 'design' => isset( $res['data']['design'] ) ? $res['data']['design'] : '', 'no' => isset( $res['data']['no'] ) ? $res['data']['no'] : 0, 'product' => isset( $res['data']['product'] ) ? $res['data']['product'] : 0, 'variation' => isset( $res['data']['variation'] ) ? $res['data']['variation'] : 0 ) );
 		}
-		$added  = 0;
-		$inCart = 0;
+		$added   = 0;
+		$inCart  = 0;
+		$skipped = array();
+		$api     = ibtekr_design_api();
+		$secret  = $api ? $api['secret'] : '';
 		foreach ( $lines as $line ) {
 			$design    = isset( $line['design'] ) ? (string) $line['design'] : '';
 			$no        = isset( $line['no'] ) ? absint( $line['no'] ) : 0;
+			$label     = isset( $line['label'] ) && is_string( $line['label'] ) ? $line['label'] : '';
 			$product   = isset( $line['product'] ) ? wc_get_product( absint( $line['product'] ) ) : null;
 			$variation = isset( $line['variation'] ) ? wc_get_product( absint( $line['variation'] ) ) : null;
-			if ( '' === $design || ! $product || ! $product->is_purchasable() || ( $variation && $variation->get_parent_id() !== $product->get_id() ) || ( $product->is_type( 'variable' ) && ! $variation ) ) {
+			$price     = ibtekr_design_line_price( $line, $secret );
+			// السطر اللي مادخلش بيتقال للعميل أنهي وليه (P5، النقطة 9) — مش بيتخطى في السكوت
+			if ( null === $price ) {
+				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'سعره مش مطابق', 'its price did not check out' ) );
+				continue;
+			}
+			if ( ! $product ) {
+				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'المنتج مش موجود', 'the product is not there' ) );
+				continue;
+			}
+			// متغير السطر من اختياراته هو، لو ماجاش مع السطر
+			if ( $product->is_type( 'variable' ) && ! $variation ) {
+				$variation = ibtekr_design_variation_for( $product, isset( $line['opts'] ) && is_array( $line['opts'] ) ? $line['opts'] : array() );
+			}
+			if ( ! $product->is_purchasable() || ( $variation && $variation->get_parent_id() !== $product->get_id() ) || ( $product->is_type( 'variable' ) && ! $variation ) ) {
+				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'الاختيار ده مش متاح دلوقتي', 'that choice is not available right now' ) );
 				continue;
 			}
 			$there = false;
@@ -297,10 +316,25 @@ add_action(
 				$inCart++;
 				continue;
 			}
-			$key = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no ) ) );
+			$key = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no, 'price' => $price ) ) );
 			if ( $key ) {
 				$added++;
+			} else {
+				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'السلة رفضته', 'the cart refused it' ) );
 			}
+		}
+		// اللي مادخلش: أنهي سطر وليه، مرة واحدة وبالاسم
+		$why = array();
+		foreach ( $skipped as $one ) {
+			$why[] = ( '' !== $one['label'] ? $one['label'] . ': ' : '' ) . $one['why'];
+		}
+		if ( $why ) {
+			$said = $added || $inCart
+				/* translators: 1: how many lines went in, 2: why the others did not */
+				? sprintf( ibtekr_design_t( 'دخل %1$d من %2$d سطر. الباقي: %3$s.', '%1$d of %2$d lines went in. The rest: %3$s.' ), $added + $inCart, count( $lines ), implode( '؛ ', $why ) )
+				/* translators: %s: why the lines did not go in */
+				: sprintf( ibtekr_design_t( 'مادخلش ولا سطر: %s.', 'No line went in: %s.' ), implode( '؛ ', $why ) );
+			ibtekr_design_back( $said, $added || $inCart ? 'notice' : 'error', $added || $inCart ? wc_get_cart_url() : $here );
 		}
 		if ( ! $added && ! $inCart ) {
 			ibtekr_design_back( ibtekr_design_t( 'المنتج ده مش متاح دلوقتي بالاختيارات دي.', 'This product is not available with these options right now.' ), 'error', $here );
@@ -315,6 +349,71 @@ add_action(
 	},
 	15
 );
+
+/* ------------------------------------------------------------------ سطر السلة: اختياره ومتغيره وسعره */
+
+/**
+ * سعر السطر في السلة هو اللي السيرفر حسبه ووقّعه (P5، النقطة 7): صفحة السلة بتعيد حساب الإجمالي، فالسعر بيتحط على السطر نفسه.
+ */
+add_action(
+	'woocommerce_before_calculate_totals',
+	function ( $cart ) {
+		if ( ! $cart instanceof WC_Cart ) {
+			return;
+		}
+		foreach ( $cart->get_cart() as $item ) {
+			if ( isset( $item['ibtekr_design']['price'] ) && (int) $item['ibtekr_design']['price'] >= 0 && $item['data'] instanceof WC_Product ) {
+				$item['data']->set_price( (float) $item['ibtekr_design']['price'] );
+			}
+		}
+	},
+	20
+);
+
+/**
+ * المتغير اللي بيخص اختيارات السطر (P5، النقطة 7): السيرفر بيبعت اختيارات كل سطر، والموقع بيلاقي متغيره هو — مش متغير السطر
+ * الأول. مفاتيح الاختيارات هي نفسها مفاتيح حقول المنتج، ومفاتيح خصائص ووكومرس بتتسمّى «attribute_» + اسم الخاصية.
+ */
+function ibtekr_design_variation_for( $product, $opts ) {
+	if ( ! $product || ! $product->is_type( 'variable' ) || ! is_array( $opts ) || ! $opts ) {
+		return null;
+	}
+	$want = array();
+	foreach ( $opts as $k => $v ) {
+		if ( ! is_string( $k ) || ! is_scalar( $v ) || '' === (string) $v ) {
+			continue;
+		}
+		$want[ 'attribute_' . sanitize_title( $k ) ] = (string) $v;
+	}
+	if ( ! $want ) {
+		return null;
+	}
+	foreach ( $product->get_available_variations() as $one ) {
+		$ok = true;
+		foreach ( $want as $k => $val ) {
+			if ( isset( $one['attributes'][ $k ] ) && '' !== $one['attributes'][ $k ] && $one['attributes'][ $k ] !== $val ) {
+				$ok = false;
+				break;
+			}
+		}
+		if ( $ok ) {
+			return wc_get_product( $one['variation_id'] );
+		}
+	}
+	return null;
+}
+
+/** سعر السطر اللي السيرفر حسبه، موقّع (P5، النقطة 7): سطر اتحرّك سعره في الطريق مايتحسبش خالص. */
+function ibtekr_design_line_price( $line, $secret ) {
+	$design = isset( $line['design'] ) ? (string) $line['design'] : '';
+	$price  = isset( $line['price'] ) ? (int) $line['price'] : -1;
+	$sig    = isset( $line['priceSig'] ) ? (string) $line['priceSig'] : '';
+	if ( '' === $design || $price < 0 || '' === $sig || '' === (string) $secret ) {
+		return null;
+	}
+	$mine = hash_hmac( 'sha256', "ibtekr-design.line.v1\n" . $design . "\n" . $price, (string) $secret );
+	return hash_equals( $mine, $sig ) ? $price : null;
+}
 
 /* ------------------------------------------------------------------ من غير تصميم مايدخلش السلة */
 

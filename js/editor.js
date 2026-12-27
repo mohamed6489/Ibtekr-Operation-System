@@ -121,14 +121,14 @@ function mugWarp(face, spread = 0.82) {
   return maxDx * 2;
 }
 
-function wrapArt(designSvg, face, spread = 0.82) {
+function wrapArt(designSvg, face, spread = 0.82, id = 'mug') {
   const inner = designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   const view = /viewBox="([^"]+)"/.exec(designSvg);
   const [vx, vy, vw, vh] = (view ? view[1] : '0 0 205 90').split(/\s+/).map(Number);
   const scale = mugWarp(face, spread);
   return {
-    art: `<g clip-path="url(#mugface)" filter="url(#mugwarp)"><svg x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="none">${inner}</svg></g>`,
-    filter: `<filter id="mugwarp" filterUnits="userSpaceOnUse" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" color-interpolation-filters="sRGB"><feImage href="img/mug-warp.svg" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/></filter>`,
+    art: `<g clip-path="url(#${id}face)" filter="url(#${id}warp)"><svg x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="none">${inner}</svg></g>`,
+    filter: `<filter id="${id}warp" filterUnits="userSpaceOnUse" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" color-interpolation-filters="sRGB"><feImage href="img/mug-warp.svg" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/></filter>`,
   };
 }
 
@@ -156,6 +156,34 @@ function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   ${wrapped.art}
   <rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" fill="url(#mugside)"/>
   <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="url(#mugglaze)"/>
+</svg>`;
+}
+
+/** A cup that is engraved (P5): the glass itself, drawn here the way the mug is, with the customer's design etched into its face — the
+ *  marks of the drawing made white and frosted over the glass, which is what an etching looks like. The prototype puts the studio's own
+ *  picture of the glass under the design (`page/pics.js`, `plain('glass', …)`); the page has no such pictures, so it draws the vessel,
+ *  and the design is the same drawing the printer gets. */
+function cupSvg(designSvg, { w = 620, h = 460 } = {}) {
+  const face = { x: 96, y: 120, w: 330, h: 190 };
+  const wrapped = wrapArt(designSvg, face, 0.82, 'cup');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" class="cupart">
+  <defs>
+    ${wrapped.filter}
+    <clipPath id="cupface"><rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" rx="6"/></clipPath>
+    <linearGradient id="cupglass" x1="0" x2="1">
+      <stop offset="0" stop-color="#a8bcb7"/><stop offset=".16" stop-color="#cfdedb"/>
+      <stop offset=".5" stop-color="#e2ece9"/><stop offset=".84" stop-color="#ccdcd8"/><stop offset="1" stop-color="#a3b8b3"/>
+    </linearGradient>
+    <linearGradient id="cuplight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M 66 96 L 90 392 Q 92 410 110 410 L 410 410 Q 428 410 430 392 L 454 96 Z" fill="url(#cupglass)" stroke="#9db2ad" stroke-width="3"/>
+  <ellipse cx="260" cy="96" rx="194" ry="25" fill="#d8e5e2" stroke="#9db2ad" stroke-width="3"/>
+  <ellipse cx="260" cy="100" rx="176" ry="18" fill="#bfd0cc"/>
+  <g class="frost">${wrapped.art}</g>
+  <path d="M 104 110 L 118 386" stroke="#fff" stroke-opacity=".55" stroke-width="16" stroke-linecap="round"/>
+  <rect x="66" y="96" width="388" height="90" fill="url(#cuplight)"/>
 </svg>`;
 }
 
@@ -2026,6 +2054,13 @@ export function mount(host, o) {
       const toggle = el('button', { type: 'button', class: 'btn line roundtoggle', text: state.mug3d ? T('flat') : T('round') });
       toggle.onclick = () => { state.mug3d = !state.mug3d; drawPreview(); };
       addKids(shot, toggle);
+    } else if (config.shape && config.shape.print === 'engrave' && config.shape.draw === 'cup') {
+      // a cup: the glass drawn here, the design etched into its face (his review of 11:10 PM — the etching has to read on the cup)
+      const wrap = el('div', { class: 'engraved oncup' });
+      const face = el('div', { class: 'roundface' });
+      face.innerHTML = cupSvg(renderSvg({ ...doc, bg: null }, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('eng')));
+      wrap.append(face);
+      setKids(shot, wrap);
     } else if (config.shape && config.shape.print === 'engrave') {
       // a cup, a glass, a pen: the design is cut into the product, not printed on paper — shown dark on the product's own picture
       // the sheet's own colour is not engraved, only the design's marks are: the drawing is made again with no background, and it is

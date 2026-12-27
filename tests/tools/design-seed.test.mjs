@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { loadSeed, seed } from '../../tools/design-seed/seed.mjs';
+import { configOf } from '../../supabase/functions/_shared/design-doc.js';
 
 const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 const seedFiles = loadSeed();
@@ -151,4 +152,34 @@ test('P3: the products made in choices carry them as rows — colour, cut, size 
     for (const c of p.fields[0].choices) assert.match(c.value, /^#[0-9A-F]{6}$/, 'a colour is a hex the page can paint');
   }
   assert.equal(products.filter((p) => p.multi && !p.fields.length).length, 0, 'every product made more than once says in what');
+});
+
+// P4, «أسئلة»: the two products without a board are questions, one per page, and a page appears when its answer is there
+test('P4: the shape without a board is questions on rows — a page per question, in both languages, and the answer that opens it', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.json', import.meta.url), 'utf8'));
+  const withSteps = products.filter((p) => p.steps.length);
+  assert.deepEqual(withSteps.map((p) => p.key).sort(), ['book', 'choc']);
+  for (const p of withSteps) {
+    assert.equal(p.shape, 'steps');
+    assert.equal(p.areas.length, p.steps.length, p.key + ': a page per question');
+    assert.deepEqual(p.areas.map((a) => a.page), p.steps.map((s) => s.key), 'the pages are in the questions\' order, the cover first');
+    for (const [i, st] of p.steps.entries()) {
+      assert.ok(st.ar && st.en, p.key + ' ' + st.key + ' is named in both languages');
+      assert.equal(typeof st.q.ar, 'string');
+      assert.equal(typeof st.q.en, 'string');
+      assert.ok(['text', 'choice', 'photo'].includes(st.q.kind), p.key + ' ' + st.key + ' has a known kind');
+      assert.equal(typeof st.q.need, 'boolean');
+      if (st.q.kind === 'choice') {
+        assert.ok(st.q.choices.length >= 2, 'a choice offers its options');
+        for (const c of st.q.choices) assert.ok(c.value && c.ar && c.en);
+      }
+      if (st.q.need) assert.ok(st.q.miss_ar && st.q.miss_en, p.key + ' ' + st.key + ' says what is missing');
+      assert.deepEqual(p.areas[i].question, st.q, 'the page carries its own question');
+    }
+  }
+  // and the page is told the shape asks questions, without a product name anywhere
+  const cfg = configOf({ product: { id: 41 }, areas: [{ id: 'p1', name_ar: 'الغلاف', name_en: 'Cover', w_mm: 210, h_mm: 210, page_key: 'cover', question: { ar: 'مين بطل القصة؟', en: 'Who is the hero?', kind: 'text', need: true, max: 12 } }], templates: [], fonts: [], occasions: [], limits: {}, shape: { shape: 'steps', tools: [] } });
+  assert.equal(cfg.shape.steps, true);
+  assert.equal(cfg.areas[0].page, 'cover');
+  assert.equal(cfg.areas[0].question.en, 'Who is the hero?');
 });

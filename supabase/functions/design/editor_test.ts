@@ -31,8 +31,8 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
     ],
     design_products: [{ id: DP, product_id: EN, shape: 'full', active: true }],
     design_areas: [
-      { id: AREA, design_product_id: DP, side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0 },
-      { id: '00000000-0000-4000-8000-0000000aa002', design_product_id: DP, side: 'back', name_ar: 'ضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 1 },
+      { id: AREA, design_product_id: DP, side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: null, page_key: null, question: null },
+      { id: '00000000-0000-4000-8000-0000000aa002', design_product_id: DP, side: 'back', name_ar: 'ضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 1, opt: null, opt_value: null, first_template: null, page_key: null, question: null },
     ],
     design_templates: [
       { id: 'mug-party', name_ar: 'بلالين', name_en: 'Balloons', occasions: ['birthday'], bg: '#FFF7EF', artwork: '<rect width="205" height="90" fill="#FFF7EF"/>', elements: [], position: 0, pinned: true, archived: false, used_count: 41 },

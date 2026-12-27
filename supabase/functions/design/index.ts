@@ -98,7 +98,7 @@ async function shown(db: Db, product: Json, lang: string): Promise<Json> {
 /** The print areas of a design's product, in their own order: a piece, a face or a page each. */
 async function areasOf(db: Db, designProduct: string): Promise<Json[]> {
   const { data, error } = await db.from('design_areas')
-    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position, opt, opt_value, first_template')
+    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position, opt, opt_value, first_template, page_key, question')
     .eq('design_product_id', designProduct).order('position');
   if (error) fail('design_areas', error);
   return data ?? [];

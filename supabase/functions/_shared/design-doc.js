@@ -216,9 +216,11 @@ export function configOf(parts) {
       fields: Array.isArray(shape?.fields) ? shape.fields : [],
       // «اسم بس»: one field, and the product's own letter count (P4)
       single: shape?.shape === 'name',
+      // «أسئلة» (P4): the product is designed by answering, not by drawing, and every area is a page with its own question
+      steps: shape?.shape === 'steps',
       letters: Number(shape?.letters) || null,
     },
-    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null })),
+    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null, page: a.page_key ?? null, question: a.question ?? null })),
     templates: (templates ?? []).map((t) => ({
       id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: t.artwork ?? null,
       over: t.artwork_over ?? null, w: Number(t.w_mm) || null, h: Number(t.h_mm) || null,

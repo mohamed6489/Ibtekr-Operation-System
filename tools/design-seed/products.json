@@ -22,6 +22,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -57,6 +58,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -92,6 +94,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -127,6 +130,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -162,6 +166,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -197,6 +202,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -232,6 +238,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -267,6 +274,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "1",
@@ -329,6 +337,7 @@
   "safe": 3,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "1",
@@ -373,6 +382,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -435,6 +445,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -479,6 +490,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -521,6 +533,7 @@
   "safe": 3,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -554,6 +567,7 @@
   "safe": 3,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -587,6 +601,7 @@
   "safe": 1,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -693,6 +708,7 @@
     ]
    }
   ],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -808,6 +824,7 @@
     ]
    }
   ],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -842,6 +859,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -876,6 +894,7 @@
   "safe": 3,
   "dpi": 200,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -917,6 +936,7 @@
   "safe": 3,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -949,6 +969,7 @@
   "safe": 1,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -981,6 +1002,7 @@
   "safe": 1,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1013,6 +1035,7 @@
   "safe": 3,
   "dpi": 0,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1043,15 +1066,168 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [
+   {
+    "key": "cover",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "q": {
+     "ar": "مين بطل القصة؟",
+     "en": "Who is the hero?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الطفل الأول",
+     "miss_en": "Write the child’s name first"
+    }
+   },
+   {
+    "key": "city",
+    "ar": "أول الحكاية",
+    "en": "The story begins",
+    "q": {
+     "ar": "ساكن فين؟",
+     "en": "Where do they live?",
+     "kind": "text",
+     "need": true,
+     "max": 16,
+     "miss_ar": "اكتب المدينة الأول",
+     "miss_en": "Write the city first"
+    }
+   },
+   {
+    "key": "friend",
+    "ar": "الطلوع للقمر",
+    "en": "Up to the moon",
+    "q": {
+     "ar": "مين أعز أصحابه؟",
+     "en": "Who is their best friend?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الصاحب الأول",
+     "miss_en": "Write the friend’s name first"
+    }
+   },
+   {
+    "key": "gift",
+    "ar": "الإهداء",
+    "en": "Dedication",
+    "q": {
+     "ar": "إهداء منك",
+     "en": "A few words from you",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    }
+   },
+   {
+    "key": "photo",
+    "ar": "صورة البطل",
+    "en": "The hero",
+    "q": {
+     "ar": "صورة البطل",
+     "en": "The hero’s photo",
+     "kind": "photo",
+     "need": false
+    }
+   }
+  ],
   "areas": [
    {
-    "side": "front",
-    "ar": "",
-    "en": "",
+    "side": "cover",
+    "ar": "الغلاف",
+    "en": "Cover",
     "w": 210,
     "h": 210,
     "clip": "rect",
-    "first": null
+    "first": null,
+    "page": "cover",
+    "question": {
+     "ar": "مين بطل القصة؟",
+     "en": "Who is the hero?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الطفل الأول",
+     "miss_en": "Write the child’s name first"
+    },
+    "position": 0
+   },
+   {
+    "side": "city",
+    "ar": "أول الحكاية",
+    "en": "The story begins",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "page": "city",
+    "question": {
+     "ar": "ساكن فين؟",
+     "en": "Where do they live?",
+     "kind": "text",
+     "need": true,
+     "max": 16,
+     "miss_ar": "اكتب المدينة الأول",
+     "miss_en": "Write the city first"
+    },
+    "position": 1
+   },
+   {
+    "side": "friend",
+    "ar": "الطلوع للقمر",
+    "en": "Up to the moon",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "page": "friend",
+    "question": {
+     "ar": "مين أعز أصحابه؟",
+     "en": "Who is their best friend?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الصاحب الأول",
+     "miss_en": "Write the friend’s name first"
+    },
+    "position": 2
+   },
+   {
+    "side": "gift",
+    "ar": "الإهداء",
+    "en": "Dedication",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "page": "gift",
+    "question": {
+     "ar": "إهداء منك",
+     "en": "A few words from you",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    },
+    "position": 3
+   },
+   {
+    "side": "photo",
+    "ar": "صورة البطل",
+    "en": "The hero",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "page": "photo",
+    "question": {
+     "ar": "صورة البطل",
+     "en": "The hero’s photo",
+     "kind": "photo",
+     "need": false
+    },
+    "position": 4
    }
   ]
  },
@@ -1073,15 +1249,176 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [
+   {
+    "key": "lid",
+    "ar": "العلبة وهي مقفولة",
+    "en": "The closed box",
+    "q": {
+     "ar": "أنهي شكل للعلبة؟",
+     "en": "Which look for the box?",
+     "kind": "choice",
+     "need": true,
+     "miss_ar": "اختار شكل العلبة الأول",
+     "miss_en": "Pick the box’s look first",
+     "choices": [
+      {
+       "value": "a",
+       "ar": "زليج",
+       "en": "Zellige"
+      },
+      {
+       "value": "b",
+       "ar": "قلوب",
+       "en": "Hearts"
+      },
+      {
+       "value": "c",
+       "ar": "نجوم",
+       "en": "Stars"
+      },
+      {
+       "value": "d",
+       "ar": "شمس",
+       "en": "Sunrays"
+      }
+     ]
+    }
+   },
+   {
+    "key": "open",
+    "ar": "العلبة من جوه",
+    "en": "Inside the box",
+    "q": {
+     "ar": "العلبة باسم مين؟",
+     "en": "Whose name is on it?",
+     "kind": "text",
+     "need": true,
+     "max": 10,
+     "miss_ar": "اكتب الاسم الأول",
+     "miss_en": "Write the name first"
+    }
+   },
+   {
+    "key": "card",
+    "ar": "الكارت",
+    "en": "The card",
+    "q": {
+     "ar": "كلمة على الكارت",
+     "en": "A few words on the card",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    }
+   },
+   {
+    "key": "snap",
+    "ar": "جوه الغطا",
+    "en": "Inside the lid",
+    "q": {
+     "ar": "صورة تفاجئه",
+     "en": "A photo to surprise them",
+     "kind": "photo",
+     "need": false
+    }
+   }
+  ],
   "areas": [
    {
-    "side": "front",
-    "ar": "",
-    "en": "",
+    "side": "lid",
+    "ar": "العلبة وهي مقفولة",
+    "en": "The closed box",
     "w": 200,
     "h": 140,
     "clip": "rect",
-    "first": null
+    "first": null,
+    "page": "lid",
+    "question": {
+     "ar": "أنهي شكل للعلبة؟",
+     "en": "Which look for the box?",
+     "kind": "choice",
+     "need": true,
+     "miss_ar": "اختار شكل العلبة الأول",
+     "miss_en": "Pick the box’s look first",
+     "choices": [
+      {
+       "value": "a",
+       "ar": "زليج",
+       "en": "Zellige"
+      },
+      {
+       "value": "b",
+       "ar": "قلوب",
+       "en": "Hearts"
+      },
+      {
+       "value": "c",
+       "ar": "نجوم",
+       "en": "Stars"
+      },
+      {
+       "value": "d",
+       "ar": "شمس",
+       "en": "Sunrays"
+      }
+     ]
+    },
+    "position": 0
+   },
+   {
+    "side": "open",
+    "ar": "العلبة من جوه",
+    "en": "Inside the box",
+    "w": 200,
+    "h": 140,
+    "clip": "rect",
+    "first": null,
+    "page": "open",
+    "question": {
+     "ar": "العلبة باسم مين؟",
+     "en": "Whose name is on it?",
+     "kind": "text",
+     "need": true,
+     "max": 10,
+     "miss_ar": "اكتب الاسم الأول",
+     "miss_en": "Write the name first"
+    },
+    "position": 1
+   },
+   {
+    "side": "card",
+    "ar": "الكارت",
+    "en": "The card",
+    "w": 200,
+    "h": 140,
+    "clip": "rect",
+    "first": null,
+    "page": "card",
+    "question": {
+     "ar": "كلمة على الكارت",
+     "en": "A few words on the card",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    },
+    "position": 2
+   },
+   {
+    "side": "snap",
+    "ar": "جوه الغطا",
+    "en": "Inside the lid",
+    "w": 200,
+    "h": 140,
+    "clip": "rect",
+    "first": null,
+    "page": "snap",
+    "question": {
+     "ar": "صورة تفاجئه",
+     "en": "A photo to surprise them",
+     "kind": "photo",
+     "need": false
+    },
+    "position": 3
    }
   ]
  },
@@ -1107,6 +1444,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "0",
@@ -1249,6 +1587,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "0",
@@ -1389,6 +1728,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1421,6 +1761,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1455,6 +1796,7 @@
   "safe": 3,
   "dpi": 300,
   "fields": [],
+  "steps": [],
   "areas": [
    {
     "side": "0",

@@ -1,12 +1,12 @@
 name: Design trial
 # The trial of «اعمل تصميمك» on stage.ibtekr.club (docs/superpowers/plans/2026-12-23-design-editor.md §1): prepares a temporary Supabase
-# branch — its migrations, its function secrets (the staging store's keys, a webhook secret of its own) and three functions — and
-# publishes the design page pointed at it. Runs when tools/design-trial/ changes on the working branch. It never touches the live
-# project: the branch's ref is written here, and tools/design-trial/db.mjs refuses the live one. Goes away with the trial.
+# branch — its function secrets (the staging store's keys, a webhook secret of its own) and three functions — publishes the design
+# page pointed at it, and on the staging store switches off the webhooks copied from the live one. Runs when this file changes on
+# the working branch, and again by re-running the last run. It never touches the live project or the live store. Goes away with the trial.
 on:
   push:
     branches: [claude/kind-einstein-rqdy7b]
-    paths: ['tools/design-trial/**', '.github/workflows/design-trial.yml']
+    paths: ['.github/workflows/design-trial.yml']
 permissions:
   contents: write
 concurrency: deploy-design-branch
@@ -21,16 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: migrations
-        run: node tools/design-trial/db.mjs migrate
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       - name: function secrets
         run: |
           set -euo pipefail
@@ -66,5 +59,17 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -u "$CK:$CS" "https://stage.ibtekr.club/wp-json/wc/v3/webhooks?per_page=1"); echo "its keys: HTTP $code"; [ "$code" = 200 ]
         env:
           URL: ${{ secrets.STAGING_WOO_URL }}
+          CK: ${{ secrets.STAGING_WOO_CK }}
+          CS: ${{ secrets.STAGING_WOO_CS }}
+      - name: the staging store's copied webhooks, off
+        run: |
+          set -euo pipefail
+          api=https://stage.ibtekr.club/wp-json/wc/v3/webhooks
+          curl -sf -u "$CK:$CS" "$api?per_page=100" -o "$RUNNER_TEMP/hooks.json"
+          for id in $(jq -r --arg live "$LIVE_REF" '.[] | select(.status == "active" and (.delivery_url | contains($live))) | .id' "$RUNNER_TEMP/hooks.json"); do
+            curl -sf -o /dev/null -u "$CK:$CS" -X PUT -H 'Content-Type: application/json' -d '{"status":"disabled"}' "$api/$id"; echo "webhook $id: disabled"
+          done
+          curl -sf -u "$CK:$CS" "$api?per_page=100" | jq -r '.[] | [.id, .status, .topic, (.delivery_url | split("/")[2])] | @tsv'
+        env:
           CK: ${{ secrets.STAGING_WOO_CK }}
           CS: ${{ secrets.STAGING_WOO_CS }}

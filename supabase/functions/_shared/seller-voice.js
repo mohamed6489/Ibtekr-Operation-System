@@ -58,16 +58,19 @@
     return Math.min(CAP_MAX, Math.round(v));
   }
 
-  /** does this line need a new file? (no row, other words, other voice) */
-  function needsVoice(stored, lang, text, voice) {
+  /** the state of a line's file: 'ok' (these exact words, this voice), 'stale' (a file of other words or another voice), 'none' (no file) */
+  function stateOf(stored, lang, text, voice) {
     const t = flat(text);
-    if (!t || charsOf(t) < 1) return false;
+    if (!t) return 'none';
     const s = isObj(stored) ? stored : null;
-    if (!s) return true;
-    return String(s.text_hash || '') !== textHash(lang, t, voice) || String(s.voice || '') !== String(voice || '');
+    if (!s) return 'none';
+    return String(s.text_hash || '') === textHash(lang, t, voice) && String(s.voice || '') === String(voice || '') ? 'ok' : 'stale';
   }
 
-  const api = { VOICE_RE, AR_VOICE_RE, EN_VOICE, LINE_MAX, CAP_DEFAULT, CAP_MAX, textHash, pathOf, ssml, voiceFor, mayVoice, charsOf, capOf, needsVoice };
+  /** does this line need a new file? (an empty line has nothing to say) */
+  const needsVoice = (stored, lang, text, voice) => !!flat(text) && stateOf(stored, lang, text, voice) !== 'ok';
+
+  const api = { VOICE_RE, AR_VOICE_RE, EN_VOICE, LINE_MAX, CAP_DEFAULT, CAP_MAX, textHash, pathOf, ssml, voiceFor, mayVoice, charsOf, capOf, stateOf, needsVoice };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.IBSellerVoice = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

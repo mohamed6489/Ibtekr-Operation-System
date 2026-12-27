@@ -26,3 +26,8 @@
 #pg-seller .sel-iss-ps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #pg-seller .sel-iss-p { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 #pg-seller .sel-iss-p .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#pg-seller .sel-say { display: flex; flex-direction: column; gap: 6px; }
+#pg-seller .sel-voice { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+#pg-seller .sel-voice-b { display: inline-flex; align-items: center; gap: 4px; }
+#pg-seller .sel-said-en { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 520px; opacity: .7; }

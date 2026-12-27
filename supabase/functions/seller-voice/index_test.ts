@@ -18,7 +18,7 @@ function deps(db: Json, editor: boolean, env: Json = {}, fetched: string[] = [])
   return {
     env, db, now: () => '2026-12-27T10:00:00Z',
     fetch: ((u: string) => { fetched.push(String(u)); return Promise.resolve(new Response('', { status: 500 })); }) as unknown as typeof fetch,
-    userDb: () => ({ rpc: () => Promise.resolve({ data: editor, error: null }) }),
+    userDb: () => ({ rpc: (name: string) => Promise.resolve({ data: name === 'seller_settings' ? (editor ? {} : null) : editor, error: null }) }),
     userId: () => Promise.resolve(editor ? 'u-1' : null),
   };
 }

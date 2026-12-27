@@ -53,7 +53,7 @@ import { planProducts, resolvePlan } from '../_shared/product-plan.js';
 import '../_shared/ads-insight.js';
 import { competitorQueries, dataReadBlock, liveAdsBlock, liveAdsRows, liveAdsUrl, researchBlock, researchOut, researchRequest } from '../_shared/agent-need.js';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseStudio, parseWrite, promptsRequest, readAnswer, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
+import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanSellerLine, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseSellerLine, parseStudio, parseWrite, promptsRequest, readAnswer, sellerLineRequest, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { AGENT_NAME } from '../_shared/campaign-draft.js';
 import { LEGACY_AGENTS, agentBase, dataBlock, kbFor, seesOf } from '../_shared/ai-agents.js';
@@ -84,7 +84,7 @@ export type Deps = {
   text?: (provider: string, params: Json) => Promise<Json>; // phase 11: OpenAI / Gemini (the Claude dep stays the Claude path)
 };
 
-const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name'];
+const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name', 'seller_line'];
 const STUDIO_BUCKET = 'studio';
 const THROTTLE = 60; // calls of one member in THROTTLE_MINUTES (the studio fills a batch one item at a time)
 const THROTTLE_MINUTES = 10;
@@ -151,6 +151,8 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
   // 0185 («صلاحية الطلبات الذكية» — Safwat 30 Nov): an assistant's own tools work with who works with the assistant (ai_agent_can — the
   // admin, or its page's permission and its roles × levels): the designer's trends, the buyer's competitor research and his old chat
   const agentCan = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
+  // Safwat 27 Dec: the «البائع الذكي»'s lines are «تخيّل»'s own (0310 / 0311 — imagine_can_edit), so its page asks for a line with the same door
+  const sellerCan = async () => { const { data, error } = await member.rpc('imagine_can_edit'); return !error && data === true; };
   const ok = action === 'write' ? (await admin()) || (await perm('products.add')) || (await perm('products.edit'))
     : action === 'studio' || action === 'prompts' || action === 'extract' || action === 'category_name' ? (await admin()) || (await perm('products.add'))
     : action === 'marketing' ? (await admin()) || (await perm('marketing.create'))
@@ -159,6 +161,7 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
     : action === 'agent' ? true // 0120: any active member — agent() checks the assistant is theirs (ai_agent_can, the member's own client)
     : action === 'brains' ? true // ids of the linked text companies — brains() checks the member is active
     : action === 'assistant' ? true // any signed-in member: the data they read is theirs by RLS, the actions run on their screen
+    : action === 'seller_line' ? (await admin()) || (await sellerCan())
     : await admin();
   return ok ? await deps.userId(jwt) : null;
 }
@@ -384,6 +387,17 @@ async function prompts(deps: Deps, uid: string, args: Json) {
 // «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم»: a new category's name in the other language while the member types it in
 // «قسم جديد» (the admin or products.add = F — who makes a category); the light model (the `translate` command), the house style of
 // the products like the studio's translation. ai_runs studio / studio, label «قسم · <name>»; nothing written here (the page's box).
+// the «البائع الذكي»'s line, written again by the model (Safwat 27 Dec — the same page that makes its voice): the team reads it, edits it
+// if it wants, and saves it — this action writes nothing (seller_lines_put is the only door to a line). Reserved, throttled and capped by
+// ai_run_start like every other text call, and logged in ai_runs with the product's label (no line text beyond what the run keeps).
+async function sellerLine(deps: Deps, uid: string, args: Json) {
+  const parsed = parseSellerLine(args);
+  if ('error' in parsed) return json(400, parsed);
+  const { req } = parsed;
+  const cfg = await configOf(deps, 'write');
+  const base = { created_by: uid, action: 'write', source: 'product', label: line('سطر البائع · ' + req.name, 200) || null };
+  return await runAi(deps, base, cfg, sellerLineRequest(req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanSellerLine(answer));
+}
 async function categoryName(deps: Deps, uid: string, args: Json) {
   const parsed = parseCategoryName(args);
   if ('error' in parsed) return json(400, parsed);
@@ -1155,7 +1169,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     return action === 'write' ? await write(deps, uid, args) : action === 'prompts' ? await prompts(deps, uid, args) : action === 'marketing' ? await marketing(deps, uid, args) : action === 'buyer' ? await buyer(deps, uid, args) : action === 'agent' ? await agent(deps, uid, args, jwtOf(req), req.signal)
-      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : await studio(deps, uid, args);
+      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : action === 'seller_line' ? await sellerLine(deps, uid, args) : await studio(deps, uid, args);
   } catch (e) {
     console.error('ai-content failed', e instanceof Error ? e.name : typeof e);
     return json(500, { error: 'failed' });

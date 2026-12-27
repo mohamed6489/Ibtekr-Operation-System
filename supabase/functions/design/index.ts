@@ -36,7 +36,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview', 'preview_start', 'preview_done'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
@@ -45,7 +45,7 @@ const PHOTO_MAX = 50 * 1024 * 1024;
 // connection from spending them (REVIEW items 4 and 21)
 // photo_done has its own key: a photo is one upload and one finish, and counting the finish against the upload's own limit made one
 // picture cost two of the forty (P3 · the photo cap)
-const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: [120, 60], confirm: [20, 60] } as const; // [calls, minutes]
+const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: [120, 60], confirm: [20, 60], preview: [40, 60] } as const; // [calls, minutes]
 // A start from one network address: 20 an hour is nothing for the shared address a phone network gives thousands of people, so it is
 // 200 while Turnstile is on, and the old 20 only where there is no Turnstile at all (REVIEW item 21)
 const START_OPEN = 200;
@@ -74,7 +74,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, lines, price';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, lines, price, preview_path';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -443,6 +443,16 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
 }
 
 /** The answer a photo gets once the server has looked at it: its own size, and a link for the hour. */
+// the design's own picture, for the cart line, the order and the email. Thirty days: a cart can sit for a while and an email is read
+// later than it is sent, and a link that has expired is a broken picture in somebody's inbox.
+const PREVIEW_URL_SECONDS = 30 * 86_400;
+
+async function previewUrlOf(db: Db, row: Json): Promise<string | null> {
+  if (!row.preview_path) return null;
+  const { data } = await db.storage.from('designs').createSignedUrl(String(row.preview_path), PREVIEW_URL_SECONDS);
+  return data?.signedUrl ?? null;
+}
+
 async function photoShown(db: Db, row: Json): Promise<Json> {
   const { data: signed } = await db.storage.from('designs').createSignedUrl(String(row.storage_path), 3600);
   return { id: row.id, w: row.w, h: row.h, url: signed?.signedUrl ?? null };
@@ -721,11 +731,62 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
     const lang = row.lang ?? d.lang;
     lines.push({ design: row.id, no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
       variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
-      opts, label: labelOf(fields, opts, lang),
+      opts, label: labelOf(fields, opts, lang), image: await previewUrlOf(db, row),
       // the page that opens it is the product's own page, so the link carries the product and the language with the number
       edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}&product=${productIn(p, lang)}&lang=${lang}` });
   }
   return [200, { ...lines[0], lines }];
+}
+
+// ---------------------------------------------------------------- the design's own picture
+// The cart line, the order and the email show the design, and a picture is what they can show. The page draws it with the same
+// render.js the print file uses (raster.js) and puts it here: one PNG per design, at a fixed path, so an hour of editing leaves one
+// file. It is not one of the customer's photos: it takes no place among the eight, and it is not deleted with them.
+const PREVIEW_MAX = 2 * 1024 * 1024;
+
+async function previewStart(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const limit = await within(db, d.id, 'preview', LIMITS.preview[0]);
+  if (limit === 'error') return [503, { error: 'limit' }];
+  if (limit === 'over') return [429, { error: 'rate' }];
+  const path = `${d.id}/preview.png`;
+  const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
+  if (error || !signed?.signedUrl) fail('preview_start', error);
+  return [200, { url: signed.signedUrl, path }];
+}
+
+async function previewDone({ db, env, now }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const limit = await within(db, d.id, 'preview', LIMITS.preview[0]);
+  if (limit === 'error') return [503, { error: 'limit' }];
+  if (limit === 'over') return [429, { error: 'rate' }];
+  const path = String(args.path ?? '');
+  // one path per design: a preview written anywhere else is not this design's picture
+  if (path !== `${d.id}/preview.png`) return [400, { error: 'preview' }];
+  const { data: meta, error: me } = await db.storage.from('designs').info(path);
+  if (me || !meta) {
+    if (me && !missingInStorage(me)) return [503, { error: 'storage' }];
+    return [400, { error: 'preview' }];
+  }
+  const size = Number(meta.size);
+  if (!Number.isFinite(size) || size <= 0 || size > PREVIEW_MAX) return [400, { error: 'preview' }];
+  const { data: blob, error: de } = await db.storage.from('designs').download(path);
+  if (de || !blob) {
+    if (de && !missingInStorage(de)) return [503, { error: 'storage' }];
+    return [400, { error: 'preview' }];
+  }
+  const head = new Uint8Array(await blob.slice(0, Math.min(HEAD_BYTES, blob.size)).arrayBuffer());
+  const got = sniffImage(head);
+  // the bytes have to be the picture we asked for: a PNG, and the page says how big it is
+  if (!got || got.mime !== 'image/png' || blob.size !== size) return [400, { error: 'preview' }];
+  const { error } = await db.from('designs').update({ preview_path: path }).eq('id', d.id);
+  if (error) fail('designs', error);
+  return [200, { path, w: got.w, h: got.h }];
 }
 
 /** The AI preview is closed (P5): the page has its button and the product has its own key, and this door answers 403 `off` without
@@ -773,6 +834,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'load') return json(...await load(deps, args));
     if (action === 'save') return json(...await save(deps, args, req));
     if (action === 'confirm') return json(...await confirm(deps, args));
+    if (action === 'preview_start') return json(...await previewStart(deps, args));
+    if (action === 'preview_done') return json(...await previewDone(deps, args));
     if (action === 'photo_start') return json(...await photoStart(deps, args, req));
     if (action === 'photo_done') return json(...await photoDone(deps, args));
     if (action === 'photo_remove') return json(...await photoRemove(deps, args));

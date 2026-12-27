@@ -348,3 +348,12 @@ img{display:block;max-width:100%}
 /* the photos the customer picked, on the gate's own screen, with «رتّب الألبوم» beside them (REVIEW-P3-fix1 point 9) */
 .gth { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .gth img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+
+/* «قبل ما تكمّل»: the five alerts of the sheet on the screen (P5) — a warning the customer may go past, an error that holds the cart */
+.pv .notes{display:grid;gap:8px}
+.pv .note{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-md);
+  background:var(--color-bg-tint);border-inline-start:3px solid var(--color-brand-default)}
+.pv .note p{margin:0;font-size:14px;line-height:1.6}
+.pv .note.warn{border-inline-start-color:#C9A227}
+.pv .note.bad{border-inline-start-color:#B3261E}
+.pv .note .btn{flex:none;white-space:nowrap}

@@ -28,19 +28,27 @@ test('untouched: the product’s own first template, alone and as it came, is «
   assert.equal(notes[0].level, 'warning');
 });
 
-test('untouched: the same template once the customer moved it, or with a word added, is not untouched', () => {
-  // dragged off the middle and made smaller: the customer's own doing
+test('untouched: the template moved or resized is still the template — a word of the customer’s is what makes it theirs', () => {
   const art = { id: 'a1x', k: 'art', x: 130, y: 45, w: 60, h: 40, tpl: 'mug-party' };
-  assert.deepEqual(kinds(notesForSheet({ doc: sheet([art]), area: AREA, shape: { first: 'mug-party' } })), []);
+  assert.deepEqual(kinds(notesForSheet({ doc: sheet([art]), area: AREA, shape: { first: 'mug-party' } })), ['untouched']);
   const withWord = { ...art, x: 102.5 };
   assert.deepEqual(kinds(notesForSheet({ doc: sheet([withWord, text()]), area: AREA, shape: { first: 'mug-party' } })), []);
+  // a picture of their own, too
+  const withPhoto = { ...art, x: 102.5 };
+  assert.deepEqual(kinds(notesForSheet({ doc: sheet([withPhoto, photo()]), area: AREA })), []);
 });
 
-test('untouched: a design with a different template, or one drawn over, is not untouched', () => {
+test('untouched: a design with a different template is not untouched, and one moved away from the template is not either', () => {
   const art = { id: 'a1x', k: 'art', x: 102.5, y: 45, w: 200, h: 88, tpl: 'mug-arches' };
   assert.deepEqual(kinds(notesForSheet({ doc: sheet([art]), area: AREA, shape: { first: 'mug-party' } })), []);
+  // a template's own over-layer rides with it (a fresh design is the drawing and its over-drawing)
   const over = { ...art, tpl: 'mug-party', over: true };
-  assert.deepEqual(kinds(notesForSheet({ doc: sheet([over]), area: AREA, shape: { first: 'mug-party' } })), []);
+  assert.deepEqual(kinds(notesForSheet({ doc: sheet([over]), area: AREA, shape: { first: 'mug-party' } })), ['untouched']);
+  // with the template's own objects handed in, one of them moved is the customer's work
+  const tplObjs = [{ id: 'x', k: 'art', tpl: 'mug-party', x: 102.5, y: 45, w: 200, h: 88 }];
+  assert.deepEqual(kinds(notesForSheet({ doc: sheet([tplObjs[0]]), area: AREA, shape: { first: 'mug-party' }, pristine: tplObjs })), ['untouched']);
+  const moved = [{ ...tplObjs[0], x: 130, y: 45, w: 60, h: 40 }];
+  assert.deepEqual(kinds(notesForSheet({ doc: sheet(moved), area: AREA, shape: { first: 'mug-party' }, pristine: tplObjs })), []);
 });
 
 test('cut: an object whose box hangs over the paper is an error, and «صلّحها» puts it back inside', () => {

@@ -6,7 +6,7 @@
 import { START_WORKFLOW, linkOf } from './backup-start.js';
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -49,6 +49,9 @@ export const SECRET_FIELDS = Object.freeze({
   runway: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
   // Kling direct (video tools phase E): its API key from kling.ai/dev/api-key (the new design — Bearer, no AK/SK) — the same lenient shape
   kling: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
+  // Azure Speech (Safwat 27 Dec — «البائع الذكي»'s voice, brief-azure-voice.md): the key of a Speech resource in Azure Portal, and the
+  // region it lives in (a region identifier such as westeurope or uaenorth — the endpoint is <region>.tts.speech.microsoft.com)
+  azure: { key: { ...KEY, re: /^[A-Za-z0-9]{32,100}$/ }, region: { kind: 'id', re: /^[a-z0-9]{3,30}$/ } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -209,6 +212,16 @@ export function probesOf(name, link, ctx) {
           return { account: safeText(packs.length ? 'باقي ' + left + ' Unit في ' + packs.length + ' باقة شغّالة على Kling' : 'Kling شغّال — مفيش باقة Units شغّالة دلوقتي') };
         } }];
     }
+    // Azure Speech: its voices list for the region (a read — nothing is generated, nothing is billed): the key works, the region matches it,
+    // and the Arabic voices it has are counted (the page's list comes from here). A wrong key or a key of another region answers 401.
+    case 'azure': return [{ id: 'voices', method: 'GET', url: 'https://' + String(L.region ?? '') + '.tts.speech.microsoft.com/cognitiveservices/voices/list', headers: { 'Ocp-Apim-Subscription-Key': L.key },
+      ok: (status, b) => {
+        if (status < 200 || status >= 300) return null;
+        const all = Array.isArray(b) ? b : Array.isArray(b && b.voices) ? b.voices : null;
+        if (!all) return { account: 'مربوط' };
+        const ar = all.filter((v) => /^ar-[A-Z]{2}-/i.test(String((v && v.ShortName) || ''))).length;
+        return { account: safeText('مربوط · ' + all.length + ' صوت' + (ar ? ' منهم ' + ar + ' عربي' : ' — مفيش صوت عربي في المنطقة دي')) };
+      } }];
     default: return null; // sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
@@ -258,4 +271,7 @@ export const CARDS = Object.freeze([
   { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true },
   { id: 'fal', kind: 'ai', name: 'fal.ai (فيديو)', secret: 'fal', used: true }, // video tools phase B
   { id: 'runway', kind: 'ai', name: 'Runway (فيديو)', secret: 'runway', used: true }, // video tools phase D
-  { id: 'kling', kind: 'ai', name: 'Kling (فيديو)', secret: 'kling', used: true }]); // video tools phase E
+  { id: 'kling', kind: 'ai', name: 'Kling (فيديو)', secret: 'kling', used: true }, // video tools phase E
+  // Safwat 27 Dec (brief-azure-voice.md): the «البائع الذكي»'s voice — linked, tested and paused like the rest; the system starts using it
+  // with the line-audio generation (the next package), and `used` flips to true there
+  { id: 'azure', kind: 'ai', name: 'Azure (صوت)', secret: 'azure', used: true }]);

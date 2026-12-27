@@ -5,7 +5,7 @@ import { imagineCanEdit } from './imagine-mock.mjs';
 // mock.seller: { rows: Map id → row, off (as before 0310: no such table / function), calls }.
 // 0311 (task 3): the row «seller» read with seller_settings and written whole with seller_settings_set — mock.seller.cfg (the saved row).
 export function sellerState(opts = {}) { return { rows: new Map((opts.sellerLines || []).map((r) => [Number(r.product_id), r])), off: opts.sellerOff === true, calls: [], cfg: opts.sellerCfg || null }; }
-const KEYS = ['on', 'welcome', 'offer', 'states', 'occasions', 'freeShip', 'imagine', 'voice', 'rate', 'pitch'];
+const KEYS = ['on', 'welcome', 'offer', 'states', 'occasions', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
 const BAD = (s) => typeof s !== 'string' || !s.trim() || s.trim().length > 600 || /[<>]/.test(s);
 export function sellerRoute(c) {
   const { method, path, url, u, hasPerm, isAdmin, json, mock } = c; const S = mock.seller; if (!S) return null;

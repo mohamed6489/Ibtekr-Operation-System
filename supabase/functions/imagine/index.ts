@@ -14,12 +14,13 @@
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 //   GET ?buttons=1                                              → { on: false } | { on: true, look, both, room, piece } (decision 34: which product pages carry
 //                                                                  «ابني أوضتك» / «جرّبها في أوضتك» — one answer for the whole store, kept ten minutes by the browser)
-//   GET ?seller=<product>&lang=ar|en                            → { on: false } | { on: true, say, line, ready, eta } («البائع الذكي», docs/superpowers/plans/
+//   GET ?seller=<product>&lang=ar|en                            → { on: false } | { on: true, say, line, voice, ready, eta } («البائع الذكي», docs/superpowers/plans/
 //                                                                  2026-12-26-smart-seller.md task 2: the seller's words, the piece's line, made for him or
 //                                                                  ready and when it arrives — public words only, kept an hour by the browser; a caller's limit)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import '../_shared/seller-line.js';
 import '../_shared/seller-say.js';
+import '../_shared/seller-voice.js';
 import '../_shared/notif-catalog.js';
 import { delayRules, leadBy } from '../_shared/delay.js';
 import { HOME_ROOTS, arabicOf, buttonList, buttonsOf, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
@@ -353,7 +354,7 @@ async function seller(deps: Deps, id: number, lang: string): Promise<Json> {
   const say = cfg.say; const one = async (pid: number) => { const { data } = await deps.db.from('products').select(SELLER_COLS).eq('id', pid).maybeSingle(); return isObj(data) ? data : null; };
   let base = await one(id);
   if (base && isTwin(base)) base = (await one(Number(base.translation_ids.en))) ?? base; // the Arabic page: its piece
-  if (!base || base.status !== 'publish' || base.trashed_at) return { on: true, say, line: null };
+  if (!base || base.status !== 'publish' || base.trashed_at) return { on: true, say, line: null, voice: null };
   const arId = Number(base.translation_ids?.ar); const ar = Number.isInteger(arId) && arId > 0 && arId !== Number(base.id) ? await one(arId) : null;
   const [lineQ, brandQ, leadQ, makerQ, cats] = await Promise.all([
     deps.db.from('product_seller_lines').select('ar, en, basis').eq('product_id', base.id).maybeSingle(),
@@ -375,7 +376,22 @@ async function seller(deps: Deps, id: number, lang: string): Promise<Json> {
   const line = kept || L.autoLine(en ? factsEn : factsAr, en ? 'en' : 'ar');
   const ready = base.stock_status === 'instock' && Number(base.stock_quantity) > 0; // the store holds pieces of it now
   const days = leadBy(leadQ.data?.days ?? null, makerQ.data?.lead_days ?? null, cfg.delay);
-  return { on: true, say, line, ready, eta: ready ? null : etaWords(days, cfg.eta, cairoDay(deps.now())) };
+  const voice = await voiceLink(deps, base.id, en ? 'en' : 'ar', line, say);
+  return { on: true, say, line, voice, ready, eta: ready ? null : etaWords(days, cfg.eta, cairoDay(deps.now())) };
+}
+// the line's own audio (Safwat 27 Dec — brief-azure-voice.md §3): a signed link of the file `seller-voice` made, and only when that file
+// is of the exact words this answer carries and the exact voice — an edited line or a changed voice answers null and is made again.
+// The bucket is private and the link lives six hours: longer than the answer's own hour, so a cached answer never carries a dead link.
+const VOICE_SIGN_SECONDS = 6 * 3600;
+async function voiceLink(deps: Deps, pid: number, lang: string, text: string, say: Json): Promise<string | null> {
+  const V = G.IBSellerVoice;
+  if (!V || !V.mayVoice(say) || !text) return null;
+  const voice = V.voiceFor(lang, say);
+  const { data } = await deps.db.from('seller_voice').select('text_hash, voice, path').eq('product_id', pid).eq('lang', lang).maybeSingle();
+  const row = isObj(data) ? data : null;
+  if (!row || String(row.text_hash) !== V.textHash(lang, text, voice) || String(row.voice) !== voice) return null;
+  const { data: sign } = await deps.db.storage.from('seller-voice').createSignedUrl(String(row.path), VOICE_SIGN_SECONDS);
+  return sign && sign.signedUrl ? String(sign.signedUrl) : null;
 }
 async function sellerAnswer(req: Request, deps: Deps, q: URLSearchParams): Promise<Response> {
   const id = Number(q.get('seller')); const lang = q.get('lang') === 'en' ? 'en' : 'ar';

@@ -112,3 +112,18 @@ test('«مشاكل الكتالوج»: Instinct\'s points with their products an
   await expect(page).toHaveURL(/#products-edit-135211/);
   expect(mock.syncs.filter((x) => /product_save|products_batch/.test(x.action || ''))).toHaveLength(0);
 });
+
+// Safwat 27 Dec (brief-azure-voice.md): the paid voice. Its key lives in «الإعدادات › الربط بالمنصات» — this page has no key field, shows the
+// link's state, keeps the switch locked while the card is not linked, and never calls the voice function on an ordinary visit.
+test('the paid voice: «مش مربوط» with the switch locked, no key field here, «افتح الربط» — and no call to seller-voice on a visit', async ({ page }) => {
+  await openSeller(page);
+  const box = pg(page).locator('[data-sel-azure]');
+  await expect(box).toHaveAttribute('data-sel-azure', 'مش مربوط');
+  await expect(box).toContainText('الربط بالمنصات');
+  await expect(pg(page).locator('#sel-azure')).toBeDisabled();
+  await expect(pg(page).locator('#sel-azure-voice')).toHaveCount(1);
+  await expect(pg(page).locator('input[type="password"], [data-sel-azure] input')).toHaveCount(0);
+  await expect(pg(page).locator('[data-sel-azure-link]')).toBeVisible();
+  await expect(pg(page).locator('[data-sel-voice-gen]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-sel-voice]')).toContainText('شغّل الصوت المدفوع الأول');
+});

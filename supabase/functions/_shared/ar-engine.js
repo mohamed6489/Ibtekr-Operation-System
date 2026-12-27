@@ -2,17 +2,19 @@
    decisions 14–17). Pure — no database, no sending: `_shared/ar-run.ts` reads the conversation, calls decide(), writes `ar_runs` /
    `ar_states` / `ar_learned` and sends what it says (or, with the master switch off, only logs it — decision 15).
 
-     IBArEngine.decide(input) → { what, code, item, say, handoff, learn, after, state }
+     IBArEngine.decide(input) → { what, code, item, say, handoff, learn, after, cust, state }
        input: { aud: customers | makers | team, level: manager | employee | viewer, role, text, items, settings,
                 state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open,
-                parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice }
+                parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice,
+                cust: a customer's profile — { bday: 'MM-DD' | '', asked: boolean } (the birth date question) }
        what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
        code   — why (ar_runs.code): asked · not_understood · info · later · out_of_role · hours · member · handed · file · no_words · bot · upset · null
        say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
        handoff — null · { mgr: true } (a member's own role manager) · { role, level } (settings.unk.to of the audience)
        learn  — null · { how: menu | human | mgr, message } — «السيستم اتعلّم», the message masked (decision 16)
        after  — null · 'ticket' · 'human' — what the reply asks after it (the request itself waits for phase 5)
-       state  — the conversation's new flags: { seen, menu, handed, handedAt, choices, night }
+       cust   — { bday?: 'MM-DD', asked?: true } — what the runner writes on the customer's profile (nothing on the conversation)
+       state  — the conversation's new flags: { seen, menu, handed, handedAt, choices, night, need }
      IBArEngine.mask(text)          → digits, e-mails and links as ••• (never a phone in «السيستم اتعلّم»)
      IBArEngine.inHours(settings, min) / nightOf(settings, now)
 
@@ -25,6 +27,7 @@
    for a period (4b — `ask.period`, decision 26); nobody understood it → the general choices once, then the team — a member to his
    role's manager (decision 16). The outside brain comes after phase 4. */
 import './ar-match.js';
+import { bdayOf, bdayNo } from './ar-answer.js';
 
 (function (root) {
   'use strict';
@@ -44,6 +47,13 @@ import './ar-match.js';
     human: ['أكلّم حد من الفريق', 'Talk to someone'], mgr: ['ابعت سؤالي لمديري', 'Send my question to my manager'],
   };
   const MENU = ['مش فاهمك أوي 🙏 تحب:', "Sorry, I didn't quite get that 🙏 would you like to:"];
+  // the birth date (Safwat 27 Dec): one optional question at the end of the welcome, once in the customer's lifetime, and he may simply
+  // ignore it — the answer goes on his profile (`cs_customers.bday`) so an occasion can greet him without ever asking again
+  const BDAY = {
+    ask: ['آخر حاجة يا {الاسم} 🙂 لو حابب ابعتلي تاريخ ميلادك (اليوم والشهر) عشان نفتكرك بعيد ميلادك — ولو مش عايز، تجاهل الرسالة دي.',
+      'One last thing 🙂 if you like, send me your birth date (day and month) so we remember your birthday — if not, just ignore this message.'],
+    done: ['تمام، سجلت تاريخ ميلادك 🎂 كل سنة وانت طيب.', 'Done — I saved your birth date 🎂'],
+  };
   // phase 5 (decision 41): a request — its details (the message after its text), then «تأكيد» — then the approval or the team
   const REQ_CONFIRM = ['هبعت طلبك «{الطلب}» للفريق بالتفاصيل دي:\n«{التفاصيل}»\n\nأبعته؟', 'I\'ll send your request «{الطلب}» to the team with these details:\n«{التفاصيل}»\n\nSend it?'];
   const REQ_CHOICES = [{ label: 'تأكيد', labelEn: 'Confirm', to: 'req:yes' }, { label: 'إلغاء', labelEn: 'Cancel', to: 'req:no' }];
@@ -70,7 +80,7 @@ import './ar-match.js';
     'بتاع', 'بتاعي', 'بتاعتي', 'اللي', 'علي', 'على', 'من', 'في', 'مع', 'هو', 'هي', 'ده', 'دي', 'كده', 'يا', 'محتاج', 'اعرف', 'عن', 'بس', 'ولا', 'او']);
   const UNK = { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.' };
 
-  function decide(input) {
+  function rawDecide(input) {
     const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
     const mine = aud === 'customers'; // (2026-12-23-autoreply-customers.md: the customers' words without the links and the files' marks)
     const t = mine ? M.words(raw) : M.norm(raw); const en = M.isEn(mine ? M.plain(raw) : raw); const now = x.now || { ms: 0, day: '', min: 720 };
@@ -103,6 +113,14 @@ import './ar-match.js';
       return res({ what: 'outside', code: 'hours', say: once ? [{ tpl: line, en: false, choices: [] }] : [], state: { night, seen: true } });
     }
 
+    // he was asked his birth date and this is his answer (Safwat 27 Dec): a date goes on his profile, «لا» is a no, and anything else
+    // is his real message — the question never swallows what he wrote
+    if (mine && st.need === 'bday') {
+      const b = bdayOf(raw);
+      if (b) return res({ what: 'reply', code: 'info', say: [{ tpl: BDAY.done[en ? 1 : 0], en, choices: [] }], cust: { bday: b }, state: { need: '', seen: true, choices: [] } });
+      if (bdayNo(raw)) return res({ what: 'hold', code: 'skipped', state: { need: '' } });
+      st = Object.assign({}, st, { need: '' });
+    }
     const general = (kind) => items.find((r) => r && r.to === aud && r.on && r.gen && r.kind === kind) || null;
     const byId = (id) => items.find((r) => r && r.id === id && r.on && r.to === aud) || null;
     // the choices the system sent last: the person types one of them, or its number (WhatsApp sends them as numbered lines)
@@ -310,6 +328,26 @@ import './ar-match.js';
       if (Number(st.fileAt) && now.ms - Number(st.fileAt) < silence) return res({ what: 'hold', code, learn: keep });
       return res({ what: 'handoff', code, handoff: target(), learn: keep, say: [{ tpl: (M.hello(t) ? GOT_HI : GOT_IT)[en ? 1 : 0], en, choices: [] }], state: { fileAt: now.ms, seen: true, menu: false, choices: [] } });
     }
+  }
+
+  // the birth date question (Safwat 27 Dec — off by default, «سؤال تاريخ الميلاد» in the settings): it rides the end of the customer's first reply — once in his lifetime, only when his
+  // profile has no date and nobody asked him, and never on a handoff or a night line. The engine decides; the runner writes
+  // `cs_customers.bday` / `bday_asked_at` from `cust`.
+  function decide(input) {
+    const out = rawDecide(input || {});
+    const x = input || {}; const c = x.cust && typeof x.cust === 'object' ? x.cust : null;
+    if (x.aud !== 'customers' || !c || c.asked === true || str(c.bday)) return out;
+    // off till the admin turns it on (settings «ar».bdayAsk — a new message to customers, Safwat decides)
+    if (!x.settings || x.settings.bdayAsk !== true) return out;
+    if (x.state && x.state.seen) return out; // not his first message
+    if (out.what !== 'reply' && out.what !== 'ask') return out; // nothing said, or the team was handed it
+    if (!arr(out.say).length) return out;
+    const en = M.isEn(M.plain(str(x.text)));
+    return Object.assign({}, out, {
+      say: arr(out.say).concat([{ tpl: BDAY.ask[en ? 1 : 0], en, choices: [] }]).slice(0, 2),
+      cust: Object.assign({}, out.cust || {}, { asked: true }),
+      state: Object.assign({}, out.state, { need: 'bday' }),
+    });
   }
 
   const api = { decide, mask, inHours, nightOf, details };

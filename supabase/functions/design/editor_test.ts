@@ -29,7 +29,8 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
       { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/mug.webp', permalink: 'https://shop.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
       { id: AR, name: 'المج السحري', price: 250, image_url: null, permalink: 'https://shop.test/ar/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
     ],
-    design_products: [{ id: DP, product_id: EN, shape: 'full', active: true }],
+    // 0906: the product's own names on the buttons, whether the hand beside the design is the mug's, and its ink note
+    design_products: [{ id: DP, product_id: EN, shape: 'full', active: true, name_buttons: [], mug: false, ink_note: null }],
     design_areas: [
       { id: AREA, design_product_id: DP, side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: null, page_key: null, question: null },
       { id: '00000000-0000-4000-8000-0000000aa002', design_product_id: DP, side: 'back', name_ar: 'ضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 1, opt: null, opt_value: null, first_template: null, page_key: null, question: null },

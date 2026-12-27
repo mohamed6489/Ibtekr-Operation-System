@@ -1029,6 +1029,44 @@ test('P3-fix1 (points 1, 2 and 4): «رتّب الألبوم» spreads the photo
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: points 7 and 8 — the product's own names, and nothing else
+test('P3-fix1 (points 7 and 8): the coasters carry their own name on the buttons, no hand, no mug note, and no null on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.page.json');
+  const coast = products.find((p) => p.key === 'coast');
+  const areas = coast.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  // the coasters' own templates from the seed, never the mug's
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('coast'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^coast-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: coast.shape, print: coast.print, ink: coast.ink, tools: coast.tools, copy: coast.copy, multi: coast.multi, gate: coast.gate, pages: coast.pages, fields: coast.fields, it: coast.it, mug: coast.mug, inkNote: coast.inkNote };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.board')).toBeVisible({ timeout: 15000 });
+  // the button says the product's own name, not the mug's
+  await expect(page.getByRole('button', { name: 'عاين الكوسترات' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'عاين المج' })).toHaveCount(0);
+  // the hand beside the design is the mug's, and this is not the mug
+  await expect(page.locator('.board .side:not([hidden])')).toHaveCount(0);
+  // and the words on the screen hold neither a mug nor a null
+  const words = await page.evaluate(() => document.body.innerText);
+  expect(words, 'no null on the screen').not.toMatch(/\bnull\b|\bundefined\b/);
+  expect(words, 'nothing of the mug on the coasters').not.toMatch(/المج|إيد المج|بتفضل سودا/);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1: point 8 — the mug keeps both
+test('P3-fix1 (point 8): the mug keeps «إيد المج» on both sides of the design and its own note under the colour', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const mugRow = seed('products.page.json').find((p) => p.key === 'mug');
+  const shape = { shape: mugRow.shape, print: mugRow.print, ink: mugRow.ink, tools: mugRow.tools, copy: mugRow.copy, multi: mugRow.multi, gate: mugRow.gate, pages: mugRow.pages, fields: mugRow.fields, it: mugRow.it, mug: mugRow.mug, inkNote: mugRow.inkNote };
+  const { errors } = await open(page, { shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.board')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.board .side.start')).toHaveText('إيد المج');
+  await expect(page.getByRole('button', { name: 'عاين المج' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: the options behave like setOpt in the prototype
 test('P3-fix1: a size the new «لمين؟» does not offer is not left saved, and the back keeps its design while it is off', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

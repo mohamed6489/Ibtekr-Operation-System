@@ -65,7 +65,7 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
       product_id: storeId, shape: row.shape, active: !!row.active, print: row.print || 'print', ink: row.ink ?? null,
       tools: row.tools ?? [], copy: !!row.copy, multi: !!row.multi, gate: row.gate ?? null, pages: row.pages ?? null,
       photos: row.photos ?? null, letters: row.letters ?? null, safe: row.safe ?? null, dpi: row.dpi ?? null,
-      fields: row.fields ?? [], updated_at: at,
+      fields: row.fields ?? [], name_buttons: row.it ?? [], mug: !!row.mug, ink_note: row.inkNote ?? null, updated_at: at,
     }], 'product_id');
     const found = await store.select('design_products', 'id, product_id', ['product_id', 'eq', storeId]);
     const dp = found[0];

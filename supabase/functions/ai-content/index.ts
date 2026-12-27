@@ -72,6 +72,7 @@ import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, ask
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
+import { planCode } from '../_shared/plan-work.js';
 import { testScenes, testWriting } from '../_shared/test-mode.js'; // phase ط3: a test campaign's writing
 
 // deno-lint-ignore no-explicit-any
@@ -952,7 +953,7 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
   const orders = async () => { const [r, dl] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay()]); return r ? ordersData(r, dq, today, dl) : FORBIDDEN; };
-  const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
+  const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, project, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
   const tasks = async () => { const r = await rows(member.from('hr_tasks').select('id, member_id, title, status, day, until, deleted_at').is('deleted_at', null).limit(500)); return r ? tasksData(r, dq, uid) : FORBIDDEN; };
   // 0250: a maker's expense that came back («مصاريف مستردة») is no expense — before 0250 the read goes on without the column
   const expQ = (rec: boolean) => { const q = member.from('acc_expenses').select('id, on_date, direction, category, beneficiary, amount, sub_name, voided_at').is('voided_at', null); return (rec ? q.is('recovered_at', null) : q).gte('on_date', dq.from).limit(2000); };
@@ -1144,10 +1145,13 @@ async function assistant(deps: Deps, uid: string, args: Json, jwt: string) {
         results.push({ id: use.id, content: data });
       } else {
         const act = cleanAction(use.name, use.input, teamIds);
+        // 0319: one code per plan, made here once (the Cairo day + a random tail) and kept on the action — the card reuses it,
+        // so re-opening the card neither makes a new code nor sends a step twice, and two plans of one day never share a code
+        if (act && use.name === 'plan') (act.input as Json).code = planCode(today, 1, Math.random().toString(36).slice(2, 5));
         if (act && use.name === 'propose_entry' && !typedAmounts.includes(Number((act.input as Json).amount))) { results.push({ id: use.id, content: 'refused: the amount is not in the user\'s own message — ask them for it', error: true }); continue; }
         if (act && ((use.name === 'ask_agent' && !teamIds.includes(String((act.input as Json).agent))) || (use.name === 'open_campaign' && !mkt.create))) { results.push({ id: use.id, content: 'refused: not allowed for this member', error: true }); continue; }
         if (act && use.name === 'open_form') { const vals = (act.input as Json).values as Json; if (vals.amount != null && !typedAll.includes(Number(vals.amount))) delete vals.amount; }
-        if (act) { actions.push(act); results.push({ id: use.id, content: use.name === 'propose_entry' ? 'the confirm card will be shown to the user after your answer — not recorded yet' : use.name === 'open_form' ? 'a link «افتح البوب أب» is shown under your answer; the popup opens when the user clicks it, filled with these values — nothing is saved until they press its button' : use.name === 'offer_file' ? 'a download link is shown under your answer' : use.name === 'plan_categories' ? 'a link «راجع الأقسام» is shown under your answer; the user reviews and edits the tree and presses «نشر» himself — nothing is created yet' : use.name === 'ask_choice' ? 'the options show as buttons (or the fields as a popup link) under your answer — end your answer now and wait for the user\'s pick' : 'will run on the user\'s screen after your answer' }); }
+        if (act) { actions.push(act); results.push({ id: use.id, content: use.name === 'propose_entry' ? 'the confirm card will be shown to the user after your answer — not recorded yet' : use.name === 'open_form' ? 'a link «افتح البوب أب» is shown under your answer; the popup opens when the user clicks it, filled with these values — nothing is saved until they press its button' : use.name === 'offer_file' ? 'a download link is shown under your answer' : use.name === 'plan_categories' ? 'a link «راجع الأقسام» is shown under your answer; the user reviews and edits the tree and presses «نشر» himself — nothing is created yet' : use.name === 'ask_choice' ? 'the options show as buttons (or the fields as a popup link) under your answer — end your answer now and wait for the user\'s pick' : use.name === 'plan' ? 'a «راجع الخطة» card is shown under your answer: the member reads the goal, the moves and the ordered steps and sends each one himself — nothing is sent, nothing runs' : 'will run on the user\'s screen after your answer' }); }
         else results.push({ id: use.id, content: 'invalid input for ' + line(use.name, 40), error: true });
       }
     }

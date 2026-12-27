@@ -327,3 +327,7 @@ img{display:block;max-width:100%}
 .areas .copy-all { min-width: 36px; }
 .ask { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; background: var(--cream); }
 .ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* the photos the customer picked, on the gate's own screen, with «رتّب الألبوم» beside them (REVIEW-P3-fix1 point 9) */
+.gth { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.gth img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }

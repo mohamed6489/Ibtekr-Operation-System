@@ -1069,12 +1069,13 @@ export function mount(host, o) {
   /** The pages do not open before the photos: while the gate is shut, the strip of pages is shut with it. */
   // the gate opens once and stays open (P3-fix1, point 2): deleting a picture later does not shut the pages the customer already has,
   // and the fact that it opened is kept with the design so a reload does not lock it again
-  const gateShut = () => { const need = gateOf(); return need > 0 && !state.gateOpen && livePhotos.size < need; };
+  // the gate is shut until the customer lays the album out, not until the count is reached (REVIEW-P3-fix1 point 9): twenty photos
+  // in, the gate is still the screen, with «رتّب الألبوم» on it. Once it is open it stays open (point 2 of the first review).
+  const gateShut = () => { const need = gateOf(); return need > 0 && !state.gateOpen; };
   function drawGate() {
     const need = gateOf();
     if (!need) { gateEl.hidden = true; setKids(gateEl, ); return; }
     const have = livePhotos.size;
-    if (have >= need && !state.gateOpen) { state.gateOpen = true; scheduleSave(); }
     const shut = gateShut();
     gateEl.hidden = !shut;
     board.hidden = shut;
@@ -1089,11 +1090,21 @@ export function mount(host, o) {
       pick.value = '';
       drawGate();
     };
-    setKids(gateEl, 
+    // the photos are on the gate's own screen, and «رتّب الألبوم» is there with them: it is closed until the number is in, and one
+    // press lays them out over the pages and opens the design (REVIEW-P3-fix1 point 9)
+    const thumbs = el('div', { class: 'gth' });
+    for (const id of livePhotos) {
+      const url = photos[id];
+      if (url) addKids(thumbs, el('img', { src: url, alt: '', loading: 'lazy' }));
+    }
+    const lay = el('button', { class: 'btn gold big', type: 'button', text: T('spreadAlbum'), disabled: have < need });
+    lay.onclick = () => { spreadPhotos(); state.gateOpen = true; scheduleSave(); drawAll(); };
+    setKids(gateEl,
       el('h2', { text: T('gateTitle') }),
       el('p', { class: 'lead', text: T('gateText', need) }),
       el('p', { class: 'prog', text: T('gateCount', have, need) }),
-      el('div', { class: 'acts' }, add, pick),
+      el('div', { class: 'acts' }, add, lay, pick),
+      thumbs,
     );
   }
 
@@ -1275,20 +1286,47 @@ export function mount(host, o) {
     commit();
   }
 
+  /** Two pages trade what is on them (REVIEW-P3-fix1 point 8): the sheets move, the pages stay where they are, so the calendar's
+   *  months keep their names and order while the design on them changes place. */
+  function swapSheets(aId, bId) {
+    const ka = vkey(state.variant, aId), kb = vkey(state.variant, bId);
+    const ha = histories.get(ka), hb = histories.get(kb);
+    if (!ha || !hb || ka === kb) return;
+    const da = D.clone(ha.doc), db = D.clone(hb.doc);
+    const fit = (d, from, to) => {
+      // the words and pictures keep their places relative to the page they were drawn on
+      const sx = to.w / from.w, sy = to.h / from.h;
+      d.w = to.w; d.h = to.h;
+      for (const o of d.objs) { o.x = Math.round(o.x * sx * 100) / 100; o.y = Math.round(o.y * sy * 100) / 100; if (o.w) o.w = Math.round(o.w * sx * 100) / 100; if (o.h) o.h = Math.round(o.h * sy * 100) / 100; }
+      return d;
+    };
+    histories.set(ka, new D.History(fit(db, hb.doc, ha.doc)));
+    histories.set(kb, new D.History(fit(da, ha.doc, hb.doc)));
+    // the patched push that records the customer's steps belongs to the old objects: put it on the two new ones
+    for (const [key, h] of histories) {
+      if (key !== ka && key !== kb) continue;
+      const push = h.push.bind(h);
+      h.push = (d) => {
+        const made = push(d);
+        if (made) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
+        return made;
+      };
+    }
+    if (String(area.id) === aId || String(area.id) === bId) hist = histories.get(vkey(state.variant, String(area.id)));
+  }
+
   function drawArrange() {
     const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;
     const row = (id, i) => {
       const a = areas.find((x) => String(x.id) === String(id));
       if (!a) return null;
       const swap = (by) => {
-        // the row's own place is the position: state.order may hold numbers where the row holds a string id
+        // what moves is what is ON the page, not the page's own name (REVIEW-P3-fix1 point 8, the prototype's `reorder`): the month
+        // stays where it is and the design goes to the page beside it. The two sheets trade places, and the order stays the product's.
         const at = i;
         const to = at + by;
         if (at < 0 || to < 0 || to >= state.order.length) return;
-        const next = [...state.order];
-        [next[at], next[to]] = [next[to], next[at]];
-        state.order = next;
-        activeVariant().order = next;
+        swapSheets(String(state.order[at]), String(state.order[to]));
         drawArrange();
         drawAreas();
         commit({ paint: false, rebuild: false });
@@ -1309,11 +1347,7 @@ export function mount(host, o) {
         if (!from || from === String(id)) return;
         const at = state.order.findIndex((x) => String(x) === from);
         if (at < 0) return;
-        const next = [...state.order];
-        next.splice(at, 1);
-        next.splice(at < i ? i - 1 : i, 0, from);
-        state.order = next;
-        activeVariant().order = next;
+        swapSheets(from, String(id));
         drawArrange();
         drawAreas();
         commit({ paint: false, rebuild: false });

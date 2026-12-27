@@ -67,7 +67,7 @@ import { SUGGEST_DAYS, buyerRules, windowOf } from '../_shared/mkt-ads.js';
 import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
-import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
+import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
@@ -649,8 +649,18 @@ async function brains(deps: Deps, uid: string, jwt: string) {
   return json(200, { result: 'ok', text: { linked, default: cfg.provider, assistant: linked.includes('claude') ? ['claude'] : [] } });
 }
 /** The line that tells an assistant it holds the message alone, and how to ask for the system's data (the member approves each kind). */
+/** A read that came back as data — not `{ failed }`, `{ forbidden }` or `{ error }`. */
+const META_KEYS = new Set(['period', 'vendor', 'status', 'q', 'from', 'to', 'note', 'didYouMean', 'found']);
+export const gotData = (r: Json): boolean => {
+  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.found === false) return false;
+  // a composite read (the summary, a maker) is data only when one of its parts came back — not when every part was refused
+  const parts = Object.entries(r).filter(([k]) => !META_KEYS.has(k)).map(([, v]) => v);
+  const objs = parts.filter((v) => v && typeof v === 'object' && !Array.isArray(v));
+  return !(parts.length && objs.length === parts.length && objs.every((v: Json) => v.forbidden || v.failed));
+};
 const shareRule = (agentId: string, share: string[]) => `
 Privacy (the admin's rule): this message carries the member's words and only the blocks of the system's data you can see in it${share.length ? ' (approved for this message: ' + share.join(', ') + ')' : ' — none this time'}. Never guess a number of the system or say you have data you do not see.
+Every figure in your answer must be one the message already carries — the member's own words or a block of the system's data. If you do not have it, say no number at all: ask for its kind in need.data and say in one line what you want to read (the answer is refused and the member is asked, so a number you did not read never reaches them). A number the member typed is theirs only as a name — «أوردر 184458», «رقم التتبع …» — never as a price, an amount or a date.
 When the answer needs data of the system that is not in the message, ask for it in need.data (its kinds)${agentId === 'buyer' ? ' — the ads\' numbers (<ads_data>) with need.ads (level campaign, days 7)' : ''}${agentId === 'dev' ? ' — the site\'s checks (<site_status>) with a need.data read of kind "site"' : ''} and say in text, in one line, what you want to check; the member is asked to approve each kind first. When the answer needs no data of the system (writing, an idea, a how-to), just answer.`;
 async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: AbortSignal) {
   const parsed = parseAgent(args);
@@ -708,7 +718,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   // ش45 decision 2: the developer reads the site's last checks (PageSpeed, the WordPress updates) — numbers and versions only
   const site = req.agent === 'dev' && may('site') ? ((await deps.db.from('site_checks').select('kind, data, checked_at').in('kind', ['pagespeed', 'wp_updates'])).data ?? []) : null; if (site && sharing) give('site');
   // 0120: any other assistant reads its kinds of data with the member's own client (their RLS), the last 30 days
-  let dataText = '';
+  let dataText = ''; let readOk = false; // readOk: at least one kind came back as data (not failed / forbidden / an error)
   if (!LEGACY_AGENTS.includes(req.agent)) {
     const today = cairoParts(Date.parse(deps.now())).day;
     const from = new Date(Date.parse(today + 'T00:00:00Z') - 29 * 86_400_000).toISOString().slice(0, 10);
@@ -718,7 +728,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
       const dq = dataQuery({ kind, from, to: today, limit: 20 }, { today });
       if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today); } catch { parts[kind] = { failed: true }; } }
     }
-    dataText = dataBlock(parts);
+    dataText = dataBlock(parts); readOk = Object.values(parts).some(gotData);
   }
   const cfg = await configOf(deps, req.agent === 'designer' ? 'marketing' : 'buyer', req.agent === 'buyer' ? 'buyer' : 'agent', company, req.agent); // the designer writes with the house style
   // the company is given what it already has of this chat — never the system's own answers nor another company's (turns from
@@ -751,6 +761,12 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
       if (!tk.error) teamText = teamBlock(row.role, teamSummary(Array.isArray(tk.data) ? tk.data : [], people, today));
     } catch { teamText = ''; }
   }
+  // the owner 26 Dec (the live test of the 70 questions, cause 1): did this message travel with any block of the system's data? The
+  // three of marketing read their own (the ads' numbers, the site's checks); every other assistant reads `dataText` with the member's
+  // own client. An answer that names a figure while nothing was given is refused below, before it is shown or kept.
+  // (security review 26 Dec: the buyer's ads numbers and the developer's site checks count for every agent row, not only before 0120;
+  // a read that failed or was refused is no data; the team's requests block carries counts)
+  let hadData = !!data || (Array.isArray(site) && site.length > 0) || readOk || !!teamText;
   const past = (Array.isArray(rows) ? rows : []).slice().reverse();
   const ctx0: Json = { model: cfg.model, effort: cfg.effort, history: agentHistory(past), cfg: agentCfg, data, site, base, dataText, teamText, team, catalog, shareRule: sharing ? shareRule(req.agent, share) : '', sources: cfg.sources ?? '' };
   const clean = (answer: Json) => cleanAgent(answer, req.agent, teamIds);
@@ -771,7 +787,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   }
   if (need) {
     const extra: string[] = [];
-    if (need.research.length) { const r = await research(deps, uid, { ...await configOf(deps, 'buyer', 'research'), sources: await refsOf(deps, req.agent) }, need.research, req.question); cost += r.cost; sources = r.sources; extra.push(researchBlock(r)); }
+    if (need.research.length) { const r = await research(deps, uid, { ...await configOf(deps, 'buyer', 'research'), sources: await refsOf(deps, req.agent) }, need.research, req.question); cost += r.cost; sources = r.sources; extra.push(researchBlock(r)); if (r.sources.length) hadData = true; }
     // the owner 17 Nov: each member reads by his role and level — Meta's live numbers only for whoever sees marketing (his own has_perm)
     // the owner 18 Nov: the system's own data (a maker's account, orders …) read with the member's own client — answered in the chat
     if (Array.isArray(need.data) && need.data.length) {
@@ -784,11 +800,11 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
         if ('error' in dq) result = { error: dq.error };
         else if (!member) result = { forbidden: true };
         else { try { result = await readData(member, uid, dq as DQ, today); } catch { result = { failed: true }; } }
-        reads.push({ kind: d.kind, q: d.q, result });
+        reads.push({ kind: d.kind, q: d.q, result }); if (gotData(result)) hadData = true;
       }
       extra.push(dataReadBlock(reads));
     }
-    if (need.ads) { if (sharing) give('ads'); const { data: mv } = member ? await member.rpc('has_perm', { key: 'marketing.view' }) : { data: 'N' }; extra.push(String(mv ?? 'N') !== 'N' ? liveAdsBlock(await liveAds(deps, need.ads), need.ads) : '<ads_live>\nThis member does not see the ads — say it is outside his permissions.\n</ads_live>'); }
+    if (need.ads) { if (sharing) give('ads'); const { data: mv } = member ? await member.rpc('has_perm', { key: 'marketing.view' }) : { data: 'N' }; const seesAds = String(mv ?? 'N') !== 'N'; if (seesAds) hadData = true; extra.push(seesAds ? liveAdsBlock(await liveAds(deps, need.ads), need.ads) : '<ads_live>\nThis member does not see the ads — say it is outside his permissions.\n</ads_live>'); }
     if (await stopped()) return halt();
     const c2 = await aiCall(deps, { ...run0, label: line('↻ ' + req.question, 200) }, ran, agentRequest(req, { ...ctx0, model: ran.model, effort: ran.effort, extra: extra.join('\n\n') }), clean);
     if ('res' in c2) return c2.res;
@@ -797,6 +813,17 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   const out = c.out; out.need = null; out.sources = sources;
   if (Array.isArray(out.plan) && out.plan.length && plan) out.plan = resolvePlan(out.plan, plan); else out.plan = [];
   if (await stopped()) return halt(); // the answer came after the member stopped it: nothing is kept
+  // the owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): an answer that names a figure
+  // while the message carried no block of the system's data is not shown. The member is asked to approve a kind — the same `need` path
+  // the page already asks on — and when there is nothing left to ask for the answer is replaced by one line saying what has to be read.
+  // A figure the system did not give never reaches the member, and no turn is written for it. A number the member typed is his only as a
+  // name (an order or a tracking number), never as a price, an amount or a date — unbackedFigures decides that.
+  const readable = shareKinds(seesOf(row).concat(req.agent === 'buyer' ? ['ads'] : req.agent === 'dev' ? ['site'] : []), SHARE_MORE);
+  if (!hadData && readable.length && unbackedFigures(out.text, req.question).length) {
+    const want = askKinds(readable, share, SHARE_MORE);
+    if (want.length) return json(200, { result: 'ok', need_data: want, shared: [], model: c.model, cost_usd: Math.round(cost * 1e6) / 1e6, run_id: c.runId });
+    out.text = 'محتاج أقرا البيانات الأول قبل ما أقول رقم — قوللي أفتح إيه وأنا أجاوب.';
+  }
   const now = deps.now();
   if (!chat) {
     const { data: made, error } = await deps.db.from('mkt_agent_chats').insert({ member_id: uid, agent: req.agent, title: agentTitle(req.question), created_at: now, updated_at: now }).select('id, agent, title, created_at, updated_at').single();

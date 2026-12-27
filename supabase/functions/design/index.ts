@@ -36,7 +36,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
@@ -301,6 +301,24 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
 }
 
 /** One save: the document is cleaned against this design's own area, fonts, templates and photos, then the version decides. */
+/** «عدّل التصميم» from the cart (P5, point 6): the edit link carries a number the store was given for one line, and the page opens
+ *  that line's own variant with it. The answer is the load's own, plus a fresh token for this visit — the design's token is never
+ *  handed out twice, and the edit link works again from the cart. */
+async function openLink(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  if (!isToken(args.token)) return [404, { error: 'link' }];
+  const { data: id, error } = await db.rpc('design_link_take', { p_hash: await tokenHash(args.token), p_kind: 'edit' });
+  if (error) fail('design_link_take', error);
+  const d = id ? await oneOf(db, 'designs', DESIGN, 'id', id) : null;
+  if (!d) return [404, { error: 'link' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const token = newToken();
+  const { error: e } = await db.from('designs').update({ token_hash: await tokenHash(token) }).eq('id', d.id);
+  if (e) fail('designs', e);
+  const answer = await load(deps, { id: d.id, token });
+  return answer[0] === 200 ? [200, { ...(answer[1] as Json), id: d.id, token }] : answer;
+}
+
 async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   const { db } = deps;
   const d = await mine(db, args);
@@ -684,7 +702,9 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
     const lang = row.lang ?? d.lang;
     lines.push({ design: row.id, no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
       variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
-      opts, label: labelOf(fields, opts, lang), edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}` });
+      opts, label: labelOf(fields, opts, lang),
+      // the page that opens it is the product's own page, so the link carries the product and the language with the number
+      edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}&product=${productIn(p, lang)}&lang=${lang}` });
   }
   return [200, { ...lines[0], lines }];
 }
@@ -732,6 +752,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'photo_done') return json(...await photoDone(deps, args));
     if (action === 'photo_remove') return json(...await photoRemove(deps, args));
     if (action === 'photo_restore') return json(...await photoRestore(deps, args));
+    if (action === 'open_link') return json(...await openLink(deps, args));
     return json(...await toCart(deps, args));
   } catch (e) {
     console.error('design ' + action + ': ' + errText(e));

@@ -716,3 +716,25 @@ Deno.test('design editor: a photo another line still uses is not deleted with th
   assertEquals(storage[`designs/${path}`] !== undefined, true, 'the file another line uses is still there');
   assertEquals(db.rows('design_assets').some((a: any) => a.id === asset), true, 'and its row is not gone either');
 });
+
+Deno.test('design editor: «عدّل التصميم» opens that line’s own variant, and it opens more than once (P5 · the cart’s lines, point 6)', async () => {
+  const { db, page, send } = setup();
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const two = (bg1: string, bg2: string) => ({ v: 3, active: 'v1', w: 205, h: 90, bg: '#FFF7EF',
+    variants: [{ id: 'v1', areas: [{ id: AREA, bg: bg1, objs: [] }] }, { id: 'v2', areas: [{ id: AREA, bg: bg2, objs: [] }] }] });
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 0, doc: two('#FFF7EF', '#111111') })).body, { version: 1 });
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 200);
+  const url = (await page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+  const lines = (await cartCall(send, { action: 'cart_take', token: new URL(url).searchParams.get('ibtekr-design') })).body.lines;
+  const second = lines.find((l: any) => l.key === 'v2');
+  const editToken = new URL(second.edit).searchParams.get('edit')!;
+  // the link opens the line's own variant, with a token for this visit
+  const opened = await page({ action: 'open_link', token: editToken });
+  assertEquals(opened.status, 200);
+  assertEquals([opened.body.id, opened.body.doc.variants[0].id, opened.body.doc.variants[0].areas[0].bg], [second.design, 'v2', '#111111']);
+  assertMatch(opened.body.token, /^[A-Za-z0-9_-]{43}$/);
+  assertEquals((await page({ action: 'load', id: opened.body.id, token: opened.body.token })).status, 200, 'and that token opens it');
+  // and the cart's link is not spent: the customer can come back to it
+  assertEquals((await page({ action: 'open_link', token: editToken })).status, 200);
+  for (const bad of ['', 'x', d.token, 'z'.repeat(43)]) assertEquals((await page({ action: 'open_link', token: bad })).status, 404, String(bad));
+});

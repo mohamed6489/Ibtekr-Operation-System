@@ -142,7 +142,7 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   // one line for a design made once, and the same line in `lines` (P5: the site adds a cart line per entry)
   const taken = (await store({ action: 'cart_take', token: n })).body;
   // one line, its own variant's key, the price the server worked out, and its own way back to it (P5, points 1, 6, 7)
-  assertMatch(taken.lines[0].edit, /^https:\/\/design\.ibtekr\.club\/\?edit=[A-Za-z0-9_-]{43}$/);
+  assertMatch(taken.lines[0].edit, /^https:\/\/design\.ibtekr\.club\/\?edit=[A-Za-z0-9_-]{43}&product=9002&lang=ar$/);
   // the price comes with its own signature, so the store charges what this function worked out and not what a browser sent
   assertMatch(taken.priceSig, /^[0-9a-f]{64}$/);
   const { edit: top, priceSig: topSig, ...rest } = taken;

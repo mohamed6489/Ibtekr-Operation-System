@@ -8,7 +8,7 @@ Resume here after an interrupted session. Each item is a commit; a commit's mess
 - [x] 3. النسخة الممسوحة تخرج من السلة — نفس الـRPC (`delete … where variant_group = g`).
 - [x] 4. صف النسخة الأولى فيه نسخته بس — اتأكد في نفس الاختبار: كل صف مستنده فيه نسخة واحدة وهي نسخته.
 - [x] 5. الصور لكل صف — `groupIds` + `photosOf`/`assetsOf` على الجروب، و`usedByOthers` بيمنع مسح صورة صف تاني (اختبار «a photo another line still uses»).
-- [~] 6. «عدّل التصميم» — اللينك بيتعمل لكل صف في `cart_take` (نوع `edit`، شهر، ويتفتح أكتر من مرة)؛ فاضل `open_link` في السيرفر والصفحة تفتح بـ`?edit=`.
+- [x] 6. «عدّل التصميم» — لينك لكل صف (`edit`، شهر، يتفتح أكتر من مرة)، و`open_link` بيرجّع التصميم بتوكن جديد، والصفحة بتقرا `?edit=` وتفتح نسخته (`design/js/main.js`).
 - [x] 7. متغير وسعر لكل سطر — السعر على السيرفر + توقيع `lineSign`، والمتغير من اختيارات السطر في PHP.
 - [x] 8. RPC واحدة بقفل — `for update` على صف التصميم.
 - [x] 9. PHP: السطر اللي ماتضافش يتقال أنهي وليه (`$skipped` + الرسالة).

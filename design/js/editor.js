@@ -269,6 +269,8 @@ export function mount(host, o) {
   const questions = steps ? areas.filter((a) => a && a.question && a.page).map((a) => ({ area: a, q: a.question, key: a.page })) : [];
   const answerOf = (key) => { const v = optsOf()[key]; return typeof v === 'string' ? v : ''; };
   const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
+  /** A question the product must have answered and has not: the preview and the cart wait for it, in the page as the server does. */
+  const unanswered = () => questions.some((one) => one.q && one.q.need && answerOf(one.key).trim() === '');
   if (steps) { activeVariant().order = openPages(); state.order = activeVariant().order; }
   // a face that opens with a choice is in the design only while the choice says so — at the first draw too (the back of a t-shirt)
   if (areas.some((a) => a.opt)) syncAreas();
@@ -588,7 +590,10 @@ export function mount(host, o) {
       : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; state.rateLimited = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: state.rateLimited ? T('busyNow') : T('saveFailed') }))
         : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
           : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
-    const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: previewLabel(), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
+    // «عاين» does not open before the album's pages and before the answers the product asks for: the album at nought of twenty photos
+    // and the book with no words were reaching «أضف للسلة» (P5, the design group's point 3)
+    const ready = !gateShut() && !unanswered();
+    const next = state.step === 'design' && !design.locked && ready ? el('button', { class: 'btn gold', type: 'button', text: previewLabel(), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
     setKids(bar, back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
   }
 
@@ -1898,6 +1903,9 @@ export function mount(host, o) {
   addKids(root, preview);
 
   function drawPreview() {
+    // the preview is the last screen before the cart, so it is the place the gate and the questions are checked again: a design that
+    // came back to this screen from an older state does not reach «أضف للسلة» (P5, the design group's point 3)
+    if (gateShut() || unanswered()) { state.step = gateShut() ? 'design' : 'questions'; drawAll(); return; }
     preview.hidden = state.step !== 'preview';
     ed.hidden = state.step === 'preview';
     if (state.step !== 'preview') { setKids(preview, ); return; }

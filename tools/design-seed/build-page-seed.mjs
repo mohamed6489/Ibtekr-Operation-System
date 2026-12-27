@@ -201,9 +201,15 @@ for (const [key, p] of Object.entries(P)) {
     const mm = limits.mm?.[i];
     const w = mm && mm[0] > 0 ? mm[0] : Math.round((a.w / u) * 100) / 100;
     const h = mm && mm[1] > 0 ? mm[1] : Math.round((a.h / u) * 100) / 100;
-    return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w, h, clip: a.clip || 'rect', first: a.first || null, opt, optValue, kind: a.kind || null, position: i };
+    // the page compares `first` to a template's own id, and the templates carry the product's prefix (REVIEW-P3-fix1 point 2):
+    // `cal-m1`, `card-cd-msg`. A face with no `first` of its own opens on the product's first template, as the page does
+    const own = a.first || (i === 0 ? (p.first || null) : null);
+    return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w, h, clip: a.clip || 'rect', first: own ? `${key}-${own}` : null, opt, optValue, kind: a.kind || null, position: i };
   });
-  // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces
+  // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces. The units the
+  // drawing box is in, against the area's millimetres, is what turns its elements into millimetres (the memo's box is 896 units
+  // wide for a 60 mm page, the mug's is 1230 for 205 mm)
+  const uMm = (p.areas?.[0]?.w ?? 600) / ((areas[0] && areas[0].w) || (p.areas?.[0]?.w ?? 600) / u || 1);
   const mine = [];
   for (const t of p.tpl || []) {
     const made = typeof t.make === 'function' ? t.make({ w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) }) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
@@ -215,8 +221,12 @@ for (const [key, p] of Object.entries(P)) {
       // the occasions the product offers, on every template it has: the page's chips are the occasions a template behind them exists for
       // the page writes an occasion as `['birthday', 'عيد ميلاد', 'Birthday']` (page/art.js), a bare id, or `{ id }`
       occ: (Array.isArray(p.occ) ? p.occ : []).map((o) => (Array.isArray(o) ? String(o[0]) : (typeof o === 'string' ? o : o && o.id))).filter(Boolean),
+      // the millimetres this template is drawn for, the same units as its elements (REVIEW-P3-fix1 point 1): the area's own
+      // millimetres, and the elements divided by the same units-per-millimetre the drawing box uses
+      w: areas[0]?.w ?? Math.round(((p.areas?.[0]?.w ?? 600) / u) * 100) / 100,
+      h: areas[0]?.h ?? Math.round(((p.areas?.[0]?.h ?? 600) / u) * 100) / 100,
       bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
-      elements: elementsOf(made.objs, u),
+      elements: elementsOf(made.objs, uMm),
     });
   }
   // the calendar's twelve months: each one its own template (name, year and the days of that month), and its page opens on it
@@ -225,10 +235,12 @@ for (const [key, p] of Object.entries(P)) {
     for (let m = 1; m <= months.length && m <= 12; m++) {
       const a = months[m - 1];
       const t = { id: `${key}-m${m}`, ar: MON[m - 1]?.[0] || a.ar, en: MON[m - 1]?.[1] || a.en, products: [key],
-        occ: [], size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 }, bg: '#FFFFFF', art: null, over: null,
+        occ: [], size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 },
+        // the area's own millimetres, not the prototype's units: `a.w`/`a.h` are already the team's millimetres (point 1)
+        w: a.w, h: a.h, bg: '#FFFFFF', art: null, over: null,
         elements: monthElements({ ...a, ar: MON[m - 1]?.[0] || a.ar, en: MON[m - 1]?.[1] || a.en }, m, u, false) };
       mine.push(t);
-      a.first = `m${m}`;
+      a.first = `${key}-m${m}`;
     }
   }
   templates.push(...mine);
@@ -257,7 +269,7 @@ for (const [key, p] of Object.entries(P)) {
 }
 // The files the seed will read once the switch is complete (products.json and templates.json are still the old pair until the
 // questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).
-const outTemplates = templates.map((t) => ({ ...t, used: 0, pinned: false, active: true, w: t.size.w, h: t.size.h,
+const outTemplates = templates.map((t) => ({ ...t, used: 0, pinned: false, active: true,
   products: t.products, elements: t.elements }));
 // NOTE.md — what moved when the seed changed hands: every product's limits before (src/data.js) and after (the merge), and the sizes
 const rows = [];

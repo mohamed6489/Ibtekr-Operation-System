@@ -320,9 +320,11 @@ test('review point 2: no month template, and every calendar page opens on the pr
   const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
   const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
   const ids = new Set(templates.map((t) => t.id));
-  for (const key of ['cal', 'desk']) {
+  // the layout names the place the month is printed in, not the product: «under» the picture or «beside» it (the code must not name
+  // a product, P3 rule)
+  for (const [key, layout] of [['cal', 'under'], ['desk', 'beside']]) {
     const p = products.find((x) => x.key === key);
-    assert.ok(p.layout === key, key + ' carries its own page layout');
+    assert.equal(p.layout, layout, key + ' carries its own page layout');
     assert.ok(!templates.some((t) => new RegExp('^' + key + '-m\\d+$').test(t.id)), key + ' has no month template');
     const first = p.areas[0].first;
     assert.ok(ids.has(first), key + ': its first template is in the seed');

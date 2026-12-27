@@ -14,33 +14,105 @@ const setKids = (node, ...kids) => { node.replaceChildren(...kids.filter(Boolean
 
 /** The calendar's own page (review of p3-fix1, point 2): the month's name, the year and the days are printed on the product's sheet,
  *  not on the customer's design. The page draws them itself from `page/pics.js` (`M.cal` — under the picture; `M.desk` — beside it),
- *  so they never enter the document, the layers or the template list, and they do not move when a page's design is moved. */
+ *  so they never enter the document, the layers or the template list, and they do not move when a page's design is moved.
+ *  The sheet is bigger than the design board: the board sits in the picture's own rectangle and the month takes the rest, in the
+ *  prototype's own units (review of 09f046c2, point 1). */
 const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK_AR = ['سبت', 'حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة'];
 const WEEK_EN = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+// the month's own colour, from the prototype's `MON` (page/products.js): the name and the year are printed in it, not in one colour
+const MONTH_COL = ['#0E3B4A', '#A3273B', '#D86F7C', '#4F7F5F', '#D9683A', '#C39E57', '#2F6E7F', '#D9683A', '#8E2F16', '#6E1526', '#005642', '#1F2A44'];
 const CAL_YEAR = 2027;
-function monthLayer(m, w, h, lang, desk) {
+const CAL_GREEN = '#005642', CAL_GOLD = '#C39E57';
+/** The sheet of a month product, in the prototype's own units: `page/pics.js` `M.cal` and `M.desk`. The desk one is written there
+ *  from x=80 and y=100, so its own origin is taken off here and the sheet is the paper that holds both the picture and the month. */
+const MONTH_SHEET = {
+  under: {
+    sheet: { w: 630, h: 891 }, image: { x: 0, y: 0, w: 630, h: 600 },
+    month: { x: 0, y: 600, w: 630, h: 291 },
+    name: { y: 636, size: 46, start: 40, end: 590 }, year: { y: 638, size: 30, start: 40, end: 590 },
+    grid: { x: 0, w: 630, y: 690, step: 29, z: 23 },
+    cover: { x: 0, y: 600, w: 630, h: 291 }, coverYear: { x: 315, y: 742, size: 176 },
+  },
+  beside: {
+    sheet: { w: 1140, h: 700 }, image: { x: 500, y: 0, w: 640, h: 700 },
+    month: { x: 0, y: 0, w: 500, h: 700 },
+    name: { y: 106, size: 54, start: 40, end: 460 }, year: { y: 110, size: 32, start: 40, end: 460 },
+    grid: { x: 0, w: 500, y: 206, step: 74, z: 29 },
+    cover: { x: 0, y: 0, w: 500, h: 700 }, coverYear: { x: 250, y: 350, size: 176 },
+  },
+};
+/** A colour mixed towards white, as the prototype's `mix(col, 255, .88)` does: the month's own tint behind its days. */
+const tint = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+  return '#' + ch.map((v) => v.toString(16).padStart(2, '0')).join('');
+};
+/** The month's own part of the sheet — the name on one side, the year on the other, both in the month's colour, and the days under
+ *  them — and, on the cover, the green slot with the year in gold (the prototype's `M.cal`/`M.desk`, point for point). */
+/** The part of the sheet the month is printed on: the month's own box, and the cover's green slot. */
+const monthBox = (g, m) => (m ? g.month : g.cover);
+function monthLayer(m, layout, lang) {
+  const g = MONTH_SHEET[layout] || MONTH_SHEET.under;
   const en = lang === 'en';
+  const parts = [];
+  // `fit` squeezes a word into its own column: the desk calendar's columns are 60 units and «خميس»/«جمعة» ran into each other
+  // beside it (review of 09f046c2, point 1), so a weekday label is drawn to the column's own width and not to the font's
+  const put = (t, x, y, z, fill, weight, anchor, dir, fit) => parts.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${z.toFixed(2)}" fill="${fill}" font-weight="${weight}" text-anchor="${anchor}" direction="${dir}"${fit ? ` textLength="${fit.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : ''}>${t}</text>`);
+  if (!m) {
+    parts.push(`<rect x="${g.cover.x}" y="${g.cover.y}" width="${g.cover.w}" height="${g.cover.h}" fill="${CAL_GREEN}"/>`);
+    put(String(CAL_YEAR), g.coverYear.x, g.coverYear.y, g.coverYear.size, CAL_GOLD, 900, 'middle', 'ltr');
+    return sheetSvg(g, parts, monthBox(g, m));
+  }
+  const col = MONTH_COL[m - 1] || MONTH_COL[0];
   const name = en ? MONTH_EN[m - 1] : MONTH_AR[m - 1];
   const week = en ? WEEK_EN : WEEK_AR;
+  parts.push(`<rect x="${g.month.x}" y="${g.month.y}" width="${g.month.w}" height="${g.month.h}" fill="${tint(col, 0.88)}"/>`);
+  // the prototype's `word(g, s, x, y, z, w, c, align)` with the canvas' own alignment: the name starts where the month's side starts
+  // (its right in Arabic, its left in English) and the year ends on the other side — `text-anchor` follows the text's own direction
+  put(name, en ? g.name.start : g.name.end, g.name.y, g.name.size, col, 900, 'start', en ? 'ltr' : 'rtl');
+  put(String(CAL_YEAR), en ? g.year.end : g.year.start, g.year.y, g.year.size, col, 700, en ? 'end' : 'start', 'ltr');
+  // the days: the prototype's own grid — a column per weekday, forty units of margin on the two sides, and the week starting on Saturday
+  const c = (g.grid.w - 80) / 7;
+  const X = (i) => (en ? g.grid.x + 40 + c / 2 + i * c : g.grid.x + g.grid.w - 40 - c / 2 - i * c);
   const first = (new Date(CAL_YEAR, m - 1, 1).getDay() + 1) % 7;
   const days = new Date(CAL_YEAR, m, 0).getDate();
-  // cal: the picture is the top of the page and the month sits under it. desk: the picture is the left and the month beside it.
-  const box = desk ? { x: w * 0.62, y: h * 0.08, w: w * 0.34 } : { x: w * 0.06, y: h * 0.54, w: w * 0.88 };
-  const colW = box.w / 7;
-  const X = (i) => (en ? box.x + colW / 2 + i * colW : box.x + box.w - colW / 2 - i * colW);
-  const size = Math.max(4, Math.min(w, h) * 0.055);
-  const parts = [];
-  const put = (t, x, y, z, fill, weight = 400) => parts.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${z.toFixed(2)}" fill="${fill}" font-weight="${weight}" text-anchor="middle" direction="${en ? 'ltr' : 'rtl'}">${t}</text>`);
-  put(name, box.x + box.w / 2, box.y + size * 1.2, size * 1.5, '#0E3B4A', 700);
-  put(String(CAL_YEAR), box.x + box.w / 2, box.y + size * 2.6, size * 0.9, '#0E3B4A', 700);
-  week.forEach((d, i) => put(d, X(i), box.y + size * 4, size * 0.62, i === 6 ? '#8E0A07' : '#6B6558', 700));
+  // the weekday's own size: the prototype's `z * .83`, and never wider than its column — the desk calendar's columns are 60 units and
+  // «خميس» ran into «جمعة» beside it (review of 09f046c2, point 1)
+  const wd = Math.min(g.grid.z * 0.83, c * 0.34);
+  week.forEach((d, i) => put(d, X(i), g.grid.y, wd, i === 6 ? '#8E0A07' : '#6B6558', 700, 'middle', en ? 'ltr' : 'rtl', c * 0.92));
   for (let d = 1; d <= days; d++) {
     const i = first + d - 1;
-    put(String(d), X(i % 7), box.y + size * 5.2 + Math.floor(i / 7) * size * 1.05, size * 0.7, i % 7 === 6 ? '#8E0A07' : '#2E2A1B');
+    put(String(d), X(i % 7), g.grid.y + g.grid.step * 1.3 + Math.floor(i / 7) * g.grid.step, g.grid.z, i % 7 === 6 ? '#8E0A07' : '#2E2A1B', 600, 'middle', 'ltr');
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="none" font-family="Cairo, sans-serif">${parts.join('')}</svg>`;
+  return sheetSvg(g, parts, monthBox(g, m));
+}
+// the drawing of one part of the sheet: its own viewBox, so the month is laid out on the paper and not scaled into the picture
+const sheetSvg = (g, parts, box = g.sheet) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="100%" height="100%" preserveAspectRatio="none" font-family="Cairo, sans-serif">${parts.join('')}</svg>`;
+/** Where one part of the sheet sits, as percentages of the sheet: set through the CSSOM, never as a style attribute — the page's own
+ *  Content-Security-Policy is `style-src 'self'` and an inline style attribute is refused (review of 09f046c2, point 1). */
+function place(node, g, box) {
+  node.style.position = 'absolute';
+  node.style.left = (box.x / g.sheet.w * 100).toFixed(3) + '%';
+  node.style.top = (box.y / g.sheet.h * 100).toFixed(3) + '%';
+  node.style.width = (box.w / g.sheet.w * 100).toFixed(3) + '%';
+  node.style.height = (box.h / g.sheet.h * 100).toFixed(3) + '%';
+  return node;
+}
+/** The whole sheet as the page shows it: the month's part and the design inside the picture's own rectangle. Used by the preview,
+ *  which shows the sheet the customer will get and not the design alone (review of 09f046c2, point 1). */
+function sheetNode(m, layout, lang, designSvg, wide) {
+  const g = MONTH_SHEET[layout] || MONTH_SHEET.under;
+  const sheet = el('div', { class: 'sheet' });
+  if (wide) sheet.style.width = '100%';
+  sheet.style.aspectRatio = `${g.sheet.w}/${g.sheet.h}`;
+  const mon = place(el('div', { class: 'mon' }), g, monthBox(g, m));
+  mon.innerHTML = monthLayer(m, layout, lang);
+  const dsg = place(el('div', { class: 'dsg' }), g, g.image);
+  dsg.innerHTML = designSvg;
+  addKids(sheet, mon, dsg);
+  return sheet;
 }
 
 const el = (tag, props = {}, ...kids) => {
@@ -257,22 +329,38 @@ export function mount(host, o) {
   setKids(host, root);
 
   // ---------------------------------------------------------------- the board
+  // the design itself on the screen: the element the marks over the board are measured from (the board may sit inside a bigger sheet)
+  let designEl = null;
   function drawStage() {
     const doc = hist.doc;
-    holder.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage'));
-    // the calendar's month is under the design, on the product's own sheet
+    const layout = config.shape && config.shape.layout;
     const m = Number(area.page);
-    // the desk calendar prints the month beside the picture, the wall one prints it under it: the product's own row says which
-    if (m >= 1 && m <= 12) holder.insertAdjacentHTML('afterbegin', monthLayer(m, doc.w, doc.h, lang, config.shape && config.shape.layout === 'desk'));
-    const svg = holder.firstElementChild;
-    if (svg) {
-      // the board is as wide as its own content box allows and as tall as the design's proportions make it: measured on the board's
-      // inside, not on its padding, so the design sits in the middle with «إيد المج» on either side of it (REVIEW item 5)
-      const room = { w: Math.max(120, holder.clientWidth), h: Math.max(120, holder.clientHeight) };
-      const k = Math.min(room.w / doc.w, room.h / doc.h) * state.zoom;
-      svg.style.width = Math.max(80, Math.round(doc.w * k)) + 'px';
-      svg.style.height = Math.max(60, Math.round(doc.h * k)) + 'px';
+    const onSheet = (layout === 'under' || layout === 'beside') && Number.isFinite(m);
+    if (!onSheet) {
+      holder.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage'));
+      designEl = holder.firstElementChild;
+      if (designEl) {
+        // the board is as wide as its own content box allows and as tall as the design's proportions make it: measured on the board's
+        // inside, not on its padding, so the design sits in the middle with «إيد المج» on either side of it (REVIEW item 5)
+        const room = { w: Math.max(120, holder.clientWidth), h: Math.max(120, holder.clientHeight) };
+        const k = Math.min(room.w / doc.w, room.h / doc.h) * state.zoom;
+        designEl.style.width = Math.max(80, Math.round(doc.w * k)) + 'px';
+        designEl.style.height = Math.max(60, Math.round(doc.h * k)) + 'px';
+      }
+      drawOverlays();
+      return;
     }
+    // the month's product is a sheet bigger than the design: the design sits in the picture's own rectangle and the month takes the
+    // rest, so the two never share a place on the screen (review of 09f046c2, point 1)
+    const g = MONTH_SHEET[layout];
+    const room = { w: Math.max(120, holder.clientWidth), h: Math.max(120, holder.clientHeight) };
+    const k = Math.min(room.w / g.sheet.w, room.h / g.sheet.h) * state.zoom;
+    const sheet = sheetNode(m, layout, lang, renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage')), false);
+    sheet.style.width = Math.max(80, Math.round(g.sheet.w * k)) + 'px';
+    sheet.style.height = Math.max(80, Math.round(g.sheet.h * k)) + 'px';
+    designEl = sheet.querySelector('.dsg > svg');
+    if (designEl) { designEl.style.width = '100%'; designEl.style.height = '100%'; designEl.style.display = 'block'; }
+    setKids(holder, sheet);
     drawOverlays();
   }
 
@@ -280,7 +368,7 @@ export function mount(host, o) {
   // picked — placed from where the design really is on the screen. It is put back whenever the board is scrolled, so a design shown
   // bigger than its board and its marks travel together (REVIEW item 12)
   function drawOverlays() {
-    const box = holder.firstElementChild ? holder.firstElementChild.getBoundingClientRect() : null;
+    const box = designEl ? designEl.getBoundingClientRect() : null;
     const frame = board.getBoundingClientRect();
     if (box) {
       const safeMm = Math.min(3, Math.min(hist.doc.w, hist.doc.h) * 0.1);
@@ -340,11 +428,10 @@ export function mount(host, o) {
 
   /** The scale of the board: how many millimetres one screen pixel is. */
   function scaleOf() {
-    const svg = holder.firstElementChild;
-    const r = svg ? svg.getBoundingClientRect() : null;
+    const r = designEl ? designEl.getBoundingClientRect() : null;
     return r && r.width > 0 ? hist.doc.w / r.width : 1;
   }
-  const pointOf = (e) => { const r = holder.firstElementChild.getBoundingClientRect(); return { x: (e.clientX - r.left) * (hist.doc.w / r.width), y: (e.clientY - r.top) * (hist.doc.h / r.height) }; };
+  const pointOf = (e) => { const r = designEl.getBoundingClientRect(); return { x: (e.clientX - r.left) * (hist.doc.w / r.width), y: (e.clientY - r.top) * (hist.doc.h / r.height) }; };
 
   function drawSel() {
     const id = state.sel;
@@ -439,7 +526,7 @@ export function mount(host, o) {
     if (!obj) return;
     if (drag.kind === 'move') {
       // the hand's own movement, step by step: a redraw under the finger never moves the ruler the move is measured with
-      const r = holder.firstElementChild.getBoundingClientRect();
+      const r = designEl.getBoundingClientRect();
       const kx = r.width > 0 ? hist.doc.w / r.width : 0, ky = r.height > 0 ? hist.doc.h / r.height : 0;
       const dx = (e.clientX - drag.last.x) * kx, dy = (e.clientY - drag.last.y) * ky;
       drag.last = { x: e.clientX, y: e.clientY };
@@ -1804,9 +1891,12 @@ export function mount(host, o) {
       return parts.join(' · ') || T('variantN', variants.findIndex((v) => v.id === pick.v.id) + 1);
     };
     const shot = el('div', { class: 'shot' });
-    shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pv'));
     const pvMonth = Number(shown.page);
-    if (pvMonth >= 1 && pvMonth <= 12) shot.insertAdjacentHTML('afterbegin', monthLayer(pvMonth, doc.w, doc.h, lang, config.shape && config.shape.layout === 'desk'));
+    const pvLayout = config.shape && config.shape.layout;
+    const pvSvg = renderSvg(doc, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pv'));
+    // the preview shows the sheet the customer gets, the month and the design in the picture's own rectangle (review of 09f046c2, point 1)
+    if ((pvLayout === 'under' || pvLayout === 'beside') && Number.isFinite(pvMonth)) addKids(shot, sheetNode(pvMonth, pvLayout, lang, pvSvg, true));
+    else shot.innerHTML = pvSvg;
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);

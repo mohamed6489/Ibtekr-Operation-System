@@ -239,7 +239,9 @@ for (const [key, p] of Object.entries(P)) {
     dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null,
     file: limits.file ?? null,
     mug: key === 'mug' || key === 'white',
-    look: p.look || null, layout: key === 'desk' ? 'desk' : key === 'cal' ? 'cal' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
+    // where the month is printed on the sheet: under the picture, or beside it. The value names the place, not the product — the code
+    // that draws the sheet must not name a product (P3 rule), so the two are «under» and «beside»
+    look: p.look || null, layout: key === 'desk' ? 'beside' : key === 'cal' ? 'under' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });

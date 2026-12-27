@@ -73,13 +73,14 @@ function opened(design, config) {
 
 async function open() {
   // an existing design: the design and the page's configuration are two questions with no answer between them, so they go together
-  // (REVIEW: the load speed). The load carries the configuration too, so a server that answers that way needs no second call.
+  // (REVIEW: the load speed). The load no longer carries the configuration (REVIEW of p3-fix1, point 17): the configuration is asked
+  // once, here, in the same breath — not built twice.
   const [r, c0] = await Promise.all([call('load', mine), call('config', { product, lang })]);
   if (r.status === 404) { drop(product, variation); return start(); }
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, open));
   const design = r.data;
   if (design.locked) return locked(design);
-  const config = design.config || (c0.ok ? c0.data : null);
+  const config = c0.ok ? c0.data : null;
   if (!config) return stop(t.lost, t.lostText, busy(t.reload, open));
   // a product with no print area yet — the t-shirt and the wood until P3: the page says so instead of opening an editor with nothing
   // to design on, which is what a customer met before (REVIEW item 15)

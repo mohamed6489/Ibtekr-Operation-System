@@ -277,9 +277,9 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const areas = await areasOf(db, d.design_product_id);
   const area = areas.find((a) => a.id === d.area_id) || areas[0] || null;
   const photos = await photosOf(db, d.id);
-  const configBody = await configPayload({ db, env }, { product: p.id, lang: d.lang }, d.design_product_id, p);
+  // the page asks for `config` in the same breath, so `load` does not build it again (REVIEW of p3-fix1, point 17): one request does
+  // that work, and the two answers come back together
   return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null, group: d.variant_group ?? null,
-    config: configBody,
     area: area ? { id: area.id, ar: area.name_ar ?? '', en: area.name_en ?? '', w: Number(area.w_mm), h: Number(area.h_mm), shape: area.clip || 'rect', lock: !!area.locked } : null,
     areas: areas.map(areaOut), version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
     product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) } }];

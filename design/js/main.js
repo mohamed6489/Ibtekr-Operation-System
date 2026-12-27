@@ -11,6 +11,8 @@ const STORE = 'https://ibtekr.club/';
 const here = new URLSearchParams(location.search);
 const digits = (k) => (/^[1-9]\d{0,14}$/.test(here.get(k) ?? '') ? here.get(k) : null);
 const product = digits('product'), variation = digits('variation');
+// «عدّل التصميم» من السلة (P5): اللينك بيحمل رقم سطر واحد، والصفحة بتفتح نسخته هو
+const editToken = /^[A-Za-z0-9_-]{43}$/.test(here.get('edit') ?? '') ? here.get('edit') : null;
 const lang = here.get('lang') === 'en' ? 'en' : 'ar';
 const t = TEXT[lang];
 const page = document.getElementById('page');
@@ -36,6 +38,7 @@ function busy(text, label) {
 }
 
 async function begin() {
+  if (editToken) return openEdit();
   if (!product) return stop(t.none, t.noneText, link(t.shop, STORE, 'main'));
   mine = kept(product, variation);
   if (!mine) return start();
@@ -61,6 +64,21 @@ async function start(siteKey = null) {
   // too many designs from this network in the hour: the truth, not «the connection stopped» (REVIEW item 20)
   if (r.status === 429) return stop(t.busyNow, t.busyText, busy(t.reload, begin));
   return stop(t.lost, t.lostText, busy(t.reload, begin));
+}
+
+/** The cart's own line (P5, point 6): its edit link is answered with the design itself and a token for this visit, so the page opens
+ *  the variant the customer pressed on — not the first one, and not a new design. */
+async function openEdit() {
+  show(el('div', { className: 'center' }, brand(), el('p', { className: 'lead', textContent: t.wait })));
+  const r = await call('open_link', { token: editToken });
+  if (r.status === 409) return stop(t.ordered, t.orderedText, link(t.shop, STORE, 'main'));
+  if (r.status === 404) return stop(t.lost, t.lostText, link(t.shop, STORE, 'main'));
+  if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, openEdit));
+  mine = { id: r.data.id, token: r.data.token };
+  if (product) keep(product, variation, mine);
+  const c = await call('config', { product, lang });
+  if (!c.ok) return stop(t.lost, t.lostText, busy(t.reload, openEdit));
+  return opened(r.data, c.data);
 }
 
 /** Open the editor with what the server already sent: the design and its configuration, in one answer. */

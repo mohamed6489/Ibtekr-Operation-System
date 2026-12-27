@@ -1,11 +1,11 @@
 name: Design trial
 # The trial of «اعمل تصميمك» on stage.ibtekr.club (docs/superpowers/plans/2026-12-23-design-editor.md §1): prepares a temporary Supabase
-# branch — three functions — and publishes the design page pointed at it. The branch's settings live in its own Vault. Runs when this
-# file changes on the working branch. It never touches the live project or a store. Goes away with the trial.
+# branch — three functions — and publishes the design page pointed at it. The branch's settings live in its own Vault. Runs when
+# this file, the page or its functions change on the working branch. It never touches the live project or a store. Goes away with the trial.
 on:
   push:
     branches: [claude/kind-einstein-rqdy7b]
-    paths: ['.github/workflows/design-trial.yml']
+    paths: ['.github/workflows/design-trial.yml', 'design/**', 'supabase/functions/design/**', 'supabase/functions/_shared/design*', 'supabase/functions/woo-webhook/**']
 permissions:
   contents: read
 concurrency: deploy-design-branch

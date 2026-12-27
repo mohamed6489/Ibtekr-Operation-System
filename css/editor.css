@@ -282,6 +282,13 @@ img{display:block;max-width:100%}
 .vars .seg button[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); font-weight: 700; }
 .vars .sw { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
 .vars > .btn { margin-inline-start: auto; }
+/* the variants of one design: a chip each, the one on the screen marked, and «×» to drop it */
+.vchips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.vchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.vchip .chip { min-height: 36px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; border-radius: 10px; }
+.vchip .chip[aria-selected="true"] { font-weight: 700; color: var(--green); }
+.vchip .x { min-width: 30px; min-height: 36px; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: #8a8378; }
+.vchip .x:hover { color: #A3273B; }
 
 /* the album's first screen (P3): its pages do not open until the product's own number of photos is there */
 .gate { display: grid; gap: 10px; align-content: start; padding: 18px; margin: 0 auto; max-width: 560px; background: var(--card);

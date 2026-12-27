@@ -1090,6 +1090,26 @@ test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the pic
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 14 — the calendar's month grid on the page
+test('P3-fix1 (point 14): January\'s page opens with its name, the year and its days printed under the weekdays', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  await page.locator('.areas button[data-area="1"]').click();
+  // the page opens on its own month template, and the words are on the board: the name, the year and the days of January
+  await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
+  const words = await page.locator('.board').innerText().catch(() => '');
+  const svg = await page.locator('.board svg').first().innerHTML();
+  for (const w of ['يناير', '2027', 'سبت', '31']) expect(svg, 'the month page prints ' + w).toContain(w);
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: point 19 — the preview shows every face
 test('P3-fix1 (point 19): the preview walks the whole calendar — «1 من 13» and the arrows — not only the page that was open', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

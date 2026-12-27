@@ -126,6 +126,43 @@ function elementsOf(objs, u) {
   return out;
 }
 
+// The calendar's own page (REVIEW point 14): the month's name and the grid of its days are printed on the page, so every month gets a
+// template of its own, built from the page's own table (page/products.js: MON, YEAR, DAYS and the `month` drawing). The geometry is
+// the page's: seven columns, the week starting on Saturday, the days of the month in their weekday's column.
+const prodSrc = readFileSync(join(PAGE, 'products.js'), 'utf8');
+const grab = (re) => { const m = re.exec(prodSrc); return m ? new Function('return ' + m[1])() : null; };
+const MON = grab(/const MON = (\[[\s\S]*?\]\]);/) || [];
+const YEAR = Number(grab(/const YEAR = (\d+)/)) || new Date().getFullYear();
+const DAYS = grab(/DAYS = (\[[\s\S]*?\]\]);/) || [];
+const INKC = '#2E2A1B';
+
+/** One month's page in the product's own units: the photo place on top, the month's name and the year, the week's seven days and the
+ *  month's own days under their weekday. Returned as template elements in millimetres, the same shape every other template uses. */
+function monthElements(a, m, u, en) {
+  const w = a.w, h = a.h;
+  const mm = (v) => Math.round((v / u) * 100) / 100;
+  const out = [];
+  const frame = { k: 'frame', sh: 'rect', x: mm(w * 0.06), y: mm(h * 0.05), w: mm(w * 0.88), h: mm(h * 0.44), a: 0 };
+  out.push(frame);
+  const [ar, eng, col] = MON[m - 1] || [a.ar, a.en, INKC];
+  const size = (f) => mm(h * f);
+  out.push({ k: 'text', t: { ar: a.ar || ar, en: a.en || eng }, f: 'cairo', c: col, z: size(0.085), x: mm(w / 2), y: mm(h * 0.55), al: 'center', a: 0 });
+  out.push({ k: 'text', t: { ar: String(YEAR), en: String(YEAR) }, f: 'cairo', c: col, z: size(0.05), x: mm(w / 2), y: mm(h * 0.62), al: 'center', a: 0 });
+  const first = (new Date(YEAR, m - 1, 1).getDay() + 1) % 7;
+  const days = new Date(YEAR, m, 0).getDate();
+  const colW = (w * 0.88) / 7;
+  // the week runs right to left in Arabic and left to right in English, the way the page draws it
+  const X = (i) => (en ? w * 0.06 + colW / 2 + i * colW : w * 0.94 - colW / 2 - i * colW);
+  DAYS.forEach((d, i) => out.push({ k: 'text', t: { ar: d[0], en: d[1] }, f: 'cairo', c: i === 6 ? '#8E0A07' : '#6B6558', z: size(0.030),
+    x: mm(X(i)), y: mm(h * 0.70), al: 'center', a: 0 }));
+  for (let d = 1; d <= days; d++) {
+    const i = first + d - 1;
+    out.push({ k: 'text', t: { ar: String(d), en: String(d) }, f: 'cairo', c: i % 7 === 6 ? '#8E0A07' : INKC, z: size(0.032),
+      x: mm(X(i % 7)), y: mm(h * 0.78 + Math.floor(i / 7) * h * 0.055), al: 'center', a: 0 });
+  }
+  return out;
+}
+
 const templates = [];
 const products = [];
 for (const [key, p] of Object.entries(P)) {
@@ -181,6 +218,18 @@ for (const [key, p] of Object.entries(P)) {
       bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
       elements: elementsOf(made.objs, u),
     });
+  }
+  // the calendar's twelve months: each one its own template (name, year and the days of that month), and its page opens on it
+  if (key === 'cal' || key === 'desk') {
+    const months = areas.filter((a, i) => i > 0);
+    for (let m = 1; m <= months.length && m <= 12; m++) {
+      const a = months[m - 1];
+      const t = { id: `${key}-m${m}`, ar: MON[m - 1]?.[0] || a.ar, en: MON[m - 1]?.[1] || a.en, products: [key],
+        occ: [], size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 }, bg: '#FFFFFF', art: null, over: null,
+        elements: monthElements({ ...a, ar: MON[m - 1]?.[0] || a.ar, en: MON[m - 1]?.[1] || a.en }, m, u, false) };
+      mine.push(t);
+      a.first = `m${m}`;
+    }
   }
   templates.push(...mine);
   products.push({

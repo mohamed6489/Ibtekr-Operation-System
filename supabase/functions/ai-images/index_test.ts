@@ -3392,3 +3392,28 @@ Deno.test('2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec —
   balance = { credits: { available: 0 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), ['magnific']);
   balance = { credits: { available: 120 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), []);
 });
+
+// ---------------- Safwat 27 Dec (docs/superpowers/plans/2026-12-27-products-fixes.md decision 4): the images tool's flow on Magnific
+Deno.test('bridge_tool: one product, the shots picked → its photos up once, a generator a shot with its copies and the asked ratio on the tool\'s page; the member\'s last flow; its results into his folder, each once', async () => {
+  const F = flowBridge(); const ups = campaignBridge(F);
+  const seed = { ...MKT_SEED, shot_prompts: [{ id: 1, category: 'كرسي', shot: 1, name: 'كرسي 1', prompt: 'CHAIR FOCUS', negative: 'people' }, { id: 2, category: 'كرسي', shot: 2, name: 'كرسي 2', prompt: 'CHAIR ENV', negative: null }] };
+  const { deps, db } = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: F.bridge });
+  const ask = (extra: any, jwt = 'jwt-add') => call(deps, { action: 'bridge_tool', source: 'image', product_id: 4001, size: '1080x1080', count: 2, shots: { category: 'كرسي' }, ...extra }, jwt);
+  assertEquals((await ask({}, 'jwt-mkt')).res.status, 401);
+  for (const [x, field] of [[{ shots: {} }, 'shots'], [{ shots: { category: 'مش موجودة' } }, 'category'], [{ count: 9 }, 'count'], [{ size: 'x' }, 'size'], [{ photos: ['https://evil.test/wp-content/uploads/a.jpg'] }, 'photos'], [{ product_id: null }, 'image']] as any[]) assertEquals((await ask(x)).body.field, field, field);
+  assertEquals(ups.length, 0, 'a refused ask sends nothing');
+  const r = await ask({ shots: { category: 'كرسي', sizes: ['40×50'], shape: 'home', prompt: 'on a wooden table' } });
+  assertEquals([r.res.status, r.body.shots, r.body.images], [200, 5, 10]);
+  const gens = F.created.filter((n) => n.nodeType === 'image-generator');
+  assertEquals(gens.map((g) => [g.data.numberOfGenerations, g.data.aspectRatio]), Array(5).fill([2, '1:1']));
+  assert(gens[0].data.prompt.startsWith('CHAIR FOCUS')); assertEquals([gens[0].data.negativePrompt, gens[1].data.negativePrompt], ['people', undefined]); assert(gens[4].data.prompt.includes('on a wooden table'));
+  assertEquals([ups.length, F.pages.map((p) => p.name), F.bridge.calls.filter((c: any) => c.name === 'spaces_run').length], [1, ['أداة الصور'], 0]);
+  const last = await call(deps, { action: 'bridge_tool_last' }, 'jwt-add'); assertEquals([last.body.flow.shots, last.body.flow.product_id, last.body.flow.url], [5, 4001, r.body.url]);
+  assertEquals((await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add')).body.found, 0, 'not run yet');
+  const outs = F.created.filter((n) => n.nodeType === 'list').map((n) => n.nodeId); F.outputs[outs[0]] = ['RES1', 'RES2']; F.outputs[outs[2]] = ['OFF'];
+  const got = await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add');
+  assertEquals([got.body.paths.length, got.body.failed, got.body.product_id, got.body.size.w, got.body.bucket], [2, 1, 4001, 1080, 'ai-images']);
+  assertEquals(db.rows('ai_runs').at(-1).credits, 0);
+  assertEquals((await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add')).body.paths, [], 'each result once');
+  const words = await ask({ source: 'text', product_id: null, shots: { prompt: 'a macrame bag' } }); assertEquals([words.body.shots, ups.length], [1, 1], 'words alone: no photo');
+});

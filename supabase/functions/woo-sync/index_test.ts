@@ -5828,3 +5828,38 @@ Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');
   assertEquals(off.woo.calls.length, 0);
 });
+
+// ---------------- Safwat 27 Dec (docs/superpowers/plans/2026-12-27-products-fixes.md decision 1): a slow site is asked, never guessed
+const SLOW = { ...PUSH_ON, WOO_RECHECK_MS: '1' };
+const timedOut = () => ({ error: new DOMException('Signal timed out.', 'TimeoutError') });
+Deno.test('products_batch on a slow site: a batch with no answer is read back — what took the write is done, the rest alone is sent once more; the Arabic copies follow', async () => {
+  const posts: any[] = []; const gets: any[] = [];
+  const routes = {
+    'POST wc/v3/products/batch': (c: any) => { posts.push(c.body.update); if (posts.length === 1) return timedOut(); return { body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { ...u, categories: undefined })) } }; },
+    'GET wc/v3/products': (c: any) => { gets.push(c.query); return { body: [wooProduct(501, 44, { status: 'draft', lang: 'en', translations: { ar: 601, en: 501 } }), wooProduct(502, 44, { status: 'publish', lang: 'en' })] }; },
+  };
+  const { woo, deps, db } = setup({ seed: prodSeed, routes: routes as any, env: SLOW });
+  const { res, body } = await call(deps, { action: 'products_batch', update: [{ id: 501, status: 'draft' }, { id: 502, status: 'draft' }] }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.counts, body.failed_ids, body.ar_failed_ids], [200, { updated: 2, failed: 0, translations: 1 }, [], []]);
+  assertEquals(posts, [[{ id: 501, status: 'draft' }, { id: 502, status: 'draft' }], [{ id: 502, status: 'draft' }], [{ id: 601, status: 'draft' }]]);
+  assertEquals([gets.length, gets[0].include, gets[0].status], [1, '501,502', 'any']);
+  assertFalse(woo.calls.some((c) => c.method === 'DELETE'));
+  assertEquals(db.rows('woo_sync_log').at(-1).result, 'ok');
+});
+Deno.test('products_batch: a site that never answers says which products are left; an Arabic copy that keeps its status is named — never «ok» in silence; five products a request', async () => {
+  const down = setup({ seed: prodSeed, env: SLOW, routes: { 'POST wc/v3/products/batch': timedOut, 'GET wc/v3/products': timedOut } as any });
+  const d = await call(down.deps, { action: 'products_batch', update: [{ id: 501, status: 'draft' }] }, { jwt: 'jwt-pedit' });
+  assertEquals([d.res.status, d.body.counts.updated, d.body.failed_ids], [200, 0, [501]]);
+  assertEquals([down.woo.calls.filter((c) => c.method === 'POST').length, down.db.rows('woo_sync_log').at(-1).result], [2, 'error'], 'twice, then left');
+  const stay = setup({ seed: prodSeed, env: SLOW, routes: { 'POST wc/v3/products/batch': (c: any) => ({ body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { ...u, ...(u.id === 601 ? { status: 'publish' } : {}) })) } }) } });
+  const s = await call(stay.deps, { action: 'products_batch', update: [{ id: 501, status: 'draft' }] }, { jwt: 'jwt-pedit' });
+  assertEquals([s.body.failed_ids, s.body.ar_failed_ids, stay.db.rows('woo_sync_log').at(-1).detail.ar_failed], [[], [501], 1]);
+  const many = setup({ seed: prodSeed, env: SLOW, routes: { 'POST wc/v3/products/batch': (c: any) => ({ body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, u)) } }) } });
+  await call(many.deps, { action: 'products_batch', update: Array.from({ length: 12 }, (_, i) => ({ id: 701 + i, status: 'draft' })) }, { jwt: 'jwt-pedit' });
+  assertEquals(many.woo.calls.filter((c) => c.method === 'POST').map((c) => c.body.update.length), [5, 5, 2]);
+});
+Deno.test('product_save on a slow site: the write is found on the site, not sent twice; the Arabic copy the site refused is said (ar_failed)', async () => {
+  const { woo, deps } = setup({ seed: prodSeed, env: SLOW, routes: { 'PUT wc/v3/products/501': timedOut, 'GET wc/v3/products/501': { body: wooProduct(501, 44, { status: 'draft', regular_price: '900.00' }) }, 'PUT wc/v3/products/601': { status: 400, body: { code: 'no' } } } as any });
+  const r = await call(deps, { action: 'product_save', id: 501, fields: { status: 'draft', regular_price: '900' } }, { jwt: 'jwt-pedit' });
+  assertEquals([r.res.status, r.body.result, r.body.ar_failed, woo.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/501')).length], [200, 'ok', true, 1]);
+});

@@ -38,7 +38,8 @@
     if (mine) return one(mine.m);
     // another assistant's number: the question goes to it (its numbers are its own to say)
     const others = Object.keys(F).filter((id) => id !== agent); let far = null;
-    for (const id of others) { const b = best(t, F[id].metrics || []); if (b && (!far || b.n > far.n)) far = { id, n: b.n, m: b.m }; }
+    // a number two desks share goes to the desk that owns it (`shared` = another desk's number this one also says — the owner 26 Dec)
+    for (const id of others) { const b = best(t, F[id].metrics || []); if (b && (!far || b.n > far.n || (b.n === far.n && far.m.shared && !b.m.shared))) far = { id, n: b.n, m: b.m }; }
     if (far) {
       // the owner 26 Dec (the live test of the 70 questions, cause 2 — «المدير العام بيحوّل الأرقام»): the general manager sees every desk,
       // so it says the number itself and keeps the way to its owner under it («كمّل مع…»). A specialist still hands over what is not its

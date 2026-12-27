@@ -71,6 +71,14 @@ test('a number two desks both watch is said by whichever is asked (the live test
   assert.match(r.text, /^طلبات سحب مستنية الموافقة: 1\.\n/, 'its own list answers it first: nothing to hand over');
 });
 
+test('a number two desks share is handed to the desk that owns it (e2e agent-system — the developer asks about the withdrawals)', () => {
+  const f = facts(); const w = f.agents.accountant.metrics.find((m) => m.key === 'withdraw_pending'); assert.equal(w.shared, undefined, 'the owner\'s copy is not marked');
+  // the makers' desk is before the accountant in the facts, and says the same number as a shared one
+  const agents = {}; for (const [id, v] of Object.entries(f.agents)) { if (id === 'accountant') agents.makers = { name: 'خدمة المبتكرين الذكية', metrics: [{ ...w, shared: true }] }; agents[id] = v; }
+  const r = A.answer('dev', 'في طلبات سحب مستنية؟', { facts: { ...f, agents: { ...agents, dev: agents.dev || { name: 'المبرمج الذكي', metrics: [] } } }, norm: B.norm, thinks: B.thinks });
+  assert.deepEqual([r.type, r.agent], ['handoff', 'accountant']);
+});
+
 test('«كام» is a question about a number, never an action (the live test, cause 5): «كام عميل جديد» must not open «إضافة عميل»', () => {
   for (const q of ['كام عميل جديد الشهر ده؟', 'كام قطعة في المخزن', 'عدد المبتكرين', 'قد إيه أوردر متأخر', 'how many late orders'])
     assert.equal(A.isCount(q, B.norm), true, q);

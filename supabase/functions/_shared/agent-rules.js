@@ -126,6 +126,6 @@ export function factsOf(aiRow, agents, facts, o = {}, at = '') {
   const en = !!o.en; const out = {}; const F = facts || {};
   for (const a of agents || []) { const rules = rulesOf(aiRow, a, o).rules.filter((r) => r.on);
     out[a.id] = { name: String(a.name || a.id), metrics: metricsFor(a, o).filter((k) => F[k] !== null && F[k] !== undefined).map((k) => { const hit = rules.find((r) => r.metric === k && holds(r, F[k]));
-      return { key: k, perm: permOf(k), label: labelOf(k, en), now: F[k], nowText: say(F[k], METRICS[k].unit, en), kw: WORDS[k] || [], tip: tipOf(k, en), rule: hit ? sentence(hit, en) : '' }; }) }; }
+      return { key: k, perm: permOf(k), label: labelOf(k, en), now: F[k], nowText: say(F[k], METRICS[k].unit, en), kw: WORDS[k] || [], tip: tipOf(k, en), rule: hit ? sentence(hit, en) : '', ...(METRICS[k].agent !== a.id ? { shared: true } : {}) }; }) }; }
   return { at, agents: out };
 }

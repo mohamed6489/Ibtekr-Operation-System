@@ -127,11 +127,14 @@ export function mount(host, o) {
   let stepAt = 0;
   // every history the page makes is one the customer can undo, including the ones a new variant makes later (review of p3-fix1,
   // point 18: a step taken on a new variant was in no list, so «تراجع» was lit for nothing and then did nothing)
+  // a push that is only one piece of a step (the copy to all the faces, a swap of two pages) is not a step of its own: the page
+  // counts it and pushes the one step that holds them all (review of 09f046c2, point 2)
+  let quiet = 0;
   const recordable = (key, h) => {
     const push = h.push.bind(h);
     h.push = (d) => {
       const made = push(d);
-      if (made) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
+      if (made && !quiet) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
       return made;
     };
     return h;
@@ -525,7 +528,14 @@ export function mount(host, o) {
         // customer sees what changed (REVIEW point 20)
         const last = undoSteps[stepAt - 1];
         if (last && last.multi) {
-          for (const { h, before } of last.multi) h.replace(before);
+          // a copy left its own step on every face it reached: taking it back is stepping that face back, so the step before it is
+          // still there for the next press (review of 09f046c2, point 2 — «تراجع» pressed three times did nothing twice)
+          for (const { h, before, after } of last.multi) {
+            // a copy pushed its own step on every face it reached; a swap traded the steps that were already there, so only the copy
+            // steps back and the swap is put back as it was
+            if (last.kind === 'copy' && after && JSON.stringify(h.doc) === JSON.stringify(after) && h.canUndo) h.undo();
+            else h.replace(before);
+          }
           stepAt = Math.max(0, stepAt - 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
         }
         if (last && last.key !== vkey(state.variant, area.id)) goStep(last);
@@ -534,7 +544,10 @@ export function mount(host, o) {
       ibtn('redo', ICON.redo, () => {
         const multi = undoSteps[stepAt];
         if (multi && multi.multi) {
-          for (const { h, after } of multi.multi) h.replace(after);
+          for (const { h, before, after } of multi.multi) {
+            if (multi.kind === 'copy' && before && JSON.stringify(h.doc) === JSON.stringify(before) && h.canRedo) h.redo();
+            else h.replace(after);
+          }
           stepAt = Math.min(undoSteps.length, stepAt + 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
         }
         const next = undoSteps[stepAt];
@@ -1377,11 +1390,15 @@ export function mount(host, o) {
 
   /** The order the customer set, kept aside while the popup is open so «رجّع الترتيب» can put it back. */
   let orderBefore = null;
+  let stepsBefore = null;
   let dragFrom = null;
   let orderSheets = [];
 
   function openArrange() {
     orderBefore = [...state.order];
+    // the steps the popup takes are the customer's, but the presses of a swap that was put back are not: «رجّع الترتيب» puts the
+    // list of steps back with the order (review of 09f046c2, point 3), so «تراجع» is not lit for a step that was cancelled
+    stepsBefore = { steps: undoSteps.map((x) => x), at: stepAt };
     // the content of every page as it was when the popup opened (review of p3-fix1, point 1 of the second review): «رجّع الترتيب»
     // puts the designs back, and the order no longer changes at all — so a copy of the order alone restores nothing
     orderSheets = state.order.map((id) => {
@@ -1399,7 +1416,12 @@ export function mount(host, o) {
       // «رجّع الترتيب» puts the version's own order back, not only the screen's: the save that follows carries the old order
       activeVariant().order = [...orderBefore];
     }
-    orderBefore = null; orderSheets = [];
+    if (!keep && stepsBefore) {
+      undoSteps.length = 0;
+      undoSteps.push(...stepsBefore.steps);
+      stepAt = stepsBefore.at;
+    }
+    orderBefore = null; orderSheets = []; stepsBefore = null;
     arrange.hidden = true;
     setKids(arrange, );
     drawAreas();
@@ -1523,6 +1545,8 @@ export function mount(host, o) {
     const from = hist.doc;
     const mine = state.order.map((id) => String(id)).filter((id) => id !== String(area.id));
     const done = [];
+    quiet++;
+    try {
     for (const id of mine) {
       const h = histories.get(vkey(state.variant, id));
       if (!h) continue;
@@ -1535,11 +1559,12 @@ export function mount(host, o) {
       h.push(next);
       done.push({ h, before, after: D.clone(h.doc) });
     }
+    } finally { quiet--; }
     // the whole copy is one step of the customer's history (REVIEW-P3-fix1 point 15): «تراجع» puts every piece back at once, not one
     // piece per press. It is the last step, so it is what the next undo takes off.
     if (done.length) {
       undoSteps.length = stepAt;
-      undoSteps.push({ key: vkey(state.variant, area.id), variant: state.variant, area: String(area.id), multi: done });
+      undoSteps.push({ key: vkey(state.variant, area.id), variant: state.variant, area: String(area.id), multi: done, kind: 'copy' });
       stepAt = undoSteps.length;
       drawAreas();
       commit({ paint: false });

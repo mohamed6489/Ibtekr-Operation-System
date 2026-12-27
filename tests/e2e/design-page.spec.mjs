@@ -1608,3 +1608,61 @@ test('review point 18: a deleted variant takes its undo steps with it', async ({
   // the work is gone with the variant: «تراجع» is not lit for a step that no longer exists
   await expect(undo, 'مفيش خطوات لنسخة اتمسحت').toBeDisabled();
 });
+
+// ---------------------------------------------------------------- review of 09f046c2: no empty presses
+test('review of 09f046c2, point 2: «تراجع» after «انسخه على الباقي» is one press per step, none of them empty', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'coast');
+  // what each face holds, by kind, template and words — the ids are the page's own, and an undo that changes nothing reads the same
+  const art = () => sheetsOf(saves(calls).at(-1)?.doc).map((sh) => (sh.objs || []).map((o) => [o.k, o.tpl || '', o.t || ''].join(':')).join('|'));
+  // an edit on the second face, then one on the first — a template the face does not have yet, so each is a real step
+  await page.locator('.areas button[data-area="coast-2"]').click();
+  const was2 = art()[1];
+  await page.locator('.tps .tp[aria-pressed=false]').first().click();
+  await expect.poll(() => art()[1], { timeout: 8000 }).not.toBe(was2);
+  await page.locator('.areas button[data-area="coast-1"]').click();
+  const was1 = art()[0];
+  await page.locator('.tps .tp[aria-pressed=false]').first().click();
+  await expect.poll(() => art()[0], { timeout: 8000 }).not.toBe(was1);
+  await page.waitForTimeout(600);
+  const beforeCopy = JSON.stringify(art());
+  await page.locator('.areas .copy-all').click();
+  await expect.poll(() => new Set(art()).size, { timeout: 8000 }).toBe(1);
+  // one press puts the copy back — the earlier edits are still there
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(() => JSON.stringify(art()), { timeout: 8000 }).toBe(beforeCopy);
+  // and the next press takes the first face's own edit off: it is not an empty press
+  await page.waitForTimeout(300);
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(() => JSON.stringify(art()), { timeout: 8000 }).not.toBe(beforeCopy);
+  // two presses forward put both back, in the same order
+  await page.waitForTimeout(300);
+  await page.locator('.tools [aria-label=إعادة]').click();
+  await expect.poll(() => JSON.stringify(art()), { timeout: 8000 }).toBe(beforeCopy);
+  await page.waitForTimeout(300);
+  await page.locator('.tools [aria-label=إعادة]').click();
+  await expect.poll(() => new Set(art()).size, { timeout: 8000 }).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('review of 09f046c2, point 3: after «رجّع الترتيب» the first «تراجع» undoes the step before the popup, not an empty one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'cal');
+  const print = () => JSON.stringify(sheetsOf(saves(calls).at(-1)?.doc).map((sh) => [sh.id, (sh.objs || []).map((o) => o.id).join()]));
+  await page.waitForTimeout(600);
+  // a step of the customer's, before the popup
+  await page.locator('.areas button[data-area="cal-4"]').click();
+  await page.locator('.tps .tp').nth(1).click();
+  await expect.poll(print, { timeout: 8000 }).not.toBe('[]');
+  await page.waitForTimeout(700);
+  const beforePopup = print();
+  // a swap that is put back: its step must go with it
+  await page.locator('.arrange-open').click();
+  await page.locator('.arrange .row').nth(2).locator('button').first().click();
+  await page.locator('.arrange .acts button').first().click();
+  await expect.poll(print, { timeout: 8000 }).toBe(beforePopup);
+  // one press: the edit before the popup goes back — not a press that does nothing
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(print, { timeout: 8000 }).not.toBe(beforePopup);
+  expect(errors).toEqual([]);
+});

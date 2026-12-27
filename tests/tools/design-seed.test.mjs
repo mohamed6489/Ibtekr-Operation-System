@@ -328,7 +328,8 @@ test('P3-fix1 (point 14): every month page of the calendar carries its name, the
     months.forEach((a, i) => {
       const t = byId.get(`${key}-m${i + 1}`);
       assert.ok(t, `${key} ${a.side}: its own month template`);
-      assert.equal(a.first, `m${i + 1}`, `${key} ${a.side}: the page opens on its month's template`);
+      // the area's `first` is the template's own id, prefix and all (REVIEW-P3-fix1 point 2)
+      assert.equal(a.first, `${key}-m${i + 1}`, `${key} ${a.side}: the page opens on its month's template`);
       const texts = (t.elements || []).filter((e) => e.k === 'text');
       const words = texts.map((e) => e.t.ar);
       assert.ok(words.includes(a.ar), `${key} ${a.side}: the month's name «${a.ar}» is printed`);

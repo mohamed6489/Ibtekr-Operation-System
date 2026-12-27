@@ -738,3 +738,24 @@ Deno.test('design editor: «عدّل التصميم» opens that line’s own va
   assertEquals((await page({ action: 'open_link', token: editToken })).status, 200);
   for (const bad of ['', 'x', d.token, 'z'.repeat(43)]) assertEquals((await page({ action: 'open_link', token: bad })).status, 404, String(bad));
 });
+
+// P5 · the sentence that fixes the copy: it fixes a version, and any edit after it cancels it — the cart will not take a design that
+// changed after the customer read it (his review of bdc1276a, the design group's point 3, and P5's own «خلص لما»)
+Deno.test('design editor: the sentence fixes a version, and an edit after it cancels it', async () => {
+  const { db, page } = setup();
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const save = async (bg: string, version: number) => (await page({ action: 'save', id: d.id, token: d.token, version, doc: doc({ bg }) })).body;
+  assertEquals(await save('#FFF7EF', 0), { version: 1 });
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).body, { error: 'confirm', version: 1 }, 'nothing reaches the cart before the sentence');
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 200);
+  assertEquals(db.row('designs', d.id).confirmed_version, 1);
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).status, 200, 'read and ticked: it goes');
+  // an edit after the sentence: the copy on the screen is not the copy that was read any more
+  assertEquals(await save('#F3D9CF', 1), { version: 2 });
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).body, { error: 'confirm', version: 2 }, 'the edit cancels it');
+  // ticking it again on the new copy lets it go
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 2 })).status, 200);
+  assertEquals((await page({ action: 'to_cart', id: d.id, token: d.token })).status, 200);
+  // and a sentence ticked on an older copy is refused: the version must be the one on the screen
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 409);
+});

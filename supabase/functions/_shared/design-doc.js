@@ -9,12 +9,13 @@
 
 export const DOC_VERSION = 1;
 export const MAX_OBJS = 40;
+export const MAX_AREAS = 40;
 export const MAX_PHOTOS = 8;
 export const MAX_TEXT_OBJS = 20;
 export const MAX_LINES = 6;
 export const MAX_LINE_CHARS = 60;
 export const MAX_TEXT_CHARS = 2000;
-export const MAX_DOC_BYTES = 64_000;
+export const MAX_DOC_BYTES = 240_000; // a product with forty pages holds forty sheets: the mug's own document is a fraction of this
 export const MIN_FONT_MM = 1;
 export const KINDS = ['text', 'photo', 'frame', 'art'];
 export const ALIGN = ['right', 'center', 'left'];
@@ -42,12 +43,11 @@ export function linesOf(t) {
   return text(t, MAX_TEXT_CHARS).split('\n').slice(0, MAX_LINES).map((l) => l.slice(0, MAX_LINE_CHARS));
 }
 
-/** A design's document, cleaned: unknown keys dropped, numbers bounded, kinds and colours and fonts checked, photos checked
- *  against this design's own assets. A document that cannot be read at all → null (the caller answers 400 'doc'). */
-export function cleanDoc(input, ctx = {}) {
+/** One print area's own sheet, cleaned: unknown keys dropped, numbers bounded, kinds and colours and fonts checked, photos checked
+ *  against this design's own assets. A sheet that cannot be read at all → null (the caller answers 400 'doc'). */
+function cleanSheet(input, area, ctx = {}) {
   if (!isObj(input)) return null;
   if (input.objs != null && !Array.isArray(input.objs)) return null; // a document with something other than a list of elements is not a document
-  const area = areaOf(ctx.area || { w: input.w, h: input.h });
   if (!area.w || !area.h) return null;
   const fonts = Array.isArray(ctx.fonts) && ctx.fonts.length ? ctx.fonts : ['Cairo'];
   const templates = Array.isArray(ctx.templates) ? ctx.templates : [];
@@ -112,9 +112,43 @@ export function cleanDoc(input, ctx = {}) {
   if (objs.filter((o) => o.k === 'text').length > MAX_TEXT_OBJS) return null;
   const bg = input.bg == null ? null : colourOf(input.bg);
   if (input.bg != null && bg === null) return null;
-  const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), bg, objs };
-  if (JSON.stringify(doc).length > MAX_DOC_BYTES) return null;
-  return doc;
+  return { bg, objs };
+}
+
+/** A design's document, cleaned (PLAN sections 9 and 10): one print area's own sheet — the shape phase 2 stored, unchanged — or, for
+ *  a product with several pieces, faces or pages, one sheet per area in the customer's own order, the first page being the cover.
+ *  Which of the two a save is comes from the document itself (`areas`), so a design the customer made on the mug opens on the same
+ *  mug. A document that cannot be read at all → null (the caller answers 400 'doc'). */
+export function cleanDoc(input, ctx = {}) {
+  if (!isObj(input)) return null;
+  const areas = Array.isArray(ctx.areas) && ctx.areas.length
+    ? ctx.areas.map((a) => ({ id: String(a.id), w: num(a.w), h: num(a.h) })) : null;
+  // several: each sheet in its own area's millimetres, and the list is the order the customer put the pieces and pages in
+  if (Array.isArray(input.areas) && areas && areas.length > 1) {
+    const byId = new Map(areas.map((a) => [a.id, a]));
+    const seen = new Set();
+    const sheets = [];
+    for (const one of input.areas.slice(0, Math.min(MAX_AREAS, areas.length))) {
+      if (!isObj(one)) continue;
+      const id = String(one.id ?? '');
+      const area = byId.get(id);
+      if (!area || seen.has(id)) continue; // an area of another product, or the same page twice
+      seen.add(id);
+      const sheet = cleanSheet(one, area, ctx);
+      // a page that cannot be read is not quietly dropped: the save is refused and the page says so
+      if (!sheet) return null;
+      sheets.push({ id, w: round(area.w), h: round(area.h), bg: sheet.bg, objs: sheet.objs });
+    }
+    if (!sheets.length) return null;
+    const doc = { v: 2, areas: sheets };
+    return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
+  }
+  // one print area: the document is that area's own sheet
+  const area = areaOf(areas ? areas[0] : (ctx.area || { w: input.w, h: input.h }));
+  const one = cleanSheet(input, area, ctx);
+  if (!one) return null;
+  const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), bg: one.bg, objs: one.objs };
+  return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
 }
 
 /** The alert notes the customer read and went past (PLAN section 4): a known kind and a known choice, nothing else. */
@@ -139,10 +173,27 @@ export function elementsFor(elements, lang) {
 /** What the page is told about a product it may design: its areas, its templates, its fonts, the settings that steer the page.
  *  A template carries the millimetres its elements are drawn for (w, h) and the units its drawing was made in (size), so the
  *  page can put it on any area of the same proportions without stretching the artwork or losing a word. */
-export function configOf({ product, areas, templates, fonts, occasions, limits, lang = 'ar' }) {
+/**
+ * @param {{ product?: any, areas?: any[], templates?: any[], fonts?: any[], occasions?: any[], limits?: any, lang?: string, shape?: any }} parts
+ */
+export function configOf(parts) {
+  const { product, areas, templates, fonts, occasions, limits, lang = 'ar', shape = null } = parts;
   return {
     product: { id: Number(product?.id), name: product?.name ?? '', image: product?.image_url ?? null, price: Number(product?.price) || null },
-    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect' })),
+    // how this product is designed (PLAN section 3): the shape itself, the tools the customer is given, one engraving ink, the same
+    // design on every piece, several variants at once, how many photos before the pages open — all of it rows, none of it code
+    shape: {
+      name: shape?.shape || 'full',
+      print: shape?.print || 'print',
+      ink: shape?.ink || null,
+      tools: Array.isArray(shape?.tools) && shape.tools.length ? shape.tools : ['tpl', 'photo', 'text', 'bg'],
+      copy: !!shape?.copy,
+      multi: !!shape?.multi,
+      gate: Number(shape?.gate) || null,
+      pages: Number(shape?.pages) || null,
+      fields: Array.isArray(shape?.fields) ? shape.fields : [],
+    },
+    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null })),
     templates: (templates ?? []).map((t) => ({
       id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: t.artwork ?? null,
       over: t.artwork_over ?? null, w: Number(t.w_mm) || null, h: Number(t.h_mm) || null,
@@ -151,6 +202,6 @@ export function configOf({ product, areas, templates, fonts, occasions, limits, 
     })),
     fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, family: f.family || f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default })),
     occasions: (occasions ?? []).map((o) => ({ id: o.slug, ar: o.name_ar ?? '', en: o.name_en ?? '', from: o.starts_on ?? null, to: o.ends_on ?? null })),
-    limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200 },
+    limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200, safe: Number(limits?.safe) ?? 3 },
   };
 }

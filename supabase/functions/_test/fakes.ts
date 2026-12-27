@@ -48,11 +48,12 @@ const COLUMNS: Record<string, string[]> = {
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status',
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files', 'design_id'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245; design_id: 0310
   // 0310: «اعمل تصميمك» (phase 1 — the design's number from the site to the order line)
-  design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at'],
+  design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
+    'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields'], // 0904 (the shapes)
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
-    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes'], // 0900 (the editor)
+    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group'], // 0900 (the editor) + 0904
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
-  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at'], // 0900
+  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template'], // 0900 + 0904
   design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0901: the seed's own order
   design_product_templates: ['design_product_id', 'template_id', 'active'],
   design_occasions: ['slug', 'name_ar', 'name_en', 'starts_on', 'ends_on', 'position', 'active', 'created_at'],
@@ -192,7 +193,7 @@ const COLUMNS: Record<string, string[]> = {
 };
 const DEFAULTS: Record<string, Row> = {
   portal_requests: { status: 'pending', details: {} }, // 0287
-  design_products: { shape: 'full', active: false }, designs: { status: 'draft', lang: 'ar', no: 1001, doc_version: 0, notes: [] }, design_assets: { kind: 'original' }, design_fonts: { active: true, weight: 400, position: 0, is_default: false }, design_occasions: { active: true, position: 0 }, design_templates: { archived: false, pinned: false, used_count: 0, elements: [], occasions: [] }, design_product_templates: { active: true }, design_areas: { side: 'front', clip: 'rect', locked: false, extra_price: 0, position: 0 }, // 0310 (the real number is a sequence from 1001)
+  design_products: { shape: 'full', active: false, print: 'print', tools: [], copy: false, multi: false, fields: [] }, designs: { status: 'draft', lang: 'ar', no: 1001, doc_version: 0, notes: [] }, design_assets: { kind: 'original' }, design_fonts: { active: true, weight: 400, position: 0, is_default: false }, design_occasions: { active: true, position: 0 }, design_templates: { archived: false, pinned: false, used_count: 0, elements: [], occasions: [] }, design_product_templates: { active: true }, design_areas: { side: 'front', clip: 'rect', locked: false, extra_price: 0, position: 0 }, // 0310 (the real number is a sequence from 1001)
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
   orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },

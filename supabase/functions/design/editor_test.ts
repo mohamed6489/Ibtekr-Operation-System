@@ -2,7 +2,7 @@
 // design, phase 2a (PLAN section 4, INSTRUCTIONS P2): the product's configuration, a design that starts behind Turnstile, saves by
 // version, confirms, and uploads its own photos — and the server's own cleaning of the stored document. The fake database of
 // ../_test/fakes.ts; no network (Turnstile's own test keys, and a fetch that stands in for Cloudflare).
-import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
+import { assertEquals, assertFalse, assertMatch } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { TEST_SECRET_ALWAYS, TEST_SECRET_FAILS } from '../_shared/design-turnstile.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
@@ -436,4 +436,66 @@ Deno.test('design editor: an upload link outlives its row only if the row is kep
   assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 })).status, 200);
   assertEquals(storage['designs/' + path], undefined, 'the file of a row that never finished is swept with it');
   assertEquals(db.rows('design_assets').some((a: any) => a.storage_path === path), false, 'and the row too');
+});
+
+// ---------------------------------------------------------------- P3: the six shapes, from the product's own rows
+// A product with several pieces, faces or pages keeps one sheet per area, in the customer's order — and nothing in the function
+// names a product: the shape, the tools, the ink and the limits are read from design_products.
+
+Deno.test('design editor: several pieces or pages are one sheet per area, in the customer’s own order (P3 · pieces · pages)', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  const BACK = '00000000-0000-4000-8000-0000000aa002';
+  const sheet = (id: string, text: string) => ({ id, bg: '#FFF7EF', objs: [{ id: 't1', k: 'text', t: text, f: 'cairo', c: '#005642', z: 12, al: 'center', x: 100, y: 40 }] });
+  // the cover is the first page in the list: the customer's order, not the areas' own order
+  const saved = await page({ action: 'save', id: d.id, token: d.token, version: 0, doc: { v: 2, areas: [sheet(BACK, 'الضهر'), sheet(AREA, 'الغلاف')] } });
+  assertEquals(saved.status, 200);
+  const stored = db.row('designs', d.id).doc;
+  assertEquals(stored.v, 2);
+  assertEquals(stored.areas.map((a: any) => a.id), [BACK, AREA], 'the order the customer put them in');
+  assertEquals(stored.areas.map((a: any) => [a.w, a.h]), [[205, 90], [205, 90]], 'each sheet in its own area’s millimetres');
+  // an area that belongs to another product, or the same page twice, is not a sheet of this design
+  const odd = await page({ action: 'save', id: d.id, token: d.token, version: 1, doc: { v: 2, areas: [sheet(AREA, 'x'), sheet('00000000-0000-4000-8000-0000000aa9ff', 'y'), sheet(AREA, 'z')] } });
+  assertEquals(odd.status, 200);
+  assertEquals(db.row('designs', d.id).doc.areas.length, 1);
+  // a page that cannot be read refuses the whole save: no page is quietly dropped
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 2, doc: { v: 2, areas: [sheet(AREA, 'x'), { id: BACK, objs: 'no' }] } })).status, 400);
+  // and the one-area document of phase 2 still saves, unchanged
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 2, doc: doc() })).status, 200);
+  assertEquals(db.row('designs', d.id).doc.v, 1);
+});
+
+Deno.test('design editor: the shape, the tools, the ink and the limits come from the product’s row (P3 · engrave · album)', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  db.patch('design_products', DP, { print: 'engrave', ink: '#5A3416', tools: ['tpl', 'text'], copy: false, gate: 20, pages: 11, photos: 1, letters: 40, safe: 2 });
+  const c = (await page({ action: 'config', product: EN })).body;
+  assertEquals([c.shape.name, c.shape.print, c.shape.ink], ['full', 'engrave', '#5A3416']);
+  assertEquals(c.shape.tools, ['tpl', 'text'], 'the page is given the tabs this product has');
+  assertEquals([c.limits.photos, c.limits.chars, c.limits.safe], [1, 40, 2], 'the product’s own limits, not the plan’s');
+  assertEquals([c.shape.gate, c.shape.pages], [20, 11]);
+  // the photo cap is the row’s number: the second photo of a one-photo product is refused
+  const bytes = png(1200, 900);
+  const one = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  storage['designs/' + one.body.path] = bytes;
+  assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: one.body.path })).status, 200);
+  const two = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: bytes.length });
+  assertEquals(two, { status: 409, body: { error: 'photos' } }, 'the product says one photo');
+});
+
+Deno.test('design editor: several variants at once are one group of designs (P3 · options)', async () => {
+  const { page, started, db } = setup();
+  const a = await started({ multi: true, variation: 9101 });
+  assertMatch(String(a.group), /^[0-9a-f-]{36}$/, 'the first variant makes the group');
+  assertEquals(db.row('designs', a.id).variant_group, a.group);
+  // the next one joins the same group: same product, its own design and its own token
+  const b = (await page({ action: 'start', product: EN, variation: 9102, group: a.group })).body;
+  assertEquals(b.group, a.group);
+  assertFalse(b.token === a.token);
+  assertEquals(db.rows('designs').filter((x: any) => x.variant_group === a.group).length, 2);
+  // a group of another product is not this product's
+  assertEquals((await page({ action: 'start', product: EN, variation: 9103, group: '00000000-0000-4000-8000-0000000aa777' })).status, 404);
+  // and one design without the flag has no group at all
+  const alone = (await page({ action: 'start', product: EN, variation: 9104 })).body;
+  assertEquals(alone.group, null);
 });

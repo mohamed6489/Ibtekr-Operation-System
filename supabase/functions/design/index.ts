@@ -64,7 +64,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -86,13 +86,25 @@ async function shown(db: Db, product: Json, lang: string): Promise<Json> {
   return (id !== null && id !== Number(product.id) && await oneOf(db, 'products', 'id, name, price, image_url, permalink', 'id', id)) || product;
 }
 
-/** The print areas of a design's product, in their own order. */
+/** The print areas of a design's product, in their own order: a piece, a face or a page each. */
 async function areasOf(db: Db, designProduct: string): Promise<Json[]> {
   const { data, error } = await db.from('design_areas')
-    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position')
+    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position, opt, opt_value, first_template')
     .eq('design_product_id', designProduct).order('position');
   if (error) fail('design_areas', error);
   return data ?? [];
+}
+
+/** The product's own shape — the row that says how it is designed (PLAN section 3). Everything the page does differently for a
+ *  t-shirt, a board or an album comes from here: no line of this function names a product. */
+async function shapeOf(db: Db, designProduct: string): Promise<Json | null> {
+  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields', 'id', designProduct);
+}
+
+/** How many photos one design of this product may hold: the row's own number, and the plan's eight where the row says nothing. */
+function photoCapOf(shape: Json | null): number {
+  const n = Number(shape?.photos);
+  return Number.isFinite(n) && n >= 1 ? Math.min(100, Math.floor(n)) : MAX_PHOTOS;
 }
 /** The templates this product may start from (active ones only), and their ids for the document's own check. */
 async function templatesOf(db: Db, designProduct: string): Promise<Json[]> {
@@ -149,14 +161,14 @@ async function config({ db, env }: Deps, args: Json): Promise<Answer> {
   if (error) fail('design_product_of', error);
   const p = dp && await productOf(db, dp);
   if (!p) return [404, { error: 'product' }];
-  const [areas, templates, fonts, occasions] = await Promise.all([areasOf(db, dp), templatesOf(db, dp), fontsOf(db), occasionsOf(db)]);
+  const [areas, templates, fonts, occasions, shape] = await Promise.all([areasOf(db, dp), templatesOf(db, dp), fontsOf(db), occasionsOf(db), shapeOf(db, dp)]);
   const lang = langOf(args.lang);
   const own = await shown(db, p, lang);
   return [200, {
     ...configOf({
       product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
-      areas, templates, fonts, occasions, lang,
-      limits: { photos: MAX_PHOTOS, maxBytes: 20 * 1024 * 1024, chars: 60, textPx: 200 },
+      areas, templates, fonts, occasions, lang, shape: shape ?? undefined,
+      limits: { photos: photoCapOf(shape), maxBytes: 20 * 1024 * 1024, chars: Number(shape?.letters) || 60, textPx: 200, safe: Number(shape?.safe) ?? 3 },
     }),
     // Turnstile runs on every write, not only on the start: the page asks for a token when this key is here
     turnstile: env.DESIGN_TRIAL === '1' ? null : (env.TURNSTILE_SITE_KEY || null),
@@ -184,12 +196,20 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
   const lang = langOf(args.lang);
   if (p.type === 'variable' && variation === null) return [409, { error: 'variation', url: storePage(env.WOO_URL, (await shown(db, p, lang)).permalink) }];
   const areas = await areasOf(db, dp);
+  // several variants at once: the first design of the group makes it and the next ones join it — same product, same group
+  const group = typeof args.group === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(args.group) ? args.group : null;
+  let variantGroup: string | null = null;
+  if (group) {
+    const { data: sib } = await db.from('designs').select('id, design_product_id').eq('variant_group', group).limit(1);
+    if (!(sib ?? []).length || sib[0].design_product_id !== dp) return [404, { error: 'design' }];
+    variantGroup = group;
+  } else if (args.multi === true) variantGroup = crypto.randomUUID();
   const token = newToken();
   const { data, error: e } = await db.from('designs')
-    .insert({ design_product_id: dp, variation_id: variation, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null })
+    .insert({ design_product_id: dp, variation_id: variation, variant_group: variantGroup, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null })
     .select('id, no').single();
   if (e) fail('designs', e);
-  return [200, { id: data.id, no: Number(data.no), token }];
+  return [200, { id: data.id, no: Number(data.no), token, group: variantGroup }];
 }
 
 /** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. */
@@ -203,6 +223,9 @@ async function photosOf(db: Db, designId: string): Promise<Json> {
   return Object.fromEntries(rows.filter((r: Json) => byPath.get(r.storage_path)).map((r: Json) => [r.id, byPath.get(r.storage_path)]));
 }
 
+/** One print area as the page reads it: its name in both languages, its millimetres, its shape, and the choice that opens it. */
+const areaOut = (a: Json) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), shape: a.clip || 'rect', lock: !!a.locked, opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null });
+
 async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   const p = d && await productOf(db, d.design_product_id);
@@ -211,9 +234,9 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const areas = await areasOf(db, d.design_product_id);
   const area = areas.find((a) => a.id === d.area_id) || areas[0] || null;
   const photos = await photosOf(db, d.id);
-  return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null,
+  return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null, group: d.variant_group ?? null,
     area: area ? { id: area.id, ar: area.name_ar ?? '', en: area.name_en ?? '', w: Number(area.w_mm), h: Number(area.h_mm), shape: area.clip || 'rect', lock: !!area.locked } : null,
-    version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
+    areas: areas.map(areaOut), version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
     product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) } }];
 }
 
@@ -230,10 +253,10 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   if (saveLimit === 'error') return [503, { error: 'limit' }];
   if (saveLimit === 'over') return [429, { error: 'rate' }];
   const areas = await areasOf(db, d.design_product_id);
-  const area = areas.find((a) => a.id === (args.area ?? d.area_id)) || areas[0];
-  if (!area) return [400, { error: 'area' }];
+  if (!areas.length) return [400, { error: 'area' }];
   const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, d.id)]);
-  const doc = cleanDoc(args.doc, { area: { w: Number(area.w_mm), h: Number(area.h_mm) }, fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets });
+  // the document is cleaned against every area the product has: one sheet for a mug, one per piece or page for everything else
+  const doc = cleanDoc(args.doc, { areas: areas.map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets });
   if (!doc) return [400, { error: 'doc' }];
   const version = Number(args.version);
   if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];
@@ -310,8 +333,9 @@ async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer>
   const { data: rows, error: re } = await db.from('design_assets').select('id, w, removed_at').eq('design_id', d.id);
   if (re) fail('design_assets', re);
   const all = rows ?? [];
-  if (all.filter((r: Json) => r.removed_at == null).length >= MAX_PHOTOS) return [409, { error: 'photos' }];
-  if (all.length >= MAX_PHOTO_ROWS) return [409, { error: 'photos' }];
+  const cap = photoCapOf(await shapeOf(db, d.design_product_id));
+  if (all.filter((r: Json) => r.removed_at == null).length >= cap) return [409, { error: 'photos' }];
+  if (all.length >= Math.max(MAX_PHOTO_ROWS, cap * 3)) return [409, { error: 'photos' }];
   const path = `${d.id}/${crypto.randomUUID()}.${ext}`;
   const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
   if (error || !signed?.signedUrl) fail('photo_start', error);
@@ -343,9 +367,9 @@ async function photoRefuse(db: Db, row: Json, now: () => string): Promise<void> 
 
 /** The one place a photo becomes active: the design's own row is locked while it is counted and written, so two finishes at the same
  *  moment cannot both be the eighth (P3 · the photo cap, migration 0902). */
-async function photoTake(db: Db, d: Json, asset: string, size: { w?: number; h?: number } | null): Promise<{ ok: true; n: number } | { ok: false; reason: string }> {
+async function photoTake(db: Db, d: Json, asset: string, size: { w?: number; h?: number } | null, max: number): Promise<{ ok: true; n: number } | { ok: false; reason: string }> {
   const { data, error } = await db.rpc('design_photo_set', { p_id: d.id, p_hash: d.token_hash, p_asset: asset,
-    p_w: size?.w ?? null, p_h: size?.h ?? null, p_on: true, p_max: MAX_PHOTOS });
+    p_w: size?.w ?? null, p_h: size?.h ?? null, p_on: true, p_max: max });
   if (error) fail('design_photo_set', error);
   if (!isObj(data) || data.ok !== true) return { ok: false, reason: String(data?.reason ?? 'photo') };
   return { ok: true, n: Number(data.n) || 0 };
@@ -388,7 +412,7 @@ async function photoDone({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const got = sniffImage(head);
   if (!got || got.mime !== row.mime) { await photoRefuse(db, row, now); return [400, { error: 'photo' }]; }
   // it becomes one of the eight in the same moment it is written, not in a second call that a ninth upload can slip between
-  const took = await photoTake(db, d, String(row.id), { w: got.w, h: got.h });
+  const took = await photoTake(db, d, String(row.id), { w: got.w, h: got.h }, photoCapOf(await shapeOf(db, d.design_product_id)));
   if (!took.ok) {
     if (took.reason === 'locked') return [409, { error: 'locked' }];
     // over the cap: the file goes and the row is marked, never deleted — the row is what still knows the file's name
@@ -427,7 +451,7 @@ async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
   const id = String(args.asset ?? '');
   if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
   // back on the design only if it still fits: the same count as a new photo, under the same lock (P3 · the photo cap)
-  const took = await photoTake(db, d, id, null);
+  const took = await photoTake(db, d, id, null, photoCapOf(await shapeOf(db, d.design_product_id)));
   if (!took.ok) {
     if (took.reason === 'locked') return [409, { error: 'locked' }];
     if (took.reason === 'photos') return [409, { error: 'photos' }];

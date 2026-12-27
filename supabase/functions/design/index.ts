@@ -107,7 +107,7 @@ async function areasOf(db: Db, designProduct: string): Promise<Json[]> {
 /** The product's own shape — the row that says how it is designed (PLAN section 3). Everything the page does differently for a
  *  t-shirt, a board or an album comes from here: no line of this function names a product. */
 async function shapeOf(db: Db, designProduct: string): Promise<Json | null> {
-  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts', 'id', designProduct);
+  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts, layout', 'id', designProduct);
 }
 
 /** The safe margin in millimetres: the row's own finite number, and the plan's three where the row says nothing. `Number(null)` is

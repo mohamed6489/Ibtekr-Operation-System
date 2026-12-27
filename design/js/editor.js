@@ -12,6 +12,37 @@ import { getToken } from './turnstile.js';
 const addKids = (node, ...kids) => { node.append(...kids.filter(Boolean)); return node; };
 const setKids = (node, ...kids) => { node.replaceChildren(...kids.filter(Boolean)); return node; };
 
+/** The calendar's own page (review of p3-fix1, point 2): the month's name, the year and the days are printed on the product's sheet,
+ *  not on the customer's design. The page draws them itself from `page/pics.js` (`M.cal` — under the picture; `M.desk` — beside it),
+ *  so they never enter the document, the layers or the template list, and they do not move when a page's design is moved. */
+const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEK_AR = ['سبت', 'حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة'];
+const WEEK_EN = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+const CAL_YEAR = 2027;
+function monthLayer(m, w, h, lang, desk) {
+  const en = lang === 'en';
+  const name = en ? MONTH_EN[m - 1] : MONTH_AR[m - 1];
+  const week = en ? WEEK_EN : WEEK_AR;
+  const first = (new Date(CAL_YEAR, m - 1, 1).getDay() + 1) % 7;
+  const days = new Date(CAL_YEAR, m, 0).getDate();
+  // cal: the picture is the top of the page and the month sits under it. desk: the picture is the left and the month beside it.
+  const box = desk ? { x: w * 0.62, y: h * 0.08, w: w * 0.34 } : { x: w * 0.06, y: h * 0.54, w: w * 0.88 };
+  const colW = box.w / 7;
+  const X = (i) => (en ? box.x + colW / 2 + i * colW : box.x + box.w - colW / 2 - i * colW);
+  const size = Math.max(4, Math.min(w, h) * 0.055);
+  const parts = [];
+  const put = (t, x, y, z, fill, weight = 400) => parts.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-size="${z.toFixed(2)}" fill="${fill}" font-weight="${weight}" text-anchor="middle" direction="${en ? 'ltr' : 'rtl'}">${t}</text>`);
+  put(name, box.x + box.w / 2, box.y + size * 1.2, size * 1.5, '#0E3B4A', 700);
+  put(String(CAL_YEAR), box.x + box.w / 2, box.y + size * 2.6, size * 0.9, '#0E3B4A', 700);
+  week.forEach((d, i) => put(d, X(i), box.y + size * 4, size * 0.62, i === 6 ? '#8E0A07' : '#6B6558', 700));
+  for (let d = 1; d <= days; d++) {
+    const i = first + d - 1;
+    put(String(d), X(i % 7), box.y + size * 5.2 + Math.floor(i / 7) * size * 1.05, size * 0.7, i % 7 === 6 ? '#8E0A07' : '#2E2A1B');
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="none" font-family="Cairo, sans-serif">${parts.join('')}</svg>`;
+}
+
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -191,6 +222,10 @@ export function mount(host, o) {
   function drawStage() {
     const doc = hist.doc;
     holder.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage'));
+    // the calendar's month is under the design, on the product's own sheet
+    const m = Number(area.page);
+    // the desk calendar prints the month beside the picture, the wall one prints it under it: the product's own row says which
+    if (m >= 1 && m <= 12) holder.insertAdjacentHTML('afterbegin', monthLayer(m, doc.w, doc.h, lang, config.shape && config.shape.layout === 'desk'));
     const svg = holder.firstElementChild;
     if (svg) {
       // the board is as wide as its own content box allows and as tall as the design's proportions make it: measured on the board's
@@ -1625,6 +1660,8 @@ export function mount(host, o) {
     };
     const shot = el('div', { class: 'shot' });
     shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pv'));
+    const pvMonth = Number(shown.page);
+    if (pvMonth >= 1 && pvMonth <= 12) shot.insertAdjacentHTML('afterbegin', monthLayer(pvMonth, doc.w, doc.h, lang, config.shape && config.shape.layout === 'desk'));
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);

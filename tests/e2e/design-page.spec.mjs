@@ -1218,23 +1218,26 @@ test('P3-fix1 (point 17): every face has its own picture in the row, «انسخ�
   expect(errors).toEqual([]);
 });
 
-// ---------------------------------------------------------------- P3-fix1: point 14 — the calendar's month grid on the page
-test('P3-fix1 (point 14): January\'s page opens with its name, the year and its days printed under the weekdays', async ({ page }) => {
+// ---------------------------------------------------------------- review of p3-fix1, point 2 — the month is the product's own page
+test('review point 2: January\'s page draws its month on the product\'s own sheet, and nothing of it enters the document', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const cal = seed('products.page.json').find((p) => p.key === 'cal');
-  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first, page_key: a.page }));
   const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
   const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
-  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields, layout: cal.layout };
   const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
   await page.goto(PAGE + '?product=16&lang=ar');
   await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
   await page.locator('.areas button[data-area="1"]').click();
-  // the page opens on its own month template, and the words are on the board: the name, the year and the days of January
   await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
-  const words = await page.locator('.board').innerText().catch(() => '');
-  const svg = await page.locator('.board svg').first().innerHTML();
-  for (const w of ['يناير', '2027', 'سبت', '31']) expect(svg, 'the month page prints ' + w).toContain(w);
+  // the month is drawn by the page on the product's own sheet: its name, the year and its days
+  const board = await page.locator('.board').innerHTML();
+  for (const w of ['يناير', '2027', 'سبت', '31']) expect(board, 'the month page prints ' + w).toContain(w);
+  // and none of it is in the customer's document: no words on the sheet, and no template of its own for the month
+  const sheet = sheetsOf(saves(calls).at(-1)?.doc).find((sh) => sh.id === '1');
+  expect((sheet?.objs ?? []).filter((o) => o.k === 'text'), 'the month is not part of the design').toHaveLength(0);
+  expect(mine.every((t) => !/-m\d+$/.test(t.id)), 'the seed has no month template').toBe(true);
   expect(errors).toEqual([]);
 });
 

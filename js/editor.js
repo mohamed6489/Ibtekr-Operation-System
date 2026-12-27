@@ -83,6 +83,18 @@ export function mount(host, o) {
     }
     histories.set(vkey(v.id, a.id), new D.History(doc));
   }
+  // the customer's own history is one list, not one per face (REVIEW point 20): every step records the face it was taken on, so
+  // «تراجع» goes back to that face and takes the step off it. A push that changes nothing is not a step.
+  const undoSteps = [];
+  let stepAt = 0;
+  for (const [key, h] of histories) {
+    const push = h.push.bind(h);
+    h.push = (d) => {
+      const made = push(d);
+      if (made) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
+      return made;
+    };
+  }
   const activeVariant = () => variants.find((v) => v.id === state.variant) || variants[0];
   let hist = histories.get(vkey(variants[0].id, area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
@@ -430,9 +442,17 @@ export function mount(host, o) {
           for (const { h, before } of lastPhotoEdit.gone) h.replace(before);
           lastPhotoEdit = null; state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
         }
-        if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
-      }, !hist.canUndo && !lastPhotoEdit),
-      ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canRedo),
+        // one history for the whole design: the last step comes off the face it was taken on, and the page goes there so the
+        // customer sees what changed (REVIEW point 20)
+        const last = undoSteps[stepAt - 1];
+        if (last && last.key !== vkey(state.variant, area.id)) goStep(last);
+        if (!hist.canUndo) return; hist.undo(); stepAt = Math.max(0, stepAt - 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+      }, stepAt === 0 && !lastPhotoEdit),
+      ibtn('redo', ICON.redo, () => {
+        const next = undoSteps[stepAt];
+        if (next && next.key !== vkey(state.variant, area.id)) goStep(next);
+        if (!hist.canRedo) return; hist.redo(); stepAt = Math.min(undoSteps.length, stepAt + 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+      }, stepAt >= undoSteps.length),
       el('i', { class: 'sep' }),
       ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(1, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }, state.zoom <= 1),
       out,
@@ -1104,6 +1124,15 @@ export function mount(host, o) {
     const doc = { v: 3, active: state.variant, variants: out };
     if (state.gateOpen) doc.gate = true; // the pages opened once: they stay open after a reload
     return doc;
+  }
+
+  /** Go to the face (and the variant) a step in the customer's history belongs to. */
+  function goStep(step) {
+    if (step.variant !== state.variant && variants.some((v) => v.id === step.variant)) {
+      state.variant = step.variant;
+      state.order = activeVariant().order;
+    }
+    goArea(step.area);
   }
 
   function goArea(id) {

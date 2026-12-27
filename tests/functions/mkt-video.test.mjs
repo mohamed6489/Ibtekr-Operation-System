@@ -26,7 +26,7 @@ test('splitScenes: whole seconds summing to the length, the first scenes take th
 test('scenePrompt / clipArgs: the product as it is and no text, the camera in English, the campaign and scene ideas in Arabic, ambient sound only on an audio model; the key frame', () => {
   const w = { goal: 'منتج جديد', idea: 'كولكشن الشتا من Art craft' }; const piece = { idea: 'المخدة في القعدة' }; const scene = { d: 5, idea: 'لقطة قريبة على النقشة', cam: 'زوم بطيء', text: 'دفا' };
   const pr = scenePrompt(scene, piece, w, { notes: 'نور عصاري', audio: true });
-  assert.ok(pr.includes('launching a new product') && pr.includes('«كولكشن الشتا من Art craft»') && pr.includes('This scene (in Arabic): «لقطة قريبة على النقشة»') && pr.includes('Camera: slow push-in') && pr.includes('Instructions (in Arabic): «نور عصاري»') && pr.includes('ambient sounds only'));
+  assert.ok(pr.includes('launching a new product') && pr.includes('«كولكشن الشتا من Art craft»') && pr.includes('This scene (in Arabic): «لقطة قريبة على النقشة»') && pr.includes('Camera: slow push-in') && pr.includes('MANDATORY instructions (in Arabic)') && pr.includes('this video\'s instructions «نور عصاري»') && pr.includes('ambient sounds only'));
   assert.ok(pr.includes('No text, captions') && !pr.includes('دفا'));
   const a = clipArgs({ model: 'seedance-2.5', size: '9:16', res: '1080p', scene, piece, w, imageRef: 'img-ref-1', folder: 'proj-1' });
   assert.deepEqual([a.slug, a.duration, a.aspectRatio, a.resolution, a.withSoundEffects, a.noMusic, a.folderReference], ['bytedance-seedance-pro-2.5', 5, '9:16', '1080p', true, true, 'proj-1']);

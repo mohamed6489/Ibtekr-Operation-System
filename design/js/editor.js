@@ -103,6 +103,7 @@ export function mount(host, o) {
   const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
   if (steps) { activeVariant().order = openPages(); state.order = activeVariant().order; }
   let qi = 0;
+  let lastPhotoEdit = null; // the objects one photo delete emptied, so «تراجع» puts the picture back on all of them
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
 
@@ -408,7 +409,14 @@ export function mount(host, o) {
     const at = picked ? doc.objs.indexOf(picked) : -1;
     const top = at === doc.objs.length - 1, bottom = at === 0, art = Boolean(picked && picked.k === 'art');
     tools.replaceChildren(
-      ibtn('undo', ICON.undo, () => { if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canUndo),
+      ibtn('undo', ICON.undo, () => {
+        // a delete that reached several faces or variants comes back on all of them at once
+        if (lastPhotoEdit) {
+          for (const { h, before } of lastPhotoEdit.gone) h.replace(before);
+          lastPhotoEdit = null; state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
+        }
+        if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+      }, !hist.canUndo && !lastPhotoEdit),
       ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canRedo),
       el('i', { class: 'sep' }),
       ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(1, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }, state.zoom <= 1),
@@ -1081,7 +1089,9 @@ export function mount(host, o) {
       }));
       return el('div', { class: 'row' }, el('b', { text: (lang === 'en' ? f.en : f.ar) || f.key }), choices);
     });
-    const more = el('button', { class: 'btn line', type: 'button', text: T('variant'), onclick: () => addVariant() });
+    const full = variants.length >= 6;
+    const more = el('button', { class: 'btn line', type: 'button', text: full ? T('variantCap') : T('variant'), disabled: full, title: full ? T('variantCap') : '', onclick: () => addVariant() });
+    if (full) more.classList.add('bad');
     const all = variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : null;
     vars.replaceChildren(...(chips ? [chips] : []), ...rows, more, all);
   }
@@ -1122,10 +1132,23 @@ export function mount(host, o) {
   }
 
   function deletePhoto(assetId) {
-    const doc = D.clone(hist.doc);
+    // a picture can be on more than one face, and now on more than one variant: it leaves every sheet of every variant in one edit,
+    // so «تراجع» brings it back on all of them together (P3-fix1, point 6)
     let used = false;
-    for (const x of doc.objs) if (x.p === assetId) { x.p = undefined; used = true; }
-    hist.end(); hist.push(doc);
+    // exactly which objects lost the picture, so «تراجع» can put it back on every one of them (several faces, several variants)
+    const gone = [];
+    for (const v of variants) for (const aid of v.order) {
+      const h = histories.get(vkey(v.id, aid));
+      if (!h) continue;
+      const before = D.clone(h.doc);
+      const doc = D.clone(h.doc);
+      const ids = [];
+      for (const x of doc.objs) if (x.p === assetId) { x.p = undefined; ids.push(x.id); }
+      if (!ids.length) continue;
+      h.end(); h.push(doc); used = true;
+      gone.push({ h, before });
+    }
+    lastPhotoEdit = gone.length > 1 ? { asset: assetId, gone } : null;
     // the picture stays in this browser (so «تراجع» brings it back at once) and is marked gone on the server: it stops counting
     // against the eight and does not come back after a reload; its file goes with the copy that gets printed
     livePhotos.delete(assetId);
@@ -1138,7 +1161,11 @@ export function mount(host, o) {
   // after «تراجع»: a photo the document names again is the customer's again — and the save that follows waits for the server to
   // have it back, so the picture is not dropped from the design again by the save itself (REVIEW item 2)
   async function revivePhotos() {
-    const named = new Set(hist.doc.objs.map((x) => x.p).filter(Boolean));
+    const named = new Set();
+    for (const v of variants) for (const aid of v.order) {
+      const h = histories.get(vkey(v.id, aid));
+      if (h) for (const x of h.doc.objs) if (x.p) named.add(x.p);
+    }
     const back = [];
     for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); back.push(id); }
     if (!back.length) return;

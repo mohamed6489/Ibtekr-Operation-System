@@ -910,3 +910,39 @@ test('P4: the shape without a board asks in order, refuses to go on without the 
   expect(scrolls.h, 'the page is taller than its frame, so the frame scrolls').toBeGreaterThan(scrolls.c);
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------- P3-fix1: a photo and the variants, across the whole document
+test('P3-fix1: deleting a photo takes it off every variant and «تراجع» brings it back on all of them, and the sixth version says it is the most', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.json');
+  const tee = products.find((p) => p.key === 'tee');
+  const areas = tee.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape, photos: { 'asset-1': STORE + '/wp-content/uploads/mine.png' }, answer: { photo_restore: () => [200, { restored: 'asset-1' }] } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const doc = () => saves(calls).at(-1)?.doc;
+  const fronts = () => (doc()?.variants ?? []).map((v) => (v.areas.find((a) => a.id === 'front')?.objs ?? []).filter((o) => o.k === 'frame' && o.p).length);
+  // the picture goes on the design, then a second version is made with it — so it is on two variants
+  await page.locator('.tabs [data-tab=photo]').click();
+  await page.locator('.pi > button').first().click();
+  await expect.poll(() => fronts(), { timeout: 8000 }).toEqual([1]);
+  await page.locator('.vars > .btn').first().click();
+  await expect.poll(() => fronts(), { timeout: 8000 }).toEqual([1, 1]);
+  // deleting it takes it off both, and «تراجع» brings it back on both
+  await page.locator('.tabs [data-tab=photo]').click();
+  await page.locator('.pi .x').click();
+  await expect.poll(() => fronts(), { timeout: 8000 }).toEqual([0, 0]);
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'photo_restore').length, { timeout: 8000 }).toBeGreaterThan(0);
+  await expect.poll(() => fronts(), { timeout: 8000 }).toEqual([1, 1]);
+  // the sixth version is the most: the button says so and does nothing more
+  for (let i = 0; i < 10; i += 1) {
+    if (await page.locator('.vars > .btn').first().isDisabled()) break;
+    await page.locator('.vars > .btn').first().click();
+    await page.waitForTimeout(250);
+  }
+  await expect.poll(() => doc()?.variants.length, { timeout: 8000 }).toBe(6);
+  await expect(page.locator('.vars > .btn').first()).toHaveText('وصلت لأقصى عدد نسخ (6). امسح نسخة الأول.');
+  await expect(page.locator('.vars > .btn').first()).toBeDisabled();
+  expect(errors).toEqual([]);
+});

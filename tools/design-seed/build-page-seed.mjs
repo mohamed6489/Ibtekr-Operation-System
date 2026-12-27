@@ -37,6 +37,14 @@ const STEPS = {
   ],
 };
 
+// The limits the team sets — how many photos, how many letters, the safe margin, the dpi, the file and the size in millimetres — come
+// from `src/data.js`, which is where the page reads them from (page/any.js: `pics: c.photos, chars: c.letters, safe: c.margin`).
+// The shape comes from the page's own tables; the numbers come from here. `gate` is the least a product needs and `photos` is the
+// most it takes, so the two are never the same number out of one source.
+const limitsWin = {};
+new Function('window', readFileSync(join(proto, 'src/data.js'), 'utf8'))(limitsWin);
+const LIMITS = new Map((limitsWin.DASIGN?.products || []).map((c) => [c.id, { photos: c.photos, letters: c.letters, safe: c.safe, dpi: c.dpi, file: c.file, mm: (c.sides || []).map((x) => [x.w, x.h]) }]));
+
 const P = win.PRODUCTS;
 const SHAPES = win.SHAPES;
 if (!P || !SHAPES) throw new Error('the page’s tables did not load');
@@ -84,6 +92,18 @@ const fieldsOf = (p) => (p.fields || []).map((f) => {
   };
 });
 
+// the picture slots of the templates a product opens on (each face's first template): a design can never hold fewer photos than the
+// slots it starts with, whatever the team's row says
+function slotsIn(templates, areas) {
+  const firsts = new Set((areas || []).map((a) => a.first).filter(Boolean));
+  let most = 0;
+  for (const t of templates || []) {
+    const id = String(t.id).replace(/^[a-z0-9]+-/, '');
+    if (!firsts.size || firsts.has(id) || firsts.has(t.id)) most = Math.max(most, (t.elements || []).filter((e) => e.k === 'frame').length);
+  }
+  return most;
+}
+
 // a template's elements in millimetres: the page draws in units (u a millimetre), the editor works in mm
 const FONTSLUG = (name) => String(name || 'Cairo').toLowerCase().replace(/\s+/g, '-');
 function elementsOf(objs, u) {
@@ -117,6 +137,7 @@ for (const [key, p] of Object.entries(P)) {
     });
     continue;
   }
+  const limits = LIMITS.get(key) || {};
   const areas = (p.areas || []).map((a, i) => {
     // a face that opens with an option (the back, the canvas' direction) is `opt`/`opt_value`
     let opt = null, optValue = null;
@@ -152,10 +173,14 @@ for (const [key, p] of Object.entries(P)) {
     tools: tabsOf(p),
     copy: !!p.copy, multi: !!p.fields, gate: p.gate ?? null,
     pages: p.many ? (p.areas || []).length : null,
-    photos: p.gate ?? (shape === 'pages' ? (p.areas || []).length : shape === 'photo' ? 1 : 8),
-    letters: p.max ?? 60,
-    safe: p.safe ?? 3,
-    dpi: p.dpi ?? null,
+    // the most photos the design takes: the team's number, never below the gate, and never below the picture slots the product opens
+    // on (the memory game's page has twelve cards while the team's row says one)
+    // a product the team's file does not list (the page-only ones) takes the standard eight, then never below the gate or the slots
+    photos: Math.max(Number(limits.photos) || 8, Number(p.gate) || 0, slotsIn(mine, p.areas)),
+    letters: Number(limits.letters) || p.max || 60,
+    safe: Number.isFinite(Number(limits.safe)) ? Number(limits.safe) : 3,
+    dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null,
+    file: limits.file ?? null,
     mug: key === 'mug' || key === 'white',
     look: p.look || null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
@@ -166,6 +191,30 @@ for (const [key, p] of Object.entries(P)) {
 // questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).
 const outTemplates = templates.map((t) => ({ ...t, occ: [], used: 0, pinned: false, active: true, w: t.size.w, h: t.size.h,
   products: t.products, elements: t.elements }));
+// NOTE.md — what moved when the seed changed hands: every product's limits before (src/data.js) and after (the merge), and the sizes
+const rows = [];
+for (const row of products) {
+  const was = LIMITS.get(row.key) || {};
+  const wasMm = (was.mm || [])[0] || [];
+  const nowMm = row.areas[0] ? [Math.round(row.areas[0].w), Math.round(row.areas[0].h)] : [];
+  const diffs = [];
+  if (Number(was.photos) !== row.photos) diffs.push(`photos ${was.photos ?? '—'} → ${row.photos}`);
+  if (Number(was.letters) !== row.letters) diffs.push(`letters ${was.letters ?? '—'} → ${row.letters}`);
+  if (Number(was.safe ?? 3) !== row.safe) diffs.push(`safe ${was.safe ?? '—'} → ${row.safe}`);
+  if (Number(was.dpi) !== Number(row.dpi)) diffs.push(`dpi ${was.dpi ?? '—'} → ${row.dpi ?? '—'}`);
+  if (wasMm.length && nowMm.length && (Math.abs(wasMm[0] - nowMm[0]) > 1 || Math.abs(wasMm[1] - nowMm[1]) > 1)) diffs.push(`size ${wasMm.join('×')} → ${nowMm.join('×')} mm`);
+  if (diffs.length) rows.push(`- **${row.key}**: ${diffs.join(' · ')}`);
+}
+writeFileSync(join(HERE, 'NOTE.md'), `# NOTE — what changed when the seed moved to the customer's page
+
+The shape (faces, their names, the cut, the first template of every face, the options, the ink, the tabs, the note, the gate and the
+templates) comes from \`page/products.js\` and \`page/range.js\`. The limits the team sets (photos, letters, safe margin, dpi, file,
+size in millimetres) come from \`src/data.js\`, which is where the page reads them (\`page/any.js\`: \`pics: c.photos, chars:
+c.letters, safe: c.margin\`). \`gate\` is the least a product needs and \`photos\` the most it takes.
+
+## Differences, product by product
+${rows.length ? rows.join('\n') : '- none'}
+`);
 writeFileSync(join(HERE, 'products.page.json'), JSON.stringify(products, null, 1) + '\n');
 writeFileSync(join(HERE, 'templates.page.json'), JSON.stringify(outTemplates, null, 1) + '\n');
 const byShape = products.reduce((m, r) => ({ ...m, [r.shape]: (m[r.shape] || 0) + 1 }), {});

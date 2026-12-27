@@ -9,6 +9,7 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.misc.transform import Transform
+from fontTools.varLib.instancer import instantiateVariableFont
 
 FONT = 'design/fonts/cairo-5.3.1-arabic.woff2'
 FORMS = {'ISOLATED': 'isolated', 'FINAL': 'final', 'INITIAL': 'initial', 'MEDIAL': 'medial'}
@@ -51,11 +52,11 @@ def shape(word, forms):
             prev_joins = bool(out and out[-1]['joins_next'])
             pair = 'FE' + ('FB' if chars[i + 1] == 0x0627 else 'F9')
             cp = int(pair, 16) if prev_joins else int(pair, 16) - 1   # …FC is the final form of …FB, …FA of …F9
-            out.append({'cp': cp, 'joins_next': False, 'joins_prev': True})
+            out.append({'base': cp, 'joins_next': False, 'joins_prev': True})
             i += 2
             continue
         f = forms.get(c, {})
-        out.append({'cp': c, 'joins_next': 'initial' in f, 'joins_prev': 'final' in f})
+        out.append({'base': c, 'joins_next': 'initial' in f, 'joins_prev': 'final' in f})
         i += 1
     # the form of each letter: it joins the letter before it (to its right) and the letter after it
     for k, o in enumerate(out):
@@ -64,11 +65,17 @@ def shape(word, forms):
         joined_prev = bool(prev and prev['joins_next'])
         joined_next = bool(nxt and nxt['joins_prev'] and o['joins_next'])
         o['form'] = 'medial' if joined_prev and joined_next else 'initial' if joined_next else 'final' if joined_prev else 'isolated'
+        # the codepoint to draw: the letter's own joined form, and the plain letter when the font has no such form in its cmap
+        f = forms.get(o['base'], {})
+        o['cp'] = f.get(o['form'], o['base'])
     return out
 
 
 def main():
     font = TTFont(io.BytesIO(open(FONT, 'rb').read()))
+    # the page's fonts are variable (weight on an axis): the print file takes the weight the page shows, not the font's default
+    if 'fvar' in font:
+        font = instantiateVariableFont(font, {'wght': 700})
     upem = font['head'].unitsPerEm
     cmap, gs = font.getBestCmap(), font.getGlyphSet()
     forms = table()
@@ -79,9 +86,11 @@ def main():
     for wi, word in enumerate(words):
         glyphs = []
         for o in shape(word, forms):
+            # the letter's joined form, and when the font has no such form the letter itself — an Arabic font's own letter is drawn
+            # as its isolated shape, which is exactly what a letter that joins nothing should be
             cp = o['cp']
-            gname = cmap.get(cp)
-            if gname is None:  # no joined form in this font: say so instead of drawing a wrong letter
+            gname = cmap.get(cp) or cmap.get(o['base'])
+            if gname is None:
                 print('missing', hex(cp), unicodedata.name(chr(cp), '?'), o['form'], file=sys.stderr)
                 continue
             pen = SVGPathPen(gs)

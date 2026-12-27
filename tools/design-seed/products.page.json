@@ -8,6 +8,7 @@
    "mug"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -37,6 +38,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "wrap",
@@ -78,6 +80,7 @@
    "coasters"
   ],
   "shape": "pieces",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -107,6 +110,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "1",
@@ -180,6 +184,7 @@
    "board"
   ],
   "shape": "engrave",
+  "active": false,
   "print": "engrave",
   "ink": "#5A3416",
   "inkNote": {
@@ -210,6 +215,7 @@
   "frame": true,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -244,6 +250,7 @@
    "T-shirt"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -432,6 +439,7 @@
    "size": "L",
    "back": false
   },
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -480,6 +488,7 @@
    "cushion"
   ],
   "shape": "name",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -541,6 +550,7 @@
   "opts": {
    "color": "#EFE6D3"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -569,6 +579,7 @@
    "book"
   ],
   "shape": "steps",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -593,7 +604,185 @@
   "frame": false,
   "fields": [],
   "opts": {},
-  "areas": [],
+  "steps": [
+   {
+    "key": "cover",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "q": {
+     "ar": "مين بطل القصة؟",
+     "en": "Who is the hero?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الطفل الأول",
+     "miss_en": "Write the child’s name first"
+    }
+   },
+   {
+    "key": "city",
+    "ar": "أول الحكاية",
+    "en": "The story begins",
+    "q": {
+     "ar": "ساكن فين؟",
+     "en": "Where do they live?",
+     "kind": "text",
+     "need": true,
+     "max": 16,
+     "miss_ar": "اكتب المدينة الأول",
+     "miss_en": "Write the city first"
+    }
+   },
+   {
+    "key": "friend",
+    "ar": "الطلوع للقمر",
+    "en": "Up to the moon",
+    "q": {
+     "ar": "مين أعز أصحابه؟",
+     "en": "Who is their best friend?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الصاحب الأول",
+     "miss_en": "Write the friend’s name first"
+    }
+   },
+   {
+    "key": "gift",
+    "ar": "الإهداء",
+    "en": "Dedication",
+    "q": {
+     "ar": "إهداء منك",
+     "en": "A few words from you",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    }
+   },
+   {
+    "key": "photo",
+    "ar": "صورة البطل",
+    "en": "The hero",
+    "q": {
+     "ar": "صورة البطل",
+     "en": "The hero’s photo",
+     "kind": "photo",
+     "need": false
+    }
+   }
+  ],
+  "areas": [
+   {
+    "side": "cover",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "cover",
+    "question": {
+     "ar": "مين بطل القصة؟",
+     "en": "Who is the hero?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الطفل الأول",
+     "miss_en": "Write the child’s name first"
+    },
+    "position": 0
+   },
+   {
+    "side": "city",
+    "ar": "أول الحكاية",
+    "en": "The story begins",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "city",
+    "question": {
+     "ar": "ساكن فين؟",
+     "en": "Where do they live?",
+     "kind": "text",
+     "need": true,
+     "max": 16,
+     "miss_ar": "اكتب المدينة الأول",
+     "miss_en": "Write the city first"
+    },
+    "position": 1
+   },
+   {
+    "side": "friend",
+    "ar": "الطلوع للقمر",
+    "en": "Up to the moon",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "friend",
+    "question": {
+     "ar": "مين أعز أصحابه؟",
+     "en": "Who is their best friend?",
+     "kind": "text",
+     "need": true,
+     "max": 12,
+     "miss_ar": "اكتب اسم الصاحب الأول",
+     "miss_en": "Write the friend’s name first"
+    },
+    "position": 2
+   },
+   {
+    "side": "gift",
+    "ar": "الإهداء",
+    "en": "Dedication",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "gift",
+    "question": {
+     "ar": "إهداء منك",
+     "en": "A few words from you",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    },
+    "position": 3
+   },
+   {
+    "side": "photo",
+    "ar": "صورة البطل",
+    "en": "The hero",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "photo",
+    "question": {
+     "ar": "صورة البطل",
+     "en": "The hero’s photo",
+     "kind": "photo",
+     "need": false
+    },
+    "position": 4
+   }
+  ],
   "templates": []
  },
  {
@@ -605,6 +794,7 @@
    "calendar"
   ],
   "shape": "pages",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -633,6 +823,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "0",
@@ -821,6 +1012,7 @@
    "jigsaw"
   ],
   "shape": "photo",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -847,6 +1039,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -875,6 +1068,7 @@
    "mug"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -904,6 +1098,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "wrap",
@@ -945,6 +1140,7 @@
    "clock"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -974,6 +1170,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1007,6 +1204,7 @@
    "tile"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1036,6 +1234,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1069,6 +1268,7 @@
    "cushion"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1098,6 +1298,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1133,6 +1334,7 @@
    "tray"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1162,6 +1364,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1196,6 +1399,7 @@
    "apron"
   ],
   "shape": "full",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1224,6 +1428,7 @@
   "frame": true,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1257,6 +1462,7 @@
    "glasses"
   ],
   "shape": "pieces",
+  "active": false,
   "print": "engrave",
   "ink": "#FBF4EC",
   "inkNote": {
@@ -1287,6 +1493,7 @@
   "frame": true,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "1",
@@ -1332,6 +1539,7 @@
    "card"
   ],
   "shape": "pieces",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1361,6 +1569,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1436,6 +1645,7 @@
    "key ring"
   ],
   "shape": "pieces",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1465,6 +1675,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1510,6 +1721,7 @@
    "box"
   ],
   "shape": "pieces",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1539,6 +1751,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "lid",
@@ -1586,6 +1799,7 @@
    "notebook"
   ],
   "shape": "engrave",
+  "active": false,
   "print": "engrave",
   "ink": "#EBC674",
   "inkNote": {
@@ -1616,6 +1830,7 @@
   "frame": true,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1648,6 +1863,7 @@
    "pen"
   ],
   "shape": "engrave",
+  "active": false,
   "print": "engrave",
   "ink": "#F4DDA4",
   "inkNote": {
@@ -1678,6 +1894,7 @@
   "frame": true,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1709,6 +1926,7 @@
    "hoodie"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1822,6 +2040,7 @@
    "size": "L",
    "back": false
   },
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -1869,6 +2088,7 @@
    "cap"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -1956,6 +2176,7 @@
    "color": "#005642",
    "fit": "a"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -1988,6 +2209,7 @@
    "bag"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2058,6 +2280,7 @@
    "color": "#EFE6D3",
    "back": false
   },
+  "steps": [],
   "areas": [
    {
     "side": "front",
@@ -2105,6 +2328,7 @@
    "bodysuit"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2192,6 +2416,7 @@
    "color": "#FFFFFF",
    "size": "3"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -2225,6 +2450,7 @@
    "canvas"
   ],
   "shape": "options",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2346,6 +2572,7 @@
    "dir": "p",
    "size": "s"
   },
+  "steps": [],
   "areas": [
    {
     "side": "p",
@@ -2406,6 +2633,7 @@
    "necklace"
   ],
   "shape": "name",
+  "active": false,
   "print": "engrave",
   "ink": null,
   "inkNote": null,
@@ -2457,6 +2685,7 @@
   "opts": {
    "color": "#D9B25F"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -2485,6 +2714,7 @@
    "bracelet"
   ],
   "shape": "name",
+  "active": false,
   "print": "engrave",
   "ink": "#37332B",
   "inkNote": null,
@@ -2536,6 +2766,7 @@
   "opts": {
    "color": "#7A4526"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -2564,6 +2795,7 @@
    "backpack"
   ],
   "shape": "name",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2620,6 +2852,7 @@
   "opts": {
    "color": "#D9B28C"
   },
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -2648,6 +2881,7 @@
    "box"
   ],
   "shape": "steps",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2672,7 +2906,190 @@
   "frame": false,
   "fields": [],
   "opts": {},
-  "areas": [],
+  "steps": [
+   {
+    "key": "lid",
+    "ar": "العلبة وهي مقفولة",
+    "en": "The closed box",
+    "q": {
+     "ar": "أنهي شكل للعلبة؟",
+     "en": "Which look for the box?",
+     "kind": "choice",
+     "need": true,
+     "miss_ar": "اختار شكل العلبة الأول",
+     "miss_en": "Pick the box’s look first",
+     "choices": [
+      {
+       "value": "a",
+       "ar": "زليج",
+       "en": "Zellige"
+      },
+      {
+       "value": "b",
+       "ar": "قلوب",
+       "en": "Hearts"
+      },
+      {
+       "value": "c",
+       "ar": "نجوم",
+       "en": "Stars"
+      },
+      {
+       "value": "d",
+       "ar": "شمس",
+       "en": "Sunrays"
+      }
+     ]
+    }
+   },
+   {
+    "key": "open",
+    "ar": "العلبة من جوه",
+    "en": "Inside the box",
+    "q": {
+     "ar": "العلبة باسم مين؟",
+     "en": "Whose name is on it?",
+     "kind": "text",
+     "need": true,
+     "max": 10,
+     "miss_ar": "اكتب الاسم الأول",
+     "miss_en": "Write the name first"
+    }
+   },
+   {
+    "key": "card",
+    "ar": "الكارت",
+    "en": "The card",
+    "q": {
+     "ar": "كلمة على الكارت",
+     "en": "A few words on the card",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    }
+   },
+   {
+    "key": "snap",
+    "ar": "جوه الغطا",
+    "en": "Inside the lid",
+    "q": {
+     "ar": "صورة تفاجئه",
+     "en": "A photo to surprise them",
+     "kind": "photo",
+     "need": false
+    }
+   }
+  ],
+  "areas": [
+   {
+    "side": "lid",
+    "ar": "العلبة وهي مقفولة",
+    "en": "The closed box",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "lid",
+    "question": {
+     "ar": "أنهي شكل للعلبة؟",
+     "en": "Which look for the box?",
+     "kind": "choice",
+     "need": true,
+     "miss_ar": "اختار شكل العلبة الأول",
+     "miss_en": "Pick the box’s look first",
+     "choices": [
+      {
+       "value": "a",
+       "ar": "زليج",
+       "en": "Zellige"
+      },
+      {
+       "value": "b",
+       "ar": "قلوب",
+       "en": "Hearts"
+      },
+      {
+       "value": "c",
+       "ar": "نجوم",
+       "en": "Stars"
+      },
+      {
+       "value": "d",
+       "ar": "شمس",
+       "en": "Sunrays"
+      }
+     ]
+    },
+    "position": 0
+   },
+   {
+    "side": "open",
+    "ar": "العلبة من جوه",
+    "en": "Inside the box",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "open",
+    "question": {
+     "ar": "العلبة باسم مين؟",
+     "en": "Whose name is on it?",
+     "kind": "text",
+     "need": true,
+     "max": 10,
+     "miss_ar": "اكتب الاسم الأول",
+     "miss_en": "Write the name first"
+    },
+    "position": 1
+   },
+   {
+    "side": "card",
+    "ar": "الكارت",
+    "en": "The card",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "card",
+    "question": {
+     "ar": "كلمة على الكارت",
+     "en": "A few words on the card",
+     "kind": "text",
+     "need": false,
+     "max": 60
+    },
+    "position": 2
+   },
+   {
+    "side": "snap",
+    "ar": "جوه الغطا",
+    "en": "Inside the lid",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null,
+    "opt": null,
+    "optValue": null,
+    "kind": null,
+    "page": "snap",
+    "question": {
+     "ar": "صورة تفاجئه",
+     "en": "A photo to surprise them",
+     "kind": "photo",
+     "need": false
+    },
+    "position": 3
+   }
+  ],
   "templates": []
  },
  {
@@ -2684,6 +3101,7 @@
    "calendar"
   ],
   "shape": "pages",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2712,6 +3130,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "0",
@@ -2901,6 +3320,7 @@
    "teddy"
   ],
   "shape": "photo",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2927,6 +3347,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -2955,6 +3376,7 @@
    "game"
   ],
   "shape": "photo",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -2981,6 +3403,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "top",
@@ -3009,6 +3432,7 @@
    "album"
   ],
   "shape": "album",
+  "active": false,
   "print": "print",
   "ink": null,
   "inkNote": null,
@@ -3038,6 +3462,7 @@
   "frame": false,
   "fields": [],
   "opts": {},
+  "steps": [],
   "areas": [
    {
     "side": "0",

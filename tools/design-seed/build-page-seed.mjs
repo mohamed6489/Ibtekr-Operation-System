@@ -18,6 +18,25 @@ const doc = { createElement: () => ({ getContext: () => new Proxy({}, { get: () 
 for (const f of ['logo.js', 'art.js', 'products.js', 'designs.js', 'range.js']) {
   new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, f), 'utf8') + '\n}')(win, doc, class { constructor() {} });
 }
+// The two products without a board ask questions instead of opening a board: their words are the page's own (page/book.js and
+// page/choc.js, `FORMS.book`/`FORMS.choc`), written here as rows so the seed carries them and the page reads them like any other row.
+const STEPS = {
+  book: [
+    { key: 'cover', ar: 'الغلاف', en: 'Cover', q: { ar: 'مين بطل القصة؟', en: 'Who is the hero?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الطفل الأول', miss_en: 'Write the child’s name first' } },
+    { key: 'city', ar: 'أول الحكاية', en: 'The story begins', q: { ar: 'ساكن فين؟', en: 'Where do they live?', kind: 'text', need: true, max: 16, miss_ar: 'اكتب المدينة الأول', miss_en: 'Write the city first' } },
+    { key: 'friend', ar: 'الطلوع للقمر', en: 'Up to the moon', q: { ar: 'مين أعز أصحابه؟', en: 'Who is their best friend?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الصاحب الأول', miss_en: 'Write the friend’s name first' } },
+    { key: 'gift', ar: 'الإهداء', en: 'Dedication', q: { ar: 'إهداء منك', en: 'A few words from you', kind: 'text', need: false, max: 60 } },
+    { key: 'photo', ar: 'صورة البطل', en: 'The hero', q: { ar: 'صورة البطل', en: 'The hero’s photo', kind: 'photo', need: false } },
+  ],
+  choc: [
+    { key: 'lid', ar: 'العلبة وهي مقفولة', en: 'The closed box', q: { ar: 'أنهي شكل للعلبة؟', en: 'Which look for the box?', kind: 'choice', need: true, miss_ar: 'اختار شكل العلبة الأول', miss_en: 'Pick the box’s look first', choices: [
+      { value: 'a', ar: 'زليج', en: 'Zellige' }, { value: 'b', ar: 'قلوب', en: 'Hearts' }, { value: 'c', ar: 'نجوم', en: 'Stars' }, { value: 'd', ar: 'شمس', en: 'Sunrays' }] } },
+    { key: 'open', ar: 'العلبة من جوه', en: 'Inside the box', q: { ar: 'العلبة باسم مين؟', en: 'Whose name is on it?', kind: 'text', need: true, max: 10, miss_ar: 'اكتب الاسم الأول', miss_en: 'Write the name first' } },
+    { key: 'card', ar: 'الكارت', en: 'The card', q: { ar: 'كلمة على الكارت', en: 'A few words on the card', kind: 'text', need: false, max: 60 } },
+    { key: 'snap', ar: 'جوه الغطا', en: 'Inside the lid', q: { ar: 'صورة تفاجئه', en: 'A photo to surprise them', kind: 'photo', need: false } },
+  ],
+};
+
 const P = win.PRODUCTS;
 const SHAPES = win.SHAPES;
 if (!P || !SHAPES) throw new Error('the page’s tables did not load');
@@ -85,6 +104,19 @@ const products = [];
 for (const [key, p] of Object.entries(P)) {
   const shape = shapeOf(key, p);
   const u = Number(p.u) || 3;
+  const steps = STEPS[key] || [];
+  if (steps.length) {
+    const one = { w: 210, h: 210 };
+    products.push({
+      key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape: 'steps', active: false, print: 'print', ink: null, inkNote: null,
+      note: p.note ? { ar: p.note[0], en: p.note[1] } : null, tools: [], copy: false, multi: false, gate: null, pages: null,
+      photos: 8, letters: 60, safe: 3, dpi: null, mug: false, look: null, lock: false, stitch: false, auto: false, frame: false,
+      fields: [], opts: {}, steps,
+      areas: steps.map((st, i) => ({ side: st.key, ar: st.ar, en: st.en, w: one.w, h: one.h, clip: 'rect', first: null, opt: null, optValue: null, kind: null, page: st.key, question: st.q, position: i })),
+      templates: [],
+    });
+    continue;
+  }
   const areas = (p.areas || []).map((a, i) => {
     // a face that opens with an option (the back, the canvas' direction) is `opt`/`opt_value`
     let opt = null, optValue = null;
@@ -110,7 +142,7 @@ for (const [key, p] of Object.entries(P)) {
   }
   templates.push(...mine);
   products.push({
-    key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape,
+    key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape, active: false,
     print: p.ink ? 'engrave' : 'print',
     ink: p.ink && typeof p.ink === 'string' ? p.ink : null,
     inkNote: p.inkNote ? { ar: p.inkNote[0], en: p.inkNote[1] } : null,
@@ -124,7 +156,7 @@ for (const [key, p] of Object.entries(P)) {
     dpi: p.dpi ?? null,
     mug: key === 'mug' || key === 'white',
     look: p.look || null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
-    fields: fieldsOf(p), opts: p.opts || {},
+    fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });
 }

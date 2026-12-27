@@ -19,7 +19,13 @@ function memoryStore() {
       for (const row of rows) {
         const want = keys(row, onConflict).join('|');
         const at = list.findIndex((r) => keys(r, onConflict).join('|') === want);
-        if (at >= 0) list[at] = { ...list[at], ...row }; else list.push({ ...row });
+        if (at >= 0) list[at] = { ...list[at], ...row };
+        else {
+          // the database makes a row's own id and keeps it across runs; here it is made the same way, so the areas written
+          // afterwards can be found by it — and a second run does not write a second row with a new id
+          if (table === 'design_products' && row.id == null) row.id = 'dp-' + (list.length + 1);
+          list.push({ ...row });
+        }
       }
     },
     async update(table, patch, [col, op, value]) {
@@ -78,4 +84,51 @@ test('the seed is files, not a migration', () => {
   const editor = migrations.filter((m) => /^0900_/.test(m));
   assert.deepEqual(editor, ['0900_design_editor.sql']);
   assert.doesNotMatch(read('supabase/migrations/0900_design_editor.sql'), /mug-party|بلالين/, 'the templates are not in the migration');
+});
+
+// ---------------------------------------------------------------- P3: the six board-backed shapes, from rows alone
+test('every product of the six shapes is in the seed with its own areas, tools and limits (P3)', () => {
+  const six = ['pieces', 'engrave', 'options', 'pages', 'photo', 'album'];
+  const rows = seedFiles.products.filter((p) => six.includes(p.shape));
+  assert.deepEqual([...new Set(rows.map((p) => p.shape))].sort(), [...six].sort(), 'all six shapes have products');
+  assert.ok(rows.length >= 17, 'the prototype’s own seventeen');
+  for (const p of rows) {
+    assert.ok(p.areas.length >= 1, p.key + ' has a print area');
+    for (const a of p.areas) assert.ok(a.w > 0 && a.h > 0 && a.side, p.key + ' area ' + a.side);
+    assert.ok(Array.isArray(p.tools) && p.tools.length >= 1, p.key + ' says which tabs the customer gets');
+    assert.ok(p.photos >= 1 && p.letters >= 1, p.key + ' has its limits');
+    assert.equal(p.active, false, 'a product waits, switched off, until the store has it');
+  }
+  // a piece each: four areas named piece by piece
+  assert.deepEqual(seedFiles.products.find((p) => p.key === 'coast').areas.map((a) => a.side), ['1', '2', '3', '4']);
+  // a page each, and the first page is the cover
+  const cal = seedFiles.products.find((p) => p.key === 'cal');
+  assert.equal(cal.areas.length, 13);
+  assert.deepEqual([cal.areas[0].ar, cal.areas[1].ar], ['الغلاف', 'صفحة 1']);
+  // engraving is one ink and no photos
+  const wood = seedFiles.products.find((p) => p.key === 'wood');
+  assert.deepEqual([wood.print, wood.ink, wood.tools.includes('photo')], ['engrave', '#5A3416', false]);
+  // the album waits for its photos before the pages open
+  assert.equal(seedFiles.products.find((p) => p.key === 'album').gate, 20);
+  // several variants at once, and the same design on every piece
+  assert.equal(seedFiles.products.find((p) => p.key === 'tee').multi, true);
+  assert.equal(seedFiles.products.find((p) => p.key === 'coast').copy, true);
+});
+
+test('two products seed as two rows, each with its own areas — and nothing in the code names a product (P3)', async () => {
+  const store = memoryStore();
+  const counts = await seed(store, seedFiles, { productIds: { coast: 7001, album: 7002 } });
+  assert.deepEqual([counts.products, counts.areas], [2, 4 + 11]);
+  const rows = store.tables.design_products;
+  assert.deepEqual(rows.map((r) => [r.product_id, r.shape]), [[7001, 'pieces'], [7002, 'album']]);
+  assert.deepEqual(rows.map((r) => [r.gate, r.photos, r.copy]), [[null, 8, true], [20, 40, false]]);
+  const areas = store.tables.design_areas;
+  assert.equal(areas.filter((a) => a.design_product_id === rows[0].id).length, 4);
+  assert.equal(areas.filter((a) => a.design_product_id === rows[1].id).length, 11);
+  // the rule the whole phase turns on: no product name decides anything in the code
+  const code = ['supabase/functions/design/index.ts', 'supabase/functions/_shared/design-doc.js',
+    'design/js/editor.js', 'design/js/main.js', 'design/js/doc.js'].map(read).join('\n');
+  for (const key of ['mug', 'coast', 'tee', 'wood', 'album', 'puz', 'cal']) {
+    assert.doesNotMatch(code, new RegExp(`['"\`]${key}['"\`]`), `no if on «${key}» anywhere in the page or the function`);
+  }
 });

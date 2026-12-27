@@ -763,6 +763,9 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the photos
   const livePhotos = new Set(Object.keys(photos));
+  // how many photos this product takes: the product's own number, never a number written into the page
+  const capOf = () => Number(config.limits && config.limits.photos) || 8;
+  const photoFull = () => { panel.append(el('p', { class: 'err', text: T('photoFull', capOf()) })); };
   function placePhoto(assetId) {
     const doc = D.clone(hist.doc);
     const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
@@ -788,9 +791,22 @@ export function mount(host, o) {
   // have it back, so the picture is not dropped from the design again by the save itself (REVIEW item 2)
   async function revivePhotos() {
     const named = new Set(hist.doc.objs.map((x) => x.p).filter(Boolean));
-    const waits = [];
-    for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); waits.push(photoRestore ? photoRestore({ asset: id }) : null); }
-    if (waits.length) await Promise.all(waits);
+    const back = [];
+    for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); back.push(id); }
+    if (!back.length) return;
+    const answers = await Promise.all(back.map((id) => (photoRestore ? photoRestore({ asset: id }) : null)));
+    // a photo the server will not take back — the product's own cap is full — does not come back on the design: it leaves the
+    // document it was named in, and the customer is told the number and what to do (his note, 27 Dec)
+    const refused = back.filter((id, i) => answers[i] && answers[i].ok === false && answers[i].status === 409
+      && answers[i].data && answers[i].data.error === 'photos');
+    if (!refused.length) return;
+    for (const id of refused) livePhotos.delete(id);
+    const doc = D.clone(hist.doc);
+    let touched = false;
+    for (const x of doc.objs) if (refused.includes(x.p)) { x.p = undefined; touched = true; }
+    if (touched) hist.replace(doc);
+    commit();
+    photoFull();
   }
 
   async function addPhoto(file, btn, into = null) {
@@ -799,12 +815,22 @@ export function mount(host, o) {
     if (file.size > limit) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
     btn.setAttribute('aria-disabled', 'true');
     const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
-    if (!start.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
+    if (!start.ok) {
+      btn.removeAttribute('aria-disabled');
+      // the cap is full: the server says which, and the page says the number and what to do
+      if (start.status === 409 && start.data && start.data.error === 'photos') return photoFull();
+      panel.append(el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') }));
+      return;
+    }
     const put = await uploadFile(start.data.url, file, start.data.headers || {});
     if (!put.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('failed') })); return; }
     const done = await photoDone({ path: start.data.path });
     btn.removeAttribute('aria-disabled');
-    if (!done.ok) { panel.append(el('p', { class: 'err', text: T('failed') })); return; }
+    if (!done.ok) {
+      if (done.status === 409 && done.data && done.data.error === 'photos') return photoFull();
+      panel.append(el('p', { class: 'err', text: T('failed') }));
+      return;
+    }
     photos[done.data.id] = done.data.url;
     sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
     livePhotos.add(done.data.id);

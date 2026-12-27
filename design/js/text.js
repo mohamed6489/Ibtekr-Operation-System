@@ -24,6 +24,8 @@ export const TEXT = {
     photos: 'صوري', upload: 'ارفع صورة', uploading: 'بنرفع الصورة…', photoHint: 'JPG أو PNG أو WebP لحد 20 ميجا.',
     photoBad: 'الصورة دي دقتها قليلة على المقاس ده، وهتطلع مش واضحة.',
     noPhotos: 'لسه مرفعتش صور. ارفع صورة من جهازك.', deletePhoto: 'امسح الصورة', photoGone: 'الصورة اتشالت، و«تراجع» بيرجّعها.',
+    // the product's own cap, said with its number: the customer knows what to do instead of reading «something failed»
+    photoFull: (n) => `وصلت لأقصى عدد صور (${n}). امسح صورة الأول`,
     addPhoto: 'حط الصورة', replacePhoto: 'بدّل الصورة', pickFrame: 'اختار مكان الصورة الأول',
     zoomPhoto: 'قرّب الصورة', moveX: 'حرّكها يمين وشمال', moveY: 'حرّكها فوق وتحت', frameShape: 'شكل الإطار',
     rect: 'مستطيل', circle: 'دايرة', arch: 'قوس', heart: 'قلب',
@@ -77,6 +79,7 @@ export const TEXT = {
     photos: 'My photos', upload: 'Upload a photo', uploading: 'Uploading…', photoHint: 'JPG, PNG or WebP, up to 20 MB.',
     photoBad: 'This photo is small for this size, and will look soft.',
     noPhotos: 'No photos yet. Upload one from your device.', deletePhoto: 'Delete the photo', photoGone: 'The photo is gone, and undo brings it back.',
+    photoFull: (n) => `You have reached the most photos this product takes (${n}). Delete one first.`,
     addPhoto: 'Place the photo', replacePhoto: 'Replace the photo', pickFrame: 'Pick a photo frame first',
     zoomPhoto: 'Zoom the photo', moveX: 'Move left and right', moveY: 'Move up and down', frameShape: 'Frame shape',
     rect: 'Rectangle', circle: 'Circle', arch: 'Arch', heart: 'Heart',

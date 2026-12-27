@@ -5,9 +5,1412 @@
   "en": "Magic mug",
   "shape": "full",
   "active": false,
-  "note": "المقاس من البروتوتايب. المقاس الحقيقي ومبتكر المج سؤال مفتوح (PLAN سؤال 1)، والصف بيتفتح من صفحة «اعمل تصميمك» بعد ما ييجوا.",
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
   "areas": [
-   { "side": "front", "ar": "قدّام", "en": "Front", "w": 205, "h": 90, "clip": "rect", "locked": false, "extra": 0 }
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 205,
+    "h": 90,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "white",
+  "ar": "مج أبيض",
+  "en": "White mug",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 205,
+    "h": 90,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "clock",
+  "ar": "ساعة حيطة",
+  "en": "Wall clock",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 300,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "hex",
+  "ar": "بلاطة سداسية",
+  "en": "Hexagon tile",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 200,
+    "h": 173,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "pillow",
+  "ar": "مخدة مطبوعة",
+  "en": "Printed cushion",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 450,
+    "h": 430,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "tray",
+  "ar": "صينية خشب",
+  "en": "Wooden tray",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 387,
+    "h": 233,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "apron",
+  "ar": "مريلة مطبخ",
+  "en": "Kitchen apron",
+  "shape": "full",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 220,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "coast",
+  "ar": "طقم 4 كوسترات",
+  "en": "Set of 4 coasters",
+  "shape": "pieces",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": true,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "1",
+    "ar": "قطعة 1",
+    "en": "Piece 1",
+    "w": 100,
+    "h": 100,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "2",
+    "ar": "قطعة 2",
+    "en": "Piece 2",
+    "w": 100,
+    "h": 100,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "3",
+    "ar": "قطعة 3",
+    "en": "Piece 3",
+    "w": 100,
+    "h": 100,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "4",
+    "ar": "قطعة 4",
+    "en": "Piece 4",
+    "w": 100,
+    "h": 100,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "glass",
+  "ar": "كوبايتين محفورين",
+  "en": "Two etched glasses",
+  "shape": "pieces",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": true,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "1",
+    "ar": "قطعة 1",
+    "en": "Piece 1",
+    "w": 110,
+    "h": 80,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "2",
+    "ar": "قطعة 2",
+    "en": "Piece 2",
+    "w": 110,
+    "h": 80,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "card",
+  "ar": "كارت بأربع وشوش",
+  "en": "Greeting card",
+  "shape": "pieces",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الغلاف",
+    "en": "الغلاف",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "right",
+    "ar": "جوه يمين",
+    "en": "جوه يمين",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "left",
+    "ar": "جوه شمال",
+    "en": "جوه شمال",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "الضهر",
+    "w": 120,
+    "h": 168,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "key",
+  "ar": "ميدالية وشين",
+  "en": "Two-sided key ring",
+  "shape": "pieces",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الوش",
+    "en": "الوش",
+    "w": 50,
+    "h": 30,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "الضهر",
+    "w": 50,
+    "h": 30,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "box",
+  "ar": "علبة هدايا",
+  "en": "Gift box",
+  "shape": "pieces",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text",
+   "bg"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الغطا من برّه",
+    "en": "الغطا من برّه",
+    "w": 250,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "in",
+    "ar": "من جوه",
+    "en": "من جوه",
+    "w": 250,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "wood",
+  "ar": "لوح خشب محفور",
+  "en": "Engraved board",
+  "shape": "engrave",
+  "active": false,
+  "print": "engrave",
+  "ink": "#5A3416",
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 188,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "nb",
+  "ar": "نوت بوك جلد",
+  "en": "Leather notebook",
+  "shape": "engrave",
+  "active": false,
+  "print": "engrave",
+  "ink": "#5A3416",
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 141,
+    "h": 212,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "pen",
+  "ar": "قلم محفور",
+  "en": "Engraved pen",
+  "shape": "engrave",
+  "active": false,
+  "print": "engrave",
+  "ink": "#5A3416",
+  "tools": [
+   "tpl",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 1,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 61,
+    "h": 5,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "tee",
+  "ar": "تيشيرت",
+  "en": "T-shirt",
+  "shape": "options",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الصدر",
+    "en": "الصدر",
+    "w": 280,
+    "h": 360,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "الضهر",
+    "w": 280,
+    "h": 360,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "hood",
+  "ar": "هودي",
+  "en": "Hoodie",
+  "shape": "options",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": true,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الصدر",
+    "en": "الصدر",
+    "w": 280,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "cap",
+  "ar": "كاب",
+  "en": "Cap",
+  "shape": "options",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 125,
+    "h": 65,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "tote",
+  "ar": "شنطة قماش",
+  "en": "Tote bag",
+  "shape": "options",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 200,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "الوش",
+    "en": "الوش",
+    "w": 333,
+    "h": 333,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "back",
+    "ar": "الضهر",
+    "en": "الضهر",
+    "w": 333,
+    "h": 333,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "cush",
+  "ar": "خداديّة مطرّزة باسم",
+  "en": "Embroidered name cushion",
+  "shape": "name",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 12,
+  "safe": 3,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 127,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "neck",
+  "ar": "سلسلة بحرف",
+  "en": "Initial necklace",
+  "shape": "name",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 2,
+  "safe": 1,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 13,
+    "h": 10,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "brace",
+  "ar": "أسورة جلد باسم",
+  "en": "Leather name bracelet",
+  "shape": "name",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 10,
+  "safe": 1,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 44,
+    "h": 10,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "pack",
+  "ar": "شنطة ضهر أطفال",
+  "en": "Kids’ backpack",
+  "shape": "name",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 10,
+  "safe": 3,
+  "dpi": 0,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 300,
+    "h": 100,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "book",
+  "ar": "كتاب قصة باسم طفلك",
+  "en": "A storybook with your child in it",
+  "shape": "steps",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 210,
+    "h": 210,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "choc",
+  "ar": "علبة شوكولاتة باسم",
+  "en": "Named chocolate box",
+  "shape": "steps",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 8,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 200,
+    "h": 140,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "cal",
+  "ar": "نتيجة 2027",
+  "en": "2027 calendar",
+  "shape": "pages",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": 13,
+  "photos": 26,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "1",
+    "ar": "صفحة 1",
+    "en": "Page 1",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "2",
+    "ar": "صفحة 2",
+    "en": "Page 2",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "3",
+    "ar": "صفحة 3",
+    "en": "Page 3",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "4",
+    "ar": "صفحة 4",
+    "en": "Page 4",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "5",
+    "ar": "صفحة 5",
+    "en": "Page 5",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "6",
+    "ar": "صفحة 6",
+    "en": "Page 6",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "7",
+    "ar": "صفحة 7",
+    "en": "Page 7",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "8",
+    "ar": "صفحة 8",
+    "en": "Page 8",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "9",
+    "ar": "صفحة 9",
+    "en": "Page 9",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "10",
+    "ar": "صفحة 10",
+    "en": "Page 10",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "11",
+    "ar": "صفحة 11",
+    "en": "Page 11",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "12",
+    "ar": "صفحة 12",
+    "en": "Page 12",
+    "w": 210,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "desk",
+  "ar": "نتيجة مكتب 2027",
+  "en": "2027 desk calendar",
+  "shape": "pages",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": 13,
+  "photos": 26,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "1",
+    "ar": "صفحة 1",
+    "en": "Page 1",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "2",
+    "ar": "صفحة 2",
+    "en": "Page 2",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "3",
+    "ar": "صفحة 3",
+    "en": "Page 3",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "4",
+    "ar": "صفحة 4",
+    "en": "Page 4",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "5",
+    "ar": "صفحة 5",
+    "en": "Page 5",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "6",
+    "ar": "صفحة 6",
+    "en": "Page 6",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "7",
+    "ar": "صفحة 7",
+    "en": "Page 7",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "8",
+    "ar": "صفحة 8",
+    "en": "Page 8",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "9",
+    "ar": "صفحة 9",
+    "en": "Page 9",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "10",
+    "ar": "صفحة 10",
+    "en": "Page 10",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "11",
+    "ar": "صفحة 11",
+    "en": "Page 11",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "12",
+    "ar": "صفحة 12",
+    "en": "Page 12",
+    "w": 160,
+    "h": 175,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "puz",
+  "ar": "بازل من صورتك",
+  "en": "Photo jigsaw",
+  "shape": "photo",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "photo"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 1,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 290,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "memo",
+  "ar": "لعبة الذاكرة",
+  "en": "Memory game",
+  "shape": "photo",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "photo"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": null,
+  "pages": null,
+  "photos": 1,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "front",
+    "ar": "",
+    "en": "",
+    "w": 60,
+    "h": 60,
+    "clip": "rect",
+    "first": null
+   }
+  ]
+ },
+ {
+  "key": "album",
+  "ar": "ألبوم صور",
+  "en": "Photo album",
+  "shape": "album",
+  "active": false,
+  "print": "print",
+  "ink": null,
+  "tools": [
+   "tpl",
+   "photo",
+   "text"
+  ],
+  "copy": false,
+  "multi": false,
+  "gate": 20,
+  "pages": 11,
+  "photos": 40,
+  "letters": 60,
+  "safe": 3,
+  "dpi": 300,
+  "fields": [],
+  "areas": [
+   {
+    "side": "0",
+    "ar": "الغلاف",
+    "en": "Cover",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "1",
+    "ar": "صفحة 1",
+    "en": "Page 1",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "2",
+    "ar": "صفحة 2",
+    "en": "Page 2",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "3",
+    "ar": "صفحة 3",
+    "en": "Page 3",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "4",
+    "ar": "صفحة 4",
+    "en": "Page 4",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "5",
+    "ar": "صفحة 5",
+    "en": "Page 5",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "6",
+    "ar": "صفحة 6",
+    "en": "Page 6",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "7",
+    "ar": "صفحة 7",
+    "en": "Page 7",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "8",
+    "ar": "صفحة 8",
+    "en": "Page 8",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "9",
+    "ar": "صفحة 9",
+    "en": "Page 9",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   },
+   {
+    "side": "10",
+    "ar": "صفحة 10",
+    "en": "Page 10",
+    "w": 200,
+    "h": 200,
+    "clip": "rect",
+    "first": null
+   }
   ]
  }
 ]

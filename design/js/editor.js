@@ -109,30 +109,37 @@ function place(node, g, box) {
 /** The design as it wraps round the mug: the flat drawing cut into thin upright strips, each squeezed by the cosine of its angle and
  *  placed on the circle, so the print follows the body instead of sitting on it as a flat card. The prototype does the same thing with
  *  `wrapOf()` and photographs of the mug (`page/mug.js`), and this is the same idea in the page's own units. */
-function wrapStrips(designSvg, box, { strips = 28, spread = 0.82 } = {}) {
+function mugWarp(face, spread = 0.82) {
+  // how far the widest column moves, which is the filter's scale: the map itself is the shipped design/img/mug-warp.svg, one red value
+  // per column, made by tools/build-mug-warp.mjs and checked against the same numbers by tests/design/mug-warp.test.mjs
+  const R = (face.w / 2) / Math.sin(spread), half = face.w / 2, sin = Math.sin(spread);
+  let maxDx = 1;
+  for (let i = 0; i <= 200; i++) {
+    const a = Math.asin(Math.max(-sin, Math.min(sin, (i / 200 * face.w - half) / R)));
+    maxDx = Math.max(maxDx, Math.abs(half * (a / spread) - R * Math.sin(a)));
+  }
+  return maxDx * 2;
+}
+
+function wrapArt(designSvg, face, spread = 0.82) {
   const inner = designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   const view = /viewBox="([^"]+)"/.exec(designSvg);
   const [vx, vy, vw, vh] = (view ? view[1] : '0 0 205 90').split(/\s+/).map(Number);
-  const R = (box.w / 2) / Math.sin(spread);           // the circle whose front arc spans the face
-  const out = [];
-  for (let i = 0; i < strips; i++) {
-    const u0 = (i / strips) * 2 - 1, u1 = ((i + 1) / strips) * 2 - 1;
-    const a0 = u0 * spread, a1 = u1 * spread;
-    const x0 = box.x + box.w / 2 + R * Math.sin(a0);
-    const x1 = box.x + box.w / 2 + R * Math.sin(a1);
-    // a hair of overlap: the strips are cut from the same drawing, and a seam between two of them is a white line on the mug
-    const sw = Math.max(0.4, x1 - x0) + 0.6;
-    out.push(`<svg x="${x0.toFixed(2)}" y="${box.y}" width="${sw.toFixed(2)}" height="${box.h}" viewBox="${(vx + (u0 + 1) / 2 * vw).toFixed(2)} ${vy} ${(vw / strips).toFixed(3)} ${vh}" preserveAspectRatio="none">${inner}</svg>`);
-  }
-  return out.join('');
+  const scale = mugWarp(face, spread);
+  return {
+    art: `<g clip-path="url(#mugface)" filter="url(#mugwarp)"><svg x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="none">${inner}</svg></g>`,
+    filter: `<filter id="mugwarp" filterUnits="userSpaceOnUse" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" color-interpolation-filters="sRGB"><feImage href="img/mug-warp.svg" x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/></filter>`,
+  };
 }
 
 function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   // the face the design wraps on: the body's own rectangle, inset from the rim and the foot
   const face = { x: 96, y: 120, w: 330, h: 190 };
   const body = { x: 64, y: 74, w: 392, h: 330, r: 34 };
+  const wrapped = wrapArt(designSvg, face);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" class="mugart">
   <defs>
+    ${wrapped.filter}
     <clipPath id="mugface"><rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" rx="8"/></clipPath>
     <linearGradient id="mugside" x1="0" x2="1">
       <stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".18" stop-color="#000" stop-opacity="0"/>
@@ -146,7 +153,7 @@ function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   <path d="M ${body.x + body.w} ${body.y + 90} q 118 14 104 92 q -12 70 -104 62" fill="none" stroke="#CFC8B8" stroke-width="14" stroke-linecap="round"/>
   <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="#F6F3EA" stroke="#E0D9C9" stroke-width="3"/>
   <ellipse cx="${body.x + body.w / 2}" cy="${body.y + 6}" rx="${body.w / 2 - 4}" ry="18" fill="#EDE8DB" stroke="#DDD5C3" stroke-width="3"/>
-  <g clip-path="url(#mugface)">${wrapStrips(designSvg, face)}</g>
+  ${wrapped.art}
   <rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" fill="url(#mugside)"/>
   <rect x="${body.x}" y="${body.y}" width="${body.w}" height="${body.h}" rx="${body.r}" fill="url(#mugglaze)"/>
 </svg>`;

@@ -39,10 +39,11 @@ function memoryStore() {
 }
 
 // P3-fix1: the seed is built from the customer's page (page/products.js and page/range.js), not from src/data.js — so its numbers
-// are the page's own: 176 templates across 33 products, and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
+// are the page's own: 200 templates across 33 products (176 of the page's own, plus the calendar's twelve months for each of the two
+// calendars — point 14), and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
 // millimetre = 205 × 90).
-test('the page’s library is in the seed: 176 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
-  assert.equal(seedFiles.templates.length, 176);
+test('the page’s library is in the seed: 200 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  assert.equal(seedFiles.templates.length, 200);
   assert.equal(seedFiles.occasions.length, 8);
   assert.equal(seedFiles.fonts.length, 6);
   const mug = seedFiles.products.find((p) => p.key === 'mug');
@@ -66,7 +67,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
   const second = await seed(store, seedFiles, { storeProductId: 16 });
   assert.deepEqual(second, first, 'the same run, the same counts');
   assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
-  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 176, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 200, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
   assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
   const mug = store.tables.design_products[0];
   assert.equal(mug.product_id, 16);
@@ -76,7 +77,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
 test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
   const store = memoryStore();
   const counts = await seed(store, seedFiles, {});
-  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [176, 8, 6, 0]);
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [200, 8, 6, 0]);
   assert.equal(store.tables.design_products, undefined);
 });
 
@@ -311,4 +312,32 @@ test('P3-fix1 (point 22): every face of a multi-area product has an Arabic and a
   assert.deepEqual(areas('album')['1'], ['صفحة 1', 'Page 1']);
   assert.deepEqual(areas('cal')['1'], ['يناير', 'January']);
   assert.deepEqual(areas('tee'), { front: ['الصدر', 'Front'], back: ['الضهر', 'Back'] });
+});
+
+// P3-fix1, point 14: the calendar's month pages print the month's name, the year and the grid of its days — the page's own table
+// (page/products.js: MON, YEAR = 2027, DAYS) and the page's own geometry, one template per month.
+test('P3-fix1 (point 14): every month page of the calendar carries its name, the year and its days under their weekdays', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  for (const key of ['cal', 'desk']) {
+    const p = products.find((x) => x.key === key);
+    const months = p.areas.filter((a, i) => i > 0);
+    assert.equal(months.length, 12, key + ' has twelve months');
+    const daysIn = (m) => new Date(2027, m, 0).getDate();
+    months.forEach((a, i) => {
+      const t = byId.get(`${key}-m${i + 1}`);
+      assert.ok(t, `${key} ${a.side}: its own month template`);
+      assert.equal(a.first, `m${i + 1}`, `${key} ${a.side}: the page opens on its month's template`);
+      const texts = (t.elements || []).filter((e) => e.k === 'text');
+      const words = texts.map((e) => e.t.ar);
+      assert.ok(words.includes(a.ar), `${key} ${a.side}: the month's name «${a.ar}» is printed`);
+      assert.ok(words.includes('2027'), `${key} ${a.side}: the year is printed`);
+      for (const d of ['سبت', 'حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة']) assert.ok(words.includes(d), `${key} ${a.side}: ${d} is in the week`);
+      for (let d = 1; d <= daysIn(i + 1); d++) assert.ok(words.includes(String(d)), `${key} ${a.side}: the ${d} of the month is printed`);
+      // the picture place is the page's, above the grid
+      const frame = (t.elements || []).find((e) => e.k === 'frame');
+      assert.ok(frame && frame.h < p.areas[0].h * 0.6, `${key} ${a.side}: the photo place leaves room for the grid`);
+    });
+  }
 });

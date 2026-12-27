@@ -1067,6 +1067,43 @@ test('P3-fix1 (point 8): the mug keeps «إيد المج» on both sides of the 
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 15 — «اسم بس» keeps no ink line
+test('P3-fix1 (point 15): the bracelet keeps its ink on the row but its «اسم بس» screen shows no «مفيش اختيار لون» line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const brace = seed('products.page.json').find((p) => p.key === 'brace');
+  const areas = [{ id: 'area-1', design_product_id: 'dp', side: 'top', name_ar: brace.areas[0].ar, name_en: brace.areas[0].en, w_mm: brace.areas[0].w, h_mm: brace.areas[0].h, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: null }];
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('brace'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^brace-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: 'name', print: brace.print, ink: brace.ink, tools: brace.tools, copy: brace.copy, multi: brace.multi, gate: brace.gate, pages: brace.pages, fields: brace.fields, single: true, letters: brace.letters };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.tabs [data-tab=text]')).toBeVisible({ timeout: 15000 });
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.panel .words button').first().click();
+  await expect(page.locator('.panel .cnt b')).toBeVisible();
+  await expect(page.locator('.panel .ink'), 'no ink line on «اسم بس»').toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1: point 22 — the faces are named in the customer's language
+test('P3-fix1 (point 22): in English the faces are named in English, not in Arabic', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.page.json');
+  const coast = products.find((p) => p.key === 'coast');
+  const areas = coast.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('coast'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^coast-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: coast.shape, print: coast.print, ink: coast.ink, tools: coast.tools, copy: coast.copy, multi: coast.multi, gate: coast.gate, pages: coast.pages, fields: coast.fields, it: coast.it, mug: coast.mug };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=en');
+  await expect(page.locator('.areas [data-area="1"] .t')).toHaveText('Coaster 1');
+  await expect(page.locator('.areas [data-area="1"] .t')).not.toHaveText(/كوستر/);
+  // and the arrange popup names them in English too
+  await page.locator('.arrange-open').click();
+  await expect(page.locator('.arrange .row b').nth(1)).toHaveText('Coaster 2');
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: the options behave like setOpt in the prototype
 test('P3-fix1: a size the new «لمين؟» does not offer is not left saved, and the back keeps its design while it is off', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

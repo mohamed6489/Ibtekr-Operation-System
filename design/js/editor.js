@@ -497,6 +497,11 @@ export function mount(host, o) {
         if (!hist.canUndo) return; hist.undo(); stepAt = Math.max(0, stepAt - 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
       }, stepAt === 0 && !lastPhotoEdit),
       ibtn('redo', ICON.redo, () => {
+        const multi = undoSteps[stepAt];
+        if (multi && multi.multi) {
+          for (const { h, after } of multi.multi) h.replace(after);
+          stepAt = Math.min(undoSteps.length, stepAt + 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
+        }
         const next = undoSteps[stepAt];
         if (next && next.key !== vkey(state.variant, area.id)) goStep(next);
         if (!hist.canRedo) return; hist.redo(); stepAt = Math.min(undoSteps.length, stepAt + 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
@@ -1301,20 +1306,29 @@ export function mount(host, o) {
 
   /** The order the customer set, kept aside while the popup is open so «رجّع الترتيب» can put it back. */
   let orderBefore = null;
+  let dragFrom = null;
+  let orderSheets = [];
 
   function openArrange() {
     orderBefore = [...state.order];
+    // the content of every page as it was when the popup opened (review of p3-fix1, point 1 of the second review): «رجّع الترتيب»
+    // puts the designs back, and the order no longer changes at all — so a copy of the order alone restores nothing
+    orderSheets = state.order.map((id) => {
+      const h = histories.get(vkey(state.variant, String(id)));
+      return h ? { h, doc: D.clone(h.doc) } : null;
+    }).filter(Boolean);
     arrange.hidden = false;
     drawArrange();
   }
 
   function closeArrange(keep) {
+    if (!keep && orderSheets.length) { for (const { h, doc } of orderSheets) h.replace(doc); }
     if (!keep && orderBefore) {
       state.order = [...orderBefore];
       // «رجّع الترتيب» puts the version's own order back, not only the screen's: the save that follows carries the old order
       activeVariant().order = [...orderBefore];
     }
-    orderBefore = null;
+    orderBefore = null; orderSheets = [];
     arrange.hidden = true;
     setKids(arrange, );
     drawAreas();
@@ -1327,7 +1341,7 @@ export function mount(host, o) {
     const ka = vkey(state.variant, aId), kb = vkey(state.variant, bId);
     const ha = histories.get(ka), hb = histories.get(kb);
     if (!ha || !hb || ka === kb) return;
-    const da = D.clone(ha.doc), db = D.clone(hb.doc);
+    const beforeA = D.clone(ha.doc), beforeB = D.clone(hb.doc);
     const fit = (d, from, to) => {
       // the words and pictures keep their places relative to the page they were drawn on
       const sx = to.w / from.w, sy = to.h / from.h;
@@ -1335,19 +1349,49 @@ export function mount(host, o) {
       for (const o of d.objs) { o.x = Math.round(o.x * sx * 100) / 100; o.y = Math.round(o.y * sy * 100) / 100; if (o.w) o.w = Math.round(o.w * sx * 100) / 100; if (o.h) o.h = Math.round(o.h * sy * 100) / 100; }
       return d;
     };
-    histories.set(ka, new D.History(fit(db, hb.doc, ha.doc)));
-    histories.set(kb, new D.History(fit(da, ha.doc, hb.doc)));
-    // the patched push that records the customer's steps belongs to the old objects: put it on the two new ones
-    for (const [key, h] of histories) {
-      if (key !== ka && key !== kb) continue;
-      const push = h.push.bind(h);
-      h.push = (d) => {
-        const made = push(d);
-        if (made) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
-        return made;
-      };
-    }
+    // the two histories stay the objects they are — the steps the customer already took on them stay undoable — and only their own
+    // steps trade places (review of p3-fix1, point 2 of the second review: a fresh empty History lost the earlier steps)
+    const nextA = fit(D.clone(beforeB), beforeB, beforeA), nextB = fit(D.clone(beforeA), beforeA, beforeB);
+    ha.replace(nextA); hb.replace(nextB);
+    // and the swap itself is one step of the customer's history, so undo takes it back and redo puts it again
+    undoSteps.length = stepAt;
+    undoSteps.push({ key: ka, variant: state.variant, area: aId, multi: [
+      { h: ha, before: beforeA, after: nextA },
+      { h: hb, before: beforeB, after: nextB },
+    ] });
+    stepAt = undoSteps.length;
     if (String(area.id) === aId || String(area.id) === bId) hist = histories.get(vkey(state.variant, String(area.id)));
+  }
+
+  /** A dragged page goes to the slot it was dropped on, and the pages between the two move one place towards where it came from. */
+  function moveSheets(fromId, toId) {
+    const ids = state.order.map((x) => String(x));
+    const from = ids.indexOf(fromId), to = ids.indexOf(toId);
+    if (from < 0 || to < 0 || from === to) return;
+    // the content travels: take it out of its page, and give every page between the two what the one beside it had
+    const docs = ids.map((id) => {
+      const h = histories.get(vkey(state.variant, id));
+      return h ? D.clone(h.doc) : null;
+    });
+    const order = ids.slice();
+    order.splice(from, 1);
+    order.splice(to, 0, fromId);
+    const pairs = [];
+    for (let i = 0; i < ids.length; i++) {
+      const target = ids[i];
+      const source = order[i];
+      const h = histories.get(vkey(state.variant, target));
+      const d = docs[ids.indexOf(source)];
+      if (!h || !d) continue;
+      const copy = D.clone(d);
+      copy.w = h.doc.w; copy.h = h.doc.h;
+      pairs.push({ h, before: D.clone(h.doc), after: copy });
+      h.replace(copy);
+    }
+    undoSteps.length = stepAt;
+    undoSteps.push({ key: vkey(state.variant, fromId), variant: state.variant, area: fromId, multi: pairs });
+    stepAt = undoSteps.length;
+    if (pairs.some((p) => p.h === hist)) hist = histories.get(vkey(state.variant, String(area.id)));
   }
 
   function drawArrange() {
@@ -1372,17 +1416,20 @@ export function mount(host, o) {
       down.onclick = () => swap(1);
       // the name is the handle that is dragged: a draggable row swallows the clicks of the two arrows inside it
       const handle = el('b', { class: 'grab', draggable: 'true', text: name(a) });
-      handle.ondragstart = (e) => { e.dataTransfer?.setData('text/plain', String(id)); };
+      handle.ondragstart = (e) => { dragFrom = String(id); e.dataTransfer?.setData('text/plain', String(id)); };
       const line = el('div', { class: 'row', 'data-page': String(id) },
         el('span', { class: 'n num', text: String(i + 1) }), handle, el('span', { class: 'sp' }), up, down);
       line.ondragover = (e) => { e.preventDefault(); };
       line.ondrop = (e) => {
         e.preventDefault();
-        const from = String(e.dataTransfer?.getData('text/plain') || '');
+        // the drag's own data, or the page the drag started on: a browser that does not fill dataTransfer still moves the page
+        const from = String(e.dataTransfer?.getData('text/plain') || dragFrom || '');
         if (!from || from === String(id)) return;
         const at = state.order.findIndex((x) => String(x) === from);
         if (at < 0) return;
-        swapSheets(from, String(id));
+        // dragging page 2 to slot 5 moves everything between them one step, it does not swap the two (review of p3-fix1, point 4 of
+        // the second review). The arrows stay a swap, because they work between neighbours.
+        moveSheets(from, String(id));
         drawArrange();
         drawAreas();
         commit({ paint: false, rebuild: false });
@@ -1415,7 +1462,7 @@ export function mount(host, o) {
       next.w = h.doc.w;
       next.h = h.doc.h;
       h.push(next);
-      done.push({ h, before });
+      done.push({ h, before, after: D.clone(h.doc) });
     }
     // the whole copy is one step of the customer's history (REVIEW-P3-fix1 point 15): «تراجع» puts every piece back at once, not one
     // piece per press. It is the last step, so it is what the next undo takes off.

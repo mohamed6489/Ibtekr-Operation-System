@@ -60,6 +60,8 @@ async function open(page, opts = {}) {
 const saves = (calls) => calls.filter((c) => c.action === 'save');
 // P3-fix1: the document is v3 (one document, every variant, its choices and its page order). These read any shape the page saves.
 const sheetsOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.areas ?? [] : (doc?.areas ?? (doc && doc.objs ? [doc] : [])));
+// the editor saves on a debounce; a fixed wait flakes on a loaded machine, so wait until the saved document has pages in it
+const waitSheets = async (read) => { await expect.poll(() => { const v = read(); return v == null ? '[]' : (typeof v === 'string' ? v : JSON.stringify(v)); }, { timeout: 15000 }).not.toBe('[]'); };
 const orderOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.order ?? [] : (doc?.areas ?? []).map((x) => x.id));
 // the objects of the sheet on the screen, whatever shape the document was saved in
 const objsOf = (doc) => (doc && doc.v === 3 ? sheetsOf(doc)[0]?.objs ?? [] : (doc?.objs ?? []));
@@ -1238,6 +1240,114 @@ test('review point 2: January\'s page draws its month on the product\'s own shee
   const sheet = sheetsOf(saves(calls).at(-1)?.doc).find((sh) => sh.id === '1');
   expect((sheet?.objs ?? []).filter((o) => o.k === 'text'), 'the month is not part of the design').toHaveLength(0);
   expect(mine.every((t) => !/-m\d+$/.test(t.id)), 'the seed has no month template').toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('review point 3: «إعادة» after «انسخه على الباقي» copies to all again in one press', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = seed('products.page.json').find((p) => p.key === 'card');
+  const areas = card.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('card'));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: card.shape, print: card.print, ink: card.ink, tools: card.tools, copy: true, multi: card.multi, gate: card.gate, pages: card.pages, fields: card.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(4, { timeout: 15000 });
+  const fingerprint = () => JSON.stringify(sheetsOf(saves(calls).at(-1)?.doc).map((sh) => [sh.id, (sh.objs || []).map((o) => o.id).join()]));
+  await page.locator('.tabs [data-tab=tpl]').click();
+  await page.locator('.tps .tp').nth(1).click();
+  await waitSheets(fingerprint);
+  const one = fingerprint();
+  await page.locator('.areas .copy-all').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).not.toBe(one);
+  const all = fingerprint();
+  // undo puts every piece back in one press, and redo copies to all again in one press
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).toBe(one);
+  await page.locator('.tools [aria-label=إعادة]').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).toBe(all);
+  expect(errors).toEqual([]);
+});
+
+test('review point 4: dragging a page to a slot shifts the pages between them one step', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first, page_key: a.page }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields, layout: cal.layout };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  const content = () => sheetsOf(saves(calls).at(-1)?.doc).map((sh) => (sh.objs || []).map((o) => o.id).join());
+  await waitSheets(content);
+  const was = content();
+  await page.locator('.arrange-open').click();
+  const rows_ = page.locator('.arrange .row');
+  // page 2 (index 1) dragged onto the slot of page 5 (index 4): the pages between them move one step, they are not swapped
+  await rows_.nth(1).locator('b').dragTo(rows_.nth(4));
+  await expect.poll(() => JSON.stringify(content()), { timeout: 8000 }).not.toBe(JSON.stringify(was));
+  const now = content();
+  expect(now[1], 'the second page takes what the third had').toBe(was[2]);
+  expect(now[2], 'the third takes what the fourth had').toBe(was[3]);
+  expect(now[3], 'the fourth takes what the fifth had').toBe(was[4]);
+  expect(now[4], 'the fifth takes the dragged page').toBe(was[1]);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- review of p3-fix1 (second): the pages' content, not their order
+test('review point 1: «رجّع الترتيب» puts every page\'s design back — checked on the saved document, not on the order', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first, page_key: a.page }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields, layout: cal.layout };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  const fingerprint = () => JSON.stringify(sheetsOf(saves(calls).at(-1)?.doc).map((sh) => [sh.id, (sh.objs || []).map((o) => o.id).join()]));
+  await waitSheets(fingerprint);
+  const was = fingerprint();
+  // move February's design into January's place, then put the order back
+  await page.locator('.arrange-open').click();
+  await page.locator('.arrange .row').nth(2).locator('button').first().click();
+  // «رجّع الترتيب» in the same popup: the designs go back where they were, checked on the saved document
+  await page.locator('.arrange .acts button').first().click();
+  await expect.poll(fingerprint, { timeout: 8000 }).toBe(was);
+  expect(errors).toEqual([]);
+});
+
+test('review point 2: a page swap is one undo step, and the edits before it still come back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first, page_key: a.page }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields, layout: cal.layout };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  const fingerprint = () => JSON.stringify(sheetsOf(saves(calls).at(-1)?.doc).map((sh) => [sh.id, (sh.objs || []).map((o) => o.id).join()]));
+  const addWords = async () => { await page.locator('.tabs [data-tab=text]').click(); await page.locator('.panel .btn.green', { hasText: 'ضيف كلام' }).click(); await page.locator('.panel textarea').waitFor(); };
+  await page.locator('.areas button[data-area="4"]').click();
+  await addWords();
+  await waitSheets(fingerprint);
+  const withWords = fingerprint();
+  await page.locator('.areas button[data-area="1"]').click();
+  await addWords();
+  await expect.poll(fingerprint, { timeout: 8000 }).not.toBe(withWords);
+  const afterJan = fingerprint();
+  await page.locator('.arrange-open').click();
+  await page.locator('.arrange .row').nth(2).locator('button').first().click();
+  await page.locator('.arrange .btn.green').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).not.toBe(afterJan);
+  // undo once: the swap goes back, and everything the customer did before it is still there
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).toBe(afterJan);
+  // undo again: January's word comes off — the steps before the swap still undo
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(fingerprint, { timeout: 8000 }).toBe(withWords);
   expect(errors).toEqual([]);
 });
 

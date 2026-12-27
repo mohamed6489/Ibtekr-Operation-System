@@ -357,3 +357,27 @@ img{display:block;max-width:100%}
 .pv .note.warn{border-inline-start-color:#C9A227}
 .pv .note.bad{border-inline-start-color:#B3261E}
 .pv .note .btn{flex:none;white-space:nowrap}
+
+/* «المج 3D» (P5): the mug is shown round — a box turned in space, with the design on its face and two shades at the edges so it reads as
+   a cylinder. No WebGL: where the browser cannot turn a box, the page keeps the flat picture instead. */
+.pv .shot .roundbox{position:relative;display:grid;place-items:center;perspective:1400px;padding:8px 0 6px}
+.pv .shot .roundboxface{transform:rotateY(0deg);transform-style:preserve-3d;transition:transform .4s ease}
+.pv .shot .roundbox.on .roundface{transform:rotateY(-18deg) rotateX(2deg);box-shadow:0 18px 40px rgb(46 42 27 / .18)}
+.pv .shot .roundbox .shade{position:absolute;inset-block:8px;width:10%;pointer-events:none;opacity:0;transition:opacity .3s ease;border-radius:6px}
+.pv .shot .roundbox.on .shade{opacity:1}
+.pv .shot .roundbox .shade.l{inset-inline-start:0;background:linear-gradient(90deg,rgb(0 0 0 / .28),transparent)}
+.pv .shot .roundbox .shade.r{inset-inline-end:0;background:linear-gradient(270deg,rgb(0 0 0 / .22),transparent)}
+/* a cup is engraved, not printed: the design sits on the product's own picture, dark where it is cut into the glaze */
+.pv .shot .roundbox.engrave .roundface{mix-blend-mode:multiply;filter:grayscale(1) contrast(1.15);opacity:.92}
+.pv .shot .roundboxtoggle{margin-top:8px}
+/* the mug's face keeps the sheet's own rules: the picture inside the turned box is the same picture, at the same size */
+.pv .shot .roundboxface > svg,.pv .shot .roundboxface > .sheet{display:block;width:100%;height:auto;max-height:min(calc(100vh - 220px), 76vh);box-shadow:0 2px 18px rgb(46 42 27 / .16)}
+.pv .shot{flex-direction:column;align-items:center;gap:10px}
+.pv .shot .roundbox{width:fit-content;max-width:100%;margin:0 auto}
+.pv .shot .roundboxface{width:100%}
+.pv .note{flex-wrap:wrap}
+.pv .note p{flex:1 1 100%;min-width:0}
+/* an engraved product (a cup, a glass, a pen): the design is cut into the material, so it reads dark and matte over the product's picture */
+.pv .shot .engraved{width:min(100%, 520px);margin:0 auto}
+.pv .shot .engraved .roundface{mix-blend-mode:multiply;filter:grayscale(1) contrast(1.2);opacity:.9}
+.pv .shot .engraved .roundface > svg{display:block;width:100%;height:auto;box-shadow:none;background:#fff}

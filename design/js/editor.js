@@ -1955,6 +1955,28 @@ export function mount(host, o) {
     // the preview shows the sheet the customer gets, the month and the design in the picture's own rectangle (review of 09f046c2, point 1)
     if ((pvLayout === 'under' || pvLayout === 'beside') && Number.isFinite(pvMonth)) addKids(shot, sheetNode(pvMonth, pvLayout, lang, pvSvg, true));
     else shot.innerHTML = pvSvg;
+    // «المج 3D»: a mug is shown round, and every other product flat (P5). The 3D is the page's own transform, with no WebGL: where the
+    // browser cannot turn a box in space, the flat picture is what it gets — the same design, never a broken one
+    const mugShape = !!(config.shape && config.shape.mug);
+    const canTurn = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('transform-style', 'preserve-3d');
+    if (mugShape && canTurn) {
+      if (state.mug3d !== false) state.mug3d = true;
+      const wrap = el('div', { class: 'roundbox' + (state.mug3d ? ' on' : '') + (config.shape.print === 'engrave' ? ' engrave' : '') });
+      const face = el('div', { class: 'roundface' });
+      face.append(...Array.from(shot.childNodes));
+      wrap.append(face, el('i', { class: 'shade l' }), el('i', { class: 'shade r' }));
+      setKids(shot, wrap);
+      const toggle = el('button', { type: 'button', class: 'btn line roundtoggle', text: state.mug3d ? T('flat') : T('round') });
+      toggle.onclick = () => { state.mug3d = !state.mug3d; drawPreview(); };
+      addKids(shot, toggle);
+    } else if (config.shape && config.shape.print === 'engrave') {
+      // a cup, a glass, a pen: the design is cut into the product, not printed on paper — shown dark on the product's own picture
+      const wrap = el('div', { class: 'engraved' });
+      const face = el('div', { class: 'roundface' });
+      face.append(...Array.from(shot.childNodes));
+      wrap.append(face);
+      setKids(shot, wrap);
+    }
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);

@@ -12,6 +12,7 @@ import { liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfi
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
 import { GEMINI_IMAGE_MODELS, geminiImage } from './providers/gemini-image.ts';
+import { CLOUDFLARE_IDS, cloudflareImage, mimeOf, neuronsOf } from './providers/cloudflare.ts';
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
@@ -3428,4 +3429,46 @@ Deno.test('bridge_tool: one product, the shots picked → its photos up once, a 
   assertEquals(db.rows('ai_runs').at(-1).credits, 0);
   assertEquals((await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add')).body.paths, [], 'each result once');
   const words = await ask({ source: 'text', product_id: null, shots: { prompt: 'a macrame bag' } }); assertEquals([words.body.shots, ups.length], [1, 1], 'words alone: no photo');
+});
+
+// images-01 (Safwat 27 Dec): Cloudflare Workers AI — the card's two env vars, klein multipart for text and for an edit, schnell
+// JSON, the picture's type from its own bytes, the neuron arithmetic of the free daily pool, and the probe that is the account's
+// image catalogue. The shape is Cloudflare's own: POST /accounts/{id}/ai/run/@cf/… → { success, result: { image: "<base64>" } }.
+Deno.test('Cloudflare (providers/cloudflare.ts): klein takes multipart for text and for an edit, schnell takes JSON, the type comes from the bytes, and the probe lists the account catalogue', async () => {
+  const seen: any[] = []; let next: any = { success: true, result: { image: btoa('\x89PNG\r\n\x1a\n') } }; let status = 200;
+  const f = ((url: string, init: any) => { seen.push({ url, headers: init.headers, body: init.body }); return Promise.resolve(new Response(JSON.stringify(next), { status })); }) as any;
+  const ACCOUNT = 'a'.repeat(32), TOKEN = 'cfut_' + 't'.repeat(40);
+  const C = cloudflareImage({ CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN }, f);
+  const out = await C.generate({ model: 'flux-2-klein-4b', prompt: 'a copper lamp on a white table', width: 1024, height: 1024, count: 1, references: [] } as any);
+  assertEquals([out.images.length, out.images[0].mime, out.credits], [1, 'image/png', null]);
+  assertEquals(seen[0].url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/run/' + CLOUDFLARE_IDS['flux-2-klein-4b']);
+  assertEquals(seen[0].headers.Authorization, 'Bearer ' + TOKEN);
+  assert(seen[0].body instanceof FormData, 'klein is multipart even for a prompt alone');
+  assertEquals([seen[0].body.get('prompt'), seen[0].body.get('width'), seen[0].body.get('height')], ['a copper lamp on a white table', '1024', '1024']);
+  // an edit: the same route with one input image, each under 512×512 as Cloudflare asks
+  await C.edit({ model: 'flux-2-klein-4b', op: 'instruction', prompt: 'put it on a wooden shelf', image: { bytes: new Uint8Array([1, 2, 3]), mime: 'image/jpeg' }, options: {} } as any);
+  assert(seen[1].body instanceof FormData); assertEquals(seen[1].body.get('input_image_0').size, 3); assertEquals(seen[1].body.get('prompt'), 'put it on a wooden shelf');
+  // schnell: text only, JSON, its own frame
+  await C.generate({ model: 'flux-1-schnell', prompt: 'a shelf', width: 512, height: 512, count: 1, references: [] } as any);
+  assertEquals(seen[2].url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/run/' + CLOUDFLARE_IDS['flux-1-schnell']);
+  assertEquals(seen[2].headers['Content-Type'], 'application/json'); assertEquals(JSON.parse(seen[2].body), { prompt: 'a shelf', steps: 4 });
+  // the answer's type from its own bytes, and what a call costs the day's pool
+  assertEquals([mimeOf('iVBORw0KGgo'), mimeOf('/9j/4AAQ'), mimeOf('UklGRiQAAABXRUJQ')], ['image/png', 'image/jpeg', 'image/webp']);
+  assertEquals([neuronsOf('flux-2-klein-4b', 1024, 1024), neuronsOf('flux-2-klein-4b', 1024, 1024, 1), neuronsOf('flux-1-schnell')], [104.2, 109.57, 172.8]);
+  // the probe: the account's image catalogue, the same read the card's «اختبار الاتصال» makes
+  next = { success: true, result: [{ name: '@cf/black-forest-labs/flux-2-klein-4b' }] };
+  const pr = await C.probe();
+  assertEquals(seen.at(-1).url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/models/search?task=Text-to-Image&per_page=50');
+  assertEquals(pr.result[0].name, '@cf/black-forest-labs/flux-2-klein-4b');
+  // no card, no call; and what Cloudflare's statuses mean to the handler
+  const none = cloudflareImage({}, f);
+  const kind = async (fn: () => Promise<any>) => { try { await fn(); return 'ok'; } catch (e) { return (e as ProviderError).kind; } };
+  assertEquals(await kind(() => none.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'not_configured');
+  assertEquals(await kind(() => cloudflareImage({ CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN }, ((_u: string, _i: any) => Promise.resolve(new Response('{}', { status: 403 }))) as any).probe()), 'not_configured');
+  next = { success: false, errors: [{ message: 'Account is out of neurons for today' }] }; status = 429;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'busy');
+  next = { success: false, errors: [{ message: 'prompt blocked by safety policy' }] }; status = 400;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'refused');
+  next = { success: true, result: {} }; status = 200;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'ai_error');
 });

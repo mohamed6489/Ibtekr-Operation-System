@@ -22,11 +22,12 @@ test('the types are his answers: a post «صورة فقط» (27 Dec — was «ب
   assert.equal(I.typeOf('post', 'nope'), 'text'); assert.equal(I.typeOf('carousel', 'nope'), 'chain'); assert.equal(I.typeOf('carousel', 'pano'), 'pano'); // 27 Dec: a post with no type = «تصميم بكلام» (its words optional)
 });
 
-test('the tools in his order — Magnific on the account, the Space free, Higgsfield, Magnific API (2026-12-23-ai-models-live.md decision 3), OpenAI, Gemini — each with its unit and account', () => {
-  assert.deepEqual(J(I.TOOLS.map((t) => [t.id, t.unit, t.link])), [['magnific', 'credits', 'magnific'], ['space', 'free', 'magnific'], ['higgsfield', 'usd', 'higgsfield'], ['magnific_api', 'credits', 'magnific_api'], ['openai', 'usd', 'openai'], ['gemini', 'usd', 'gemini']]);
+test('the tools in his order — Magnific on the account, the Space free, Higgsfield, Magnific API (2026-12-23-ai-models-live.md decision 3), Cloudflare (0321: the free engine), OpenAI, Gemini — each with its unit and account', () => {
+  assert.deepEqual(J(I.TOOLS.map((t) => [t.id, t.unit, t.link])), [['magnific', 'credits', 'magnific'], ['space', 'free', 'magnific'], ['higgsfield', 'usd', 'higgsfield'], ['magnific_api', 'credits', 'magnific_api'], ['cloudflare', 'free', 'cloudflare'], ['openai', 'usd', 'openai'], ['gemini', 'usd', 'gemini']]);
   for (const t of I.TOOLS) { const ids = t.models.map((m) => m.id); assert.equal(new Set(ids).size, ids.length, t.id + ': no id twice'); }
   // the fixed prices are the direct APIs' (Magnific and Higgsfield price themselves before «ولّد»)
-  for (const t of I.TOOLS) for (const m of t.models) assert.equal(m.usd != null, t.id === 'openai' || t.id === 'gemini', t.id + ' ' + m.id);
+  // 0321: Cloudflare is priced 0 on purpose — its ceiling is the account's 10,000 free neurons a day, not a dollar
+  for (const t of I.TOOLS) for (const m of t.models) assert.equal(m.usd != null, t.id === 'openai' || t.id === 'gemini' || t.id === 'cloudflare', t.id + ' ' + m.id);
 });
 
 test('the direct tools (OpenAI, Gemini): the catalog, the server\'s lists and prices, the provider\'s own list and the settings page say the same models', async () => {

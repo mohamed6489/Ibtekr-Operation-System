@@ -636,7 +636,7 @@
   // 0123 (the owner 17 Nov — «عايز اي زراير ليها علاقة ب magnific تختفي لو انا غيرت ال api بتاع magnific بحاجة تانية»): the image provider of
   // a tool (studio · campaign · tool) — the admin's own row «ai» when it is loaded, else settings_public().ai — and whether the Magnific
   // bridge's buttons belong on that tool's page (Magnific as shipped, and before 0123 hands it out)
-  const IMG_PROVIDERS = ['magnific', 'openai', 'gemini'];
+  const IMG_PROVIDERS = ['magnific', 'openai', 'gemini', 'cloudflare']; // images-01: the free engine, its card in «الربط بالمنصات»
   function imageProvider(tool) {
     const own = section('ai'); const P = own && own.providers && own.providers.image;
     const img = P && typeof P === 'object' ? P : ((data.public && data.public.ai && data.public.ai.image) || {});
@@ -838,7 +838,7 @@
       // the makers' WhatsApp (WhatsApp 2 by QR or on Meta, or another makers' number on Meta — 0214): is one linked — the form tells the
       // admin when the makers' WhatsApp waits on it (0213); `wa2` keeps its name: 'connected' when any makers' number is linked
       const [sc, rlL, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number').order('sort', { ascending: true }).limit(1000),
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number, users, scope, wa_tpl, empty').order('sort', { ascending: true }).limit(1000),
         can().admin ? numsRead(cl) : Promise.resolve(null)]); // the form is the admin's (0283: the number's job)
       // before 0283 (the number the alert goes out from — Safwat 22 Dec) the rule without it
       const rlW = rlL.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers').order('sort', { ascending: true }).limit(1000) : rlL;
@@ -887,6 +887,12 @@
       // 0194 (Safwat 1 Dec [#13]): «لحظي» or «في ميعاد» at `at` — an instant rule keeps the time it had (a wrong one never reaches the row)
       param: rule.param == null || rule.param === '' ? null : Number(rule.param), at: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(rule.at || '')) ? rule.at : '09:00', instant: rule.instant === true, repeat: rule.repeat, days: rule.repeat === 'days' ? (rule.days || []) : [], show: rule.show, hours: Number(rule.hours), roles: rule.roles, channels: rule.channels,
       template: rule.template || null, active: rule.active !== false, mode: rule.mode === 'report' ? 'report' : 'single',
+      // 0320 (package report-01): «لكل عضو» (the named members), «لكل دور» (the role's whole scope), the rule's own template and the
+      // quiet week. An alert rule sends the defaults — the table's own check refuses anything else.
+      users: rule.mode === 'report' && Array.isArray(rule.users) ? rule.users.filter((x) => typeof x === 'string' && x) : [],
+      scope: rule.mode === 'report' && rule.scope === 'role' ? 'role' : 'own',
+      wa_tpl: rule.mode === 'report' && /^[a-z0-9_]{1,120}$/.test(String(rule.wa_tpl || '')) ? String(rule.wa_tpl) : null,
+      empty: rule.mode === 'report' && rule.empty === 'silent' ? 'silent' : 'line',
       // the level the admin picked (0165 — Safwat 24 Nov); none = the state's own
       ...(['critical', 'important', 'normal', 'info'].includes(rule.level) ? { level: rule.level } : {}),
       // who in the roles (0212 — Safwat 3 Dec «مدير او موظف او الكل»): a rule read before 0212 (no `audience` on it) sends nothing — the row keeps «الكل»

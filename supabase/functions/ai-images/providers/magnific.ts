@@ -157,7 +157,8 @@ export function magnific(env: Record<string, string | undefined>, fetchFn: typeo
       return { images: await download(await one(req.model, req.prompt, 1, 1, [req.image])), credits: null };
     },
     // the account's task list (no credits spent) as it came — the handler keeps its shape only (keys and types)
-    probe: () => call('GET', PROBE_PATH),
+    // 404 = the key passed and has no tasks on the list (a wrong key is 401) — Safwat 27 Dec
+    probe: async () => { try { return await call('GET', PROBE_PATH); } catch (e) { if (e instanceof ProviderError && e.status === 404) return { data: [] }; throw e; } },
   };
 }
 

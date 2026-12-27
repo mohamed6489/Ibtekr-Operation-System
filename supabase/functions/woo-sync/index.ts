@@ -2199,6 +2199,68 @@ async function arIds(run: Run, ids: number[]) {
   return out;
 }
 
+// A bulk write the site is slow on (Safwat 27 Dec — docs/superpowers/plans/2026-12-27-products-fixes.md decision 1): a batch goes to the
+// site WRITE_CHUNK products a request; a request the site did not answer (a timeout, a 5xx) is not «failed» — its products are read back
+// from the site, the ones that took the write count as done, and only the rest is sent once more (the same absolute values, so a second
+// send changes nothing twice). A clear refusal (4xx) still throws. → { rows: the site's rows of the products that have the write,
+// failed: the ids that do not (or could not be checked) }.
+const WRITE_CHUNK = 5;
+const WRITE_BUDGET_MS = 75_000; // no new write starts after this — the request itself ends at 150 s; the page sends the rest again
+const lostAnswer = (e: unknown) => e instanceof WooError && (e.status === 0 || (e.status >= 200 && e.status < 300) || e.status === 408 || e.status === 429 || e.status >= 500);
+const COMPARABLE = ['status', 'regular_price', 'sale_price', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders', 'low_stock_amount', 'categories', 'brands'];
+// does the site's row carry the write? Terms as a set, numbers as numbers ('900' = '900.00'), an empty value as empty
+function hasWrite(row: Json, want: Json): boolean {
+  return Object.entries(want).every(([k, v]) => {
+    if (k === 'id') return true;
+    const cur = row[k];
+    if (Array.isArray(v)) { const set = (l: unknown) => (Array.isArray(l) ? [...new Set(l.map((x) => wooId(isObj(x) ? x.id : null)).filter((x) => x !== null))].sort().join() : null); return set(cur) === set(v); }
+    if (v === null || v === '') return cur === null || cur === '' || cur === undefined;
+    if (typeof v === 'boolean') return cur === v;
+    const a = Number(v), b = Number(cur); if (cur !== '' && cur != null && Number.isFinite(a) && Number.isFinite(b)) return a === b;
+    return String(cur ?? '') === String(v);
+  });
+}
+async function safeBatch(run: Run, ctx: Ctx, updates: Json[], started: number): Promise<{ rows: Json[]; failed: number[] }> {
+  const rows: Json[] = []; const failed: number[] = [];
+  const wait = Number(run.env.WOO_RECHECK_MS ?? 4000);
+  const late = () => Date.now() - started > WRITE_BUDGET_MS;
+  for (let i = 0; i < updates.length; i += WRITE_CHUNK) {
+    let left = updates.slice(i, i + WRITE_CHUNK);
+    for (let turn = 0; left.length && turn < 2; turn++) {
+      if (late()) break;
+      try {
+        const res = (await ctx.woo.post('wc/v3/products/batch', { update: left })).data;
+        const got = (isObj(res) && Array.isArray(res.update) ? res.update : []).filter((x: Json) => isObj(x) && !isObj(x.error) && wooId(x.id) !== null);
+        rows.push(...got); const ok = new Set(got.map((x: Json) => wooId(x.id)));
+        failed.push(...left.filter((u) => !ok.has(u.id)).map((u) => u.id as number)); left = []; // answered: a product it refused is not sent again
+      } catch (e) {
+        if (!lostAnswer(e)) throw e;
+        await new Promise((r) => setTimeout(r, wait)); // the site often finishes the write after we stopped waiting
+        try {
+          const now = (await ctx.woo.get('wc/v3/products', { include: left.map((u) => u.id).join(','), per_page: String(WRITE_CHUNK), lang: 'all', status: 'any' })).data;
+          const by = new Map((Array.isArray(now) ? now : []).filter(isObj).map((r: Json) => [wooId(r.id), r]));
+          const done = left.filter((u) => { const r = by.get(u.id as number); return r !== undefined && hasWrite(r, u); });
+          rows.push(...done.map((u) => by.get(u.id as number) as Json)); left = left.filter((u) => !done.includes(u));
+        } catch (e2) { if (!(e2 instanceof WooError)) throw e2; }
+      }
+    }
+    failed.push(...left.map((u) => u.id as number));
+  }
+  return { rows, failed };
+}
+// one product's write (product_save) the same way: an answer that did not come is checked on the site when everything written can be
+// compared; a text or an image cannot, so that error stays an error
+async function safePut(run: Run, ctx: Ctx, id: number, payload: Json): Promise<Json> {
+  try { return (await ctx.woo.put(`wc/v3/products/${id}`, toWoo(payload))).data; }
+  catch (e) {
+    if (!lostAnswer(e) || !Object.keys(payload).every((k) => COMPARABLE.includes(k))) throw e;
+    await new Promise((r) => setTimeout(r, Number(run.env.WOO_RECHECK_MS ?? 4000)));
+    const row = (await ctx.woo.get(`wc/v3/products/${id}`)).data;
+    if (isObj(row) && hasWrite(row, payload)) return row;
+    return (await ctx.woo.put(`wc/v3/products/${id}`, toWoo(payload))).data;
+  }
+}
+
 // The brand in both places (the owner 15 Nov — docs/superpowers/plans/2026-11-15-comments.md decision 81: «المفروض البراند تسمع في
 // مكانين علي الويب سايت»): after a write that set a product's WooCommerce brand (`brands` — the taxonomy the system reads), its
 // «Product Brand» attribute (pa_brand) is written with the same names — on the product, then on its Arabic translation (the Arabic
@@ -2350,11 +2412,18 @@ async function productSave(run: Run, args: Json) {
   if (!pushEnabled(run.env)) return await pushSkip(run, 'product_save', id, detail);
   const ctx = await run.ctx();
   const saved: Json[] = [];
-  if (fields.length) saved.push((await ctx.woo.put(`wc/v3/products/${id}`, toWoo(main.payload))).data);
+  if (fields.length) saved.push(await safePut(run, ctx, id, main.payload));
   const shared = sharedOf(main.payload);
-  const arId = (await arIds(run, [id])).get(id) ?? null;
+  // the translation: the mirror's, else the one the site's own answer names
+  const named = isObj(saved[0]) && isObj(saved[0].translations) ? wooId(saved[0].translations.ar) : null;
+  const arId = (await arIds(run, [id])).get(id) ?? (named !== id ? named : null);
   if (arFields.length && arId === null) return json(409, { error: 'no_translation' });
-  if (arId !== null && (arFields.length || Object.keys(shared).length)) saved.push((await ctx.woo.put(`wc/v3/products/${arId}`, toWoo({ ...shared, ...arF.payload }))).data);
+  // the Arabic copy did not take a status / price the English one has (Safwat 27 Dec): said, never lost — the English write stands
+  let arFailed = false;
+  if (arId !== null && (arFields.length || Object.keys(shared).length)) {
+    try { const row = await safePut(run, ctx, arId, { ...shared, ...arF.payload }); saved.push(row); if (shared.status !== undefined && isObj(row) && row.status !== undefined && row.status !== shared.status) arFailed = true; }
+    catch (e) { if (!(e instanceof WooError) || arFields.length || !fields.length) throw e; arFailed = true; }
+  }
   let varFailed = 0;
   if (varPayload.length) {
     const r = (await ctx.woo.post(`wc/v3/products/${id}/variations/batch`, { update: varPayload })).data;
@@ -2366,8 +2435,8 @@ async function productSave(run: Run, args: Json) {
   const arCats = 'categories' in main.payload && isObj(saved[0]) ? await syncArCategories(run, ctx, [saved[0]], arId !== null ? new Map([[id, arId]]) : new Map()) : null;
   await writeProducts(ctx, [...saved.filter(isObj), ...(arCats ? arCats.rows : [])]);
   const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
-  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
-  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
+  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed || arFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, ...(arFailed ? { ar_failed: true } : {}), variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(arFailed ? { ar_failed: true } : {}), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_batch { update: [{ id, ...fields }] } (≤ 100): wc/v3/products/batch with `update` only — the batch's
@@ -2388,14 +2457,20 @@ async function productsBatch(run: Run, args: Json) {
   if (!pushEnabled(run.env)) return await pushSkip(run, 'products_batch', null, { count: ids.length, fields });
   const ctx = await run.ctx();
   const ar = await arIds(run, ids);
-  const arUpdate = update.map((u) => ({ id: ar.get(u.id as number), ...sharedOf(u) })).filter((u) => u.id && Object.keys(u).length > 1);
-  const res = (await ctx.woo.post('wc/v3/products/batch', { update })).data;
-  const done = (isObj(res) && Array.isArray(res.update) ? res.update : []).filter(isObj);
-  const okRows = done.filter((x: Json) => !isObj(x.error) && wooId(x.id) !== null);
-  let arRows: Json[] = [];
+  const started = Date.now();
+  const en = await safeBatch(run, ctx, update, started);
+  const okRows = en.rows; const okIds = new Set(okRows.map((r) => wooId(r.id) as number));
+  // a product whose translation the mirror does not know yet: the site's own answer names it
+  for (const r of okRows) { const id = wooId(r.id) as number; const a = isObj(r.translations) ? wooId(r.translations.ar) : null; if (!ar.has(id) && a !== null && a !== id) ar.set(id, a); }
+  // the Arabic copies of the products that took the write; one that did not follow is a failed product (ar_failed_ids), never a silence
+  const enOf = new Map<number, number>();
+  const arUpdate = update.filter((u) => okIds.has(u.id as number) && ar.has(u.id as number)).map((u) => { const a = ar.get(u.id as number) as number; enOf.set(a, u.id as number); return { id: a, ...sharedOf(u) } as Json; }).filter((u) => Object.keys(u).length > 1);
+  let arRows: Json[] = []; let arFailed: number[] = [];
   if (arUpdate.length) {
-    try { const r2 = (await ctx.woo.post('wc/v3/products/batch', { update: arUpdate })).data; arRows = (isObj(r2) && Array.isArray(r2.update) ? r2.update : []).filter((x: Json) => isObj(x) && !isObj(x.error)); }
-    catch (e) { if (!(e instanceof WooError)) throw e; }
+    try { const r2 = await safeBatch(run, ctx, arUpdate, started); arRows = r2.rows; arFailed = r2.failed.map((x) => enOf.get(x) as number); }
+    catch (e) { if (!(e instanceof WooError)) throw e; arFailed = arUpdate.map((u) => enOf.get(u.id as number) as number); }
+    const want = new Map(arUpdate.map((u) => [u.id as number, u.status]));
+    for (const r of arRows) { const w = want.get(wooId(r.id) as number); if (w !== undefined && r.status !== undefined && r.status !== w) arFailed.push(enOf.get(wooId(r.id) as number) as number); }
   }
   // the brand in both places: every product whose WooCommerce brand this batch set gets its «Product Brand» attribute too
   const branded = new Set(update.filter((u) => 'brands' in u).map((u) => u.id as number));
@@ -2406,8 +2481,8 @@ async function productsBatch(run: Run, args: Json) {
   await writeProducts(ctx, [...okRows, ...arRows, ...(arCats ? arCats.rows : [])]);
   const counts = { updated: okRows.length, failed: ids.length - okRows.length, translations: arRows.length };
   const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
-  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
-  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okRows.some((r: Json) => wooId(r.id) === i)), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
+  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed || arFailed.length ? 'error' : 'ok', detail: { ...counts, ...(arFailed.length ? { ar_failed: arFailed.length } : {}), fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okIds.has(i)), ar_failed_ids: arFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_trash { ids } / products_restore { ids } (≤ 100): to the trash = DELETE wc/v3/products/{id} with no query

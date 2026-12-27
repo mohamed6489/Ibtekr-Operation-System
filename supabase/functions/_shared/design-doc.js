@@ -283,6 +283,8 @@ export function configOf(parts) {
       // what the product calls itself on the buttons («عاين المج» / «عاين الكوسترات»), whether the hand beside the design is the mug's,
       // and the product's own line about its ink — rows on the product's own row, never a product's name in this file
       // the database row carries `name_buttons`; the seed's own row calls the same two names `it`, and the page reads one shape
+      // the choices the design starts on (REVIEW-P3-fix1 point 6): the product's own rows, so the size is never empty
+      opts: shape?.opts && typeof shape.opts === 'object' && !Array.isArray(shape.opts) ? { ...shape.opts } : {},
       it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),
       mug: !!shape?.mug,
       inkNote: (() => { const n = shape?.ink_note ?? shape?.inkNote; return n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null; })(),

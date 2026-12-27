@@ -313,3 +313,9 @@ img{display:block;max-width:100%}
 .gate h2 { margin: 0; font-size: 20px; }
 .gate .prog { font-variant-numeric: tabular-nums; color: var(--muted); margin: 0; }
 .gate .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* the faces of the preview: «1 من 13», the face's own name, and the two arrows beside it (REVIEW point 19) */
+.pvf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.pvf .num { font-variant-numeric: tabular-nums; color: var(--muted, #6b6558); }
+.pvf b { font-weight: 700; }
+.pvf .btn { min-height: 34px; }

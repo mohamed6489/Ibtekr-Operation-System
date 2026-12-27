@@ -175,6 +175,9 @@ for (const [key, p] of Object.entries(P)) {
       // `size` is the box the artwork was drawn in (the product's own units, 1230 × 540 for the mug), and the elements are in
       // millimetres: the page renders the drawing with this viewBox and places the elements in the area's millimetres
       size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 },
+      // the occasions the product offers, on every template it has: the page's chips are the occasions a template behind them exists for
+      // the page writes an occasion as `['birthday', 'عيد ميلاد', 'Birthday']` (page/art.js), a bare id, or `{ id }`
+      occ: (Array.isArray(p.occ) ? p.occ : []).map((o) => (Array.isArray(o) ? String(o[0]) : (typeof o === 'string' ? o : o && o.id))).filter(Boolean),
       bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
       elements: elementsOf(made.objs, u),
     });
@@ -205,7 +208,7 @@ for (const [key, p] of Object.entries(P)) {
 }
 // The files the seed will read once the switch is complete (products.json and templates.json are still the old pair until the
 // questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).
-const outTemplates = templates.map((t) => ({ ...t, occ: [], used: 0, pinned: false, active: true, w: t.size.w, h: t.size.h,
+const outTemplates = templates.map((t) => ({ ...t, used: 0, pinned: false, active: true, w: t.size.w, h: t.size.h,
   products: t.products, elements: t.elements }));
 // NOTE.md — what moved when the seed changed hands: every product's limits before (src/data.js) and after (the merge), and the sizes
 const rows = [];

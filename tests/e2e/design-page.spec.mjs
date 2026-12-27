@@ -850,7 +850,8 @@ test('P4: «اسم بس» opens one field with the product\'s letter count, and 
   await expect(page.locator('.tabs [data-tab=photo]')).toHaveCount(0);
   // it opens on the template, and the one field on it counts the product's letters, not sixty
   await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
-  const objs = () => saves(calls).at(-1)?.doc?.objs ?? [];
+  // the document is v3 since aeaa4036: its objects live on the sheet, not on the document (this read was left on the old shape)
+  const objs = () => sheetsOf(saves(calls).at(-1)?.doc)[0]?.objs ?? [];
   const first = objs().filter((o) => o.k === 'text');
   expect(first.length, 'one field on the template').toBe(1);
   await page.locator('.tabs [data-tab=text]').click();

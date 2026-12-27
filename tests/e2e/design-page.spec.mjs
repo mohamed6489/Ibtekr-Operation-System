@@ -1067,6 +1067,35 @@ test('P3-fix1 (point 8): the mug keeps «إيد المج» on both sides of the 
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 21 — thirteen page names on a phone
+test('P3-fix1 (point 21): on a 390 phone the thirteen page names do not sit on each other, and the row scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  const m = await page.evaluate(() => {
+    const row = document.querySelector('.areas');
+    const tabs = [...row.querySelectorAll('button[data-area]')].map((b) => b.getBoundingClientRect());
+    let overlap = 0;
+    // the row is RTL, so the pages run right to left: two names overlap when their boxes really intersect, whichever side they come from
+    for (let i = 1; i < tabs.length; i++) {
+      const inter = Math.min(tabs[i].right, tabs[i - 1].right) - Math.max(tabs[i].left, tabs[i - 1].left);
+      if (inter > 0.5) overlap++;
+    }
+    return { scrolls: row.scrollWidth > row.clientWidth + 1, overlap, labels: [...row.querySelectorAll('button[data-area] .t')].map((t) => t.textContent) };
+  });
+  expect(m.labels, 'every page keeps its name').toHaveLength(13);
+  expect(m.labels[1]).toBe('يناير');
+  expect(m.overlap, 'no two names sit on each other').toBe(0);
+  expect(m.scrolls, 'the row moves sideways instead of squeezing').toBe(true);
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: point 15 — «اسم بس» keeps no ink line
 test('P3-fix1 (point 15): the bracelet keeps its ink on the row but its «اسم بس» screen shows no «مفيش اختيار لون» line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

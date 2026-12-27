@@ -753,6 +753,10 @@ test('P3: an album keeps its pages shut until its photos are in, and opens on th
   const photos = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['asset-' + i, STORE + '/wp-content/uploads/mine.png']));
   await open(page, { rows: rows3, shape, photos });
   await page.goto(PAGE + '?product=16&lang=ar');
+  // the twenty photos are in, and the gate is still the screen until «رتّب الألبوم» is pressed (REVIEW-P3-fix1 point 9)
+  await expect(page.locator('.gate .prog')).toHaveText('20 من 20 صورة');
+  await expect(page.locator('.gate .btn.gold')).toBeEnabled();
+  await page.locator('.gate .btn.gold').click();
   await expect(page.locator('.gate')).toBeHidden();
   await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('.areas button[data-area]')).toHaveCount(11);
@@ -1001,6 +1005,9 @@ test('P3-fix1 (points 1, 2 and 4): «رتّب الألبوم» spreads the photo
   const doc = () => saves(calls).at(-1)?.doc;
   const placed = () => sheetsOf(doc()).reduce((n, s) => n + (s.objs || []).filter((o) => o.k === 'frame' && o.p).length, 0);
   // the pages are open (the gate's number of photos is already there) and the pictures go onto the pages, not all on the cover
+  // the photos are in, and the gate is still the screen: «رتّب الألبوم» on it lays them out and opens the design (REVIEW-P3-fix1 point 9)
+  await expect(page.locator('.gate .prog')).toHaveText('20 من 20 صورة', { timeout: 15000 });
+  await page.locator('.gate .btn.gold', { hasText: 'رتّب الألبوم' }).click();
   await expect(page.locator('.gate')).toBeHidden();
   await expect(page.locator('.tabs [data-tab=photo]')).toBeVisible({ timeout: 15000 });
   await page.locator('.tabs [data-tab=photo]').click();
@@ -1022,17 +1029,22 @@ test('P3-fix1 (points 1, 2 and 4): «رتّب الألبوم» spreads the photo
   await page.locator('.arrange-open').click();
   await expect(page.locator('.arrange')).toBeVisible();
   await expect(page.locator('.arrange .row')).toHaveCount(11);
+  const fingerprint = () => JSON.stringify(sheetsOf(doc()).map((sh) => [sh.id, (sh.objs || []).map((o) => o.id).join()]));
+  const beforeSheets = fingerprint();
+  const beforeNames = await page.locator('.arrange .row b').allInnerTexts();
   await page.locator('.arrange .row').nth(2).locator('button').first().click();
-  await expect.poll(() => page.locator('.arrange .row').nth(1).locator('b').textContent(), { timeout: 4000 }).toBe('صفحة 2');
+  // what moves is what is on the page, not the page's name (REVIEW-P3-fix1 point 8): the names keep their places
+  await expect.poll(() => page.locator('.arrange .row b').allInnerTexts(), { timeout: 4000 }).toEqual(beforeNames);
   await page.locator('.arrange .btn.green').click();
   await expect(page.locator('.arrange')).toBeHidden();
-  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).not.toEqual(before);
+  // the pages stay where they are, and the two sheets trade what is on them
+  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).toEqual(before);
+  await expect.poll(fingerprint, { timeout: 8000 }).not.toBe(beforeSheets);
   await page.reload();
   await expect(page.locator('.tabs [data-tab=photo]')).toBeVisible({ timeout: 15000 });
-  expect(orderOf(doc())).not.toEqual(before);
-  await expect.poll(() => orderOf(doc()), { timeout: 8000 }).not.toEqual(before);
-  const after = orderOf(doc());
-  expect(after.slice(0, 3), 'the third page moved one place earlier').toEqual([before[0], before[2], before[1]]);
+  // after the refresh: the pages are where they were and the sheets kept their traded places (REVIEW-P3-fix1 point 8)
+  expect(orderOf(doc())).toEqual(before);
+  expect(fingerprint()).not.toBe(beforeSheets);
   expect(errors).toEqual([]);
 });
 
@@ -1212,7 +1224,7 @@ test('P3-fix1 (point 14): January\'s page opens with its name, the year and its 
   const cal = seed('products.page.json').find((p) => p.key === 'cal');
   const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
-  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
   const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
   const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
   await page.goto(PAGE + '?product=16&lang=ar');
@@ -1232,7 +1244,7 @@ test('P3-fix1 (point 19): the preview walks the whole calendar — «1 من 13»
   const cal = seed('products.page.json').find((p) => p.key === 'cal');
   const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
-  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
   const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
   const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
   await page.goto(PAGE + '?product=16&lang=ar');
@@ -1259,7 +1271,7 @@ test('P3-fix1 (point 21): on a 390 phone the thirteen page names do not sit on e
   const cal = seed('products.page.json').find((p) => p.key === 'cal');
   const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
-  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const templates = mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
   const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
   const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
   await page.goto(PAGE + '?product=16&lang=ar');

@@ -1847,3 +1847,26 @@ test('review of 09f046c2 (second), point 5: the pillow and the bag choose the th
     await expect.poll(() => (sheetsOf(saves(calls).at(-1)?.doc)[0]?.objs || []).find((o) => o.k === 'text')?.c, { timeout: 8000 }).toBe(pick);
   }
 });
+
+// the design group's point 2 of his review of bdc1276a: the month products' preview keeps the paper's own proportion — the desk was
+// stretched at 1440 and 390, and the calendar sat small in a corner at 390, because the sheet took a fixed height and a max width.
+test('P5: the month products’ preview keeps the paper’s own proportion at 1440 and at 390', async ({ page }) => {
+  for (const key of ['cal', 'desk']) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const { p, errors } = await openProduct(page, key);
+      const sheet = p.areas.length && p.shape === 'pages' ? { w: 630, h: 891 } : { w: 1140, h: 700 };
+      await page.getByRole('button', { name: /عاين/ }).first().click();
+      const box = page.locator('.pv .shot .sheet');
+      await expect(box).toBeVisible();
+      const b = await box.boundingBox();
+      const want = key === 'cal' ? 630 / 891 : 1140 / 700;
+      expect(Math.abs(b.width / b.height - want), `${key} at ${w}: ${b.width}×${b.height}`).toBeLessThan(0.03);
+      // and it is as big as the room allows, not a small thing in the corner: its height is the height it may take, or its width the
+      // whole column — whichever came first
+      expect(b.height > h * 0.4 || b.width > w * 0.6, `${key} at ${w} is not small in a corner`).toBe(true);
+      expect(errors, `${key} ${w}`).toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  }
+});

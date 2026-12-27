@@ -125,15 +125,32 @@ export function mount(host, o) {
   // «تراجع» goes back to that face and takes the step off it. A push that changes nothing is not a step.
   const undoSteps = [];
   let stepAt = 0;
-  for (const [key, h] of histories) {
+  // every history the page makes is one the customer can undo, including the ones a new variant makes later (review of p3-fix1,
+  // point 18: a step taken on a new variant was in no list, so «تراجع» was lit for nothing and then did nothing)
+  const recordable = (key, h) => {
     const push = h.push.bind(h);
     h.push = (d) => {
       const made = push(d);
       if (made) { undoSteps.length = stepAt; undoSteps.push({ key, variant: key.split('|')[0], area: key.split('|')[1] }); stepAt = undoSteps.length; }
       return made;
     };
-  }
+    return h;
+  };
+  for (const [key, h] of histories) recordable(key, h);
   const activeVariant = () => variants.find((v) => v.id === state.variant) || variants[0];
+  /** A variant's own name: its choices in the customer's language («أسود · رجالي · L»), and «نسخة 2» only where there is nothing
+   *  to name it by (review of p3-fix1, point 12). */
+  function variantName(v, i) {
+    const parts = [];
+    for (const f of fields) {
+      const val = v.opts?.[f.key];
+      if (val == null || val === '' || val === '1' || val === false) continue;
+      const list = f.choicesBy && f.by ? (f.choicesBy[v.opts[f.by]] || []) : (f.choices || []);
+      const found = list.find((c) => String(c.value) === String(val));
+      parts.push(found ? ((lang === 'en' ? found.en : found.ar) || String(val)) : String(val));
+    }
+    return parts.join(' · ') || T('variantN', i + 1);
+  }
   let hist = histories.get(vkey(variants[0].id, area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
@@ -142,11 +159,29 @@ export function mount(host, o) {
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   // the choices this design was made in, kept with the document so the maker reads them beside the file; a product that is not
   // made in choices has none, and one that can be made several times at once also starts its second version from this bar
-  const fields = (config.shape && config.shape.multi && Array.isArray(config.shape.fields) ? config.shape.fields : [])
+  // the choices are the product's own rows and show whether or not the design is made several times at once (review of p3-fix1,
+  // point 11): `multi` is about variants, not about the colour and the size being on the screen
+  const fields = (Array.isArray(config.shape?.fields) ? config.shape.fields : [])
     .filter((f) => f && f.key && ((Array.isArray(f.choices) && f.choices.length) || (f.choicesBy && Object.keys(f.choicesBy).length) || f.check));
+  // several variants of one design: the t-shirt and the hoodie, the products whose own row says so (point 11)
+  const multi = !!(config.shape && config.shape.multi);
   // the choices are always the open version's (REVIEW-P3-fix1 point 4): read once at the start, a second version changed the first
   // one's colour on the way to the cart. Every read goes through `optsOf()`.
   const optsOf = () => activeVariant().opts;
+  /** The price on the page: the product's own row, plus what the open printed sides add and what the chosen options add — the
+   *  prototype's `oneOf` (review of p3-fix1, point 14). The store still prices the cart; this is what the customer sees here. */
+  function priceNow() {
+    const base = Number(config.product && config.product.price) || 0;
+    const opts = optsOf();
+    let extra = 0;
+    for (const f of fields) {
+      if (f.check) { if (String(opts[f.key] ?? '') === '1') extra += Number(f.add) || 0; continue; }
+      const list = f.choicesBy && f.by ? (f.choicesBy[opts[f.by]] || []) : (f.choices || []);
+      const found = list.find((c) => String(c.value) === String(opts[f.key] ?? ''));
+      extra += Number(found && found.price) || 0;
+    }
+    return base + extra || null;
+  }
   // «أسئلة» (P4): the product is designed by answering, not by drawing. Every area is a page and carries its own question, the
   // answers are kept with the document (opts), and a page is open only when its answer is there — the first page is always open
   const steps = !!(config.shape && config.shape.steps);
@@ -612,15 +647,24 @@ export function mount(host, o) {
   }
 
   function panelPhotos(body) {
-    const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
+    // several pictures in one go (review of p3-fix1, point 10): the field took one file, and the memory game and the album are made
+    // of twelve and forty
+    const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
     const sel = hist.doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
-    const up = el('button', { class: 'btn green', type: 'button' }, icon(ICON.photo), el('span', { text: sel && sel.p ? T('replacePhoto') : T('upload') }));
+    // a product whose sheet has more than one place for a picture: «ارفع صورك كلها مرة واحدة», the prototype's own button
+    const many = variantFrames() > 1;
+    const up = el('button', { class: 'btn green' + (many ? ' big' : ''), type: 'button' }, icon(ICON.photo), el('span', { text: many ? T('uploadAll') : sel && sel.p ? T('replacePhoto') : T('upload') }));
     up.onclick = () => input.click();
-    input.onchange = async () => { const f = input.files && input.files[0]; if (f) await addPhoto(f, up, sel ? sel.id : null); input.value = ''; };
+    input.onchange = async () => {
+      const files = [...(input.files || [])];
+      for (const f of files) await addPhoto(f, up, files.length === 1 && sel ? sel.id : null);
+      input.value = '';
+      if (files.length > 1) { drawPanel(); commit({ rebuild: false }); }
+    };
     // a picture picked on the board brings its own tools: zoom, the two moves, the frame's shape, and the button that swaps it
     // (REVIEW item 11) — the prototype's own set, in its own order
     if (sel) addKids(body, photoTools(sel));
-    addKids(body, el('div', { class: 'drop' }, up, input, el('small', { text: T('photoHint') })));
+    addKids(body, el('div', { class: 'drop' }, up, input, el('small', { text: many ? T('uploadAllNote') : T('photoHint') })));
     // a photo the customer deleted leaves «صوري» at once: it is out of the design, so it is not one of the pictures they may put
     // back, and a photo put on the design after that was one the server had already thrown away (REVIEW item 2)
     const mine = Object.keys(photos).filter((id) => livePhotos.has(id));
@@ -642,6 +686,16 @@ export function mount(host, o) {
     const spread = state.order.length > 1 && mine.length > 1 ? el('button', { class: 'btn line wide', type: 'button', text: T('spreadAlbum'), onclick: spreadPhotos }) : null;
     if (spread) addKids(body, spread);
     addKids(body, el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
+  }
+
+  /** How many places for a picture this variant's sheets have, from the product's own templates (review of p3-fix1, point 10). */
+  function variantFrames() {
+    let n = 0;
+    for (const a of areas) {
+      const h = histories.get(vkey(state.variant, String(a.id)));
+      if (h) n += h.doc.objs.filter((o) => o.k === 'frame' || o.k === 'photo').length;
+    }
+    return n;
   }
 
   const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
@@ -719,7 +773,9 @@ export function mount(host, o) {
       if (f.check) {
         const box = el('input', { type: 'checkbox', checked: optsOf()[f.key] === '1' });
         box.onchange = () => { optsOf()[f.key] = box.checked ? '1' : ''; syncAreas(); drawPanel(); drawVariants(); commit(); };
-        addKids(body, el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }))));
+        // the printed side's own price, from the product's row (review of p3-fix1, point 14): «الضهر كمان · + 90 جنيه»
+        addKids(body, el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }),
+          Number(f.add) ? el('b', { class: 'num', text: '+ ' + T('price', Number(f.add)) }) : null)));
         continue;
       }
       addKids(body, el('div', { class: 'f' }, label, seg));
@@ -1227,6 +1283,14 @@ export function mount(host, o) {
     let id = 'v' + n;
     while (variants.some((v) => v.id === id)) id = 'v' + (Number(id.slice(1)) + 1);
     const copy = { id, opts: { ...from.opts }, order: [...from.order], sheets: [] };
+    // the new variant takes the first colour no other variant has (review of p3-fix1, point 12, the prototype's `nextKind`): two
+    // variants that look the same are a mistake the customer finds in the cart
+    const colour = fields.find((f) => Array.isArray(f.choices) && f.choices.some((c) => /^#[0-9a-f]{6}$/i.test(String(c.value))));
+    if (colour) {
+      const taken = new Set(variants.map((v) => String(v.opts?.[colour.key] ?? '')));
+      const free = (colour.choices || []).find((c) => !taken.has(String(c.value)));
+      if (free) copy.opts[colour.key] = String(free.value);
+    }
     for (const aid of from.order) {
       const h = histories.get(vkey(from.id, aid));
       if (!h) continue;
@@ -1235,7 +1299,7 @@ export function mount(host, o) {
     variants.push(copy);
     for (const a of areas) {
       const sheet = copy.sheets.find((x) => String(x.id) === String(a.id));
-      histories.set(vkey(id, a.id), new D.History(sheet ? { v: 1, w: sheet.w, h: sheet.h, bg: sheet.bg, objs: sheet.objs.map((o) => ({ ...o })) } : D.newDoc({ area: a })));
+      histories.set(vkey(id, a.id), recordable(vkey(id, a.id), new D.History(sheet ? { v: 1, w: sheet.w, h: sheet.h, bg: sheet.bg, objs: sheet.objs.map((o) => ({ ...o })) } : D.newDoc({ area: a }))));
     }
     switchVariant(id);
   }
@@ -1258,6 +1322,13 @@ export function mount(host, o) {
     if (at < 0) return;
     variants.splice(at, 1);
     for (const a of areas) histories.delete(vkey(id, a.id));
+    // the steps that were taken on it go with it (review of p3-fix1, point 18): «تراجع» was lit for work that no longer exists and
+    // did nothing when it was pressed. The steps of the other variants keep their place, before and after the one undone to
+    const head = undoSteps.slice(0, stepAt).filter((s) => s.variant !== id);
+    const tail = undoSteps.slice(stepAt).filter((s) => s.variant !== id);
+    undoSteps.length = 0;
+    undoSteps.push(...head, ...tail);
+    stepAt = head.length;
     if (state.variant === id) { state.variant = variants[0].id; state.order = variants[0].order; hist = histories.get(vkey(variants[0].id, area.id)) || hist; }
     drawAll();
     commit();
@@ -1283,18 +1354,18 @@ export function mount(host, o) {
   }
 
   function drawVariants() {
-    if (!fields.length && variants.length < 2) { vars.hidden = true; setKids(vars, ); return; }
+    if (!multi && variants.length < 2) { vars.hidden = true; setKids(vars, ); return; }
     vars.hidden = false;
     // a chip for every variant, the one on the screen marked, and «×» to drop it
     const chips = variants.length > 1 ? el('div', { class: 'vchips', role: 'tablist' }, ...variants.map((v, i) => {
-      const name = T('variantN', i + 1) + (v.opts.color ? ' · ' + (fields.find((f) => f.key === 'color')?.choices || []).find((c) => String(c.value) === v.opts.color)?.ar : '') + (v.opts.size ? ' · ' + v.opts.size : '');
+      const name = variantName(v, i);
       const chip = el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': String(v.id === state.variant), 'data-variant': v.id }, el('span', { text: name }));
       chip.onclick = () => switchVariant(v.id);
       const x = el('button', { type: 'button', class: 'x', 'aria-label': T('dropVariant'), title: T('dropVariant') }, el('span', { text: '×' }));
       x.onclick = (e) => { e.stopPropagation(); dropVariant(v.id); };
       return el('span', { class: 'vchip' }, chip, x);
     })) : null;
-    if (!fields.length) { setKids(vars, chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
+    if (!multi) { setKids(vars, chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
     // the choices themselves are in the «المنتج» tab (point 10); the bar keeps the variants and the way to another one
     const rows = [];
     const full = variants.length >= 6;
@@ -1498,12 +1569,14 @@ export function mount(host, o) {
       return b;
     }).filter(Boolean), // a page in the order with no area is not a button and never the word «null» on the screen (REVIEW point 7)
     // the page-order bar keeps its own container: the row of pages is one button per page, and these three are not pages
+    // the order of the faces is a product with pages (the calendar, the album): on the coasters and the cups the faces are the
+    // pieces and have no order to change, so neither the arrows nor «رتّب الصفحات» are on the screen (review of p3-fix1, point 16)
     el('div', { class: 'mv' },
       copyAll ? el('button', { type: 'button', class: 'copy-all', 'aria-label': T('copyAll'), title: T('copyAll'), onclick: copyToRest }, icon(ICON.copy)) : null,
-      el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)),
-      el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down)),
+      pages ? el('button', { type: 'button', 'aria-label': T('earlier'), title: T('earlier'), onclick: () => moveArea(id, -1) }, icon(ICON.up)) : null,
+      pages ? el('button', { type: 'button', 'aria-label': T('later'), title: T('later'), onclick: () => moveArea(id, 1) }, icon(ICON.down)) : null,
       // the prototype's own popup (P3-fix1, point 4): drag a page or move it with an arrow, and the order can be put back
-      el('button', { type: 'button', class: 'arrange-open', 'aria-label': T('arrangePages'), title: T('arrangePages'), onclick: openArrange }, icon(ICON.layers))));
+      pages ? el('button', { type: 'button', class: 'arrange-open', 'aria-label': T('arrangePages'), title: T('arrangePages'), onclick: openArrange }, icon(ICON.layers)) : null));
   }
 
   // ---------------------------------------------------------------- the photos
@@ -1713,7 +1786,7 @@ export function mount(host, o) {
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);
     const tpl = art ? tplOf(art.tpl) : null;
-    const price = Number(config.product && config.product.price) || null;
+    const price = priceNow();
     const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
     const box = el('input', { type: 'checkbox', id: 'ok' });
     const go = el('button', { class: 'btn gold', type: 'button', text: label, 'aria-disabled': 'true' });

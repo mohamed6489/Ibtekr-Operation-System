@@ -449,7 +449,10 @@ export function mount(host, o) {
   // the tabs this product has (PLAN section 3): a board that is engraved has no photos and no background, a puzzle has nothing but
   // photos — and it is the product's own row that says so, never its name. «الطبقات» is every product's.
   const allowedTabs = new Set((config.shape && config.shape.tools) || ['tpl', 'photo', 'text', 'bg']);
-  const TAB_KEYS = ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => k === 'layers' || allowedTabs.has(k));
+  // «الطبقات» orders words and pictures over each other: a product that is one photo and nothing else (the jigsaw, the teddy, the
+  // memory game) has nothing to order, so it has no layers tab (REVIEW point 18)
+  const hasLayers = allowedTabs.has('layers') || allowedTabs.has('text') || allowedTabs.has('tpl') || allowedTabs.has('bg');
+  const TAB_KEYS = ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => (k === 'layers' ? hasLayers : allowedTabs.has(k)));
   if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
   const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
   function drawTabs() {

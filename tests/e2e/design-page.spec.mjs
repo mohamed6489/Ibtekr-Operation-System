@@ -768,7 +768,9 @@ test('P3: the six board-backed shapes open from their rows — pieces, engrave, 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
     await page.goto(PAGE + '?product=16&lang=' + (key === 'tee' ? 'en' : 'ar'));
-    const want = [...p.tools, 'layers'];
+    // «الطبقات» is there when there is something to order: a product that is one photo and nothing else has none (REVIEW point 18)
+    const onePhoto = p.tools.length === 1 && p.tools[0] === 'photo';
+    const want = onePhoto ? [...p.tools] : [...p.tools, 'layers'];
     await expect(page.locator('.shell')).toBeVisible();
     await expect.poll(() => page.locator('.tabs button').count(), { timeout: 15000 }).toBeGreaterThan(0);
     const have = await page.locator('.tabs button').evaluateAll((els) => els.map((e) => e.getAttribute('data-tab')));
@@ -1064,6 +1066,27 @@ test('P3-fix1 (point 8): the mug keeps «إيد المج» on both sides of the 
   await expect(page.locator('.board')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.board .side.start')).toHaveText('إيد المج');
   await expect(page.getByRole('button', { name: 'عاين المج' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1: point 18 — a photo and nothing else
+test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the picture sits in its own fixed place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const puz = seed('products.page.json').find((p) => p.key === 'puz');
+  const areas = [{ id: 'top', design_product_id: 'dp', side: 'top', name_ar: puz.areas[0].ar, name_en: puz.areas[0].en, w_mm: puz.areas[0].w, h_mm: puz.areas[0].h, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: puz.areas[0].first }];
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('puz'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^puz-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: puz.shape, print: puz.print, ink: puz.ink, tools: puz.tools, copy: puz.copy, multi: puz.multi, gate: puz.gate, pages: puz.pages, fields: puz.fields, letters: puz.letters };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.tabs [role=tab]')).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator('.tabs [data-tab=photo]')).toBeVisible();
+  await expect(page.locator('.tabs [data-tab=layers]'), 'no layers tab on a photo-only product').toHaveCount(0);
+  // the picture is in the template's own frame, not floating: the frame is where the seed put it
+  const frame = (mine[0].elements || []).find((e) => e.k === 'frame');
+  expect(frame, 'the jigsaw template has its picture place').toBeTruthy();
+  // the jigsaw's picture place is the whole print: one frame, the page's own millimetres, from the seed's own template
+  expect([frame.w, frame.h]).toEqual([puz.areas[0].w, puz.areas[0].h]);
   expect(errors).toEqual([]);
 });
 

@@ -804,18 +804,23 @@ test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة ت
   await page.goto(PAGE + '?product=16&lang=ar');
   // the bar is the product's own choices, named in the customer's language
   await expect(page.locator('.vars')).toBeVisible();
-  await expect(page.locator('.vars .row b')).toHaveText(['اللون', 'لمين؟', 'المقاس', 'الطباعة فين؟']);
-  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(6);
-  await page.locator('.vars button[data-opt="color"][data-value="#1C1B1A"]').click();
-  await page.locator('.vars button[data-opt="size"][data-value="L"]').click();
-  await expect.poll(() => optsOf(saves(calls).at(-1)?.doc), { timeout: 8000 }).toEqual({ color: '#1C1B1A', size: 'L' });
+  // the rows are the product's own fields, in its own order, each with the number of choices it offers
+  await expect(page.locator('.vars .row b')).toHaveText(tee.fields.map((f) => f.ar));
+  await expect(page.locator('.vars .row').first().locator('button')).toHaveCount(tee.fields[0].choices.length);
+  const colour = tee.fields.find((f) => f.key === 'color');
+  const size = tee.fields.find((f) => f.key === 'size' && (f.choices || []).length);
+  const pick = colour.choices[1].value;
+  await page.locator(`.vars button[data-opt="color"][data-value="${pick}"]`).click();
+  if (size) await page.locator(`.vars button[data-opt="size"][data-value="${size.choices[0].value}"]`).click();
+  const want = size ? { color: pick, size: size.choices[0].value } : { color: pick };
+  await expect.poll(() => optsOf(saves(calls).at(-1)?.doc), { timeout: 8000 }).toEqual(want);
   // «نسخة تانية»: a second variant in the same document, its own choices, and the first one still there with its work
   await page.locator('.vars > .btn').first().click();
   await expect.poll(() => saves(calls).at(-1)?.doc?.variants?.length, { timeout: 8000 }).toBe(2);
   const doc = () => saves(calls).at(-1).doc;
   expect(doc().v).toBe(3);
   expect(doc().variants.map((v) => v.id)).toEqual(['v1', 'v2']);
-  expect(doc().variants[1].opts, 'the new version starts from the same choices').toEqual({ color: '#1C1B1A', size: 'L' });
+  expect(doc().variants[1].opts, 'the new version starts from the same choices').toEqual(want);
   expect(doc().variants[1].areas.length, 'and with its own copy of the sheets').toBe(2);
   // the first version is still on the bar, and going back to it keeps its own design
   await expect(page.locator('.vchip')).toHaveCount(2);

@@ -250,7 +250,9 @@ test('a save that fails says so, and the cart waits for a save that works', asyn
   await page.getByRole('button', { name: /أضف للسلة/ }).click();
   await page.waitForURL(/ibtekr-design=/, { timeout: 20000 });
   const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
-  expect(last.slice(-2)).toEqual(['confirm', 'to_cart']);
+  // the picture of the design goes up between the confirmation and the cart, so the line can carry it (P7): the two that matter are
+  // still the confirmation and then the cart, in that order
+  expect(last.filter((a) => !a.startsWith('preview_')).slice(-2)).toEqual(['confirm', 'to_cart']);
   expect(errors).toEqual([]);
 });
 
@@ -575,7 +577,9 @@ test('item 4: a save that takes 2.5 s is waited for — the cart opens instead o
   // the page waits for the save that is out: it reaches the store, and nothing said the save had failed
   await page.waitForURL(/ibtekr-design=/, { timeout: 25000 });
   const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
-  expect(last.slice(-2)).toEqual(['confirm', 'to_cart']);
+  // the picture of the design goes up between the confirmation and the cart, so the line can carry it (P7): the two that matter are
+  // still the confirmation and then the cart, in that order
+  expect(last.filter((a) => !a.startsWith('preview_')).slice(-2)).toEqual(['confirm', 'to_cart']);
   expect(errors).toEqual([]);
 });
 

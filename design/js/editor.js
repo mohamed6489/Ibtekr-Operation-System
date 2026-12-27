@@ -4,6 +4,7 @@
 // «+» on an empty photo frame, and the resize and rotate handles it draws round whatever is selected.
 // The drawing is render.js and the document is doc.js; this file is only the screen.
 import { renderSvg, shapePath } from './render.js';
+import { paintPlan, rasterBlob } from './raster.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
 import { FIX_TEXT, NOTE_TEXT, fixNote, notesForSheet } from './notes.js';
@@ -244,7 +245,7 @@ const HUES = 'linear-gradient(to right,red,#ff0 16.6%,lime 33.3%,cyan 50%,blue 6
 
 /** Everything the screen needs, and nothing else: the words, the product's own configuration, the design, and how to save it. */
 export function mount(host, o) {
-  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest } = o;
+  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone } = o;
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
@@ -2147,6 +2148,27 @@ export function mount(host, o) {
     setKids(preview, el('div', { class: 'pvwrap' }, shot, side));
   }
 
+  // The design's own picture, for the cart line, the order and the email (P7). The page draws it with the same file the print file
+  // uses — raster.js — so what the customer sees in the cart is what will be printed, Arabic shaping and all. 600 pixels across the
+  // face: enough for a line in a cart and a picture in an email, small enough to upload on a phone. Best effort on purpose: a picture
+  // that failed to upload must not stop a sale, and the line still says its number and its variant without it.
+  async function uploadPicture() {
+    try {
+      const one = hist.doc;
+      const face = { w: one.w, h: one.h, shape: 'rect' };
+      const dpi = Math.max(96, Math.round(600 / (Number(face.w) / 25.4)));
+      const plan = paintPlan(one, face, { dpi, fonts, art: artOf, artBox, photos });
+      const { blob } = await rasterBlob(plan, new Map());
+      if (!blob || !(blob.size > 0) || blob.size > 2 * 1024 * 1024) return false;
+      const started = await previewStart({ bytes: blob.size });
+      if (!started.ok || !started.data || !started.data.url) return false;
+      const sent = await uploadFile(started.data.url, blob, { 'content-type': 'image/png', 'x-upsert': 'true' });
+      if (!sent || sent.ok === false) return false;
+      const done = await previewDone({ path: started.data.path });
+      return !!(done && done.ok);
+    } catch { return false; }
+  }
+
   async function goToCart(btn, price = null) {
     const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
     btn.setAttribute('aria-disabled', 'true'); btn.textContent = T('adding');
@@ -2158,6 +2180,8 @@ export function mount(host, o) {
       return;
     }
     const c = await confirmDesign({ version: state.version, notes: state.notes || [] });
+    // the picture goes up before the cart asks for its lines: the line carries it, so it has to be there first
+    if (c.ok) await uploadPicture();
     if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: c.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
     const r = await cart();
     if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }

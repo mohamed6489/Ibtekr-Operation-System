@@ -460,6 +460,36 @@ add_action(
 
 /* ------------------------------------------------------------------ في السلة والأوردر */
 
+// صورة التصميم مكان صورة المنتج في السلة (P7): العميل يشوف اللي هيوصله، مش صورة المنتج العامة. اللينك موقّع من السيرفر وبيخلص بعد
+// تلاتين يوم، فالسلة اللي قاعدة والإيميل اللي بيتقرا متأخر بيفضلوا شايفين الصورة.
+add_filter(
+	'woocommerce_cart_item_thumbnail',
+	function ( $image, $line, $key ) {
+		$src = isset( $line['ibtekr_design']['image'] ) ? (string) $line['ibtekr_design']['image'] : '';
+		if ( '' === $src || 0 !== strpos( $src, 'https://' ) ) {
+			return $image;
+		}
+		return '<img src="' . esc_url( $src ) . '" class="ibtekr-design-img" width="120" height="120" alt="'
+			. esc_attr( ibtekr_design_t( 'تصميمك', 'Your design' ) ) . '" />';
+	},
+	10,
+	3
+);
+// وفي الأوردر كمان: نفس الصورة، بنفس الشرط
+add_filter(
+	'woocommerce_order_item_thumbnail',
+	function ( $image, $item ) {
+		$src = (string) $item->get_meta( '_ibtekr_design_image' );
+		if ( '' === $src || 0 !== strpos( $src, 'https://' ) ) {
+			return $image;
+		}
+		return '<img src="' . esc_url( $src ) . '" class="ibtekr-design-img" width="120" height="120" alt="'
+			. esc_attr( ibtekr_design_t( 'تصميمك', 'Your design' ) ) . '" />';
+	},
+	10,
+	2
+);
+
 add_filter(
 	'woocommerce_get_item_data',
 	function ( $rows, $line ) {
@@ -490,6 +520,9 @@ add_action(
 			if ( ! empty( $line['ibtekr_design']['edit'] ) ) {
 				$item->update_meta_data( '_ibtekr_design_edit', (string) $line['ibtekr_design']['edit'] );
 			}
+			if ( ! empty( $line['ibtekr_design']['image'] ) ) {
+				$item->update_meta_data( '_ibtekr_design_image', (string) $line['ibtekr_design']['image'] );
+			}
 		}
 	},
 	10,
@@ -501,6 +534,11 @@ add_action(
 		$no = absint( $item->get_meta( IBTEKR_DESIGN_NO ) );
 		if ( $no ) {
 			$label = (string) $item->get_meta( '_ibtekr_design_label' );
+			$src = (string) $item->get_meta( '_ibtekr_design_image' );
+			if ( '' !== $src && 0 === strpos( $src, 'https://' ) ) {
+				echo '<p class="ibtekr-design-pic"><img src="' . esc_url( $src ) . '" width="120" height="120" alt="'
+					. esc_attr( ibtekr_design_t( 'تصميمك', 'Your design' ) ) . '" /></p>';
+			}
 			echo '<p class="ibtekr-design-no">' . esc_html( ibtekr_design_t( 'تصميمك', 'Your design' ) . ': D-' . $no . ( '' !== $label ? ' · ' . $label : '' ) ) . '</p>';
 		}
 	},

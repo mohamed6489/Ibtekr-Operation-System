@@ -94,6 +94,38 @@ test('the site the store says it is: the linked host, and nothing else', () => {
   assert.equal(siteOk({}, 'https://ibtekr.club'), false, 'no site linked: nobody is the site');
 });
 
+// P7: the design's own picture — the cart line, the order and the email show the design, not the product's stock photo
+test('P7: the design’s picture is drawn by the page, kept once per design, and rides with every line', () => {
+  const fn = readFileSync('supabase/functions/design/index.ts', 'utf8');
+  // one fixed path per design: an hour of editing leaves one file, not two hundred
+  assert.match(fn, /const path = `\$\{d\.id\}\/preview\.png`;/);
+  // and a finish that names another path is not this design's picture
+  assert.match(fn, /if \(path !== `\$\{d\.id\}\/preview\.png`\) return \[400, \{ error: 'preview' \}\];/);
+  // the bytes are looked at, not trusted: a PNG and nothing else, and never more than two megabytes
+  assert.match(fn, /const PREVIEW_MAX = 2 \* 1024 \* 1024;/);
+  assert.match(fn, /if \(!got \|\| got\.mime !== 'image\/png' \|\| blob\.size !== size\) return \[400, \{ error: 'preview' \}\];/);
+  // it takes no place among the customer's photos
+  assert.doesNotMatch(fn, /preview[^;]{0,200}photoCapOf/);
+  // every line of the cart carries its own design's picture, signed long enough for a cart that waits and an email read later
+  assert.match(fn, /image: await previewUrlOf\(db, row\)/);
+  assert.match(fn, /const PREVIEW_URL_SECONDS = 30 \* 86_400;/);
+  // a design with no picture yet is a line with no picture, not a broken one
+  assert.match(fn, /if \(!row\.preview_path\) return null;/);
+  // the column, in a migration that runs twice
+  const sql = readFileSync('supabase/migrations/0913_design_preview.sql', 'utf8');
+  assert.match(sql, /add column if not exists preview_path text/);
+  assert.match(sql, /drop constraint if exists designs_preview_path_check/);
+  assert.match(sql, /preview_path ~ '\^\[0-9a-f-\]\{36\}\/preview\\\.png\$'/);
+  // the store shows it where the product's own picture was, in the cart, the order and the email
+  const php = readFileSync('tools/wp-snippets/ibtekr-design.php', 'utf8');
+  assert.match(php, /'woocommerce_cart_item_thumbnail'/);
+  assert.match(php, /'woocommerce_order_item_thumbnail'/);
+  assert.match(php, /_ibtekr_design_image/);
+  assert.match(php, /class="ibtekr-design-pic"/);
+  // and a link that is not https is never put in a page
+  assert.match(php, /0 !== strpos\( \$src, 'https:\/\/' \)/);
+});
+
 // P5: a design made several times at once is several lines of the cart — the function splits it, the store adds one line per design
 test('P5: the cart takes one line per variant, one token, and a second press adds nothing twice', () => {
   const fn = readFileSync('supabase/functions/design/index.ts', 'utf8');

@@ -49,3 +49,8 @@ $$;
 revoke execute on function public.ar_review() from public, anon;
 grant execute on function public.ar_review() to authenticated, service_role;
 comment on function public.ar_review() is 'ملف المراجعة اللي الباتش بيكتبه كل أسبوع: { at, md, n, sure, unsure, added } — من غير تليفون ولا عنوان';
+
+-- review fix: the file is read through ar_review() only — the table's own read policy (settings.view, 0007) leaves its row out
+drop policy if exists sync_state_select on public.sync_state;
+create policy sync_state_select on public.sync_state for select to authenticated
+  using ((select public.has_perm('settings.view')) <> 'N' and key <> 'ar_review');

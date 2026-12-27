@@ -242,7 +242,8 @@ export function proposeOf(kase, items, dict) {
     if (text.length < LEARN.answerMin) why.push('short');
   }
   if (!top || top.n < 2) why.push('one_answer'); // the same words from the team to two different people
-  if (groups.size > 1) why.push('answers_differ');
+  // disagreement is read over every answer, the unknown person's too (review fix — an unknown answer never makes a case surer)
+  if (new Set(answers.map((a) => M.norm(str(a.text)).replace(/\s+/g, ' ').trim()).filter(Boolean)).size > 1) why.push('answers_differ');
   if (Number(k.seen) < 2) why.push('one_time');
   if (MONEY.test(str(k.question)) || (text && MONEY_IN.test(text))) why.push('money');
   if ((typeof M.upset === 'function' && M.upset(M.norm(str(k.question)))) || HURT.test(str(k.question))) why.push('complaint');

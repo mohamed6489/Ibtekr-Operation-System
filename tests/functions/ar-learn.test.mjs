@@ -244,3 +244,11 @@ test('review fixes: whatever the mask would hide is «specific», a bare domain 
   const r = reviewOf({ at: NOW, cases: [{ aud: 'team', question: 'سؤال سري للفريق', p: { text: '', why: ['no_answer'], keys: [] } }] });
   assert.doesNotMatch(r.text, /سؤال سري/); assert.match(r.text, /أسئلة الفريق \(1\)/);
 });
+
+test('review fixes: a different answer from an unknown conversation still says «answers differ»', () => {
+  const learned = [learnedRow('l1', 'الشحن بياخد كام يوم', 'c1', at(3)), learnedRow('l2', 'الشحن بياخد كام يوم', 'c2', at(2)), learnedRow('l3', 'الشحن بياخد كام يوم', 'c3', at(1))];
+  const a = 'الشحن بياخد من تلات لخمس أيام عمل لكل المحافظات';
+  const messages = [msg('c1', 'out', a, later(at(3))), msg('c2', 'out', a, later(at(2))), msg('c3', 'out', 'الشحن بياخد أسبوعين كاملين لأي محافظة', later(at(1)))];
+  const p = proposeOf(casesOf({ learned, messages, now: NOW, parties: { c1: 'c:A', c2: 'c:B' } })[0], [], null);
+  assert.ok(p.why.includes('answers_differ')); assert.equal(isSure(p), false);
+});

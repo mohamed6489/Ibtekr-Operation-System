@@ -74,10 +74,22 @@
     hr_requests_pending: ['hr', 'الموارد البشرية'], overtime_pending: ['hr', 'الموارد البشرية'],
     ads_suggestions: ['marketing', 'التسويق'], ads_spend_week: ['marketing', 'التسويق'], posts_failed: ['marketing', 'التسويق'],
     ship_open: ['orders', 'الأوردرات'], ship_waiting: ['orders', 'الأوردرات'], ship_out: ['orders', 'الأوردرات'], ship_stuck: ['orders', 'الأوردرات'],
+    makers_active: ['makers', 'المبتكرين'], hr_active: ['hr', 'الموارد البشرية'], // 26 Dec: two counts whose list is the page itself
   };
   const has = (key) => Object.prototype.hasOwnProperty.call(READ, key);
   const go = (key) => (GO[key] ? { hash: GO[key][0], label: GO[key][1] } : null);
   function rowsOf(key, src) { if (!has(key)) return null; const r = READ[key](src || {}); return r ? { title: r.title, headers: r.headers, rows: r.rows } : null; }
+  /** The makers with late lines, biggest first — the orders page's own `alerts().lateVendors`, which the chat already holds (no read). */
+  const lateVendorsOf = (src) => arr((src || {}).lateVendors).filter((v) => v && String(v.vendor || '').trim()).map((v) => ({ vendor: String(v.vendor).trim(), count: n0(v.count) })).sort((a, b) => b.count - a.count);
+  /** One maker's late count by the name said in the question (the exact name first, then the name said whole inside it) — null when he has none. */
+  function makerLate(name, src) {
+    const q = String(name == null ? '' : name).trim().toLowerCase(); if (!q) return null;
+    const all = lateVendorsOf(src); const norm = (x) => String(x).toLowerCase().replace(/\s+/g, ' ').trim();
+    return all.find((v) => norm(v.vendor) === norm(q)) || all.find((v) => norm(v.vendor).includes(norm(q))) || null;
+  }
+  /** The maker with the most late lines, and how many — null when none has one. */
+  const lateTop = (src) => lateVendorsOf(src)[0] || null;
+
 
   // ---- the browser: the member's own pages' rows (each adapter read under his rights — a page he cannot see holds nothing)
   function today() { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
@@ -274,5 +286,5 @@
     if (m && m.el) { m.el.classList.add('wide'); m.el.setAttribute('data-ag-det', key); }
     return true;
   }
-  return Object.freeze({ has, go, rowsOf, open, gather, gatherFor, _test: { READ, GO, FETCH } });
+  return Object.freeze({ has, go, rowsOf, open, gather, gatherFor, lateVendorsOf, makerLate, lateTop, _test: { READ, GO, FETCH } });
 });

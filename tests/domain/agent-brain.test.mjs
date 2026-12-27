@@ -34,13 +34,16 @@ test('a question about a number of its speciality: the number, the rule that hol
 });
 
 test('«إيه الأخبار؟»: the numbers the assistant watches; the general manager says where every assistant stands', () => {
-  const s = ask('stock', 'إيه الأخبار النهارده؟'); assert.equal(s.type, 'status'); assert.match(s.text, /^الأرقام اللي براقبها دلوقتي:\n⚠ أوردرات متأخرة: 1\n• أوردرات قابلة للتأخير: 0\n• شحنات مفتوحة للعملاء: 0\n• شحنات مستنية المندوب: 0\n• شحنات خرجت للتوصيل: 0\n• شحنات واقفة أو فيها مشكلة: 0\n• مرتجعات مستنية الفحص: 0\nآخر تحديث: 2:00 م$/);
+  const s = ask('stock', 'إيه الأخبار النهارده؟'); assert.equal(s.type, 'status'); assert.match(s.text, /^الأرقام اللي براقبها دلوقتي:\n⚠ أوردرات متأخرة: 1\n• أوردرات قابلة للتأخير: 0\n• شحنات مفتوحة للعملاء: 0\n• شحنات مستنية المندوب: 0\n• شحنات خرجت للتوصيل: 0\n• شحنات واقفة أو فيها مشكلة: 0\n• مرتجعات مستنية الفحص: 0\n• أوردرات مفتوحة مستنية تأكيد: 1\nآخر تحديث: 2:00 م$/);
   const m = ask('manager', 'ملخص الوضع'); assert.equal(m.type, 'status');
   assert.ok(m.text.includes('⚠ التشغيل الذكي: أوردرات متأخرة (1)')); assert.ok(m.text.includes('• خدمة العملاء الذكية: تمام')); assert.ok(m.text.includes('⚠ المحاسب الذكي: طلبات سحب مستنية الموافقة (1)'));
 });
 
 test('another assistant’s number is handed over: the general manager routes, and a specialist keeps to its lane; one the member does not see is not offered', () => {
-  const r = ask('manager', 'كام أوردر متأخر؟'); assert.deepEqual([r.type, r.agent, r.question], ['handoff', 'stock', 'كام أوردر متأخر؟']); assert.ok(r.text.includes('ده تخصص «التشغيل الذكي»'));
+  // the owner 26 Dec (the live test, cause 2): the general manager sees every desk, so it says the number itself and keeps the way to its
+  // owner under it — «كمّل مع…» — instead of routing the member away from a number it can see
+  const r = ask('manager', 'كام أوردر متأخر؟'); assert.deepEqual([r.type, r.key, r.next], ['metric', 'orders_late', 'stock']); assert.match(r.text, /^أوردرات متأخرة: 1\./);
+  const r0 = ask('cs', 'كام أوردر متأخر؟'); assert.deepEqual([r0.type, r0.agent, r0.question], ['handoff', 'stock', 'كام أوردر متأخر؟']); assert.ok(r0.text.includes('ده تخصص «التشغيل الذكي»'), 'a specialist still hands over what is not its own');
   assert.equal(ask('manager', 'فيه أوردرات مستنية تأكيد؟').type, 'metric', 'its own number is its own to say');
   assert.deepEqual([ask('cs', 'في طلبات سحب مستنية؟').type, ask('cs', 'في طلبات سحب مستنية؟').agent], ['handoff', 'accountant']);
   assert.equal(ask('cs', 'في طلبات سحب مستنية؟', ['cs', 'stock']), null, 'the accountant is not in this member’s team');
@@ -54,8 +57,69 @@ test('what is a model’s work or not a question is left alone: a why, writing, 
 
 test('a member is told only the numbers of the pages they read in full — seeing the assistant is not enough (0150, the security review)', () => {
   const f = agentFacts(mock, () => true, (perm) => perm === 'orders.view', at);
-  assert.deepEqual(f.agents.stock.metrics.map((m) => m.key), ['orders_late', 'orders_risk', 'ship_open', 'ship_waiting', 'ship_out', 'ship_stuck'], 'the warehouse numbers need the warehouse page; the shipments are the orders page\'s');
+  assert.deepEqual(f.agents.stock.metrics.map((m) => m.key), ['orders_late', 'orders_risk', 'ship_open', 'ship_waiting', 'ship_out', 'ship_stuck', 'orders_unconfirmed'], 'the warehouse numbers need the warehouse page; the unconfirmed orders and the shipments are the orders page\'s');
   assert.deepEqual(f.agents.manager.metrics.map((m) => m.key), ['orders_unconfirmed'], 'the requests\' counts need the requests page in full');
   assert.deepEqual(f.agents.accountant.metrics, []); assert.ok(f.agents.stock.metrics.every((m) => !('perm' in m)), 'the permission key stays on the server');
   assert.equal(A.answer('accountant', 'كام طلب سحب مستني؟', { facts: f, norm: B.norm, thinks: B.thinks, when: '2:00 م' }), null, 'no number to answer from: the system leaves it');
+});
+
+test('a number two desks both watch is said by whichever is asked (the live test, cause 2): the warehouse answers the withdrawals with no «كمّل مع»', () => {
+  const f = facts(); const w = f.agents.accountant.metrics.find((m) => m.key === 'withdraw_pending');
+  f.agents.stock.metrics = f.agents.stock.metrics.concat([{ ...w }]); // the same number on the warehouse's desk too
+  const r = A.answer('stock', 'في طلبات سحب مستنية؟', { facts: f, norm: B.norm, thinks: B.thinks, when: '2:00 م' });
+  assert.deepEqual([r.type, r.key, r.next], ['metric', 'withdraw_pending', undefined]);
+  assert.match(r.text, /^طلبات سحب مستنية الموافقة: 1\.\n/, 'its own list answers it first: nothing to hand over');
+});
+
+test('a number two desks share is handed to the desk that owns it (e2e agent-system — the developer asks about the withdrawals)', () => {
+  const f = facts(); const w = f.agents.accountant.metrics.find((m) => m.key === 'withdraw_pending'); assert.equal(w.shared, undefined, 'the owner\'s copy is not marked');
+  // the makers' desk is before the accountant in the facts, and says the same number as a shared one
+  const agents = {}; for (const [id, v] of Object.entries(f.agents)) { if (id === 'accountant') agents.makers = { name: 'خدمة المبتكرين الذكية', metrics: [{ ...w, shared: true }] }; agents[id] = v; }
+  const r = A.answer('dev', 'في طلبات سحب مستنية؟', { facts: { ...f, agents: { ...agents, dev: agents.dev || { name: 'المبرمج الذكي', metrics: [] } } }, norm: B.norm, thinks: B.thinks });
+  assert.deepEqual([r.type, r.agent], ['handoff', 'accountant']);
+});
+
+test('«كام» is a question about a number, never an action (the live test, cause 5): «كام عميل جديد» must not open «إضافة عميل»', () => {
+  for (const q of ['كام عميل جديد الشهر ده؟', 'كام قطعة في المخزن', 'عدد المبتكرين', 'قد إيه أوردر متأخر', 'how many late orders'])
+    assert.equal(A.isCount(q, B.norm), true, q);
+  for (const q of ['ضيف عميل جديد', 'اعمل تقرير الشهر', 'غيّر حالة أوردر 184458', 'امسح مبتكر', 'سجّل مصروف 750 كهربا', 'إيه الأخبار؟', ''])
+    assert.equal(A.isCount(q, B.norm), false, q);
+});
+
+test('a question about what a word means is not turned into a count (the live test, question 10): «إيه الفرق بين قابل للتأخير ومتأخر؟»', () => {
+  for (const q of ['إيه الفرق بين قابل للتأخير ومتأخر؟', 'يعني إيه قابل للتأخير؟', 'اشرحلي الأوردرات المتأخرة', 'what is a late order?'])
+    assert.equal(ask('manager', q), null, q);
+  assert.equal(ask('stock', 'إيه الفرق بين قابل للتأخير ومتأخر؟'), null, 'the specialist does not count it either');
+});
+
+// the live test 26 Dec, causes 3 and 4: the period a question names and the money it asks for — the page reads that number on demand
+test('periodOf / moneyAsk: the period the question names, and the money it asks for (nothing is read here)', () => {
+  const T = '2026-12-26';
+  assert.deepEqual(A.periodOf('مبيعات الشهر ده كام؟', B.norm, T), { from: '2026-12-01', to: T, label: 'الشهر ده' });
+  assert.deepEqual(A.periodOf('صرف الإعلانات امبارح كام؟', B.norm, T), { from: '2026-12-25', to: '2026-12-25', label: 'امبارح' });
+  assert.deepEqual(A.periodOf('مصروفات الشهر اللي فات', B.norm, T), { from: '2026-11-01', to: '2026-11-30', label: 'الشهر اللي فات' });
+  assert.deepEqual(A.periodOf('كام أوردر جه آخر ٧ أيام؟', B.norm, T), { from: '2026-12-20', to: T, label: 'آخر 7 يوم' });
+  assert.equal(A.periodOf('كام أوردر متأخر؟', B.norm, T), null, 'no period said: the tick\'s own number answers');
+  assert.equal(A.periodOf('مبيعات الشهر ده', B.norm, ''), null, 'no today to count from');
+  assert.equal(A.moneyAsk('مبيعات الشهر ده كام؟', B.norm), 'sales');
+  assert.equal(A.moneyAsk('مصروفات الشهر ده كام؟', B.norm), 'expenses');
+  assert.equal(A.moneyAsk('صافي الشهر ده كام؟', B.norm), 'net');
+  assert.equal(A.moneyAsk('صرف الإعلانات امبارح كام؟', B.norm), 'ads_spend');
+  assert.equal(A.moneyAsk('حصة إبتكر من المبيعات كام؟', B.norm), 'share', 'the share wins over the sales it is taken from');
+  assert.equal(A.moneyAsk('مصروفات الإعلانات الشهر ده كام؟', B.norm), 'ads_spend', 'the ads\' own spend, not every expense');
+  assert.equal(A.moneyAsk('كام أوردر اتلغى الشهر ده؟', B.norm), 'orders_cancelled', 'a count a period changes, not money');
+  assert.equal(A.moneyAsk('كام أوردر متأخر؟', B.norm), '', 'not money');
+  assert.equal(A.moneyAsk('صرف المبتكرين الشهر ده', B.norm), '', 'a payout is not the ads\' spend');
+});
+
+// the live test 26 Dec, questions المدير 6 · التشغيل 7 · المبتكرين 4: a named maker or «who» — answered from the orders page's late list
+test('lateMakerAsk: the maker said in the question, or «who» — and nothing when the question is not about being late', () => {
+  const names = ['Art Craft', 'Alaa Anas', 'نور'];
+  assert.deepEqual(A.lateMakerAsk('الأوردرات المتأخرة عند Art Craft كام؟', B.norm, names), { name: 'Art Craft' });
+  assert.deepEqual(A.lateMakerAsk('المتأخرة عند art craft', B.norm, names), { name: 'Art Craft' }, 'the name is read whatever its case');
+  assert.deepEqual(A.lateMakerAsk('مين المبتكرين اللي عندهم تأخير؟', B.norm, names), { list: true });
+  assert.deepEqual(A.lateMakerAsk('مين أكتر مبتكر عنده أوردرات متأخرة؟', B.norm, names), { list: true });
+  assert.equal(A.lateMakerAsk('كام أوردر متأخر؟', B.norm, names), null, 'no maker and no «who»: the company-wide number');
+  assert.equal(A.lateMakerAsk('رصيد Art Craft كام؟', B.norm, names), null, 'a balance is not a delay');
+  assert.equal(A.lateMakerAsk('الأوردرات المتأخرة عند سامي', B.norm, names), null, 'a maker the late list does not hold is not guessed at — the question goes on');
 });

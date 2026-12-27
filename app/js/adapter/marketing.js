@@ -1476,6 +1476,18 @@
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try { const { data: d, error } = await cl.rpc('ai_agent_facts', {}); if (error || !d || typeof d !== 'object' || !d.agents) return { ok: false, reason: 'unavailable' }; return { ok: true, data: d }; } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // the money and the period-filtered numbers an assistant is asked for (0312 — the live test 26 Dec, causes 3 and 4): one call, and only
+  // when the question carries a period or asks for money. The tick counts nothing new; the member's own client asks, so his rights decide.
+  async function agentNumber(o) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const x = o && typeof o === 'object' ? o : {};
+    if (!/^[a-z_]{3,20}$/.test(String(x.metric || ''))) return { ok: false, reason: 'invalid' };
+    try {
+      const { data, error } = await cl.rpc('ai_agent_number', { p_metric: x.metric, p_from: x.from || null, p_to: x.to || null, p_vendor: x.vendor || null });
+      if (error) return { ok: false, reason: 'unavailable' };
+      return { ok: true, value: Number(data) || 0 };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   async function agentLocal(agent, chatId, question, answer) {
     if (!AGENT_RE.test(String(agent || ''))) return { ok: false, reason: 'invalid', field: 'agent', message: MESSAGES.invalid };
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
@@ -1959,7 +1971,7 @@
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
-    agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
+    agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
     trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, priceScan, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,

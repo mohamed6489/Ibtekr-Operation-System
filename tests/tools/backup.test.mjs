@@ -10,6 +10,9 @@ import { join } from 'node:path';
 import { EXCLUDE, KEEP, MUST, cairoDay, countsSql, dbMasks, dbUrl, kindOf, maskLines, prune, rowsOf, tagOf, verdict } from '../../tools/backup/plan.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
+// the two that read the repository's own history (which commit of the script ran, and copies out of the private repo) need a checkout:
+// a product archive has no .git, and there they are not applicable rather than broken
+const GIT = existsSync(join(ROOT, '.git'));
 const SCRIPT = readFileSync(join(ROOT, 'tools/backup/backup.sh'), 'utf8');
 
 test('the day is Cairo\'s, the 1st is monthly, a Friday weekly, anything else daily', () => {
@@ -165,7 +168,7 @@ test('the workflow the private repository runs: its own copy of the script only,
   for (const name of ['SUPABASE_DB_URL', 'BACKUP_PASSPHRASE']) assert.ok(readme.includes('`' + name + '`'));
 });
 
-test('sync: the private repository gets byte-for-byte copies, where the workflow looks for them, and a note of their source', { skip: !['bash', 'jq', 'git', 'sha256sum'].every((b) => spawnSync('bash', ['-c', 'command -v ' + b]).status === 0) && 'needs bash, jq and git' }, () => {
+test('sync: the private repository gets byte-for-byte copies, where the workflow looks for them, and a note of their source', { skip: !GIT ? 'needs the repository’s history: this is an archive, not a checkout' : !['bash', 'jq', 'git', 'sha256sum'].every((b) => spawnSync('bash', ['-c', 'command -v ' + b]).status === 0) && 'needs bash, jq and git' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'ib-backup-sync-'));
   try {
     assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0);
@@ -230,7 +233,7 @@ function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url
   return { r, dir, gh: read('gh'), beat: read('beat'), asked: read('asked'), exclude: read('exclude'), links: read('links').split('\n').filter(Boolean), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('a run: the dump is checked, packed, encrypted, opened back, uploaded, the old releases go and the beat is written', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+test('a run: the dump is checked, packed, encrypted, opened back, uploaded, the old releases go and the beat is written', { skip: !GIT ? 'needs the repository’s history: this is an archive, not a checkout' : !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
   const today = cairoDay(); const old = Array.from({ length: 16 }, (_, i) => 'daily-2026-01-' + String(i + 1).padStart(2, '0'));
   const x = run({ tags: old });
   try {

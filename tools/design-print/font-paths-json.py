@@ -28,9 +28,9 @@ def load():
     return mod
 
 
-# the letters, and the presentation forms where the font carries them: lam + alef is one of those (U+FEFB / U+FEFA), and a font
-# with them in its cmap needs nothing else for the joined letter
-ARABIC = list(range(0x0620, 0x06FF)) + list(range(0xFE70, 0xFEFF))
+# the letters the page can print, and the eight presentation forms lam + alef is made of. The rest of the presentation forms block is
+# a second copy of the same letters — including it doubled Cairo's data to 1.2 MB for a phone to download, so it is not here.
+ARABIC = list(range(0x0620, 0x06FF)) + list(range(0xFEF5, 0xFEFD))
 FORMS = ('isolated', 'final', 'initial', 'medial')
 TAG = {'isolated': 'isol', 'final': 'fina', 'initial': 'init', 'medial': 'medi'}
 ALEFS = {0x0622: '0622', 0x0623: '0623', 0x0625: '0625', 0x0627: '0627'}
@@ -65,7 +65,9 @@ def main():
     def path_of(name):
         if name not in gs:
             return None
-        pen = SVGPathPen(gs)
+        # the font's own units are whole numbers: printing them without decimals is the same outline in a fraction of the bytes, and
+        # the page composes at whatever size it needs anyway
+        pen = SVGPathPen(gs, ntos=lambda v: str(int(round(v))))
         gs[name].draw(TransformPen(pen, Transform(1, 0, 0, -1, 0, 0)))
         d = pen.getCommands()
         if not d:

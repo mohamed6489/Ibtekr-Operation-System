@@ -150,7 +150,7 @@ const COLUMNS: Record<string, string[]> = {
   product_stock: ['sku', 'maker_ready', 'site_sync', 'when_out', 'product_id', 'variation_id', 'sync_since', 'site_before', 'pushed', 'pushed_at', 'push_error', 'tried_at', 'updated_at', 'updated_by'],
   portal_requests: ['id', 'vendor_id', 'kind', 'details', 'summary', 'status', 'reply', 'created_at', 'decided_at', 'decided_by', 'cancelled_at'], // 0287
   // 0034 / 0035 (phase 6.2): the customer-service tables the Meta channel writes
-  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
+  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'bday', 'bday_asked_at'],
   cs_contacts: ['id', 'customer_id', 'platform', 'external_id', 'handle', 'created_at'],
   cs_conversations: ['id', 'seg', 'platform', 'channel', 'customer_id', 'vendor_id', 'member_id', 'handle', 'external_id', 'status', 'assignee', 'outcome', 'tags', 'last_in_at', 'last_out_at', 'waiting_since', 'unread', 'snoozed_until', 'closed_at', 'closed_by', 'created_by', 'created_at', 'updated_at'],
   cs_messages: ['id', 'conversation_id', 'kind', 'text', 'author', 'external_id', 'delivery', 'meta', 'created_at', 'claimed_at', 'revoke_state', 'revoke_at'], // revoke_* and the kind «gone»: 0272

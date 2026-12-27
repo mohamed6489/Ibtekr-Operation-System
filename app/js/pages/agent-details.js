@@ -285,5 +285,18 @@
     if (m && m.el) { m.el.classList.add('wide'); m.el.setAttribute('data-ag-det', key); }
     return true;
   }
-  return Object.freeze({ has, go, rowsOf, open, gather, gatherFor, lateVendorsOf, makerLate, lateTop, _test: { READ, GO, FETCH } });
+  /** One order by its number, from the rows the chat already holds (the live test 26 Dec, المدير 5 — «أوردر 184458 حالته إيه؟»): the
+   *  orders page's own row, never a read and never the model. */
+  function orderOf(s, id) {
+    const k = String(id == null ? '' : id).trim(); if (!k) return null;
+    return arr(s && s.orders).find((o) => String(o.id) === k) || null;
+  }
+  /** One order's shipment, from the «التتبع» rows the chat holds (التشغيل 5 — «أوردر 184458 اتشحن ولا لأ؟»); null = no shipment row. */
+  function shipOf(s, id) {
+    const k = String(id == null ? '' : id).trim(); if (!k) return null;
+    const L = arr(s && s.ships).filter((r) => String(r.order) === k);
+    if (!L.length) return null;
+    return L.find((r) => !r.done) || L[0]; // the open one first, else the last that ended
+  }
+  return Object.freeze({ has, go, rowsOf, open, gather, gatherFor, lateVendorsOf, makerLate, lateTop, orderOf, shipOf, _test: { READ, GO, FETCH } });
 });

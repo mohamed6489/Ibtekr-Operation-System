@@ -118,7 +118,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // who: a member by his profile (his role and level), else a stranger on a team's number; a customer by his row (his «no» to automatic messages)
   let member: Json | null = null; let customer: Json | null = null; let vendor: Json | null = null;
   if (aud === 'team' && conv.member_id) member = (await db.from('profiles').select('id, name, role_id, level, manager_id, status').eq('id', conv.member_id).maybeSingle()).data ?? null;
-  if (aud === 'customers' && conv.customer_id) customer = (await db.from('cs_customers').select('id, name, auto_consent, blocked_at, merged_into').eq('id', conv.customer_id).maybeSingle()).data ?? null;
+  if (aud === 'customers' && conv.customer_id) customer = (await db.from('cs_customers').select('id, name, auto_consent, blocked_at, merged_into, bday, bday_asked_at').eq('id', conv.customer_id).maybeSingle()).data ?? null;
   if (aud === 'makers' && conv.vendor_id) vendor = (await db.from('vendors').select('id, name').eq('id', conv.vendor_id).maybeSingle()).data ?? null;
   // phase 7 (the security review — decision 43): the person is the thread's number now, read again on every message — exactly one
   // member / maker on it, and the one on the thread. A number two makers share, a phone moved to someone else since, or a customer's
@@ -156,7 +156,8 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const en = (globalThis as any).IBArMatch.isEn(said);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: said, parts, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: said, parts, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS,
+      cust: aud === 'customers' ? { bday: String(customer?.bday ?? ''), asked: !!customer?.bday_asked_at } : null });
   }
   const pick = d.learn && d.learn.how === 'pick' && d.learn.item ? { message: String(d.learn.message ?? ''), item: String(d.learn.item) } : null;
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
@@ -337,6 +338,16 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (r.status === 'queued') result = 'queued';
   }
   if (hold) return await log(d.what, 'held', 'cap', itemId, { ...meta, due: hold, msgs });
+  // the birth date he gave, and the fact that he was asked (Safwat 27 Dec — 0317): on his profile, never in the conversation's flags
+  if (aud === 'customers' && conv.customer_id && isObj(d.cust) && result !== 'failed') {
+    const c2 = d.cust as Json; const patch: Json = {};
+    if (typeof c2.bday === 'string' && /^\d{2}-\d{2}$/.test(c2.bday)) patch.bday = c2.bday;
+    if (c2.asked === true && !(isObj(customer) && customer.bday_asked_at)) patch.bday_asked_at = now;
+    if (Object.keys(patch).length) {
+      const { error } = await db.from('cs_customers').update(patch).eq('id', conv.customer_id);
+      if (error) console.error('ar bday: ' + (error.code ?? ''));
+    }
+  }
   return await log(d.what, result, fail ?? d.code ?? null, itemId, meta);
 }
 // the order a request is about (the one its own text named), before the person's words — «أوردر #183870»

@@ -70,3 +70,15 @@ test('seller-voice: a line needs a file when it has none, when the words changed
   assert.equal(V.needsVoice(null, 'ar', '', AR), false, 'an empty line has nothing to say');
   assert.equal(V.needsVoice(null, 'ar', '   ', AR), false);
 });
+
+test('seller-voice: the state a line is shown in — a file, none, or one whose words moved on', () => {
+  const text = 'قطعة بامبو مصنوعة بالإيد';
+  const h = V.textHash('ar', text, AR);
+  assert.equal(V.stateOf(null, 'ar', text, AR), 'none', 'no row: no file');
+  assert.equal(V.stateOf({ text_hash: h, voice: AR }, 'ar', text, AR), 'ok');
+  assert.equal(V.stateOf({ text_hash: h, voice: AR }, 'ar', text + ' بحب', AR), 'stale', 'the words were written again: the file says the old ones');
+  assert.equal(V.stateOf({ text_hash: h, voice: AR }, 'ar', text, 'ar-EG-ShakirNeural'), 'stale', 'another voice');
+  assert.equal(V.stateOf({ text_hash: h, voice: AR }, 'ar', '', AR), 'none', 'an empty line has no file and nothing to say');
+  assert.equal(V.stateOf({ voice: AR }, 'ar', text, AR), 'stale', 'a row with no fingerprint is not the file of these words');
+  assert.equal(V.stateOf({ text_hash: h, voice: AR }, 'ar', text + '  ', AR), 'ok', 'spacing is not a change');
+});

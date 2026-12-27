@@ -1198,6 +1198,7 @@
     ['from', 'to', 'outside', 'outsideText', 'notifyOn', 'payMethods'].forEach((k) => { if (typeof x[k] === 'string') ST[k] = x[k]; });
     ['timeout', 'gapMin', 'gapMax', 'silenceH', 'maxChain'].forEach((k) => { if (x[k] != null && x[k] !== '') ST[k] = String(x[k]); });
     ['apprDefault', 'voice', 'image', 'lang'].forEach((k) => { if (typeof x[k] === 'boolean') ST[k] = x[k]; });
+    ST.bdayAsk = x.bdayAsk === true;
     if (Array.isArray(x.handoff)) ST.handoff = x.handoff.filter((w) => typeof w === 'string' && w.trim());
     if (Array.isArray(x.dict)) ST.dict = x.dict.filter(Array.isArray).map((r) => [String(r[0] || ''), String(r[1] || ''), String(r[2] || '')]);
     const u = x.unk; if (u && typeof u === 'object') {
@@ -2773,6 +2774,10 @@
       if (v) { liveAsk(A, now.concat(a), [a]); return; }
       const next = now.filter((x) => x !== a); liveWrite(A, next, next.length ? null : now, next.length ? 'الرد الآلي اتقفل لـ«' + TO[a] + '»' : 'الرد الآلي اتقفل');
     };
+    const bdaySet = (v) => { const A = liveAdmin(); if (!A) return;
+      const go = () => write(A.saveSettings({ bdayAsk: !!v }), () => { ST.bdayAsk = !!v; K.toast(v ? 'سؤال تاريخ الميلاد اشتغل' : 'سؤال تاريخ الميلاد اتقفل', v ? 'success' : undefined); RS(); });
+      if (!v) { go(); return; }
+      K.confirm({ title: 'تشغيل سؤال تاريخ الميلاد', text: 'من دلوقتي أول رد آلي لأي عميل جديد هيكون في آخره سطر بيسأله عن تاريخ ميلاده (مرة واحدة بس، ويقدر يتجاهله). تقدر تقفله في أي وقت من نفس المفتاح.', okLabel: 'شغّل', onOk: go }); RS(); };
     const LIVE_WHERE = { customers: 'أرقام العملاء وماسنجر وإنستجرام', makers: 'أرقام المبتكرين', team: 'أرقام الفريق' };
     // the lines the reply goes out on (Safwat 22 Dec — «اختار الخطوط اللي يحصل منها الرد … مع امكانية اني اختار اكتر من خط»): under each
     // kind's switch its own numbers and channels, each with its own switch (`chans.<id>.on` — the draft the page's «حفظ» writes). The kind's
@@ -2805,6 +2810,8 @@
               h('div', { class: 'ars-live-chans', 'data-ars-live-chans': a }, chs.length ? [chanGroup('أرقام واتساب', chs.filter(isWaCh), a, adm), chanGroup('قنوات الصفحة', chs.filter((c) => !isWaCh(c)), a, adm)].filter(Boolean)
                 : h('p', { class: 't-small help ar-p' }, 'مفيش خطوط للنوع ده لسه — ضيف رقم من «الربط بالمنصات»'),
                 a === 'team' && chs.length ? h('p', { class: 't-small help ar-p' }, 'المساعدين والموافقات بتوصل على أرقام الفريق في كل الأحوال — المفاتيح دي للرد الآلي بس.') : null)); })),
+        // the birth date question (Safwat 27 Dec — 0317): a new message to the customers, off till the admin turns it on; written at once
+        K.Switch({ id: 'ars-bday', label: 'سؤال تاريخ الميلاد', help: 'سطر واحد اختياري في آخر أول رد للعميل — مرة واحدة في عمره — بيسأله عن يوم وشهر ميلاده، واللي يبعته بيتسجل في ملفه. التشغيل والقفل على طول من غير «حفظ».', checked: ST.bdayAsk === true, disabled: !adm, onChange: bdaySet }),
         h('p', { class: 't-small help ar-p', 'data-ars-chans-note': '' }, 'مفاتيح الأنواع بتتحفظ على طول، والخطوط بتتحفظ لما تدوس «حفظ» فوق. والرقم بيرد لما شغله يسمح (من «الربط بالمنصات») والمفتاح هنا يبقى شغّال.')]; };
     // «حفظ»: the settings row and the items that followed a default changed on this page (the approval's timeout / channels / after)
     let savingST = false;

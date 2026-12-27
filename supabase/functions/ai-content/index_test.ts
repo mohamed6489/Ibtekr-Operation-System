@@ -1320,3 +1320,10 @@ Deno.test('gotData (security review 26 Dec): a maker not found, a failed or refu
   assert(gotData({ period: { from: 'a', to: 'b' }, orders: { open: 3 }, sales: { forbidden: true } }));
   assert(gotData({ total: 2, rows: [] }));
 });
+
+Deno.test('seller_line: a known action (the admin reaches it), facts required, a price in the answer never passes', async () => {
+  const { deps } = setup({ memberRpc: { imagine_can_edit: () => true }, replies: [msg({ line: 'ترابيزة خشب زان بلون طبيعي' }), msg({ line: 'ب 1200 جنيه بس' })] });
+  assertEquals((await call(deps, { action: 'seller_line', lang: 'ar', name: 'ترابيزة' })).body, { error: 'bad_request', field: 'facts' });
+  assertEquals((await call(deps, { action: 'seller_line', lang: 'ar', name: 'ترابيزة', facts: { material: 'زان' } })).body.line, 'ترابيزة خشب زان بلون طبيعي');
+  assertEquals((await call(deps, { action: 'seller_line', lang: 'ar', name: 'ترابيزة', facts: { material: 'زان' } })).body.line, '');
+});

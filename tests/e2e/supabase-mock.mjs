@@ -2557,7 +2557,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
       const add = isAdmin(u) || hasPerm(u, 'products.add') === 'F'; const edit = isAdmin(u) || hasPerm(u, 'products.edit') === 'F';
-      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_tool', 'bridge_tool_last', 'bridge_tool_fetch'].includes(action)) return json(400, { error: 'unknown_action' });
       if (action.startsWith('bridge_')) {
         // decision 11: the system as the Magnific site's MCP client — the mock keeps the account's state in mock.magnific and answers
         // like the server: status (the tool's members; the admin sees the account), link (the admin → an https sign-in url with a state),
@@ -2575,6 +2575,20 @@ export async function installSupabaseMock(page, opts = {}) {
         if (action === 'bridge_link') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.configured) return json(503, { error: 'not_configured', configured: false }); const state = 'st' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now() }); return json(200, { result: 'ok', url: 'https://auth.mock/realms/mcp/auth?client_id=client-1&state=' + state + '&code_challenge=c&redirect_uri=' + encodeURIComponent('https://operation-system.ibtekr.club/magnific-callback.html') }); }
         if (action === 'bridge_callback') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); const st = mock.oauthStates.find((x) => x.state === b.state); if (!/^[A-Za-z0-9._~-]{8,2048}$/.test(String(b.code || ''))) return json(400, { error: 'bad_request', field: 'code' }); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true; if (String(b.code).startsWith('bad')) return json(400, { error: 'refused', status: 400, detail: 'invalid_grant' }); M.linked = true; M.account = M.account || 'owner@ibtekr.club'; return json(200, { result: 'ok', linked: true, account: M.account }); }
         if (action === 'bridge_unlink') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); M.linked = false; M.account = null; return json(200, { result: 'ok', linked: false }); }
+        // 27 Dec (products-fixes decision 4): the images tool's flow — bridge_tool keeps the member's last flow (M.tool[uid]), bridge_tool_fetch
+        // answers M.toolResults (how many new images; none = not run yet) once
+        if (action.startsWith('bridge_tool')) {
+          if (!add && !edit) return json(401, { error: 'unauthorized' }); M.tool = M.tool || {}; const last = M.tool[u.id] || null;
+          if (action === 'bridge_tool_last') return json(200, { result: 'ok', flow: last });
+          if (!M.linked) return json(503, { error: 'not_linked' });
+          if (action === 'bridge_tool') { const w = b.shots || {}; const n = (w.category ? mock.shotPrompts.filter((x) => x.category === w.category).length : 0) + (w.sizes && w.sizes.length ? 1 : 0) + (w.shape ? 1 : 0) + (w.prompt ? 1 : 0) + (w.edit ? 1 : 0); if (!n) return json(400, { error: 'bad_request', field: 'shots' });
+            const p = mock.products.find((x) => x.id === b.product_id); const [sw, sh] = String(b.size || '700x800').split('x').map(Number);
+            M.tool[u.id] = { url: 'https://www.magnific.com/app/spaces/tool', label: p ? p.name : 'صورة', product_id: b.product_id || null, size: { w: b.width || sw, h: b.height || sh }, shots: n, made_at: new Date().toISOString() };
+            return json(200, { result: 'ok', ...M.tool[u.id], images: n * (b.count || 1) }); }
+          if (!last) return json(409, { error: 'no_flow' });
+          const paths = Array.from({ length: M.toolResults || 0 }, (_, i) => u.id + '/mgtool-' + (++mock.imgSeq) + '-' + (i + 1) + '.png'); M.toolResults = 0; paths.forEach((k) => mock.imgObjects.set(k, { type: 'image/png', size: PNG_1PX.length, by: 'import' }));
+          return json(200, { result: 'ok', bucket: 'ai-images', found: paths.length, paths, failed: 0, left: 0, product_id: last.product_id, label: last.label, size: last.size });
+        }
         if (action === 'bridge_prompts_sync') {
           // decision 12: the owner's template read → shot_prompts (the mock adds one category and refreshes the chair's first prompt)
           if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });
@@ -3596,9 +3610,12 @@ export async function installSupabaseMock(page, opts = {}) {
           return json(200, { action, result: 'ok', counts: { saved: ar ? 2 : 1, variations: (b.variations || []).length, variations_failed: 0 }, ...('brands' in (b.fields || {}) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
         }
         if (action === 'products_batch') {
-          const ids = (b.update || []).map((x) => Number(x.id));
-          for (const it of b.update || []) { const [p] = withAr(it.id); if (p) { const { id: _i, ...rest } = it; apply(p, rest); } }
-          return json(200, { action, result: 'ok', counts: { updated: ids.length, failed: 0, translations: 0 }, failed_ids: [], ...((b.update || []).some((x) => 'brands' in x) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
+          // 27 Dec: the shared fields go to the Arabic copy too; mock.batchLeft / mock.arLeft = the ids the site leaves (the English / the
+          // Arabic copy) — once, then a second try takes them
+          const ids = (b.update || []).map((x) => Number(x.id)); const take = (k) => { const hit = ids.filter((i) => (mock[k] || []).includes(i)); mock[k] = (mock[k] || []).filter((i) => !hit.includes(i)); return hit; };
+          const left = take('batchLeft'); const arLeft = take('arLeft'); const SH = ['status', 'regular_price', 'sale_price', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders', 'low_stock_amount'];
+          for (const it of b.update || []) { if (left.includes(Number(it.id))) continue; const [p, ar] = withAr(it.id); if (p) { const { id: _i, ...rest } = it; apply(p, rest); if (ar && !arLeft.includes(Number(it.id))) apply(ar, Object.fromEntries(Object.entries(rest).filter(([k]) => SH.includes(k)))); } }
+          return json(200, { action, result: 'ok', counts: { updated: ids.length - left.length, failed: left.length, translations: 0 }, failed_ids: left, ar_failed_ids: arLeft, ...((b.update || []).some((x) => 'brands' in x) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
         }
         for (const id of b.ids || []) { const [p, ar] = withAr(id); for (const x of [p, ar].filter(Boolean)) { x.status = action === 'products_trash' ? 'trash' : 'draft'; x.trashed_at = action === 'products_trash' ? new Date().toISOString() : null; } }
         return json(200, { action, result: 'ok', counts: { done: (b.ids || []).length, failed: 0 }, failed_ids: [] });

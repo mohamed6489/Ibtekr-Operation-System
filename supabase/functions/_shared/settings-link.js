@@ -147,7 +147,10 @@ export function probesOf(name, link, ctx) {
         return { account: safeText(b.models.length + ' موديل · ' + (veo.length ? 'Veo على المفتاح: ' + veo.map(veoName).join(' · ') : 'مفيش Veo على المفتاح ده')), models: veo };
       } }];
     case 'elevenlabs': return [{ id: 'user', method: 'GET', url: 'https://api.elevenlabs.io/v1/user/subscription', headers: { 'xi-api-key': L.key }, ok: acct((b) => [b?.tier, b?.character_limit != null ? b.character_limit + ' حرف' : ''].filter(Boolean).join(' · ')) }];
-    case 'magnific_api': return [{ id: 'tasks', method: 'GET', url: 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro', headers: { 'x-magnific-api-key': L.key }, ok: acct(() => 'ok') }];
+    case 'magnific_api': return [{ id: 'tasks', method: 'GET', url: 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro', headers: { 'x-magnific-api-key': L.key },
+      // Safwat 27 Dec («اختبار ربط ب magnific بيفشل»): Magnific checks the key first (a wrong one = 401) and answers 404 when the key has
+      // no tasks on the list — so 404 is a working key; 402 = working with its credits spent
+      ok: (status) => (status === 402 ? { account: MG_LOW } : (status >= 200 && status < 300) || status === 404 ? { account: 'المفتاح شغّال' } : null) }];
     case 'resend': {
       const from = typeof L.from === 'string' && L.from ? L.from : RESEND_FROM_DEFAULT;
       if (typeof C.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(C.email)) {
@@ -209,6 +212,7 @@ export function probesOf(name, link, ctx) {
     default: return null; // sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
+export const MG_LOW = 'المفتاح شغّال — بس رصيده خلص';
 export const RESEND_FROM_DEFAULT = 'alerts@ibtekr.club';
 const safeText = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'ok';
 // a Veo model's id as people say it: veo-3.1-fast-generate-preview → «Veo 3.1 Fast» (ز2 decision 47)

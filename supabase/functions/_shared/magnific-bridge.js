@@ -241,7 +241,7 @@ export function campaignFlowNodes({ title, targets, model = FLOW_MODEL }) {
     if (frame) { nodes.push({ nodeType: 'creation', ref: src, name: name + ' — الصورة', data: { creationIdentifier: frame }, layout: place(src) }); genOf.set(String(t.key), src); }
     if (!noFrame && !frame) {
       refs.forEach((id, j) => { const ref = 'r' + i + '_' + j; nodes.push({ nodeType: 'creation', ref, name: name + ' — مرجع ' + (j + 1), data: { creationIdentifier: id }, layout: place(ref) }); connections.push({ from: ref, fromPort: 'output', to: gen, toPort: 'reference' }); });
-      nodes.push({ nodeType: 'image-generator', ref: gen, name, data: { prompt, mode: model, aspectRatio: /^\d{1,2}:\d{1,2}$/.test(String(t.aspect || '')) ? t.aspect : 'auto', resolution: '1k', numberOfGenerations: 1 }, layout: place(gen) });
+      nodes.push({ nodeType: 'image-generator', ref: gen, name, data: { prompt, mode: model, aspectRatio: /^\d{1,2}:\d{1,2}$/.test(String(t.aspect || '')) ? t.aspect : 'auto', resolution: '1k', numberOfGenerations: Number.isInteger(t.count) && t.count >= 1 && t.count <= 4 ? t.count : 1, ...(t.negative ? { negativePrompt: text(t.negative, 2000) } : {}) }, layout: place(gen) });
       nodes.push({ nodeType: 'list', ref: out, name: 'مخرجات — ' + name, data: { itemType: 'image', mode: 'accumulate' }, layout: place(out) });
       connections.push({ from: gen, fromPort: 'output', to: out, toPort: 'images' });
       genOf.set(String(t.key), gen);

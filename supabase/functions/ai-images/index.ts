@@ -84,7 +84,7 @@ import { higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInp
 import { aiSettings } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
-import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
+import { FRAME_NOTE, REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
 import { brandLine } from '../_shared/campaign-see.js';
 import { DEFAULT_SIZE, agentImagePath, agentImagePathOk, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
@@ -126,7 +126,7 @@ export type Deps = {
   docs?: () => Promise<string | null>; // 2026-12-23-ai-models-live.md decision 6: Higgsfield's catalog text (docs.higgsfield.ai) — none in tests = our own rows
 };
 
-const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
+const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'bridge_tool', 'bridge_tool_last', 'bridge_tool_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
   'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', // 9.5.5 (decisions 57–64)
   'video_tools', 'video_quote', // the campaign's video tool (2026-11-30-video-tools.md, phase A)
   'image_tools', 'image_quote', 'campaign_fetch', // the campaign's image tools (phase ي2)
@@ -1732,6 +1732,121 @@ async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
   } catch (e) { return bridgeFail(e); }
 }
 
+// ---- the images tool's flow (Safwat 27 Dec — docs/superpowers/plans/2026-12-27-products-fixes.md decision 4: «فلو ابعت لماجنيفيك … عايزه
+// يبقي موجود هنا كمان»): one product (its photos on the site the member ticked, or his own photo; none in «نص لصورة») → one flow on the
+// system's Space, page «أداة الصور», with the shots he picked, each a generator: the category's (shot_prompts), the size drawing, the
+// tool's shape, his own words, an edit by words. Nothing runs and nothing is charged from here — he runs it on Magnific. The member's
+// last flow alone is kept (settings «magnific».tool[uid]); bridge_tool_fetch brings its new results into his folder, bridge_tool_last
+// says where it is. products.add or products.edit = F
+const TOOL_PAGE_NAME = 'أداة الصور';
+const TOOL_SHAPES = ['studio', 'home', 'detail', 'hand'];
+const MAX_TOOL_RESULTS = 24;
+// one of the product's photos on the site: the site's own hosts and its uploads folder only (the link comes from the page)
+async function sitePhoto(deps: Deps, raw: unknown): Promise<Ref | null> {
+  let url: URL | null = null; try { url = typeof raw === 'string' && raw.length <= 1000 ? new URL(raw) : null; } catch { url = null; }
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port || !photoHosts(deps.env).has(url.hostname.toLowerCase()) || !url.pathname.startsWith('/wp-content/uploads/')) return null;
+  try {
+    const r = await (deps.fetch ?? fetch)(url.href, { redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) });
+    if (!r.ok || Number(r.headers.get('content-length') ?? 0) > MAX_REF_BYTES) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer()); const mime = imageKind(bytes);
+    return mime && bytes.length <= MAX_REF_BYTES ? { bytes, mime, url: url.href } : null;
+  } catch { return null; }
+}
+const toolFlows = (cfg: Json): Json => (isObj(cfg.tool) ? cfg.tool : {});
+async function bridgeTool(deps: Deps, who: Who, args: Json) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const bad = (field: string) => json(400, { error: 'bad_request', field });
+  const want: Json = isObj(args.shots) ? args.shots : {};
+  const size = sizeOf(args.size == null ? '700x800' : args.size, args.width, args.height); if (!size) return bad('size');
+  const count = args.count == null ? 1 : args.count; if (!Number.isInteger(count) || count < 1 || count > 4) return bad('count');
+  const productId = args.product_id == null ? null : Number(args.product_id); if (productId !== null && !(Number.isInteger(productId) && productId > 0)) return bad('product_id');
+  const words = line(typeof want.prompt === 'string' ? want.prompt : '', 500); const editWords = line(typeof want.edit === 'string' ? want.edit : '', 500);
+  const notes = line(typeof want.notes === 'string' ? want.notes : '', 500);
+  const category = line(typeof want.category === 'string' ? want.category : '', 80);
+  const shape = typeof want.shape === 'string' && want.shape ? want.shape : null; if (shape && !TOOL_SHAPES.includes(shape)) return bad('shape');
+  const sizes = (Array.isArray(want.sizes) ? want.sizes : []).filter((s: unknown): s is string => typeof s === 'string').slice(0, 10).map((s) => line(s, 40));
+  const links = Array.isArray(args.photos) ? args.photos.slice(0, MAX_REFS) : [];
+  let subject = '';
+  if (productId !== null) { const { data: p } = await deps.db.from('products').select('id, name').eq('id', productId).maybeSingle(); if (!isObj(p)) return json(404, { error: 'not_found' }); subject = String(p.name ?? ''); }
+  // the photos: the member's own, the ticked ones of the site, else the product's main one
+  const refs: Ref[] = []; const st = stamp(deps);
+  if (args.image != null) {
+    const im = args.image; if (!isObj(im) || !['image/jpeg', 'image/png', 'image/webp'].includes(im.media_type) || typeof im.data !== 'string' || im.data.length > 2_000_000 || !/^[A-Za-z0-9+/]+=*$/.test(im.data)) return bad('image');
+    refs.push(await storedPhoto(deps, who.uid, { media_type: im.media_type, data: im.data }, st));
+  } else if (links.length) { for (const l of links) { const r = await sitePhoto(deps, l); if (!r) return bad('photos'); refs.push(r); } }
+  else if (productId !== null && args.source !== 'text') { const r = await productPhoto(deps, productId); if (r) refs.push(r); }
+  if (!refs.length && (category || sizes.length || editWords || args.source === 'image')) return bad('image');
+  const style = styleOf((await settingsOf(deps)).rules, 'products', null); const aspect = aspectOf(size);
+  const shots: { key: string; name: string; prompt: string; aspect: string; count: number; negative?: string }[] = [];
+  if (category) {
+    const { data: rows } = await deps.db.from('shot_prompts').select('category, shot, name, prompt, negative').eq('category', category).order('shot');
+    const list = (Array.isArray(rows) ? rows : []).filter((r: Json) => Number(r.shot) >= 1 && Number(r.shot) <= 3); if (!list.length) return bad('category');
+    for (const r of list) shots.push({ key: 'cat' + r.shot, name: line(String(r.name ?? ''), 120), prompt: String(r.prompt) + ' ' + FRAME_NOTE, aspect, count, ...(r.negative ? { negative: String(r.negative) } : {}) });
+  }
+  if (sizes.length) { const p = shapePrompt('size', subject, notes, { sizes }); if (!p) return bad('sizes'); shots.push({ key: 'size', name: 'صورة المقاس', prompt: p, aspect, count }); }
+  if (shape) shots.push({ key: 'shape', name: ({ studio: 'استوديو', home: 'في البيت', detail: 'تفاصيل', hand: 'إيد الصانع' } as Record<string, string>)[shape], prompt: shapePrompt(shape, subject, notes) + style, aspect, count });
+  if (words) shots.push({ key: 'words', name: 'برومبت مكتوب', prompt: shapePrompt('custom', subject, words) + style, aspect, count });
+  if (editWords) shots.push({ key: 'edit', name: 'تعديل', prompt: editPrompt('instruction', editWords), aspect, count });
+  if (!shots.length) return bad('shots');
+  let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
+  try {
+    const ids: string[] = [];
+    for (const [i, ref] of refs.entries()) {
+      const name = 'tool-ref-' + (i + 1) + '.' + extOf(ref.mime); let id: string | null = null;
+      if (ref.url) { try { id = uploadedId(await bridge.callTool(token, 'creations_upload_image', { url: ref.url, fileName: name, folderReference: projectRef(deps.env) })); } catch (e) { if (!(e instanceof BridgeError) || e.kind !== 'mcp_error') throw e; } }
+      if (!id) id = await bridgeUploadBytes(deps, token, ref.bytes, ref.mime, name);
+      if (!REF.test(id)) throw new BridgeError('mcp_error', null, 'no identifier');
+      ids.push(id);
+    }
+    const cfg = await magnificSettings(deps); const hadSpace = typeof cfg.space_id === 'string' && NODE_ID.test(cfg.space_id);
+    const { spaceId, spaceUrl } = await ensureSpace(deps, token, cfg);
+    let pageId = hadSpace && typeof cfg.tool_page === 'string' && cfg.tool_page ? cfg.tool_page : null;
+    if (!pageId) { pageId = await makePage(deps, token, spaceId, TOOL_PAGE_NAME); await saveMagnificSettings(deps, { tool_page: pageId }); }
+    const label = line(subject || words || 'صورة', 80);
+    const plan = campaignFlowNodes({ title: label + ' · ' + deps.now().slice(0, 10), targets: shots.map((x) => ({ ...x, refs: ids })) });
+    const idOf = await createNodes(deps, token, spaceId, pageId, plan.nodes as PlanNode[]);
+    await connectNodes(deps, token, spaceId, pageId, plan.connections as PlanLink[], idOf);
+    const base = String(spaceUrl ?? ''); const url = base ? base + (base.includes('?') ? '&' : '?') + 'focusNode=' + encodeURIComponent(String(idOf.panel)) : null;
+    const rec = { space_id: spaceId, url, page_id: pageId, label, product_id: productId, size, outs: plan.gens.map((g: Json) => idOf[g.out]), seen: [], made_at: deps.now() };
+    const latest = await magnificSettings(deps);
+    await saveMagnificSettings(deps, { tool: { ...toolFlows(latest), [who.uid]: rec } });
+    return json(200, { result: 'ok', url, label, product_id: productId, size, shots: shots.length, images: shots.length * count, made_at: rec.made_at });
+  } catch (e) { return bridgeFail(e); }
+}
+async function bridgeToolLast(deps: Deps, who: Who) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const rec = toolFlows(await magnificSettings(deps))[who.uid];
+  return json(200, { result: 'ok', flow: isObj(rec) ? { url: rec.url ?? null, label: rec.label ?? '', product_id: rec.product_id ?? null, size: rec.size ?? null, shots: Array.isArray(rec.outs) ? rec.outs.length : 0, made_at: rec.made_at ?? null } : null });
+}
+async function bridgeToolFetch(deps: Deps, who: Who) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const cfg = await magnificSettings(deps); const rec = toolFlows(cfg)[who.uid];
+  const outs: string[] = isObj(rec) && rec.space_id === cfg.space_id && Array.isArray(rec.outs) ? rec.outs.filter((x: unknown): x is string => typeof x === 'string' && NODE_ID.test(x)) : [];
+  if (!outs.length) return json(409, { error: 'no_flow' });
+  let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
+  try {
+    const nodeData = nodeDataOf(await bridge.callTool(token, 'spaces_get_nodes', { spaceId: rec.space_id, nodeIds: outs }));
+    const seen = new Set<string>(Array.isArray(rec.seen) ? rec.seen : []);
+    const all = [...new Set(outs.flatMap((o) => listIdsOf(nodeData, o)))].filter((id) => !seen.has(id)); const fresh = all.slice(0, MAX_TOOL_RESULTS);
+    const same = { product_id: rec.product_id ?? null, label: rec.label ?? '', size: rec.size ?? null, bucket: TOOL_BUCKET };
+    if (!fresh.length) return json(200, { result: 'ok', ...same, found: 0, paths: [], failed: 0, left: 0 });
+    const urls = urlsById(await bridge.callTool(token, 'creations_get', { identifiers: fresh })) as Record<string, string>;
+    const st = stamp(deps); const paths: string[] = []; let failed = 0;
+    for (const [i, id] of fresh.entries()) {
+      const img = await importOne(deps, urls[id]); const up = img ? await upload(deps.db, TOOL_BUCKET, toolPath(who.uid, st, i + 1, extOf(img.mime)), img) : null;
+      if (up) { paths.push(up.path); seen.add(id); } else failed += 1; // a result that did not come down is asked again next time
+    }
+    if (paths.length) {
+      await deps.db.from('ai_runs').insert({ created_by: who.uid, action: 'image', source: 'import', label: line('نتائج Magnific — ' + String(rec.label ?? ''), 200), product_id: rec.product_id ?? null, model: null, status: 'ok', error: null, credits: 0, cost_usd: 0, output: { paths, bucket: TOOL_BUCKET, failed } });
+      const now = await magnificSettings(deps); const cur = toolFlows(now)[who.uid];
+      if (isObj(cur) && cur.made_at === rec.made_at) await saveMagnificSettings(deps, { tool: { ...toolFlows(now), [who.uid]: { ...cur, seen: [...seen].slice(-MAX_FLOW_SEEN) } } });
+    }
+    return json(200, { result: 'ok', ...same, found: fresh.length, paths, failed, left: all.length - fresh.length });
+  } catch (e) { return bridgeFail(e); }
+}
+
 // ---------------------------------------------------------------- phase ي2 / ي3: the campaign's image tools (posts and carousels)
 // (Safwat 6 Dec — «نفس المنطق بتاع الفيديوهات يتطبق علي فلو توليد البوستات و توليد الكاروسيل — ك فلو و ك ادوات … و تجيب كل الموديلز
 // المتاحة فعلاً»; docs/superpowers/plans/2026-12-06-campaign-media-pass.md). A post / carousel piece (or its media type) names its tool
@@ -2584,6 +2699,9 @@ async function route(deps: Deps, who: Who, action: string, args: Json): Promise<
     if (action === 'bridge_flow') return await bridgeFlow(deps, who, args);
     if (action === 'bridge_campaign') return await bridgeCampaign(deps, who, args);
     if (action === 'bridge_campaign_fetch') return await bridgeCampaignFetch(deps, who, args);
+    if (action === 'bridge_tool') return await bridgeTool(deps, who, args);
+    if (action === 'bridge_tool_last') return await bridgeToolLast(deps, who);
+    if (action === 'bridge_tool_fetch') return await bridgeToolFetch(deps, who);
     if (action === 'campaign') return await campaign(deps, who, args);
     if (action === 'image_tools') return await imageTools(deps, who);
     if (action === 'image_price') return await imagePrice(deps, who, args); // 2026-12-23-ai-models-live.md decision 2

@@ -135,7 +135,9 @@ for (const [key, p] of Object.entries(P)) {
     const made = typeof t.make === 'function' ? t.make({ w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) }) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
     mine.push({
       id: `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
-      size: { w: Math.round((p.areas?.[0]?.w ?? 600) / u * 100) / 100, h: Math.round((p.areas?.[0]?.h ?? 600) / u * 100) / 100 },
+      // `size` is the box the artwork was drawn in (the product's own units, 1230 × 540 for the mug), and the elements are in
+      // millimetres: the page renders the drawing with this viewBox and places the elements in the area's millimetres
+      size: { w: p.areas?.[0]?.w ?? 600, h: p.areas?.[0]?.h ?? 600 },
       bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null,
       elements: elementsOf(made.objs, u),
     });

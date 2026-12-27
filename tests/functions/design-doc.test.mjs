@@ -2,7 +2,7 @@
 // numbers, hex colours, our fonts, and only this design's own photos. The function `design` calls the same file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_OBJS, MAX_PHOTOS, cleanDoc, cleanNotes, colourOf, configOf, linesOf } from '../../supabase/functions/_shared/design-doc.js';
+import { MAX_OBJS, MAX_PHOTOS, cleanDoc, cleanNotes, colourOf, configOf, linesOf, variantsOver } from '../../supabase/functions/_shared/design-doc.js';
 
 const AREA = { w: 205, h: 90 };
 const CTX = { area: AREA, fonts: ['Cairo', 'Aref Ruqaa'], defaultFont: 'Aref Ruqaa', templates: ['mug-party'], assets: new Set(['11111111-1111-4111-8111-111111111111']) };
@@ -176,8 +176,9 @@ test('P3-fix1: six variants with two full faces each fit the document, and a sev
   assert.equal(out.active, 'v3');
   for (const v of out.variants) { assert.equal(v.areas.length, 2); assert.equal(v.areas[0].objs.length, 19, 'the artwork, eighteen lines and the picture'); }
   assert.ok(JSON.stringify(out).length <= 240_000, 'and it is inside the document size limit');
-  // a seventh is refused by the page's own cap, and the server never stores one
+  // a seventh is refused with its own error, never cut down to six: nothing the customer made disappears quietly
   const seven = [...variants, { id: 'v7', order: ['a1'], areas: [full('سابع')] }];
-  const capped = cleanDoc({ v: 3, variants: seven }, two);
-  assert.equal(capped.variants.length, 6, 'six at most');
+  assert.equal(variantsOver({ v: 3, variants: seven }), true);
+  assert.equal(cleanDoc({ v: 3, variants: seven }, two), null, 'the save is refused, not trimmed');
+  assert.equal(variantsOver({ v: 3, variants }), false);
 });

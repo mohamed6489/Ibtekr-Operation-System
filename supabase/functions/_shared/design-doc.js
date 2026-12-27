@@ -12,6 +12,9 @@ export const MAX_OBJS = 40;
 export const MAX_AREAS = 40;
 /** Several variants of one design at the same time (a white M and a black L): six is more than the page offers. */
 export const MAX_VARIANTS = 6;
+/** More variants than the page offers: the save is refused with its own error, never quietly cut down to six — a variant the
+ *  customer made must never disappear without anyone knowing. */
+export const variantsOver = (input) => isObj(input) && Number(input.v) === 3 && Array.isArray(input.variants) && input.variants.length > MAX_VARIANTS;
 export const MAX_PHOTOS = 8;
 export const MAX_TEXT_OBJS = 20;
 export const MAX_LINES = 6;
@@ -182,8 +185,9 @@ function cleanVariant(one, ctx, byId, variantId) {
  *  own choices and its own sheets in its own page order, and the variant the customer is on. P5's preview and cart lines read it. */
 function cleanV3(input, ctx, byId) {
   const list = Array.isArray(input.variants) ? input.variants : [];
+  if (list.length > MAX_VARIANTS) return null; // refused, not cut down: the caller answers 'variants'
   const variants = [];
-  for (const [i, one] of list.slice(0, MAX_VARIANTS).entries()) {
+  for (const [i, one] of list.entries()) {
     const id = typeof one?.id === 'string' && /^[a-z0-9-]{1,12}$/i.test(one.id) ? one.id : 'v' + (i + 1);
     if (variants.some((v) => v.id === id)) continue;
     const made = cleanVariant(one, ctx, byId, id);

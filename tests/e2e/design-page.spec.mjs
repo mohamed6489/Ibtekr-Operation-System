@@ -13,7 +13,7 @@ const PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4
 const seed = (name) => JSON.parse(readFileSync(new URL('../../tools/design-seed/' + name, import.meta.url), 'utf8'));
 
 // the seed as the database holds it, then the server's own answer to `config` for the customer's language
-const mug = seed('templates.json').filter((t) => (t.products || []).includes('mug'));
+const mug = seed('templates.page.json').filter((t) => (t.products || []).includes('mug'));
 const rows = {
   areas: [{ id: 'area-1', design_product_id: 'dp', side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0 }],
   templates: mug.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })),
@@ -757,7 +757,7 @@ test('P3: an album keeps its pages shut until its photos are in, and opens on th
 // The page is given a product's rows (products.json + the areas the seed writes) and nothing else: no shape is written into the page.
 test('P3: the six board-backed shapes open from their rows — pieces, engrave, options, pages, photo, album', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const products = seed('products.json');
+  const products = seed('products.page.json');
   const six = ['coast', 'wood', 'tee', 'cal', 'puz', 'album'];
   for (const key of six) {
     const p = products.find((x) => x.key === key);
@@ -795,7 +795,7 @@ test('P3: the six board-backed shapes open from their rows — pieces, engrave, 
 // ---------------------------------------------------------------- P3/P3-fix1: the product's choices, and a second version in the same document
 test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة تانية» adds a variant inside the same document without losing the first', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const products = seed('products.json');
+  const products = seed('products.page.json');
   const tee = products.find((p) => p.key === 'tee');
   const areas = tee.areas.map((a, i) => ({ id: `${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
@@ -836,7 +836,7 @@ test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة ت
 // ---------------------------------------------------------------- P4: «اسم بس» — one field, the product's letters, a place it starts on
 test('P4: «اسم بس» opens one field with the product\'s letter count, and the name can be moved inside the print area', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const products = seed('products.json');
+  const products = seed('products.page.json');
   const cush = products.find((p) => p.key === 'cush');
   const areas = cush.areas.map((a, i) => ({ id: 'area-1', design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: null }));
   const shape = { shape: cush.shape, print: cush.print, ink: cush.ink, tools: cush.tools, copy: cush.copy, multi: cush.multi, gate: cush.gate, pages: cush.pages, fields: cush.fields, single: true, letters: cush.letters };
@@ -878,7 +878,7 @@ test('P4: «اسم بس» opens one field with the product\'s letter count, and 
 // ---------------------------------------------------------------- P4: «أسئلة» — the second shape without a board
 test('P4: the shape without a board asks in order, refuses to go on without the answer it needs, and draws the page it lands on', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const products = seed('products.json');
+  const products = seed('products.page.json');
   const book = products.find((p) => p.key === 'book');
   const areas = book.areas.map((a, i) => ({ id: 'pg-' + a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: null, page_key: a.page, question: a.question }));
   const shape = { shape: book.shape, print: book.print, ink: book.ink, tools: book.tools, copy: book.copy, multi: book.multi, gate: book.gate, pages: book.pages, fields: book.fields, steps: true, letters: book.letters };
@@ -919,7 +919,7 @@ test('P4: the shape without a board asks in order, refuses to go on without the 
 // ---------------------------------------------------------------- P3-fix1: a photo and the variants, across the whole document
 test('P3-fix1: deleting a photo takes it off every variant and «تراجع» brings it back on all of them, and the sixth version says it is the most', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const products = seed('products.json');
+  const products = seed('products.page.json');
   const tee = products.find((p) => p.key === 'tee');
   const areas = tee.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
   const shape = { shape: tee.shape, print: tee.print, ink: tee.ink, tools: tee.tools, copy: tee.copy, multi: tee.multi, gate: tee.gate, pages: tee.pages, fields: tee.fields };
@@ -949,5 +949,27 @@ test('P3-fix1: deleting a photo takes it off every variant and «تراجع» br
   await expect.poll(() => doc()?.variants.length, { timeout: 8000 }).toBe(6);
   await expect(page.locator('.vars > .btn').first()).toHaveText('وصلت لأقصى عدد نسخ (6). امسح نسخة الأول.');
   await expect(page.locator('.vars > .btn').first()).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- P3-fix1, point 12: every face and page opens on its own template
+test('P3-fix1 (point 12): each face opens on its own first template, not the first face’s', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const all = seed('templates.page.json');
+  const party = all.find((t) => t.id === 'mug-party');
+  const arches = all.find((t) => t.id === 'mug-arches');
+  const area = (id, ar, en, first) => ({ id, design_product_id: 'dp', side: id, name_ar: ar, name_en: en, w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: first });
+  const areas = [area('a1', 'قدّام', 'Front', 'mug-party'), area('a2', 'ضهر', 'Back', 'mug-arches')];
+  const templates = [party, arches].map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  // the first face opens on its own template
+  await expect.poll(() => sheetsOf(saves(calls).at(-1)?.doc)[0]?.objs?.length ?? 0, { timeout: 8000 }).toBeGreaterThan(0);
+  const words = (sheet) => (sheet?.objs ?? []).filter((o) => o.k === 'text').map((o) => o.t).join(' ');
+  expect(words(sheetsOf(saves(calls).at(-1).doc)[0])).toContain('كل سنة');
+  // and the second face opens on its own, not on the first face's
+  await page.locator('.areas button[data-area="a2"]').click();
+  await expect.poll(() => words(sheetsOf(saves(calls).at(-1)?.doc)[1]), { timeout: 8000 }).toContain('إحنا سوا');
+  expect(words(sheetsOf(saves(calls).at(-1).doc)[0]), 'the first face keeps its own').toContain('كل سنة');
   expect(errors).toEqual([]);
 });

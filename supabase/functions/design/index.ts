@@ -114,7 +114,7 @@ async function occasionsOf(db: Db): Promise<Json[]> {
 
 /** One answer for a limit: a hash of the network address (never the address), or of the design for its own calls.
  *  'error' is its own answer: a limit that cannot be read is not the same as a call that may pass (REVIEW item 14). */
-async function within(db: Db, key: string, action: keyof typeof LIMITS, limit = LIMITS[action][0]): Promise<'ok' | 'over' | 'error'> {
+async function within(db: Db, key: string, action: keyof typeof LIMITS, limit: number = LIMITS[action][0]): Promise<'ok' | 'over' | 'error'> {
   const minutes = LIMITS[action][1];
   const { data, error } = await db.rpc('design_rate_take', { p_key: await tokenHash(key), p_action: action, p_limit: limit, p_minutes: minutes });
   if (error) return 'error';

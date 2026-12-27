@@ -61,12 +61,12 @@ const CONFIG = (lang) => configOf({
   limits: { photos: 8, maxBytes: 20971520, chars: 60, textPx: 200 },
 });
 
-/** The customer's way to the cart: the design opens on its own, «عاين المج», the sentence, «كمّل للسلة». */
+/** The customer's way to the cart: the design opens on its own, «عاين المج», the sentence, «أضف للسلة». */
 async function toCart(frame) {
   await expect(frame.locator('.tabs [role=tab]').first()).toBeVisible();
   await frame.getByRole('button', { name: 'عاين المج' }).click();
   await frame.locator('.pv input[type=checkbox]').check();
-  await frame.getByRole('button', { name: /كمّل للسلة/ }).click();
+  await frame.getByRole('button', { name: /أضف للسلة/ }).click();
 }
 
 const BTN = '.ibtekr-design-cart [data-ibtekr-design]';

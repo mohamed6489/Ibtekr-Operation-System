@@ -57,7 +57,7 @@ export function mount(host, o) {
   const hist = new D.History(start);
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
@@ -87,9 +87,12 @@ export function mount(host, o) {
   const sideB = el('span', { class: 'side end' });
   const holder = el('div', { class: 'm', dir: 'ltr' });
   const selBox = el('div', { class: 'sel', hidden: true });
+  // the two thin green lines the prototype draws while a thing is lined up with the middle of the area (REVIEW 7)
+  const guideX = el('div', { class: 'guide v', hidden: true });
+  const guideY = el('div', { class: 'guide h', hidden: true });
   const tools = el('div', { class: 'tools', role: 'toolbar' });
   const pluses = el('div', { class: 'pluses' });
-  board.append(holder, margin, sideA, sideB, selBox, pluses);
+  board.append(holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
   stage.append(live, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
@@ -130,6 +133,13 @@ export function mount(host, o) {
     sideB.textContent = T('handle');
     drawPluses();
     drawSel();
+    // the middle of the design on the screen: the lines that say «you are on the middle» while the hand moves something (REVIEW 7)
+    guideX.hidden = !(box && state.snapX);
+    guideY.hidden = !(box && state.snapY);
+    if (box) {
+      guideX.style.left = Math.round(box.left - frame.left + box.width / 2) + 'px';
+      guideY.style.top = Math.round(box.top - frame.top + box.height / 2) + 'px';
+    }
   }
   holder.addEventListener('scroll', () => { if (!dead) drawOverlays(); }, { passive: true });
 
@@ -200,7 +210,9 @@ export function mount(host, o) {
     const o = id && hist.doc.objs.find((x) => x.id === id);
     const want = o ? (o.k === 'text' ? 'text' : o.k === 'frame' || o.k === 'photo' ? 'photo' : null) : null;
     if (open && want && state.tab !== want) { state.tab = want; drawTabs(); }
-    drawSel(); drawPanel();
+    // the toolbar says what can be done with what is picked: «امسح» and «كرّر» stayed faded after a pick because the toolbar was
+    // drawn before the pick and never again (REVIEW 3)
+    drawSel(); drawTools(); drawPanel();
   };
 
   // a tap picks the topmost thing under the finger; a drag moves it
@@ -267,7 +279,12 @@ export function mount(host, o) {
       drag.last = { x: e.clientX, y: e.clientY };
       if (!drag.moved && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) return;
       if (Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01) drag.moved = true;
-      D.moveObj(doc, drag.id, obj.x + dx, obj.y + dy);
+      // 7 px of the screen from the middle of the width or the height, the way the prototype lines a thing up: inside that the
+      // element sits on the middle exactly, and a thin green line says which middle it caught (REVIEW 7)
+      let nx = obj.x + dx, ny = obj.y + dy;
+      state.snapX = Math.abs(nx - doc.w / 2) < 7 * kx; if (state.snapX) nx = doc.w / 2;
+      state.snapY = Math.abs(ny - doc.h / 2) < 7 * ky; if (state.snapY) ny = doc.h / 2;
+      D.moveObj(doc, drag.id, nx, ny);
     } else if (drag.kind === 'rot') {
       drag.moved = true;
       const a = Math.atan2(p.y - obj.y, p.x - obj.x) * 180 / Math.PI + 90;
@@ -285,6 +302,9 @@ export function mount(host, o) {
     if (!drag) return;
     const moved = drag.moved;
     drag = null;
+    // the lines of the middle go with the hand, whether or not the thing was moved at all
+    state.snapX = state.snapY = false;
+    drawOverlays();
     hist.end();
     if (!moved) return;
     commit(true);
@@ -319,17 +339,25 @@ export function mount(host, o) {
   function drawTools() {
     const out = el('span', { class: 'num', text: Math.round(state.zoom * 100) + '%' });
     const has = Boolean(state.sel);
+    // the prototype's own rule: «لقدّام» has nowhere to go on the top layer and «لورا» on the bottom one, «−» stops at 100 %,
+    // and a template's drawing is not duplicated from the toolbar (REVIEW 3)
+    // one copy of the document for the three answers: `hist.doc` parses the stack on every read, so an element found in one copy is
+    // in no other and «لقدّام»/«لورا» were never at their end
+    const doc = hist.doc;
+    const picked = has ? doc.objs.find((x) => x.id === state.sel) : null;
+    const at = picked ? doc.objs.indexOf(picked) : -1;
+    const top = at === doc.objs.length - 1, bottom = at === 0, art = Boolean(picked && picked.k === 'art');
     tools.replaceChildren(
       ibtn('undo', ICON.undo, () => { if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canUndo),
       ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); }, !hist.canRedo),
       el('i', { class: 'sep' }),
-      ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }),
+      ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(1, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }, state.zoom <= 1),
       out,
       ibtn('zoomIn', ICON.plus, () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawStage(); drawTools(); }),
       el('i', { class: 'sep' }),
-      ibtn('duplicate', ICON.copy, () => { const d = D.clone(hist.doc); const copy = D.duplicateObj(d, state.sel); if (!copy) return; state.sel = copy.id; hist.push(d); commit(); }, !has),
-      ibtn('forward', ICON.up, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, 1); hist.push(d); commit(); }, !has),
-      ibtn('backward', ICON.down, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, -1); hist.push(d); commit(); }, !has),
+      ibtn('duplicate', ICON.copy, () => { const d = D.clone(hist.doc); const copy = D.duplicateObj(d, state.sel); if (!copy) return; state.sel = copy.id; hist.push(d); commit(); }, !has || art),
+      ibtn('forward', ICON.up, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, 1); hist.push(d); commit(); }, !has || top),
+      ibtn('backward', ICON.down, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, -1); hist.push(d); commit(); }, !has || bottom),
       ibtn('remove', ICON.trash, () => removeSelected(), !has),
     );
   }
@@ -508,16 +536,19 @@ export function mount(host, o) {
     body.append(fontRow);
     body.append(sizeGroup(sel));
     body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }), colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
-    const aligns = lang === 'en' ? ['left', 'center', 'right'] : ['right', 'center', 'left'];
-    body.append(el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
-      const b = el('button', { type: 'button', 'aria-label': T(a), title: T(a), 'aria-pressed': String((sel.al || 'center') === a) }, el('span', { text: T(a) }));
-      b.onclick = () => setText({ al: a });
-      return b;
-    }))));
-    body.append(el('p', { class: 's', text: T('textHint') }));
-    const del = el('button', { class: 'btn line', type: 'button' }, icon(ICON.trash), el('span', { text: T('remove') }));
-    del.onclick = () => removeSelected();
-    body.append(del, add);
+    // «ترتيب السطور» is the prototype's own box for words of more than one line: on a single line there is nothing to line up, and
+    // the panel does not show it (REVIEW item 10)
+    if (String(sel.t).includes('\n')) {
+      const aligns = lang === 'en' ? ['left', 'center', 'right'] : ['right', 'center', 'left'];
+      body.append(el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
+        const b = el('button', { type: 'button', 'aria-label': T(a), title: T(a), 'aria-pressed': String((sel.al || 'center') === a) }, el('span', { text: T(a) }));
+        b.onclick = () => setText({ al: a });
+        return b;
+      }))));
+    }
+    // the prototype's panel ends with «+ ضيف كلام»: it has no «امسح» in it (the layer's own bin and the toolbar delete are the way
+    // to take words off the design), and no note about long words (REVIEW item 10)
+    body.append(add);
   }
 
   function setText(patch) { const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.end(); hist.push(d); commit(); }
@@ -816,14 +847,17 @@ export function mount(host, o) {
     if (pending) { pending = false; flush(); }
   }
 
-  /** Nothing may go to the cart until the latest change is on the server: two tries with a breath between them, never a burst.
-   *  One tap on the cart while a save was failing sent twenty-five saves one after the other, and the customer's own rate limit
-   *  shut the cart on them (REVIEW item 4). */
+  /** Nothing may go to the cart until the latest change is on the server. A save that is out is waited for until it answers —
+   *  up to twenty seconds — instead of a fixed 0.9 s: a save that took 2.5 s was called a failure while it was working, the customer
+   *  was told «مقدرناش نحفظ» and the cart closed on them (REVIEW item 4). The two tries with a breath between them are for a save
+   *  that answered with a failure: one tap on the cart never becomes a burst of twenty-five saves. */
   async function savedUpToDate() {
+    const until = Date.now() + 20_000;
+    while (inflight && Date.now() < until) await new Promise((ok) => setTimeout(ok, 100));
+    if (state.conflict) return false;
     for (let i = 0; i < 2; i++) {
-      if (!inflight && !dirty) return !state.saveFailed;
+      if (!inflight && !dirty && !state.saveFailed) return true;
       if (!inflight) await flush();
-      else await new Promise((ok) => setTimeout(ok, 150));
       if (state.conflict) return false;
       if (i === 0) await new Promise((ok) => setTimeout(ok, 600));
     }

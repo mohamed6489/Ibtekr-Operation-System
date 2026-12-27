@@ -21,8 +21,18 @@ const drop = (id) => {
   box = null;
 };
 
+// one request at a time: the page has a single box, so a token asked for while another was being made took the other's box away,
+// and the first waited its fifteen seconds and came back empty (REVIEW item 5). Each request waits for the one before it.
+let queue = Promise.resolve();
+
 /** One token from an invisible widget, or null when the check cannot run here. */
-export async function getToken(siteKey) {
+export function getToken(siteKey) {
+  const run = queue.then(() => one(siteKey), () => one(siteKey));
+  queue = run.then(() => null, () => null);
+  return run;
+}
+
+async function one(siteKey) {
   let id = null;
   try {
     const ts = await load();

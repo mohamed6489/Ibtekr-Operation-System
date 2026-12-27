@@ -21,7 +21,9 @@ document.title = lang === 'en' ? 'Design it yourself | Ibtekr' : 'اعمل تص�
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
 const show = (...kids) => { page.replaceChildren(...kids.filter(Boolean)); };
 const link = (text, href, kind = 'line') => el('a', { className: 'btn ' + kind, href, textContent: text });
-const brand = () => el('a', { className: 'brand', href: STORE, 'aria-label': 'ابتكر' }, el('img', { src: 'img/logo.svg', width: 148, height: 24, alt: '' }));
+// the page's own screens — «التصميم ده في السلة», an error, «اتطلب» — are on cream, so the logo there is the dark one: the white
+// wordmark on cream was invisible (REVIEW item 8)
+const brand = () => el('a', { className: 'brand', href: STORE, 'aria-label': 'ابتكر' }, el('img', { src: 'img/logo-dark.svg', width: 148, height: 24, alt: '' }));
 const stop = (title, text, ...acts) => show(el('div', { className: 'center' }, brand(), el('h1', { textContent: title }), el('p', { className: 'lead', textContent: text }), el('div', { className: 'acts' }, ...acts)));
 
 let mine = null; // { id, token }

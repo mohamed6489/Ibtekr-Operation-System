@@ -1,0 +1,299 @@
+/* «البائع الذكي» — MADE BY tools/imagine/embed.mjs from app/js/pages/seller-say.js and seller/site-seller.js. Do not edit it here:
+   change those and run  node tools/imagine/embed.mjs  (task 2 in docs/superpowers/plans/2026-12-26-smart-seller.md). */
+(function () {
+  if (window.IBSellerKit) return; // the line pasted twice = once
+  window.IBSellerKit = { api: "https://fsynculhaupcktzkfkdd.supabase.co" };
+(function (root) {
+  const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+  const text = (s, n) => String(s == null ? '' : s).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const intIn = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
+  const HOUR = 3600e3, DAY = 24 * HOUR;
+  const SILENCE_DAYS = 90; // the × (Instinct's lock)
+  const LINE_MAX = 300;
+  const ORDER = ['order', 'checkout', 'birthday', 'cart', 'ship', 'drop', 'back', 'occasion', 'again', 'many', 'returning', 'first'];
+  const STATES = Object.freeze({
+    order: { name: 'بعد طلب', gap: 72, days: 14, ar: 'حمد لله على السلامة يا [الاسم]! طلبك وصلنا وبنصنعه لك بإيدينا.', en: 'Welcome back, [name]! Your order reached us and we are making it for you by hand.' },
+    checkout: { name: 'بدأ الدفع وماكمّلش', gap: 24, days: 3, ar: 'فاضل خطوة وحاجتك تبقى بتاعتك — سلتك لسه مستنياك.', en: 'One step left and it is yours — your cart is still waiting.' },
+    birthday: { name: 'عيد ميلاده', gap: 96, days: 3, ar: 'كل سنة وانت طيب يا [الاسم]! عيد ميلاد سعيد من كل اللي في ابتكر.', en: 'Happy birthday, [name]! From all of us at Ibtekr.' },
+    cart: { name: 'عنده سلة', gap: 24, ar: 'أنا مش هزنّ عليك، بس حاجتك لسه مستنياك في السلة.', en: 'No pressure — your pieces are still waiting in your cart.' },
+    ship: { name: 'فاضله على الشحن المجاني', gap: 24, ar: 'فاضلك {المبلغ} جنيه وشحنك يبقى ببلاش.', en: '{amount} EGP more and your shipping is free.' },
+    drop: { name: 'السعر نزل', gap: 72, ar: 'سعرها نزل من آخر مرة شفتها.', en: 'Its price dropped since you last saw it.' },
+    back: { name: 'رجعت متاحة', gap: 72, ar: 'رجعت تاني بعد ما كانت خلصت.', en: 'It is back after it ran out.' },
+    occasion: { name: 'مناسبة', gap: 24 },
+    again: { name: 'رجع لنفس المنتج', gap: 48, ar: 'لسه بتفكر فيها؟ تقدر تعاينها قبل ما تستلمها.', en: 'Still thinking about it? You can check it before you accept delivery.' },
+    many: { name: 'لفّ على منتجات كتير', gap: 72, views: 5, ar: 'عايز تشوف القطع دي في أوضتك؟ جرّب «تخيّل».', en: 'Want to see these pieces in your room? Try «Imagine».' },
+    returning: { name: 'زائر راجع', gap: 168, ar: 'نوّرت تاني يا [الاسم]! مبسوطين إنك رجعت.', en: 'Good to see you again, [name]!' },
+    first: { name: 'أول زيارة' }, // the welcome itself, once
+  });
+  const WELCOME = Object.freeze({ ar: 'أهلاً بيك في ابتكر، أكبر هاند ميد كلوب في الشرق الأوسط. وكل قطعة عندنا بضمان ضد عيوب التصنيع.',
+    en: 'Welcome to Ibtekr, the biggest handmade club in the Middle East. Every piece comes with a guarantee against manufacturing defects.' });
+  const MODE = Object.freeze({ ready: { ar: 'جاهزة وبتشحن على طول', en: 'Ready — it ships right away' }, made: { ar: 'بتتصنع مخصوص لك', en: 'Made especially for you' } });
+  const OCCASIONS_MAX = 20;
+  const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
+  function clean(saved) {
+    const s = isObj(saved) ? saved : {};
+    const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    const st = isObj(s.states) ? s.states : {};
+    const states = {};
+    for (const k of ORDER) {
+      const d = STATES[k], g = isObj(st[k]) ? st[k] : {};
+      const one = { on: g.on !== false };
+      if (d.gap != null) one.gap = intIn(g.gap, 1, 24 * 365, d.gap);
+      if (d.days != null) one.days = intIn(g.days, 1, 60, d.days);
+      if (d.views != null) one.views = intIn(g.views, 2, 50, d.views);
+      if (d.ar) Object.assign(one, words(g, d));
+      states[k] = one;
+    }
+    const occasions = (Array.isArray(s.occasions) ? s.occasions : []).filter(isObj).map((o) => ({ name: text(o.name, 60), from: DAY_RE.test(String(o.from || '')) ? String(o.from) : '',
+      to: DAY_RE.test(String(o.to || '')) ? String(o.to) : '', ar: text(o.ar, LINE_MAX), en: text(o.en, LINE_MAX) })).filter((o) => o.from && o.ar).slice(0, OCCASIONS_MAX);
+    const offer = words(s.offer); const until = /^\d{4}-\d{2}-\d{2}$/.test(String((isObj(s.offer) && s.offer.until) || '')) ? s.offer.until : '';
+    return { on: s.on === true, welcome: words(s.welcome, WELCOME), offer: { ...offer, until }, states, occasions,
+      freeShip: intIn(s.freeShip, 0, 1e6, 0), imagine: /^https:\/\/[^\s<>"]+$/.test(String(s.imagine || '')) ? String(s.imagine) : '',
+      voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)) };
+  }
+
+  const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+  const arNum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',').replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]).replace(/,/g, '٬');
+  function fill(line, vars, lang) {
+    const v = isObj(vars) ? vars : {}; const name = text(v.name, 30); let s = String(line || '');
+    if (name) s = s.replace(/\[(الاسم|name)\]/g, name);
+    else s = s.replace(/\s*(?:يا|,)\s*\[(?:الاسم|name)\]/g, '').replace(/\[(?:الاسم|name)\]\s*/g, '');
+    const amount = Number(v.amount);
+    if (Number.isFinite(amount)) s = s.replace(/\{(المبلغ|amount)\}/g, lang === 'en' ? String(Math.round(amount)) : arNum(amount));
+    return s.replace(/\s+([!.،,])/g, '$1').replace(/\s+/g, ' ').trim();
+  }
+  const cairoDay = (ms) => new Date(ms + 2 * HOUR).toISOString().slice(0, 10); // Egypt keeps +2 (a summer hour off is harmless for a day's words)
+  const dayNum = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / DAY;
+  function occasionOf(list, today) {
+    for (const o of Array.isArray(list) ? list : []) {
+      const f = DAY_RE.exec(o.from || ''), t = DAY_RE.exec(o.to || o.from || ''); if (!f || !t) continue;
+      if (f[1]) { const a = o.from, b = t[1] ? o.to || o.from : o.from; if (today >= a && today <= b) return o; continue; }
+      const md = today.slice(5), a = f[2] + '-' + f[3], b = t[2] + '-' + t[3];
+      if (a <= b ? md >= a && md <= b : md >= a || md <= b) return o; // a span over the new year
+    }
+    return null;
+  }
+  function nearBirthday(bday, today, days) {
+    const m = /^(\d{2})-(\d{2})$/.exec(String(bday || '')); if (!m) return false;
+    const y = Number(today.slice(0, 4));
+    return [y - 1, y, y + 1].some((yy) => { const b = Date.UTC(yy, Number(m[1]) - 1, Number(m[2])) / DAY; return Math.abs(b - dayNum(today)) <= days; });
+  }
+
+  const fresh = () => ({ visits: 0, visitAt: 0, last: 0, said: {}, seen: {} });
+  function memOf(raw) {
+    const m = isObj(raw) ? raw : {}; const out = fresh();
+    out.visits = intIn(m.visits, 0, 1e6, 0); out.visitAt = Number(m.visitAt) || 0; out.last = Number(m.last) || 0;
+    out.said = isObj(m.said) ? m.said : {}; out.seen = isObj(m.seen) ? m.seen : {};
+    for (const k of ['mute', 'order', 'checkout', 'askedB', 'welcomed']) if (Number(m[k])) out[k] = Number(m[k]);
+    if (/^\d{2}-\d{2}$/.test(String(m.bday || '')) || m.bday === 'no') out.bday = m.bday;
+    if (m.quiet === true) out.quiet = true; // «اسكت» on the voice — remembered
+    return out;
+  }
+  const VISIT_GAP = 30 * 60e3; // half an hour away = a new visit
+  function visit(mem, now) { const isNew = !mem.last || now - mem.last > VISIT_GAP; if (isNew) { mem.visits += 1; mem.visitAt = now; } mem.last = now; return isNew; }
+  function see(mem, id, price, stock, now) {
+    const k = String(id); const was = isObj(mem.seen[k]) ? mem.seen[k] : null;
+    mem.seen[k] = { p: Number(price) || 0, s: stock === 'out' ? 'out' : 'in', t: now, v: was && was.v === mem.visitAt ? was.v : mem.visitAt, f: was ? was.f || was.t : now };
+    const keys = Object.keys(mem.seen); if (keys.length > 60) keys.sort((a, b) => mem.seen[a].t - mem.seen[b].t).slice(0, keys.length - 60).forEach((x) => delete mem.seen[x]);
+    return was;
+  }
+  const silenced = (mem, now) => !!(mem.mute && mem.mute > now);
+  const silence = (mem, now) => { mem.mute = now + SILENCE_DAYS * DAY; };
+
+  /**
+   * The one thing to say on this page, or null — ctx = { id, price, stock: 'in' | 'out', cart: { count, total } | null, was (the piece as
+   * seen before this view — see()'s answer), views (pieces seen in this visit), lang, name, orderAt / checkoutAt (when the browser saw them) }.
+   * Returns { state, line, offer? } — the line filled; `offer` the welcome's offer while it runs (the last day says so).
+   */
+  function choose(ctx, cfg, mem, sess, now) {
+    const c = isObj(cfg) ? cfg : clean({}); const x = isObj(ctx) ? ctx : {}; const lang = x.lang === 'en' ? 'en' : 'ar';
+    if (!c.on || silenced(mem, now) || (isObj(sess) && sess.said)) return null;
+    const today = cairoDay(now); const st = c.states; const was = isObj(x.was) ? x.was : null;
+    const ready = (k) => st[k] && st[k].on && !(Number(mem.said[k]) && now - Number(mem.said[k]) < (st[k].gap || 0) * HOUR);
+    const within = (at, days) => Number(at) > 0 && now - Number(at) <= days * DAY;
+    const cart = isObj(x.cart) ? x.cart : null; let amount = null;
+    const ok = {
+      order: () => within(mem.order, st.order.days),
+      checkout: () => within(mem.checkout, st.checkout.days) && !(Number(mem.order) > Number(mem.checkout)),
+      birthday: () => nearBirthday(mem.bday, today, st.birthday.days),
+      cart: () => !!cart && cart.count > 0,
+      ship: () => { if (!cart || !(cart.count > 0) || !(c.freeShip > 0) || !(cart.total < c.freeShip)) return false; amount = c.freeShip - cart.total; return true; },
+      drop: () => !!was && was.p > 0 && Number(x.price) > 0 && Number(x.price) < was.p,
+      back: () => !!was && was.s === 'out' && x.stock === 'in',
+      occasion: () => !!occasionOf(c.occasions, today),
+      again: () => !!was && was.v !== mem.visitAt, // seen on an earlier visit
+      many: () => !!c.imagine && Number(x.views) >= st.many.views,
+      returning: () => mem.visits > 1,
+      first: () => !mem.welcomed,
+    };
+    for (const k of ORDER) {
+      if (k === 'first' ? !(st.first && st.first.on) : !ready(k)) continue;
+      if (!ok[k]()) continue;
+      const w = k === 'first' ? c.welcome : k === 'occasion' ? occasionOf(c.occasions, today) : st[k];
+      const raw = lang === 'en' ? w.en || w.ar : w.ar; if (!raw) continue;
+      const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
+      const o = c.offer; const runs = o && (lang === 'en' ? o.en : o.ar) && (!o.until || o.until >= today);
+      if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
+        out.offer = (o.until === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+      return out;
+    }
+    return null;
+  }
+  function said(mem, sess, pick, now) {
+    if (!pick) return; mem.said[pick.state] = now; if (pick.offer) mem.said.offer = now; if (pick.state === 'first') mem.welcomed = now;
+    if (isObj(sess)) sess.said = pick.state;
+  }
+  function modeLine(info, lang) {
+    const i = isObj(info) ? info : {}; const en = lang === 'en';
+    if (i.ready) return en ? MODE.ready.en : MODE.ready.ar;
+    const eta = isObj(i.eta) ? (en ? i.eta.en : i.eta.ar) : '';
+    return (en ? MODE.made.en : MODE.made.ar) + (eta ? ' — ' + eta : '');
+  }
+
+  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.IBSellerSay = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+(function () {
+  'use strict';
+  if (window.IBSellerOn) return; window.IBSellerOn = true; // the line pasted twice = once
+  const KIT = window.IBSellerKit || {}, S = window.IBSellerSay; if (!S) return;
+  const html = document.documentElement;
+  const LANG = /^en/i.test(html.lang || '') && !/^\/ar(\/|$)/.test(location.pathname) ? 'en' : 'ar';
+  const EN = LANG === 'en';
+  const KEY = 'ibSeller', SKEY = 'ibSellerS';
+  const store = (k, s) => { try { return JSON.parse((s ? sessionStorage : localStorage).getItem(k) || 'null'); } catch (e) { return null; } };
+  const keep = (k, v, s) => { try { (s ? sessionStorage : localStorage).setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: the seller just forgets */ } };
+  const now = Date.now();
+  const mem = S.memOf(store(KEY));
+  let sess = store(SKEY, true) || {};
+  if (S.visit(mem, now)) sess = { views: [] }; // a new visit: it may speak again
+  const body = document.body ? document.body.className : '';
+  const has = (c) => new RegExp('(^|\\s)' + c + '(\\s|$)').test(body);
+  if (has('woocommerce-order-received') || /\/order-received\//.test(location.pathname)) mem.order = now; // the thank-you page
+  else if (has('woocommerce-checkout')) mem.checkout = now; // the payment page opened — the thank-you page would come after it
+  const save = () => { keep(KEY, mem); keep(SKEY, sess, true); };
+  save();
+
+  const id = Number((/(?:^|\s)postid-(\d+)(?=\s|$)/.exec(body) || [])[1]);
+  if (!id || !has('single-product') || S.silenced(mem, now)) return;
+  if (!Array.isArray(sess.views)) sess.views = [];
+  if (!sess.views.includes(id)) { sess.views.push(id); sess.views = sess.views.slice(-40); }
+  const digits = (s) => Number(String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.]/g, '')) || 0;
+  const OUT = '.related,.upsells,.cross-sells,.product-grid-item,.wd-products-nav,.wd-sticky-btn';
+  const own = (sel) => [...document.querySelectorAll(sel)].find((e) => !e.closest(OUT)) || null;
+  function priceNow() {
+    const m = document.querySelector('meta[property="product:price:amount"]'); if (m && digits(m.content)) return digits(m.content);
+    const p = own('.summary .price ins .amount') || own('.elementor-widget-wd_single_product_price .price ins') || own('.summary .price') || own('.elementor-widget-wd_single_product_price .price') || own('p.price');
+    return p ? digits(p.textContent) : 0;
+  }
+  const stockNow = () => (own('.stock.out-of-stock') || document.querySelector('#product-' + id + '.outofstock, .product.post-' + id + '.outofstock') ? 'out' : 'in');
+  function cartNow() {
+    const n = own('.wd-cart-number') || own('.cart-contents .count') || own('.cart-count'); if (!n) return null;
+    const t = own('.wd-cart-subtotal .amount') || own('.cart-contents .amount');
+    return { count: digits(n.textContent), total: t ? digits(t.textContent) : 0 };
+  }
+
+  const YARN = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="y-ball" cx="24" cy="24" r="17"/><g class="y-wind"><path d="M10 19c7-4 21-4 28 2"/><path d="M8.5 26c8-5 23-5 31 1"/><path d="M12 33c6-3 18-3 24 1"/><path d="M19 8c-4 7-4 25 1 32"/><path d="M29 8.5c4 8 4 23-1 31"/></g><path class="y-end" d="M38 32c4 3 6 7 4 10"/></svg>';
+  const CSS = `:host{all:initial}
+*{box-sizing:border-box;font-family:inherit}
+.w{position:fixed;right:16px;bottom:148px;z-index:2147482000;display:flex;flex-direction:column;align-items:flex-end;gap:12px;font-family:Tajawal,Cairo,Tahoma,"Segoe UI",sans-serif;font-size:14.5px;line-height:1.6;color:#FFF7EF;direction:ltr}
+.ic{position:relative;width:56px;height:56px;padding:0;margin:0;border:2px solid #005642;border-radius:50%;background:#f0e5cf;cursor:pointer;box-shadow:0 6px 18px rgba(23,20,13,.22);transform:translateZ(0);transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
+.ic:hover{transform:scale(1.06)}.ic:focus-visible{outline:3px solid #C39E57;outline-offset:3px}
+.ic svg{width:100%;height:100%;display:block}
+.y-ball{fill:#f0e5cf}.y-wind path,.y-end{fill:none;stroke:#005642;stroke-width:2.2;stroke-linecap:round}
+.y-wind{transform-origin:24px 24px}
+.talk .y-wind{animation:spin 2.4s linear infinite}
+.dot{position:absolute;top:2px;inset-inline-end:2px;width:12px;height:12px;border-radius:50%;background:#C39E57;border:2px solid #f0e5cf}
+.nudge{animation:nudge 1.1s ease 1}
+.bb{direction:${EN ? 'ltr' : 'rtl'};position:relative;width:min(320px,calc(100vw - 32px));padding:14px 16px 12px;border-radius:14px;background:#005642;box-shadow:0 10px 30px rgba(23,20,13,.3);transform-origin:bottom right;animation:pop .18s ease-out}
+.bb::after{content:"";position:absolute;bottom:-7px;right:22px;width:14px;height:14px;background:#005642;transform:rotate(45deg);border-radius:2px}
+.bb p{margin:0 0 6px}.bb .say{font-weight:700}
+.bb .offer{display:inline-block;margin:0 0 8px;padding:3px 10px;border-radius:999px;background:#C39E57;color:#2E2A1B;font-size:13px;font-weight:700}
+.bb .mode{display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;padding:3px 10px;border-radius:6px;background:rgba(240,229,207,.14);color:#f0e5cf;font-size:13px}
+.x{position:absolute;top:6px;${EN ? 'right' : 'left'}:6px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#f0e5cf;font-size:20px;line-height:1;cursor:pointer}
+.x:hover{background:rgba(240,229,207,.16)}.x:focus-visible,.a button:focus-visible,.bd select:focus-visible{outline:2px solid #C39E57;outline-offset:2px}
+.bb .tx{padding-${EN ? 'right' : 'left'}:24px}
+.a{display:flex;flex-wrap:wrap;gap:8px}
+.a button,.bd button{min-height:36px;padding:4px 14px;border:1.5px solid #f0e5cf;border-radius:6px;background:transparent;color:#FFF7EF;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.a button.p,.bd button.p{background:#f0e5cf;color:#005642}
+.bd{margin-top:10px;padding-top:10px;border-top:1px solid rgba(240,229,207,.25)}
+.bd .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.bd select{min-height:36px;padding:0 8px;border:1.5px solid #f0e5cf;border-radius:6px;background:#004535;color:#FFF7EF;font:inherit;font-size:13.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:1279px){.ic{width:52px;height:52px}}
+@media (max-width:1023px){.ic{width:48px;height:48px}}
+@media (max-width:767px){.w{right:12px}.ic{width:48px;height:48px}}
+@media (max-width:359px){.ic{width:40px;height:40px}}
+@media (pointer:coarse){.a button,.bd button,.bd select,.x{min-height:44px;min-width:44px}}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes nudge{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}55%{transform:rotate(9deg)}80%{transform:rotate(-4deg)}}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.talk .y-wind,.nudge,.bb{animation:none}.ic{transition:none}}`;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  const W = EN ? { icon: 'The smart seller — hear about this piece', close: 'Hide the seller for 90 days', hear: 'Listen', hush: 'Stop', imagine: 'Try «Imagine»',
+    bAsk: 'When is your birthday? So we remember you', bSave: 'Save', bNo: 'Not now', day: 'Day', month: 'Month' }
+    : { icon: 'البائع الذكي — اسمع عن القطعة دي', close: 'اخفي البائع ٩٠ يوم', hear: 'اسمعني', hush: 'اسكت', imagine: 'جرّب «تخيّل»',
+      bAsk: 'عيد ميلادك إمتى؟ عشان نفتكرك', bSave: 'احفظ', bNo: 'مش دلوقتي', day: 'اليوم', month: 'الشهر' };
+
+  let info = null, pick = null, host = null, root = null, open = false;
+  const voice = () => { const sy = window.speechSynthesis; if (!sy || !info || !info.say.voice) return null; const v = sy.getVoices().find((x) => (x.lang || '').toLowerCase().startsWith(LANG)); return v || null; };
+  function speak(text) {
+    const sy = window.speechSynthesis, v = voice(); if (!sy || !v) return;
+    sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = info.say.rate; u.pitch = info.say.pitch;
+    const ic = root.querySelector('.ic'); ic.classList.add('talk'); u.onend = u.onerror = () => ic.classList.remove('talk'); sy.speak(u);
+  }
+  const hush = () => { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } const ic = root && root.querySelector('.ic'); if (ic) ic.classList.remove('talk'); };
+  const words = () => [pick && pick.line, pick && pick.offer, info.line, S.modeLine(info, LANG)].filter(Boolean).join(' ');
+
+  function bubble() {
+    const m = S.modeLine(info, LANG), many = pick && pick.state === 'many' && info.say.imagine, hasV = !!voice();
+    const ask = !mem.bday && !mem.askedB && mem.visits >= 2; // asked once, on a later visit; kept in his browser only
+    const months = EN ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    return `<div class="bb" id="ibs-bb" role="dialog" aria-label="${esc(W.icon)}"><button type="button" class="x" data-ibs="x" aria-label="${esc(W.close)}" title="${esc(W.close)}">×</button>
+<div class="tx" role="status" aria-live="polite">${pick ? `<p class="say">${esc(pick.line)}</p>` : ''}${pick && pick.offer ? `<span class="offer">${esc(pick.offer)}</span>` : ''}${info.line ? `<p>${esc(info.line)}</p>` : ''}${m ? `<span class="mode">${esc(m)}</span>` : ''}</div>
+<div class="a">${hasV ? `<button type="button" class="p" data-ibs="hear">${esc(mem.quiet ? W.hear : W.hush)}</button>` : ''}${many ? `<button type="button" data-ibs="imagine">${esc(W.imagine)}</button>` : ''}</div>
+${ask ? `<div class="bd"><p style="margin:0">${esc(W.bAsk)}</p><div class="r"><select data-ibs="bd-d" aria-label="${esc(W.day)}">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select><select data-ibs="bd-m" aria-label="${esc(W.month)}">${months.map((x, i) => `<option value="${i + 1}">${x}</option>`).join('')}</select><button type="button" class="p" data-ibs="bd-save">${esc(W.bSave)}</button><button type="button" data-ibs="bd-no">${esc(W.bNo)}</button></div></div>` : ''}</div>`;
+  }
+  function draw() {
+    root.innerHTML = `<style>${CSS}</style><div class="w">${open ? bubble() : ''}<button type="button" class="ic${!open && pick ? ' nudge' : ''}" data-ibs="icon" aria-label="${esc(W.icon)}" aria-expanded="${open}" aria-controls="ibs-bb">${YARN}${!open && pick ? '<span class="dot" aria-hidden="true"></span>' : ''}</button></div>`;
+  }
+  function toggle(on) {
+    open = on; if (!on) hush();
+    if (on && pick) S.said(mem, sess, pick, Date.now()); // said once he opened it — its pause starts
+    save(); draw();
+    if (on && !mem.quiet) speak(words()); // the press is the visitor's — the voice never starts by itself
+    if (!on) root.querySelector('.ic').focus({ preventScroll: true });
+  }
+  function act(k) {
+    if (k === 'icon') return toggle(!open);
+    if (k === 'x') { hush(); S.silence(mem, Date.now()); save(); host.remove(); return; }
+    if (k === 'hear') { if (mem.quiet) { mem.quiet = false; speak(words()); } else { mem.quiet = true; hush(); } save(); draw(); return; }
+    if (k === 'imagine') { const I = window.IBImagine; if (I && I.open) I.open({ kind: 'piece', product: id }); else location.href = info.say.imagine; return; }
+    if (k === 'bd-save') { const d = Number(root.querySelector('[data-ibs="bd-d"]').value), m = Number(root.querySelector('[data-ibs="bd-m"]').value); if (d && m) mem.bday = String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); mem.askedB = Date.now(); save(); draw(); return; }
+    if (k === 'bd-no') { mem.askedB = Date.now(); save(); draw(); }
+  }
+  function show() {
+    host = document.createElement('div'); host.setAttribute('data-ibtekr-seller', ''); root = host.attachShadow({ mode: 'open' });
+    root.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ibs]'); if (b && b.tagName === 'BUTTON') act(b.dataset.ibs); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) toggle(false); });
+    document.addEventListener('click', (e) => { if (open && !e.composedPath().includes(host)) toggle(false); });
+    document.body.append(host); draw();
+    if (window.speechSynthesis && window.speechSynthesis.onvoiceschanged !== undefined) window.speechSynthesis.onvoiceschanged = () => { if (open) draw(); };
+  }
+  async function start() {
+    let r; try { r = await (await fetch(String(KIT.api || '') + '/functions/v1/imagine?seller=' + id + '&lang=' + LANG)).json(); } catch (e) { return; }
+    if (!r || r.on !== true || !r.say) return;
+    info = r;
+    const price = priceNow(), stock = stockNow(), t = Date.now();
+    const was = S.see(mem, id, price, stock, t);
+    pick = S.choose({ id, price, stock, was, cart: cartNow(), views: sess.views.length, lang: LANG }, r.say, mem, sess, t);
+    save(); if (!info.line && !pick) return; // nothing to say about it
+    show();
+  }
+  const later = () => (window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 4000 }) : setTimeout(start, 1200));
+  if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
+})();
+
+})();

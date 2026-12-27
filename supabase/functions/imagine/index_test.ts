@@ -294,3 +294,54 @@ Deno.test('imagine: items = an Arabic page\'s number answers with its piece (ali
   const k = await call({ ids: [308], over: true }); assertEquals(Object.keys(k.products), ['302', '308']); // … and what is on sale of its kind: 303 is sold out, 309 a draft
   const b = await call({ ids: [308, 302] }); assertEquals([b.alias, b.tree], [undefined, undefined]); assertEquals(Object.keys(b.products), ['302', '308']);
 });
+
+// «البائع الذكي» (docs/superpowers/plans/2026-12-26-smart-seller.md task 2): GET ?seller — off = on false; on = the settings' words, the
+// piece's line (the team's while its fingerprint matches the data, else the system's own), made-to-order with the delivery words or ready;
+// the Arabic page answers with its piece; a caller's limit; nothing written; the browser keeps it an hour.
+import '../_shared/seller-line.js';
+function sellerSetup(o: { on?: boolean; busy?: boolean; line?: any; stock?: number } = {}) {
+  const SL = (globalThis as any).IBSellerLine;
+  const arAttrs = { size: ['200x90x80 cm'], colors: ['بيج'], material: ['قطن'] };
+  const factsAr = SL.factsOf({ name: 'كنبة', attrs: arAttrs, brand: ['Art Craft'], best: false });
+  const line = o.line === undefined ? null : o.line === 'fresh' ? { product_id: 501, ar: 'كنبة قطن مريحة.', en: 'A soft cotton sofa.', basis: SL.basisOf(factsAr) } : { product_id: 501, ar: 'كلام قديم.', en: 'Old words.', basis: 'deadbeefdeadbeef' };
+  const db = fakeDb({
+    vendors: [{ ...vendorRow(7), lead_days: 10 }],
+    settings: [{ section: 'seller', data: { on: o.on !== false, welcome: { ar: 'أهلاً' } } }, { section: 'notif_eta', data: { ship: 3, span: 5 } }],
+    products: [prod(501, { name: 'Sofa', translation_ids: { ar: 601 }, category_ids: [10], attrs: { size: ['200x90x80 cm'], colors: ['Beige'], material: ['Cotton'] }, brand_ids: [3], stock_quantity: o.stock ?? null }),
+      prod(601, { name: 'كنبة', lang: 'ar', translation_ids: { en: 501 }, attrs: arAttrs })],
+    woo_brands: [{ id: 3, name: 'Art Craft' }], woo_categories: [{ id: 10, name: 'Living', parent_id: 0 }],
+    product_lead_days: [], product_seller_lines: line ? [line] : [],
+  }, { rpc: { imagine_rate_take: () => !o.busy, imagine_public: () => CFG } });
+  const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW };
+  const get = async (q: string) => { const res = await handler(new Request('https://x/imagine?' + q), deps as any); return { status: res.status, cache: res.headers.get('Cache-Control'), body: await res.json() }; };
+  return { get, db };
+}
+Deno.test('imagine seller: off = on false', async () => {
+  const r = await sellerSetup({ on: false }).get('seller=501');
+  assertEquals([r.status, r.body], [200, { on: false }]);
+});
+Deno.test('imagine seller: the system\'s own line from the data, made-to-order with the delivery words; an hour in the browser', async () => {
+  const { get, db } = sellerSetup();
+  const r = await get('seller=501&lang=ar');
+  assertEquals(r.status, 200); assertEquals(r.cache, 'public, max-age=3600');
+  assertEquals(r.body.say.welcome.ar, 'أهلاً');
+  assert(r.body.line.includes('٢٠٠ في ٩٠ في ٨٠ سم') && r.body.line.includes('قطن'), r.body.line); // the Arabic terms (the translation's)
+  assertEquals(r.body.ready, false);
+  assertEquals(r.body.eta, { ar: 'من 13 لـ 18 يوم عمل', en: '13 to 18 working days' }); // the maker's 10 days + 3 shipping
+  assert(!db.calls.some((c: any) => c.op !== 'select' && c.op !== 'rpc'), 'nothing written');
+  const e = await get('seller=501&lang=en');
+  assert(e.body.line.startsWith('Sofa is 200 by 90 by 80 cm'), e.body.line);
+});
+Deno.test('imagine seller: the team\'s line while it is fresh, the data\'s when it is stale; the Arabic page = its piece', async () => {
+  assertEquals((await sellerSetup({ line: 'fresh' }).get('seller=601&lang=ar')).body.line, 'كنبة قطن مريحة.');
+  assertEquals((await sellerSetup({ line: 'fresh' }).get('seller=501&lang=en')).body.line, 'A soft cotton sofa.');
+  const old = (await sellerSetup({ line: 'stale' }).get('seller=501')).body.line;
+  assert(old !== 'كلام قديم.' && old.startsWith('القطعة دي'), old);
+});
+Deno.test('imagine seller: ready in stock; a bad id 400; over the limit 429', async () => {
+  const r = await sellerSetup({ stock: 4 }).get('seller=501');
+  assertEquals([r.body.ready, r.body.eta], [true, null]);
+  assertEquals((await sellerSetup().get('seller=abc')).status, 400);
+  assertEquals((await sellerSetup({ busy: true }).get('seller=501')).status, 429);
+  assertEquals((await sellerSetup().get('seller=999')).body.line, null); // not a product of the store
+});

@@ -85,7 +85,7 @@ export const TEXT = {
     noChoices: 'This product has no choices.', spreadAlbum: 'Lay out the album', arrangePages: 'Arrange the pages', done: 'Done', arrangeUndo: 'Put the order back', arrangeHint: 'Drag a page or move it with an arrow; the first page is the cover.',
     prevQuestion: 'Previous question', nextQuestion: 'Next question', needAnswer: 'This answer is needed', noQuestions: 'This product has no questions yet',
     colourNote: 'The colour covers the whole print area. The handle stays black and the inside white.',
-    tabs: { tpl: 'Templates', photo: 'Photos', text: 'Text', bg: 'Colour', layers: 'Layers' },
+    tabs: { item: 'Product', tpl: 'Templates', photo: 'Photos', text: 'Text', bg: 'Colour', layers: 'Layers' },
     toolsLabel: 'Design tools',
     area: 'Print area', areaOf: (i, n) => `Area ${i} of ${n}`,
     allOccasions: 'All', noTemplates: 'No templates for this occasion',

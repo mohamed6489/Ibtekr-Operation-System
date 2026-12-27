@@ -49,7 +49,7 @@ const COLUMNS: Record<string, string[]> = {
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files', 'design_id'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245; design_id: 0310
   // 0310: «اعمل تصميمك» (phase 1 — the design's number from the site to the order line)
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
-    'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts'], // 0904 (the shapes) + 0906 + 0907
+    'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout'], // 0904 (the shapes) + 0906 + 0907 + 0908
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
     'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group'], // 0900 (the editor) + 0904
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],

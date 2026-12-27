@@ -146,8 +146,13 @@ function cleanOpts(input, fields, pages) {
     if (!/^[a-z][a-z0-9_]{0,19}$/.test(key)) continue;
     const v = input[key];
     if (typeof v !== 'string' || v.length > 40) continue;
-    const choices = Array.isArray(f.choices) ? f.choices : [];
-    if (choices.some((c) => String(c?.value) === v)) out[key] = v;
+    // a row's own list, the list that follows another choice («لمين؟» then the sizes), or a tick that is only ever '1'
+    // (REVIEW-P3-fix1 point 1 of the second review: the size and «الضهر كمان» were thrown away on the way in)
+    const own = Array.isArray(f.choices) ? f.choices : [];
+    const after = f.choicesBy && f.by && isObj(f.choicesBy) ? f.choicesBy[String(input[String(f.by)] ?? '')] : null;
+    const list = Array.isArray(after) && after.length ? after : own;
+    if (list.some((c) => String(c?.value) === v)) { out[key] = v; continue; }
+    if (f.check && v === '1') out[key] = '1';
   }
   return Object.keys(out).length ? out : null;
 }
@@ -283,6 +288,8 @@ export function configOf(parts) {
       // what the product calls itself on the buttons («عاين المج» / «عاين الكوسترات»), whether the hand beside the design is the mug's,
       // and the product's own line about its ink — rows on the product's own row, never a product's name in this file
       // the database row carries `name_buttons`; the seed's own row calls the same two names `it`, and the page reads one shape
+      // the product's own page layout for its month, «cal» or «desk» (review of p3-fix1, point 2)
+      layout: typeof shape?.layout === 'string' ? shape.layout : null,
       // the choices the design starts on (REVIEW-P3-fix1 point 6): the product's own rows, so the size is never empty
       opts: shape?.opts && typeof shape.opts === 'object' && !Array.isArray(shape.opts) ? { ...shape.opts } : {},
       it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),

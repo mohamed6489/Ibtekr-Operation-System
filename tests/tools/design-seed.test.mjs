@@ -39,11 +39,11 @@ function memoryStore() {
 }
 
 // P3-fix1: the seed is built from the customer's page (page/products.js and page/range.js), not from src/data.js — so its numbers
-// are the page's own: 200 templates across 33 products (176 of the page's own, plus the calendar's twelve months for each of the two
-// calendars — point 14), and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
+// are the page's own: 176 templates across 33 products (the calendar's months are the product's own sheet, drawn by the page, not
+// templates — review of p3-fix1, point 2), and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
 // millimetre = 205 × 90).
-test('the page’s library is in the seed: 200 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
-  assert.equal(seedFiles.templates.length, 200);
+test('the page’s library is in the seed: 176 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  assert.equal(seedFiles.templates.length, 176);
   assert.equal(seedFiles.occasions.length, 8);
   assert.equal(seedFiles.fonts.length, 6);
   const mug = seedFiles.products.find((p) => p.key === 'mug');
@@ -67,7 +67,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
   const second = await seed(store, seedFiles, { storeProductId: 16 });
   assert.deepEqual(second, first, 'the same run, the same counts');
   assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
-  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 200, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 176, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
   assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
   const mug = store.tables.design_products[0];
   assert.equal(mug.product_id, 16);
@@ -77,7 +77,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
 test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
   const store = memoryStore();
   const counts = await seed(store, seedFiles, {});
-  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [200, 8, 6, 0]);
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [176, 8, 6, 0]);
   assert.equal(store.tables.design_products, undefined);
 });
 
@@ -314,31 +314,61 @@ test('P3-fix1 (point 22): every face of a multi-area product has an Arabic and a
   assert.deepEqual(areas('tee'), { front: ['الصدر', 'Front'], back: ['الضهر', 'Back'] });
 });
 
-// P3-fix1, point 14: the calendar's month pages print the month's name, the year and the grid of its days — the page's own table
-// (page/products.js: MON, YEAR = 2027, DAYS) and the page's own geometry, one template per month.
-test('P3-fix1 (point 14): every month page of the calendar carries its name, the year and its days under their weekdays', () => {
+// review of p3-fix1, point 2: the calendar's month is NOT a template — the page draws it on the product's own sheet, and every page
+// opens on the product's first template.
+test('review point 2: no month template, and every calendar page opens on the product\'s first template', () => {
   const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
   const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
-  const byId = new Map(templates.map((t) => [t.id, t]));
+  const ids = new Set(templates.map((t) => t.id));
   for (const key of ['cal', 'desk']) {
     const p = products.find((x) => x.key === key);
-    const months = p.areas.filter((a, i) => i > 0);
-    assert.equal(months.length, 12, key + ' has twelve months');
-    const daysIn = (m) => new Date(2027, m, 0).getDate();
-    months.forEach((a, i) => {
-      const t = byId.get(`${key}-m${i + 1}`);
-      assert.ok(t, `${key} ${a.side}: its own month template`);
-      // the area's `first` is the template's own id, prefix and all (REVIEW-P3-fix1 point 2)
-      assert.equal(a.first, `${key}-m${i + 1}`, `${key} ${a.side}: the page opens on its month's template`);
-      const texts = (t.elements || []).filter((e) => e.k === 'text');
-      const words = texts.map((e) => e.t.ar);
-      assert.ok(words.includes(a.ar), `${key} ${a.side}: the month's name «${a.ar}» is printed`);
-      assert.ok(words.includes('2027'), `${key} ${a.side}: the year is printed`);
-      for (const d of ['سبت', 'حد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة']) assert.ok(words.includes(d), `${key} ${a.side}: ${d} is in the week`);
-      for (let d = 1; d <= daysIn(i + 1); d++) assert.ok(words.includes(String(d)), `${key} ${a.side}: the ${d} of the month is printed`);
-      // the picture place is the page's, above the grid
-      const frame = (t.elements || []).find((e) => e.k === 'frame');
-      assert.ok(frame && frame.h < p.areas[0].h * 0.6, `${key} ${a.side}: the photo place leaves room for the grid`);
-    });
+    assert.ok(p.layout === key, key + ' carries its own page layout');
+    assert.ok(!templates.some((t) => new RegExp('^' + key + '-m\\d+$').test(t.id)), key + ' has no month template');
+    const first = p.areas[0].first;
+    assert.ok(ids.has(first), key + ': its first template is in the seed');
+    for (const a of p.areas) {
+      assert.equal(a.first, first, `${key} ${a.side}: opens on the product's first template`);
+      assert.ok(Number(a.page) >= 0, `${key} ${a.side}: says which month it is`);
+    }
   }
+});
+
+// P3-fix2 (review of p3-fix1, point 1): every product's own choices go into the server's cleanDoc and come out unchanged — the size
+// that follows «لمين؟» (choicesBy) and the ticks (check) included. They used to be thrown away, so a saved t-shirt lost its size and
+// its «الضهر كمان».
+test('P3-fix2 (point 1): every product\'s choices survive cleanDoc — choicesBy after its own value, and a tick as «1»', async () => {
+  const { cleanDoc } = await import('../../supabase/functions/_shared/design-doc.js');
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  let checked = 0;
+  for (const p of products) {
+    const fields = (p.fields || []).filter((f) => f && f.key);
+    if (!fields.length) continue;
+    // the choices this product really starts on, and one value for each row it offers
+    const opts = { ...(p.opts || {}) };
+    for (const f of fields) {
+      if (f.choices && f.choices.length) { opts[f.key] = String(f.choices[0].value); continue; }
+      if (f.choicesBy && f.by) {
+        const by = String(opts[f.by] ?? Object.keys(f.choicesBy)[0]);
+        const list = f.choicesBy[by] || [];
+        if (list.length) opts[f.key] = String(list[list.length - 1].value);
+        continue;
+      }
+      if (f.check) opts[f.key] = '1';
+    }
+    const area = p.areas[0];
+    const doc = { v: 3, active: 'v1', variants: [{ id: 'v1', order: [String(area.side)], opts, areas: [{ id: String(area.side), bg: '#FFFFFF', objs: [] }] }] };
+    const ctx = {
+      areas: p.areas.map((a) => ({ id: String(a.side), w: a.w, h: a.h })),
+      fields, pages: [], fonts: [], templates: [], photos: {},
+    };
+    const clean = cleanDoc(doc, ctx);
+    assert.ok(clean, p.key + ': the document is accepted');
+    const back = clean.variants[0].opts || {};
+    for (const [k, v] of Object.entries(opts)) {
+      if (v === '' || v === false) continue;
+      assert.equal(back[k], String(v), `${p.key}: the choice «${k}» comes back as it went in`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 10, 'the products that are made in choices were checked: ' + checked + ' choices');
 });

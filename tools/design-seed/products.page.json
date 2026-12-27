@@ -33,6 +33,7 @@
   "file": "PDF",
   "mug": true,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -106,6 +107,7 @@
   "file": "PDF",
   "mug": false,
   "look": "set",
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -212,6 +214,7 @@
   "file": "SVG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -278,6 +281,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": true,
@@ -514,6 +518,7 @@
   "file": "اسم وخط",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": true,
   "auto": false,
@@ -824,6 +829,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": "cal",
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -843,7 +849,8 @@
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 0
+    "position": 0,
+    "page": "0"
    },
    {
     "side": "1",
@@ -852,11 +859,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m1",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 1
+    "position": 1,
+    "page": "1"
    },
    {
     "side": "2",
@@ -865,11 +873,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m2",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 2
+    "position": 2,
+    "page": "2"
    },
    {
     "side": "3",
@@ -878,11 +887,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m3",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 3
+    "position": 3,
+    "page": "3"
    },
    {
     "side": "4",
@@ -891,11 +901,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m4",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 4
+    "position": 4,
+    "page": "4"
    },
    {
     "side": "5",
@@ -904,11 +915,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m5",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 5
+    "position": 5,
+    "page": "5"
    },
    {
     "side": "6",
@@ -917,11 +929,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m6",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 6
+    "position": 6,
+    "page": "6"
    },
    {
     "side": "7",
@@ -930,11 +943,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m7",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 7
+    "position": 7,
+    "page": "7"
    },
    {
     "side": "8",
@@ -943,11 +957,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m8",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 8
+    "position": 8,
+    "page": "8"
    },
    {
     "side": "9",
@@ -956,11 +971,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m9",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 9
+    "position": 9,
+    "page": "9"
    },
    {
     "side": "10",
@@ -969,11 +985,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m10",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 10
+    "position": 10,
+    "page": "10"
    },
    {
     "side": "11",
@@ -982,11 +999,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m11",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 11
+    "position": 11,
+    "page": "11"
    },
    {
     "side": "12",
@@ -995,11 +1013,12 @@
     "w": 210,
     "h": 200,
     "clip": "rect",
-    "first": "cal-m12",
+    "first": "cal-k-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 12
+    "position": 12,
+    "page": "12"
    }
   ],
   "templates": [
@@ -1007,19 +1026,7 @@
    "cal-k-arch",
    "cal-k-two",
    "cal-k-three",
-   "cal-k-round",
-   "cal-m1",
-   "cal-m2",
-   "cal-m3",
-   "cal-m4",
-   "cal-m5",
-   "cal-m6",
-   "cal-m7",
-   "cal-m8",
-   "cal-m9",
-   "cal-m10",
-   "cal-m11",
-   "cal-m12"
+   "cal-k-round"
   ]
  },
  {
@@ -1053,6 +1060,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": false,
   "auto": false,
@@ -1113,6 +1121,7 @@
   "file": "PDF",
   "mug": true,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1186,6 +1195,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1251,6 +1261,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1316,6 +1327,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1383,6 +1395,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1448,6 +1461,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1514,6 +1528,7 @@
   "file": "SVG",
   "mug": false,
   "look": "set",
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1591,6 +1606,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1698,6 +1714,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1775,6 +1792,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1855,6 +1873,7 @@
   "file": "SVG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1920,6 +1939,7 @@
   "file": "SVG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -1983,6 +2003,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": true,
@@ -2146,6 +2167,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": true,
@@ -2268,6 +2290,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": true,
@@ -2388,6 +2411,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": true,
@@ -2512,6 +2536,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -2692,6 +2717,7 @@
   "file": "SVG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": false,
   "auto": false,
@@ -2774,6 +2800,7 @@
   "file": "SVG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": false,
   "auto": false,
@@ -2856,6 +2883,7 @@
   "file": "اسم وخط",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": true,
   "auto": false,
@@ -3166,6 +3194,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": "desk",
   "lock": false,
   "stitch": false,
   "auto": false,
@@ -3185,7 +3214,8 @@
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 0
+    "position": 0,
+    "page": "0"
    },
    {
     "side": "1",
@@ -3194,11 +3224,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m1",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 1
+    "position": 1,
+    "page": "1"
    },
    {
     "side": "2",
@@ -3207,11 +3238,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m2",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 2
+    "position": 2,
+    "page": "2"
    },
    {
     "side": "3",
@@ -3220,11 +3252,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m3",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 3
+    "position": 3,
+    "page": "3"
    },
    {
     "side": "4",
@@ -3233,11 +3266,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m4",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 4
+    "position": 4,
+    "page": "4"
    },
    {
     "side": "5",
@@ -3246,11 +3280,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m5",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 5
+    "position": 5,
+    "page": "5"
    },
    {
     "side": "6",
@@ -3259,11 +3294,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m6",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 6
+    "position": 6,
+    "page": "6"
    },
    {
     "side": "7",
@@ -3272,11 +3308,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m7",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 7
+    "position": 7,
+    "page": "7"
    },
    {
     "side": "8",
@@ -3285,11 +3322,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m8",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 8
+    "position": 8,
+    "page": "8"
    },
    {
     "side": "9",
@@ -3298,11 +3336,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m9",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 9
+    "position": 9,
+    "page": "9"
    },
    {
     "side": "10",
@@ -3311,11 +3350,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m10",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 10
+    "position": 10,
+    "page": "10"
    },
    {
     "side": "11",
@@ -3324,11 +3364,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m11",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 11
+    "position": 11,
+    "page": "11"
    },
    {
     "side": "12",
@@ -3337,11 +3378,12 @@
     "w": 160,
     "h": 175,
     "clip": "rect",
-    "first": "desk-m12",
+    "first": "desk-ph-full",
     "opt": null,
     "optValue": null,
     "kind": null,
-    "position": 12
+    "position": 12,
+    "page": "12"
    }
   ],
   "templates": [
@@ -3350,19 +3392,7 @@
    "desk-ph-two",
    "desk-ph-three",
    "desk-ph-grid",
-   "desk-ph-round",
-   "desk-m1",
-   "desk-m2",
-   "desk-m3",
-   "desk-m4",
-   "desk-m5",
-   "desk-m6",
-   "desk-m7",
-   "desk-m8",
-   "desk-m9",
-   "desk-m10",
-   "desk-m11",
-   "desk-m12"
+   "desk-ph-round"
   ]
  },
  {
@@ -3396,6 +3426,7 @@
   "file": "PNG",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": false,
   "auto": false,
@@ -3453,6 +3484,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": true,
   "stitch": false,
   "auto": false,
@@ -3513,6 +3545,7 @@
   "file": "PDF",
   "mug": false,
   "look": null,
+  "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,

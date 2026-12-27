@@ -219,3 +219,28 @@ test('every reason the batch can give has an Arabic line the page shows', () => 
     assert.equal(typeof WHY[k], 'string', k); assert.ok(WHY[k].length > 3, k);
   }
 });
+
+test('review fixes: «two» is two people — one customer writing twice teaches nothing; a conversation with nobody known counts for nobody', () => {
+  const ans = 'الشحن بياخد من تلات لخمس أيام عمل لكل المحافظات';
+  const learned = [learnedRow('l1', 'الشحن بياخد كام يوم', 'c1', at(3)), learnedRow('l2', 'الشحن بياخد كام يوم', 'c2', at(2))];
+  const messages = [msg('c1', 'out', ans, later(at(3))), msg('c2', 'out', ans, later(at(2)))];
+  const same = casesOf({ learned, messages, now: NOW, parties: { c1: 'c:A', c2: 'c:A' } });
+  assert.equal(same[0].seen, 1); const p1 = proposeOf(same[0], [], null);
+  assert.ok(p1.why.includes('one_time') && p1.why.includes('one_answer')); assert.equal(isSure(p1), false);
+  const unknown = casesOf({ learned, messages, now: NOW, parties: { c1: 'c:A' } });
+  assert.equal(proposeOf(unknown[0], [], null).why.includes('one_answer'), true, 'the unknown conversation\'s answer is not counted');
+  const two = casesOf({ learned, messages, now: NOW, parties: { c1: 'c:A', c2: 'c:B' } });
+  assert.equal(two[0].seen, 2); assert.equal(proposeOf(two[0], [], null).why.includes('one_time'), false);
+});
+
+test('review fixes: whatever the mask would hide is «specific», a bare domain too; the team\'s questions never in the file', () => {
+  const two = (text) => {
+    const learned = [learnedRow('l1', 'فين الموقع بتاعكم', 'c1', at(3)), learnedRow('l2', 'فين الموقع بتاعكم', 'c2', at(2))];
+    const messages = [msg('c1', 'out', text, later(at(3))), msg('c2', 'out', text, later(at(2)))];
+    return proposeOf(casesOf({ learned, messages, now: NOW })[0], [], null);
+  };
+  assert.ok(two('الموقع بتاعنا ibtekr.club وفيه كل المنتجات').why.includes('specific'));
+  assert.ok(two('ابعت على الرقم 0101 234 5678 وهنرد عليك').why.includes('specific'));
+  const r = reviewOf({ at: NOW, cases: [{ aud: 'team', question: 'سؤال سري للفريق', p: { text: '', why: ['no_answer'], keys: [] } }] });
+  assert.doesNotMatch(r.text, /سؤال سري/); assert.match(r.text, /أسئلة الفريق \(1\)/);
+});

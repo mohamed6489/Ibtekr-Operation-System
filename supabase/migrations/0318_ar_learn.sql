@@ -42,7 +42,8 @@ create index if not exists ar_learned_pending_idx on public.ar_learned (created_
 
 create or replace function public.ar_review() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when (select public.has_perm('cs.view')) <> 'N'
+  -- the whole of customer service only (review fix): «محادثاتي» (P) reads no file of everybody's questions; team cases never in it
+  select case when (select public.is_admin()) or (select public.has_perm('cs.view')) = 'F'
     then coalesce((select value from public.sync_state where key = 'ar_review'), '{}'::jsonb) end
 $$;
 revoke execute on function public.ar_review() from public, anon;

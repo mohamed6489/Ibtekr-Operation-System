@@ -150,6 +150,11 @@ export function casesOf(input) {
     byConv.get(k).push(m);
   }
   for (const list of byConv.values()) list.sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)));
+  // who each conversation is (review fix — the threshold is people, not conversations: one customer writing twice is not «two»).
+  // When the run hands `parties` ({ conversation id → 'c:<customer>' | 'v:<maker>' | 'm:<member>' }), a conversation with no known
+  // person counts for nobody (as ar_phrase_teach); without the map (the pure tests) a conversation stands for its person.
+  const parties = isObj(x.parties) ? x.parties : null;
+  const who = (conv) => (parties ? (str(parties[conv]) || null) : (conv || null));
   const out = [];
   // 1. what the engine left for the team
   for (const row of arr(x.learned)) {
@@ -174,15 +179,16 @@ export function casesOf(input) {
   for (const c of out) {
     if (!c.sig) continue;
     const key = c.aud + '|' + c.sig; const had = by.get(key);
-    if (!had) { by.set(key, { ...c, convs: new Set(c.conv ? [c.conv] : []), answers: c.answers.slice(), ids: c.ids.slice() }); continue; }
-    if (c.conv) had.convs.add(c.conv);
+    if (!had) { by.set(key, { ...c, convs: new Set(who(c.conv) ? [who(c.conv)] : []), answers: c.answers.slice(), ids: c.ids.slice() }); continue; }
+    if (who(c.conv)) had.convs.add(who(c.conv));
     for (const a of c.answers) if (!had.answers.some((y) => y.conv === a.conv && y.text === a.text)) had.answers.push(a);
     for (const id of c.ids) if (!had.ids.includes(id)) had.ids.push(id);
     if (str(c.at) > str(had.at)) had.at = c.at;
     if (c.how === 'human') had.how = 'human'; // the team's handoff says more than the customer's silence
   }
   const items = arr(x.items).filter((r) => isObj(r));
-  return [...by.values()].map((c) => ({ ...c, seen: Math.max(1, c.convs.size) }))
+  // each answer keeps whose conversation it came from; proposeOf counts a repeated answer once a person
+  return [...by.values()].map((c) => ({ ...c, seen: Math.max(1, c.convs.size), answers: c.answers.map((a) => ({ ...a, who: who(a.conv) })) }))
     // a question the system answers now (a reply / an inquiry / a request of its audience catches it) is no gap: the fix landed since
     .filter((c) => !covered(c.question, c.aud, items, dict))
     .sort((a, b) => b.seen - a.seen || str(b.at).localeCompare(str(a.at)));
@@ -219,15 +225,23 @@ export function proposeOf(kase, items, dict) {
   const answers = arr(k.answers);
   // the most repeated answer (its own words compared after folding; the earliest of them kept)
   const groups = new Map();
-  for (const a of answers) { const key = M.norm(str(a.text)).replace(/\s+/g, ' ').trim(); if (!key) continue; const g = groups.get(key) || { text: str(a.text).trim(), n: 0 }; g.n += 1; groups.set(key, g); }
+  const counted = answers.filter((a) => !('who' in a) || a.who); // an answer in a conversation with no known person counts for nobody
+  for (const a of counted) {
+    const key = M.norm(str(a.text)).replace(/\s+/g, ' ').trim(); if (!key) continue;
+    const g = groups.get(key) || { text: str(a.text).trim(), n: 0, by: new Set() }; const p = 'who' in a ? a.who : (a.conv || {}); // no conversation = an answer of its own
+    if (!g.by.has(p)) { g.by.add(p); g.n += 1; } groups.set(key, g);
+  }
   const top = [...groups.values()].sort((a, b) => b.n - a.n)[0] || null;
   const text = top ? str(top.text).trim() : '';
   if (!text) why.push('no_answer');
   else {
-    if (digitRun(text) >= 5 || /@/.test(text) || /https?:\/\/|www\./i.test(text)) why.push('specific');
+    // anything the mask would hide (review fix — the gate and the mask one rule), and a bare domain the mask does not catch
+    const flat = text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    if (digitRun(text) >= 5 || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
+      || /\b[a-z0-9-]+\.(com|net|org|club|eg|io|co|me|store|shop|info|link|ly|app)\b/i.test(text)) why.push('specific');
     if (text.length < LEARN.answerMin) why.push('short');
   }
-  if (answers.length < 2) why.push('one_answer');
+  if (!top || top.n < 2) why.push('one_answer'); // the same words from the team to two different people
   if (groups.size > 1) why.push('answers_differ');
   if (Number(k.seen) < 2) why.push('one_time');
   if (MONEY.test(str(k.question)) || (text && MONEY_IN.test(text))) why.push('money');
@@ -316,7 +330,7 @@ function caseLines(n, c, p) {
   const keys = arr(p && p.keys);
   if (p && p.near) out.push('- الرد الموجود «' + mask(p.near.name) + '» ناقصه الكلمة: ' + arr(p.near.words).join(' · '));
   else if (keys.length) out.push('- الكلمات المقترحة: ' + keys.join(' · '));
-  if (text && isSure(p)) out.push('- اتحفظ لوحده: أيوه — «' + maskLite(text) + '» (متوقف لحد ما تشغّله)');
+  if (text && isSure(p)) out.push('- اتحفظ لوحده: أيوه — «' + maskLite(text) + '» (شغّال — اقفله من الصفحة لو مش موافق)');
   out.push('- الإجابة الصح: ');
   return out.join('\n');
 }
@@ -329,7 +343,10 @@ function caseLines(n, c, p) {
 export function reviewOf(input) {
   const x = isObj(input) ? input : {};
   const at = str(x.at).slice(0, 10);
-  const cases = arr(x.cases).slice(0, Number(x.max) || LEARN.fileMax);
+  // the team's own questions stay out of the file (review fix — ar_learned's team rows are the admin's alone): a count, and the
+  // page's drawer (RLS) shows them to the admin
+  const teamN = arr(x.cases).filter((c) => isObj(c) && c.aud === 'team').length;
+  const cases = arr(x.cases).filter((c) => !(isObj(c) && c.aud === 'team')).slice(0, Number(x.max) || LEARN.fileMax);
   const sure = cases.filter((c) => isSure(c.p));
   const stats = isObj(x.stats) ? x.stats : {};
   const added = arr(x.added);
@@ -337,7 +354,7 @@ export function reviewOf(input) {
   L.push('# «السيستم يتعلّم» — ملف المراجعة ' + at);
   L.push('');
   L.push('الملف ده بيتكتب لوحده كل أسبوع من المحادثات الحقيقية: الأسئلة اللي محدش جاوبها أو اتحوّلت للفريق أو العميل ساب من غير حل،');
-  L.push('ورد الفريق عليها. اللي السيستم متأكد منه بيتحفظ لوحده (رد متوقف لحد ما تشغّله)؛ اللي مش متأكد منه بييجي هنا.');
+  L.push('ورد الفريق عليها. اللي السيستم متأكد منه بيتحفظ لوحده ويشتغل على طول (تقدر تقفله من الصفحة)؛ اللي مش متأكد منه بييجي هنا.');
   L.push('');
   L.push('**اللي محتاج منك:** اكتب الإجابة الصح بعد «الإجابة الصح:» في كل بند، أو اكتب «مش سؤال» لو مش محتاج رد. بعدها');
   L.push('الإجابة بتتحفظ من صفحة «الرد الآلي › السيستم اتعلّم» (زرار «ضيف» أو «عدّل») — وبكده التصحيح بيتسجل جنب الاقتراح.');
@@ -349,11 +366,12 @@ export function reviewOf(input) {
   L.push('- حالات اتقرأت: ' + cases.length + ' · محتاجة قرار: ' + (cases.length - sure.length) + ' · اتحفظوا لوحدهم: ' + sure.length + ' · ردود اتحفظت قبل كده وبيتابعها: ' + added.length);
   L.push('');
   if (sure.length) {
-    L.push('## اتحفظوا لوحدهم (ردود متوقفة — شغّلها من الصفحة لو موافق)');
+    L.push('## اتحفظوا لوحدهم وشغّالين (اقفل أي واحد من الصفحة لو مش موافق)');
     L.push('');
     for (const c of sure) { L.push('- «' + mask(c.question) + '» ← «' + maskLite(c.p.text) + '»'); }
     L.push('');
   }
+  if (teamN) { L.push('أسئلة الفريق (' + teamN + ') مش في الملف ده — بتظهر للأدمن في «الرد الآلي › السيستم اتعلّم» بس.'); L.push(''); }
   L.push('## محتاجين قرار');
   L.push('');
   if (!cases.filter((c) => !isSure(c.p)).length) L.push('مفيش — كل حاجة اتقررت.');

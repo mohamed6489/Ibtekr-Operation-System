@@ -74,9 +74,12 @@ export async function learnBatch(deps: Deps, ctx: LearnCtx, kept?: Map<string, J
   const items = rows(itemsRead).filter((x) => isObj(x) && ['customers', 'makers', 'team'].includes(String(x.aud)));
   // the conversations to read: the rows the engine left, and the ones it handed over this week
   const convIds = [...new Set(learned.map((x) => String(x.conversation_id ?? '')).concat(runs.filter((r) => String(r.what) === 'handoff').map((r) => String(r.conversation_id ?? ''))).filter(Boolean))];
-  const [, messages] = await conversationsAndMessages(deps, convIds);
+  const [convRows, messages] = await conversationsAndMessages(deps, convIds);
+  // who each conversation is — the «two» of «sure» is two people (review fix); a conversation with nobody known counts for nobody
+  const parties: Record<string, string> = {};
+  for (const [id, c] of convRows) { const p = c.customer_id ? 'c:' + c.customer_id : c.vendor_id ? 'v:' + c.vendor_id : c.member_id ? 'm:' + c.member_id : ''; if (p) parties[id] = p; }
   // ---------------------------------------------------------------- the cases, and the proposal each one gets
-  const cases = casesOf({ learned, messages, runs, settings: ar, items, now: ctx.now }) as Json[];
+  const cases = casesOf({ learned, messages, runs, settings: ar, items, now: ctx.now, parties }) as Json[];
   const worked: Json[] = cases.slice(0, MAX).map((c) => ({ ...c, p: proposeOf(c, items, dict) as Json })).filter((c) => isObj(c.p));
   const sure = worked.filter((c) => isSure(c.p));
   const unsure = worked.filter((c) => !isSure(c.p));
@@ -136,7 +139,7 @@ export async function learnBatch(deps: Deps, ctx: LearnCtx, kept?: Map<string, J
     await db.rpc('ai_agent_note_add', {
       p_agent: 'cs', p_kind: out.unsure ? 'alert' : 'info', p_ref: 'ar-learn',
       p_title: 'السيستم اتعلّم ' + out.cases + ' سؤال — ' + out.unsure + ' محتاج قرار',
-      p_body: 'الأسبوع ده: ' + out.cases + ' سؤال من المحادثات. ' + out.sure + ' رد اتحفظ لوحده (متوقف لحد ما تشغّله)، و' + out.unsure
+      p_body: 'الأسبوع ده: ' + out.cases + ' سؤال من المحادثات. ' + out.sure + ' رد اتحفظ لوحده وشغّال (اقفله من الصفحة لو مش موافق)، و' + out.unsure
         + ' محتاج قرار في ملف المراجعة. المحادثات اللي اتحوّلت للفريق: ' + (stats.handed ?? 0) + ' — الفريق رد على ' + (stats.answered ?? 0)
         + (stats.mins == null ? '' : '، في ' + stats.mins + ' دقيقة في المتوسط') + '.',
       p_link: 'autoreply-customers', p_perm: null,
@@ -151,7 +154,7 @@ async function conversationsAndMessages(deps: Deps, ids: string[]): Promise<[Map
   for (let i = 0; i < ids.length; i += CHUNK) {
     const part = ids.slice(i, i + CHUNK);
     const [c, m] = await Promise.all([
-      db.from('cs_conversations').select('id, seg, channel, status').in('id', part).limit(CHUNK),
+      db.from('cs_conversations').select('id, seg, channel, status, customer_id, vendor_id, member_id').in('id', part).limit(CHUNK),
       db.from('cs_messages').select('conversation_id, kind, text, created_at').in('conversation_id', part).in('kind', ['in', 'out', 'auto'])
         .order('created_at', { ascending: true }).limit(MSGS),
     ]);

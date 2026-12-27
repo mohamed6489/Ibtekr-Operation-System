@@ -854,10 +854,7 @@
   "auto": false,
   "frame": false,
   "threads": null,
-  "card": {
-   "w": 210,
-   "h": 200
-  },
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -3273,10 +3270,7 @@
   "auto": false,
   "frame": false,
   "threads": null,
-  "card": {
-   "w": 160,
-   "h": 175
-  },
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],
@@ -3636,10 +3630,7 @@
   "auto": false,
   "frame": false,
   "threads": null,
-  "card": {
-   "w": 200,
-   "h": 200
-  },
+  "card": null,
   "fields": [],
   "opts": {},
   "steps": [],

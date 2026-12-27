@@ -260,8 +260,10 @@ for (const [key, p] of Object.entries(P)) {
     // the thread the name is sewn in: the product's own list where the page gives one, and the page's eight threads for a sewn product
     // (page/any.js `THREAD`) — the choice that sat under the name field and had no row (review of 09f046c2, second review, point 5)
     threads: p.stitch ? (Array.isArray(p.threads) && p.threads.length ? p.threads : THREAD) : null,
-    // the single piece's print size, where the board holds many (the memory game's card): kept on the product's own row for P6
-    card: p.many && limits.mm?.[0] ? { w: limits.mm[0][0], h: limits.mm[0][1] } : null,
+    // the single piece's print size, and only for the product that is a board of identical cards (the memory game): kept on the
+    // product's own row for P6. The calendar, the desk and the album are `many` too, and their pieces are pages — a card size on them
+    // was the review's point (his review of bdc1276a, the design group's point 4)
+    card: key === 'memo' && limits.mm?.[0] ? { w: limits.mm[0][0], h: limits.mm[0][1] } : null,
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });

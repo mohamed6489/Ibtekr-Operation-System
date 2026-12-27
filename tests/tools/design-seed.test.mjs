@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { loadSeed, seed } from '../../tools/design-seed/seed.mjs';
+import { seedFiles as pageSeedFiles, seedSql } from '../../tools/design-seed/seed-sql.mjs';
 import { configOf } from '../../supabase/functions/_shared/design-doc.js';
 
 const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
@@ -238,6 +239,9 @@ test('P3-fix1: every product’s size, dpi, photos and letters are the team’s 
       assert.deepEqual([p.areas[0].w, p.areas[0].h], [224, 168], 'the board is the page’s own');
       continue;
     }
+    // one card's size is the memory game's alone (the review's design point 4): the calendar, the desk and the album are made of
+    // pages, and a card size on them was wrong
+    assert.ok(p.card == null, p.key + ' carries no card size');
     if (t.mm.length && p.areas.length) assert.deepEqual([p.areas[0].w, p.areas[0].h], t.mm[0], p.key + ' size in millimetres');
     if (t.photos != null) assert.ok(p.photos >= t.photos, p.key + ' takes at least the team’s photos');
     if (t.letters != null) assert.ok(p.letters <= Math.max(t.letters, 60) || p.letters === t.letters, p.key + ' letters');
@@ -405,4 +409,20 @@ test('review point 4: the memory game\'s board is the whole board, and one card\
     assert.ok(f.x - f.w / 2 >= -1 && f.x + f.w / 2 <= memo.areas[0].w + 1, 'card inside the board');
     assert.ok(f.y - f.h / 2 >= -1 && f.y + f.h / 2 <= memo.areas[0].h + 1, 'card inside the board');
   }
+});
+
+// the local store's own seed (his review of bdc1276a, the design group's point 4): it read `templates.json` and `products.json`, the
+// pair that was deleted, so the store could not be seeded at all. It reads the page's files now, and the SQL it writes is the seed.
+test('seed-sql: the store is seeded from the page’s own files, in one transaction that can run twice', () => {
+  const files = pageSeedFiles();
+  assert.equal(files.products.length, 33, 'every product the page has');
+  assert.ok(files.templates.length > 100, 'and its templates');
+  const sql = seedSql(9001, files, { openProduct: true });
+  const lines = sql.trim().split('\n');
+  assert.equal(lines[0], 'begin;');
+  assert.equal(lines[lines.length - 1], 'commit;');
+  assert.match(sql, /insert into design_products \(product_id, shape, active\) values \(9001, 'full', true\)/);
+  assert.match(sql, /insert into design_areas/);
+  assert.match(sql, /on conflict \(design_product_id, side\) do update/, 'a second run changes nothing');
+  assert.match(sql, /insert into design_templates/, 'and the templates come with it');
 });

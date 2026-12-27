@@ -28,6 +28,7 @@ async function open(page, opts = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(m.text()); });
   await page.route(PAGE + '**', (r) => { const p = new URL(r.request().url()).pathname, f = new URL('.' + (p === '/' ? '/index.html' : p), root); return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: TYPE[p.split('.').pop()] ?? 'text/html', headers: { 'content-security-policy': CSP, 'referrer-policy': 'no-referrer' } }) : r.fulfill({ status: 404, body: '' }); });
+  await page.route(FN + '/upload/**', (r) => r.fulfill({ status: 200, body: '' }));
   await page.route(STORE + '/**', (r) => (r.request().resourceType() === 'image' ? r.fulfill({ body: PX, contentType: 'image/png' }) : r.fulfill({ body: `<!doctype html><title>store</title><p id="from">${r.request().headers().referer ?? 'direct'}</p>`, contentType: 'text/html' })));
   await page.route(FN, async (r) => {
     const head = { 'access-control-allow-origin': 'https://design.ibtekr.club', 'access-control-allow-headers': 'content-type' };
@@ -38,7 +39,9 @@ async function open(page, opts = {}) {
     if (opts.slow && b.action === 'save') await new Promise((ok) => setTimeout(ok, opts.slow));
     if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token });
     if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar'), turnstile: null });
-    if (b.action === 'load') return say(200, { no: design.no, status: 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, area: rows.areas[0], version: design.version, doc: design.doc, photos: {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
+    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, area: rows.areas[0], version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
+    if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
+    if (b.action === 'photo_done') return say(200, { id: 'asset-1', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' });
     if (b.action === 'save') { if (b.version !== design.version) return say(409, { error: 'version', version: design.version }); design.doc = b.doc; design.version += 1; return say(200, { version: design.version }); }
     if (b.action === 'confirm') { design.confirmed = b.version; return say(200, { confirmed: b.version }); }
     if (b.action === 'photo_remove' || b.action === 'photo_restore') return say(200, {});
@@ -309,4 +312,179 @@ test('a picked line, a picked picture, and the preview', async ({ page }) => {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
   }
+});
+
+// ---------------------------------------------------------------- the 22 items of the try4 review, one test each (1-12)
+// Each of these fails on try4 (02a45b82) and passes on try6.
+
+test('item 1: a design that is in the cart offers «كمّل على اللي في السلة» and «ابدأ تصميم جديد»', async ({ page }) => {
+  // the first visit makes the design; the next one opens it again, and the server says it is in the cart
+  let loads = 0;
+  const { calls, errors } = await open(page, { status: () => { loads += 1; return calls.filter((c) => c.action === 'start').length > 1 ? 'draft' : loads > 1 ? 'in_cart' : 'draft'; } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.getByRole('heading', { name: 'التصميم ده في السلة' })).toBeVisible();
+  await expect(page.locator('.tabs [role=tab]'), 'no editor until the customer chooses').toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ابدأ تصميم جديد' })).toBeVisible();
+  // carrying on: the design they made opens, as it is
+  await page.getByRole('button', { name: 'كمّل على اللي في السلة' }).click();
+  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+  // a new one: the server makes a fresh design and it opens instead of the one in the cart
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const made = calls.filter((c) => c.action === 'start').length;
+  await page.getByRole('button', { name: 'ابدأ تصميم جديد' }).click();
+  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+  expect(calls.filter((c) => c.action === 'start').length, 'a new design was started').toBe(made + 1);
+  expect(errors).toEqual([]);
+});
+
+test('item 2: a deleted photo leaves «صوري», and «تراجع» waits for the server before it saves', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await open(page, { photos: { 'asset-1': STORE + '/wp-content/uploads/mine.png' }, answer: { photo_restore: () => [200, { restored: 'asset-1' }] } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=photo]').click();
+  await expect(page.locator('.pi')).toHaveCount(1);
+  await page.locator('.pi > button').first().click(); // the photo goes on the design, so «تراجع» has something to bring back
+  await expect(page.locator('.board > .m > svg image')).toHaveCount(1);
+  await page.locator('.tabs [data-tab=photo]').click();
+  await page.locator('.pi .x').click();
+  await expect(page.locator('.pi'), 'the deleted photo is not one of «صوري» any more').toHaveCount(0);
+  expect(calls.some((c) => c.action === 'photo_remove')).toBe(true);
+  // undo: the photo is the customer's again, and the save that follows is sent after the server said so
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect(page.locator('.pi')).toHaveCount(1);
+  await expect.poll(() => calls.findIndex((c) => c.action === 'photo_restore'), { timeout: 8000 }).toBeGreaterThan(-1);
+  await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
+  const restore = calls.findIndex((c) => c.action === 'photo_restore');
+  const lastSave = calls.map((c) => c.action).lastIndexOf('save');
+  expect(restore, 'the restore was sent before the save').toBeLessThan(lastSave);
+  expect(errors).toEqual([]);
+});
+
+test('item 4: one tap on the cart while saving fails asks the server twice, not twenty-five times', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await open(page, { answer: { save: () => [500, { error: 'failed' }] } });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=bg]').click();
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
+  await expect(page.locator('.bar .saved')).toContainText('مقدرناش نحفظ', { timeout: 8000 });
+  await page.getByRole('button', { name: 'عاين المج' }).click();
+  await page.locator('.pv input[type=checkbox]').check();
+  const before = saves(calls).length;
+  await page.getByRole('button', { name: /كمّل للسلة/ }).click();
+  await expect(page.locator('.pv .err')).toContainText('مقدرناش نحفظ');
+  const burst = saves(calls).length - before;
+  expect(burst, `saves sent by the one tap: ${burst}`).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test('item 7: the layers are ordered by dragging their dots, and by the arrows on them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=layers]').click();
+  const names = () => page.locator('.lay:not(.base) li .lm .cut').allInnerTexts();
+  const before = await names();
+  expect(before.length).toBeGreaterThan(1);
+  // the keyboard: the dots take the arrows, and the layer moves one step
+  const grip = page.locator('.lay:not(.base) li').first().locator('[data-grip]');
+  await grip.focus();
+  await page.keyboard.press('ArrowDown');
+  const afterKeys = await names();
+  expect(afterKeys[1], 'the top layer went one down').toBe(before[0]);
+  expect(afterKeys[0]).toBe(before[1]);
+  // the hand: the dots drag the row to another place in the list
+  const rows = page.locator('.lay:not(.base) li');
+  const first = await rows.first().locator('[data-grip]').boundingBox();
+  const last = await rows.last().boundingBox();
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(first.x + first.width / 2, last.y + last.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const afterDrag = await names();
+  expect(afterDrag[afterDrag.length - 1], 'the row that was dropped on the bottom is last').toBe(afterKeys[0]);
+  expect(errors).toEqual([]);
+});
+
+test('item 8: the arrows inside a line of words move the cursor, not the design', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.words .btn').first().click();
+  const ta = page.locator('textarea');
+  await ta.click();
+  const box = page.locator('.sel');
+  const before = await box.boundingBox();
+  for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) await ta.press(k);
+  await expect(ta, 'the box keeps the focus').toBeFocused();
+  const after = await box.boundingBox();
+  expect(Math.round(after.x), 'the design did not move').toBe(Math.round(before.x));
+  expect(Math.round(after.y)).toBe(Math.round(before.y));
+  expect(errors).toEqual([]);
+});
+
+test('item 9: the template’s drawing is not dragged on the board, and item 10: a tap on words or a picture opens its own panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  // the drawing: the first element of the design, over the whole area. A drag on a part of it that holds nothing moves nothing
+  const art = page.locator('.board > .m > svg > g > g[data-obj]').first();
+  const a0 = await art.boundingBox();
+  const svg = await page.locator('.board > .m > svg').boundingBox();
+  await page.mouse.move(svg.x + 12, svg.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(svg.x + 112, svg.y + 12, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('.sel'), 'the drawing is not picked on the board').not.toBeVisible();
+  expect(Math.round((await art.boundingBox()).x), 'and it did not move').toBe(Math.round(a0.x));
+  // a line of words: its own panel, with the box it is typed in
+  const text = page.locator('.board > .m > svg [data-obj]').last();
+  const t0 = await text.boundingBox();
+  await page.mouse.click(t0.x + t0.width / 2, t0.y + t0.height / 2);
+  await expect(page.locator('.tabs [data-tab=text]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('textarea')).toBeVisible();
+  // a picture place: the photos panel
+  const frame = page.locator('.board > .m > svg [data-obj]').nth(1);
+  const f0 = await frame.boundingBox();
+  await page.mouse.click(f0.x + f0.width * 0.3, f0.y + f0.height / 2);
+  await expect(page.locator('.tabs [data-tab=photo]')).toHaveAttribute('aria-selected', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('item 11: a picked picture has its zoom, its two moves, its four shapes and the button that swaps it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors, design } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  const frame = page.locator('.board > .m > svg [data-obj]').nth(1);
+  const f0 = await frame.boundingBox();
+  await page.mouse.click(f0.x + f0.width * 0.3, f0.y + f0.height / 2);
+  await expect(page.locator('.tabs [data-tab=photo]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-shape]'), 'the four shapes').toHaveCount(4);
+  await expect(page.getByRole('button', { name: /ارفع صورة|بدّل الصورة|Upload a photo|Replace the photo/ })).toBeVisible();
+  await page.locator('[data-shape=circle]').click();
+  await expect.poll(() => {
+    const o = (design.doc?.objs ?? []).find((x) => x.k === 'frame');
+    return o && o.sh;
+  }, { timeout: 8000 }).toBe('circle');
+  expect(errors).toEqual([]);
+});
+
+test('item 12: a design shown bigger than the board can be moved to the part that was cut off', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { errors } = await open(page);
+  await page.goto(PAGE + '?product=16&lang=ar');
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'كبّر' }).click();
+  const m = await page.evaluate(() => { const el = document.querySelector('.board .m'); return { sw: el.scrollWidth, cw: el.clientWidth, left: el.scrollLeft }; });
+  expect(m.sw, 'the design is wider than its board').toBeGreaterThan(m.cw);
+  const svg = await page.locator('.board > .m > svg').boundingBox();
+  await page.mouse.move(svg.x + 20, svg.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(svg.x - 120, svg.y + 20, { steps: 10 });
+  await page.mouse.up();
+  const after = await page.evaluate(() => document.querySelector('.board .m').scrollLeft);
+  expect(after, 'the hand moved the design').toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });

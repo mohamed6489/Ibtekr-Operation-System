@@ -372,3 +372,13 @@ test('P3-fix2 (point 1): every product\'s choices survive cleanDoc — choicesBy
   }
   assert.ok(checked > 10, 'the products that are made in choices were checked: ' + checked + ' choices');
 });
+
+// review of p3-fix1, point 11: several variants of one design are the team's own list — the t-shirt and the hoodie, the two
+// products the team's file marks `multi` — and not every product that has a colour
+test('multi: the t-shirt and the hoodie only, whatever other products have choices', () => {
+  const products = JSON.parse(read('tools/design-seed/products.page.json'));
+  assert.deepEqual(products.filter((p) => p.multi).map((p) => p.key), ['tee', 'hood']);
+  // the choices themselves are still every product's own rows
+  assert.ok(products.find((p) => p.key === 'cush').fields.length > 0);
+  assert.ok(products.find((p) => p.key === 'neck').fields.length > 0);
+});

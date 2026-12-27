@@ -20,11 +20,12 @@ const rows = {
   fonts: seed('fonts.json').map((f, i) => ({ slug: f.id, name_ar: f.ar, name_en: f.en, family: f.family, weight: f.weight, file_path: f.file, position: i, active: true, is_default: !!f.def })),
   occasions: seed('occasions.json').map((o, i) => ({ slug: o.id, name_ar: o.ar, name_en: o.en, starts_on: o.from, ends_on: o.to, position: i, active: true })),
 };
-const CONFIG = (lang, rowsIn = rows, shape = null) => configOf({ product: { id: 16, name: 'المج السحري', image_url: STORE + '/wp-content/uploads/mug.webp', price: 250 }, ...rowsIn, lang, shape,
-  limits: { photos: 8, maxBytes: 20971520, chars: 60, textPx: 200 } });
+const CONFIG = (lang, rowsIn = rows, shape = null, prod = { name: 'المج السحري', price: 250 }) => configOf({ product: { id: 16, name: prod.name, image_url: STORE + '/wp-content/uploads/mug.webp', price: prod.price }, ...rowsIn, lang, shape,
+  limits: { photos: 40, maxBytes: 20971520, chars: 60, textPx: 200 } });
 
 async function open(page, opts = {}) {
   const calls = [], errors = [];
+  const prod = opts.product || { name: 'المج السحري', price: 250 };
   const design = { id: '00000000-0000-4000-8000-00000000d001', token: 't' + 'x'.repeat(42), no: 1049, version: 0, doc: null, locked: !!opts.locked, lang: 'ar' };
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(m.text()); });
@@ -42,10 +43,10 @@ async function open(page, opts = {}) {
     if (b.action === 'start') return say(200, { id: design.id, no: design.no, token: design.token, group: opts.group || null,
       design: { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null,
         area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {},
-        product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } },
-      config: CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null) });
-    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null), turnstile: null });
-    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: 'المج السحري', price: 250, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
+        product: { name: prod.name, price: prod.price, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } },
+      config: CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod) });
+    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod), turnstile: null });
+    if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: prod.name, price: prod.price, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
     if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
     if (b.action === 'photo_done') return say(200, { id: 'asset-1', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' });
     if (b.action === 'save') { if (b.version !== design.version) return say(409, { error: 'version', version: design.version }); design.doc = b.doc; design.version += 1; return say(200, { version: design.version }); }
@@ -58,6 +59,26 @@ async function open(page, opts = {}) {
 }
 
 const saves = (calls) => calls.filter((c) => c.action === 'save');
+/** A product's own rows and shape out of the seed, as the database holds them (the accept spec's own `prod`), and the page opened
+ *  on it — so a test of a point about a product uses that product, not a configuration made up for the test. */
+const prodOf = (key) => {
+  const p = seed('products.page.json').find((x) => x.key === key);
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes(key));
+  return {
+    p,
+    rows: { ...rows,
+      areas: p.areas.map((a, i) => ({ id: key + '-' + a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: a.price || 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, page_key: a.page ?? null, question: a.question ?? null })),
+      templates: mine.map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })) },
+    shape: { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields, layout: p.layout, opts: p.opts, mug: p.mug, letters: p.letters, name_buttons: p.it },
+  };
+};
+const openProduct = async (page, key, opts = {}) => {
+  const x = prodOf(key);
+  const r = await open(page, { rows: x.rows, shape: x.shape, product: { name: x.p.ar, price: opts.price || 250 }, ...opts });
+  await page.goto(PAGE + '?product=16&lang=' + (opts.lang || 'ar'));
+  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible({ timeout: 15000 });
+  return { ...r, p: x.p };
+};
 // P3-fix1: the document is v3 (one document, every variant, its choices and its page order). These read any shape the page saves.
 const sheetsOf = (doc) => (doc && doc.v === 3 ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.areas ?? [] : (doc?.areas ?? (doc && doc.objs ? [doc] : [])));
 // the editor saves on a debounce; a fixed wait flakes on a loaded machine, so wait until the saved document has pages in it
@@ -807,7 +828,9 @@ test('P3: the six board-backed shapes open from their rows — pieces, engrave, 
 });
 
 // ---------------------------------------------------------------- P3/P3-fix1: the product's choices, and a second version in the same document
-test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة تانية» adds a variant inside the same document without losing the first', async ({ page }) => {
+// the wording and the new variant's colour follow the review of p3-fix1, point 12: «ضيف اختيار تاني», and the new one takes the
+// first colour nobody has — so this test's old expectation (`variants[1].opts` equal to the first's) is changed with it
+test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «ضيف اختيار تاني» adds a variant inside the same document without losing the first', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const products = seed('products.page.json');
   const tee = products.find((p) => p.key === 'tee');
@@ -835,7 +858,9 @@ test('P3-fix1: the t-shirt\'s choices are the product\'s rows, and «نسخة ت
   const doc = () => saves(calls).at(-1).doc;
   expect(doc().v).toBe(3);
   expect(doc().variants.map((v) => v.id)).toEqual(['v1', 'v2']);
-  expect(doc().variants[1].opts, 'the new version starts from the same choices').toEqual(want);
+  // the cut and the size come from the first variant, and the colour is the first one no variant has (review point 12)
+  const firstFree = colour.choices.find((c) => String(c.value) !== String(want.color));
+  expect(doc().variants[1].opts, 'the new version starts from the same choices, in a colour nobody has').toEqual({ ...want, color: firstFree.value });
   expect(doc().variants[1].areas.length, 'and with its own copy of the sheets').toBe(2);
   // the first version is still on the bar, and going back to it keeps its own design
   await expect(page.locator('.vchip')).toHaveCount(2);
@@ -1438,9 +1463,16 @@ test('P3-fix1 (point 22): in English the faces are named in English, not in Arab
   await page.goto(PAGE + '?product=16&lang=en');
   await expect(page.locator('.areas [data-area="1"] .t')).toHaveText('Coaster 1');
   await expect(page.locator('.areas [data-area="1"] .t')).not.toHaveText(/كوستر/);
-  // and the arrange popup names them in English too
+  // the coasters have no page order to arrange (review of p3-fix1, point 16), so the popup is read on the calendar, in English
+  await expect(page.locator('.arrange-open'), 'الكوسترات مش صفحات').toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('P3-fix1 (point 22): the page-order popup names its pages in English too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await openProduct(page, 'cal', { lang: 'en' });
   await page.locator('.arrange-open').click();
-  await expect(page.locator('.arrange .row b').nth(1)).toHaveText('Coaster 2');
+  await expect(page.locator('.arrange .row b').nth(1)).toHaveText('January');
   expect(errors).toEqual([]);
 });
 
@@ -1489,4 +1521,90 @@ test('P3-fix1: a size the new «لمين؟» does not offer is not left saved, a
   await expect.poll(() => orderOf(doc()), { timeout: 8000 }).toEqual(['front', 'back']);
   expect(JSON.stringify(sheetsOf(doc()).find((s) => s.id === 'back'))).toBe(backWork);
   expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- review of p3-fix1 (second): points 10, 11, 12, 14, 16 and 18
+const PNG = (i) => ({ name: 'p' + i + '.png', mimeType: 'image/png', buffer: PX });
+
+test('review point 10: the photos tab takes several pictures at once, and the memory game says «ارفع صورك كلها مرة واحدة»', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'memo');
+  await page.locator('.tabs [data-tab=photo]').click();
+  const input = page.locator('.panel input[type=file]');
+  // the field takes more than one file, and the product with twelve places says so
+  await expect(input).toHaveAttribute('multiple', '');
+  await expect(page.locator('.panel .drop')).toContainText('ارفع صورك كلها مرة واحدة');
+  await input.setInputFiles([PNG(1), PNG(2), PNG(3)]);
+  // three files, three photos: the page asks the server for three and not for the first one only
+  await expect.poll(() => calls.filter((c) => c.action === 'photo_start').length, { timeout: 12000 }).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test('review point 11: a product made once still shows its colour and size, and has no «ضيف اختيار تاني»', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { p } = await openProduct(page, 'cap');
+  await page.locator('.tabs [data-tab=item]').click();
+  // the choices are the cap's own rows, on the screen although `multi` is off
+  await expect(page.locator('.panel [data-opt=color]')).toHaveCount(p.fields[0].choices.length);
+  // and the bar that adds a second variant is not there: the cap is made once
+  await expect(page.locator('.vars')).toBeHidden();
+  // the colour is a square beside its name, not a word alone
+  const sw = page.locator('.panel [data-opt=color] .sw').first();
+  const box = await sw.boundingBox();
+  expect(box.width, 'مربع اللون').toBeGreaterThan(10);
+  expect(box.height, 'مربع اللون').toBeGreaterThan(10);
+});
+
+test('review point 12: «ضيف اختيار تاني» and the new variant takes the first colour nobody has', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'tee');
+  const more = page.locator('.vars .btn.line', { hasText: 'ضيف اختيار تاني' });
+  await expect(more).toBeVisible();
+  await more.click();
+  await expect(page.locator('.vchips .chip')).toHaveCount(2);
+  const names = await page.locator('.vchips .chip').allInnerTexts();
+  expect(names[0], 'النسخة الأولى بلونها').toContain('أبيض');
+  expect(names[1], 'الجديدة بأول لون محدش خده').toContain('بيج');
+  expect(names.join(' '), 'مفيش «نسخة 2»').not.toContain('نسخة');
+  await expect.poll(() => (saves(calls).at(-1)?.doc?.variants || []).map((v) => v.opts.color).join()).toBe('#FFFFFF,#EADFC8');
+  expect(errors).toEqual([]);
+});
+
+test('review point 14: «الضهر كمان» carries its + 90 and the price on the page goes up with it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await openProduct(page, 'tee', { price: 420 });
+  await page.locator('.tabs [data-tab=item]').click();
+  const label = page.locator('.panel .check', { hasText: 'الضهر كمان' });
+  await expect(label, 'السعر جنب الوش').toContainText('90');
+  await label.locator('input').check();
+  await page.waitForTimeout(400);
+  await page.locator('.btn.gold').first().click();
+  // 420 and 90: the price the customer reads before the cart, from the product's own row and the side's own number
+  await expect(page.locator('.pvs .btn.gold')).toContainText('510');
+  expect(errors).toEqual([]);
+});
+
+test('review point 16: the arrows and «رتّب الصفحات» are on the products with pages, not on the coasters and the cups', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openProduct(page, 'coast');
+  await expect(page.locator('.arrange-open'), 'الكوسترات مش صفحات').toHaveCount(0);
+  await expect(page.locator('.mv [aria-label="قدّم الصفحة"]'), 'ولا أسهم الترتيب').toHaveCount(0);
+  await openProduct(page, 'cal');
+  await expect(page.locator('.arrange-open'), 'النتيجة صفحات').toHaveCount(1);
+  await expect(page.locator('.mv [aria-label="قدّم الصفحة"]')).toHaveCount(1);
+});
+
+test('review point 18: a deleted variant takes its undo steps with it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openProduct(page, 'tee');
+  await page.locator('.vars .btn.line', { hasText: 'ضيف اختيار تاني' }).click();
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.panel .btn.green', { hasText: 'ضيف كلام' }).click();
+  await page.locator('.panel textarea').waitFor();
+  const undo = page.locator('.tools [aria-label=تراجع]');
+  await expect(undo, 'خطوة على النسخة الجديدة').toBeEnabled();
+  await page.waitForTimeout(900);
+  await page.locator('.vchips .x').last().click();
+  // the work is gone with the variant: «تراجع» is not lit for a step that no longer exists
+  await expect(undo, 'مفيش خطوات لنسخة اتمسحت').toBeDisabled();
 });

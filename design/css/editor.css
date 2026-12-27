@@ -156,7 +156,10 @@ img{display:block;max-width:100%}
 .pal-x[aria-invalid=true]{border-color:var(--color-error-border)}
 
 .seg{display:flex;gap:6px}
-.seg button{flex:1;min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.seg button{flex:1;min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+/* the colour of a choice is a square beside its name, not the name alone (review of p3-fix1, point 13): the square had no size in
+   the «المنتج» tab and the customer read «أسود» with nothing to see it against */
+.seg button .sw{width:18px;height:18px;border-radius:50%;border:1px solid var(--line);display:inline-block;flex:none}
 .seg button[aria-pressed=true]{background:var(--color-brand-default);color:var(--color-text-on-brand);border-color:var(--color-brand-default)}
 .px{display:flex;align-items:center;gap:8px}
 .px button{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base)}

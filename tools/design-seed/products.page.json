@@ -1530,6 +1530,7 @@
  },
  {
   "key": "glass",
+  "draw": "cup",
   "ar": "كوبايتين محفورين",
   "en": "Two etched glasses",
   "it": [

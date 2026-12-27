@@ -306,6 +306,9 @@ export function configOf(parts) {
       opts: shape?.opts && typeof shape.opts === 'object' && !Array.isArray(shape.opts) ? { ...shape.opts } : {},
       it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),
       mug: !!shape?.mug,
+      // what the page draws for this product, where it has a picture of it: 'cup' is a glass with the design etched into it (P5, his
+      // review of 11:10 PM — the cups' engraving has to read on the cup and not on a white sheet); null is the sheet as before
+      draw: typeof shape?.draw === 'string' ? shape.draw : null,
       inkNote: (() => { const n = shape?.ink_note ?? shape?.inkNote; return n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null; })(),
       copy: !!shape?.copy,
       multi: !!shape?.multi,

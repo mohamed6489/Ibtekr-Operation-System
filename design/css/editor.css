@@ -277,7 +277,8 @@ img{display:block;max-width:100%}
 .arrange[hidden] { display: none; }
 .arrange h2 { margin: 0 0 4px; font-size: 18px; }
 .arrange .rows { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
-.arrange .row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; background: #fff; cursor: grab; }
+.arrange .row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; background: #fff; }
+.arrange .row .grab { cursor: grab; flex: 1; }
 .arrange .row .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--cream); }
 .arrange .row .sp { flex: 1; }
 .arrange .row .ib { min-width: 36px; min-height: 36px; }

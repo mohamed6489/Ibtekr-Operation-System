@@ -136,6 +136,8 @@ function edit(design, config) {
     photoDone: (args) => call('photo_done', { id: mine.id, token: mine.token, ...args }),
     photoRemove: (args) => call('photo_remove', { id: mine.id, token: mine.token, ...args }),
     photoRestore: (args) => call('photo_restore', { id: mine.id, token: mine.token, ...args }),
+    previewStart: (args) => call('preview_start', { id: mine.id, token: mine.token, ...args }),
+    previewDone: (args) => call('preview_done', { id: mine.id, token: mine.token, ...args }),
     uploadFile: (url, file, headers) => upload(url, file, headers),
     cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url } : { ok: false }; },
     leave,

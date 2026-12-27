@@ -35,6 +35,10 @@
     en: 'Welcome to Ibtekr, the biggest handmade club in the Middle East. Every piece comes with a guarantee against manufacturing defects.' });
   const MODE = Object.freeze({ ready: { ar: 'جاهزة وبتشحن على طول', en: 'Ready — it ships right away' }, made: { ar: 'بتتصنع مخصوص لك', en: 'Made especially for you' } });
   const OCCASIONS_MAX = 20;
+  // the Azure voices the «البائع الذكي» page offers (Safwat 27 Dec — brief-azure-voice.md): Egyptian first, then the Gulf and the Levant.
+  // The page's list is what the link test found in the region; this is the default and the guard on what is stored.
+  const AZURE_VOICES = Object.freeze(['ar-EG-SalmaNeural', 'ar-EG-ShakirNeural', 'ar-SA-ZariyahNeural', 'ar-SA-HamedNeural', 'ar-AE-FatimaNeural', 'ar-AE-HamdanNeural', 'ar-SY-AmanyNeural', 'ar-MA-MounaNeural']);
+  const AZURE_VOICE_DEFAULT = 'ar-EG-SalmaNeural';
   const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
 
   /** settings «seller» → what the store's script gets (words and numbers only) */
@@ -57,7 +61,9 @@
     const offer = words(s.offer); const until = /^\d{4}-\d{2}-\d{2}$/.test(String((isObj(s.offer) && s.offer.until) || '')) ? s.offer.until : '';
     return { on: s.on === true, welcome: words(s.welcome, WELCOME), offer: { ...offer, until }, states, occasions,
       freeShip: intIn(s.freeShip, 0, 1e6, 0), imagine: /^https:\/\/[^\s<>"]+$/.test(String(s.imagine || '')) ? String(s.imagine) : '',
-      voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)) };
+      voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)),
+      // the paid voice: off until the owner turns it on from the page, and one of the known Arabic voices only
+      azure: s.azure === true, azureVoice: AZURE_VOICES.includes(String(s.azureVoice)) ? String(s.azureVoice) : AZURE_VOICE_DEFAULT };
   }
 
   const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -168,7 +174,7 @@
     return (en ? MODE.made.en : MODE.made.ar) + (eta ? ' — ' + eta : '');
   }
 
-  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
+  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, AZURE_VOICES, AZURE_VOICE_DEFAULT, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.IBSellerSay = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

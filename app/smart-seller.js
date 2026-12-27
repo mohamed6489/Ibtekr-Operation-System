@@ -29,6 +29,8 @@
     en: 'Welcome to Ibtekr, the biggest handmade club in the Middle East. Every piece comes with a guarantee against manufacturing defects.' });
   const MODE = Object.freeze({ ready: { ar: 'جاهزة وبتشحن على طول', en: 'Ready — it ships right away' }, made: { ar: 'بتتصنع مخصوص لك', en: 'Made especially for you' } });
   const OCCASIONS_MAX = 20;
+  const AZURE_VOICES = Object.freeze(['ar-EG-SalmaNeural', 'ar-EG-ShakirNeural', 'ar-SA-ZariyahNeural', 'ar-SA-HamedNeural', 'ar-AE-FatimaNeural', 'ar-AE-HamdanNeural', 'ar-SY-AmanyNeural', 'ar-MA-MounaNeural']);
+  const AZURE_VOICE_DEFAULT = 'ar-EG-SalmaNeural';
   const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
@@ -49,7 +51,8 @@
     const offer = words(s.offer); const until = /^\d{4}-\d{2}-\d{2}$/.test(String((isObj(s.offer) && s.offer.until) || '')) ? s.offer.until : '';
     return { on: s.on === true, welcome: words(s.welcome, WELCOME), offer: { ...offer, until }, states, occasions,
       freeShip: intIn(s.freeShip, 0, 1e6, 0), imagine: /^https:\/\/[^\s<>"]+$/.test(String(s.imagine || '')) ? String(s.imagine) : '',
-      voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)) };
+      voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)),
+      azure: s.azure === true, azureVoice: AZURE_VOICES.includes(String(s.azureVoice)) ? String(s.azureVoice) : AZURE_VOICE_DEFAULT };
   }
 
   const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -150,7 +153,7 @@
     return (en ? MODE.made.en : MODE.made.ar) + (eta ? ' — ' + eta : '');
   }
 
-  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
+  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, AZURE_VOICES, AZURE_VOICE_DEFAULT, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.IBSellerSay = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -239,12 +242,29 @@
 
   let info = null, pick = null, host = null, root = null, open = false;
   const voice = () => { const sy = window.speechSynthesis; if (!sy || !info || !info.say.voice) return null; const v = sy.getVoices().find((x) => (x.lang || '').toLowerCase().startsWith(LANG)); return v || null; };
-  function speak(text) {
+  let audio = null;
+  function talk(on) { const ic = root && root.querySelector('.ic'); if (ic) ic.classList.toggle('talk', !!on); }
+  function speakBrowser(text) {
     const sy = window.speechSynthesis, v = voice(); if (!sy || !v) return;
     sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = info.say.rate; u.pitch = info.say.pitch;
-    const ic = root.querySelector('.ic'); ic.classList.add('talk'); u.onend = u.onerror = () => ic.classList.remove('talk'); sy.speak(u);
+    talk(true); u.onend = u.onerror = () => talk(false); sy.speak(u);
   }
-  const hush = () => { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } const ic = root && root.querySelector('.ic'); if (ic) ic.classList.remove('talk'); };
+  function playFile(url, text) {
+    try {
+      const a = new Audio(url); a.preload = 'auto'; audio = a;
+      const back = () => { if (audio === a) audio = null; talk(false); if (text) speakBrowser(text); };
+      a.onended = () => { if (audio === a) audio = null; talk(false); };
+      a.onerror = back;
+      talk(true);
+      const r = a.play(); if (r && typeof r.catch === 'function') r.catch(back);
+      return true;
+    } catch (e) { audio = null; return false; }
+  }
+  function speak(text) {
+    if (info && info.voice && playFile(String(info.voice), text)) return;
+    speakBrowser(text);
+  }
+  const hush = () => { try { if (audio) { audio.pause(); audio = null; } } catch (e) { /* no file */ } try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } talk(false); };
   const words = () => [pick && pick.line, pick && pick.offer, info.line, S.modeLine(info, LANG)].filter(Boolean).join(' ');
 
   function bubble() {

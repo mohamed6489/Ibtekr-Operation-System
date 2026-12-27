@@ -257,7 +257,7 @@ test('«قواعد بتشتغل لوحدها» — an assistant\'s shipped rules
   await card.locator('[data-ag-rule-reset]').click(); await page.locator('.modal').getByRole('button', { name: 'رجّع', exact: true }).click();
   await expect(card).toHaveAttribute('data-ag-rules', 'default'); await expect.poll(() => rules()).toBeUndefined(); await expect(rule('site_speed')).toContainText('50 من 100 أو أقل');
   // another assistant has its own rules; the log names the assistant and the count only
-  await page.locator('[data-ag-tab="cs"]').click(); await expect(card.locator('.ag-rule')).toHaveCount(2); await expect(card).toContainText('محادثات مستنية ردنا — 3 أو أكتر');
+  await page.locator('[data-ag-tab="cs"]').click(); await expect(card.locator('.ag-rule')).toHaveCount(4); await expect(card).toContainText('محادثات مستنية ردنا — 3 أو أكتر');
   const logged = mock.activity.filter((a) => a.action === 'settings.ai.agent').map((a) => a.new_value); expect(logged).toContain('dev · rules=3'); expect(logged).toContain('dev · rules=default');
 });
 

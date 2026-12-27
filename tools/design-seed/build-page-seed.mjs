@@ -265,9 +265,16 @@ for (const [key, p] of Object.entries(P)) {
     photos: Math.max(Number(limits.photos) || (shape === 'album' ? 40 : shape === 'pages' ? 26 : shape === 'photo' ? 1 : 8), Number(p.gate) || 0, slotsIn(mine, p.areas)),
     letters: Number(limits.letters) || p.max || 60,
     safe: Number.isFinite(Number(limits.safe)) ? Number(limits.safe) : 3,
-    dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null,
+    // the resolution the product's file is drawn at. The team's row leaves it empty for the engraving products because their file was
+    // meant to be outlines; where a font cannot give outlines the file is a black-and-white image instead, and a laser keeps a small
+    // line's edges at 600 rather than 300 (PLAN section 13's fallback). The number rides on the row, so the page reads it and never
+    // decides a resolution itself.
+    dpi: p.ink ? (Number(limits.dpi) > 0 ? Number(limits.dpi) : 600) : Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null,
     file: limits.file ?? null,
     mug: key === 'mug' || key === 'white',
+    // what the page draws the design on, where a product shows a real object rather than a flat sheet: the two etched glasses are drawn
+    // on a cup. The row says it, so the page's drawing code holds no product's name (P3 rule)
+    draw: key === 'glass' ? 'cup' : null,
     // where the month is printed on the sheet: under the picture, or beside it. The value names the place, not the product — the code
     // that draws the sheet must not name a product (P3 rule), so the two are «under» and «beside»
     look: p.look || null, layout: key === 'desk' ? 'beside' : key === 'cal' ? 'under' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,

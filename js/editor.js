@@ -121,7 +121,7 @@ function mugWarp(face, spread = 0.82) {
   return maxDx * 2;
 }
 
-function wrapArt(designSvg, face, spread = 0.82, id = 'mug') {
+function wrapArt(designSvg, face, spread = 0.82, id = 'body') {
   const inner = designSvg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   const view = /viewBox="([^"]+)"/.exec(designSvg);
   const [vx, vy, vw, vh] = (view ? view[1] : '0 0 205 90').split(/\s+/).map(Number);
@@ -140,7 +140,7 @@ function mugSvg(designSvg, { w = 620, h = 460 } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" class="mugart">
   <defs>
     ${wrapped.filter}
-    <clipPath id="mugface"><rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" rx="8"/></clipPath>
+    <clipPath id="bodyface"><rect x="${face.x}" y="${face.y}" width="${face.w}" height="${face.h}" rx="8"/></clipPath>
     <linearGradient id="mugside" x1="0" x2="1">
       <stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".18" stop-color="#000" stop-opacity="0"/>
       <stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".26"/>

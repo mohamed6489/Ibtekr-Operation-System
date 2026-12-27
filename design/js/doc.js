@@ -152,7 +152,10 @@ export function setFrameShape(doc, id, sh) {
 export function setText(doc, id, patch) {
   const o = doc.objs.find((e) => e.id === id && e.k === 'text');
   if (!o) return null;
-  if (typeof patch.t === 'string') o.t = patch.t.split('\n').slice(0, MAX_LINES).map((l) => l.slice(0, MAX_LINE_CHARS)).join('\n');
+  if (typeof patch.t === 'string') {
+    const cap = Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(patch.max)) || MAX_LINE_CHARS));
+    o.t = patch.t.split('\n').slice(0, MAX_LINES).map((l) => l.slice(0, cap)).join('\n');
+  }
   if (typeof patch.f === 'string') o.f = patch.f;
   if (typeof patch.c === 'string') o.c = patch.c;
   if (typeof patch.al === 'string') o.al = patch.al;

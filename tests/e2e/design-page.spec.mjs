@@ -853,3 +853,45 @@ test('P3: the six board-backed shapes at 1440, 820 and 390, in Arabic and in Eng
     }
   }
 });
+
+// ---------------------------------------------------------------- P4: «اسم بس» — one field, the product's letters, a place it starts on
+test('P4: «اسم بس» opens one field with the product\'s letter count, and the name can be moved inside the print area', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const products = seed('products.json');
+  const cush = products.find((p) => p.key === 'cush');
+  const areas = cush.areas.map((a, i) => ({ id: 'area-1', design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: null }));
+  const shape = { shape: cush.shape, print: cush.print, ink: cush.ink, tools: cush.tools, copy: cush.copy, multi: cush.multi, gate: cush.gate, pages: cush.pages, fields: cush.fields, single: true, letters: cush.letters };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  // the product's own tools: words and layers, and nothing to upload or paint
+  await expect(page.locator('.tabs [role=tab]')).toHaveCount(2);
+  await expect(page.locator('.tabs [data-tab=text]')).toBeVisible();
+  await expect(page.locator('.tabs [data-tab=photo]')).toHaveCount(0);
+  // it opens on the template, and the one field on it counts the product's letters, not sixty
+  await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
+  const objs = () => saves(calls).at(-1)?.doc?.objs ?? [];
+  const first = objs().filter((o) => o.k === 'text');
+  expect(first.length, 'one field on the template').toBe(1);
+  await page.locator('.tabs [data-tab=text]').click();
+  await page.locator('.panel .words button').first().click();
+  await expect(page.locator('.panel .cnt b')).toHaveText(/\/12$/);
+  // typing more than the product allows stops at the product's number
+  const box = page.locator('.panel textarea');
+  await box.fill('');
+  await box.type('سارة ومحمد وعلي');
+  await expect.poll(() => objs().find((o) => o.k === 'text')?.t, { timeout: 8000 }).toBe('سارة ومحمد و');
+  // no second field on a «اسم بس» design
+  await expect(page.locator('.panel .btn.green')).toHaveCount(0);
+  // the name moves inside the print area like any other words, in small steps
+  const startX = objs().find((o) => o.k === 'text')?.x;
+  // the name is the thing that is picked: its own frame, not the artwork that sits under it
+  const word = await page.locator('.board .sel').boundingBox();
+  await page.mouse.move(word.x + word.width / 2, word.y + word.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i += 1) await page.mouse.move(word.x + word.width / 2 + i, word.y + word.height / 2 + i);
+  await page.mouse.up();
+  await expect.poll(() => objs().find((o) => o.k === 'text')?.x, { timeout: 8000 }).toBeGreaterThan(startX);
+  const out = objs().filter((o) => o.x < 0 || o.x > 300 || o.y < 0 || o.y > 127);
+  expect(out, 'still inside the print area').toEqual([]);
+  expect(errors).toEqual([]);
+});

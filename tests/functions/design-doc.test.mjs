@@ -108,3 +108,19 @@ test('P3: the choices a design was made in are kept, cleaned against the product
   assert.deepEqual(two.opts, { color: '#FFFFFF' });
   assert.equal(two.v, 2);
 });
+
+// P4, «اسم بس»: the product's own letter count is the cap — two letters on a necklace, and the server keeps the same number
+test('P4: a text is cut to the product\'s letter count, and «اسم بس» is one field', () => {
+  assert.deepEqual(linesOf('سارة', 2), ['سا']);
+  assert.deepEqual(linesOf('سارة'), ['سارة'], 'a product that says nothing keeps the sixty');
+  assert.deepEqual(linesOf('x'.repeat(80), 999), ['x'.repeat(60)], 'never past sixty');
+  assert.deepEqual(linesOf('سارة', 0), ['سارة'], 'a number that is not a number changes nothing');
+  const out = cleanDoc({ v: 1, w: 300, h: 127, objs: [{ ...text({ t: 'سارة ومحمد' }) }] }, { ...CTX, chars: 2 });
+  assert.equal(out.objs[0].t, 'سا', 'the saved document carries what the product allows');
+  // and the page is told the two things it needs: one field, and how many letters
+  const name = configOf({ product: { id: 30 }, areas: [], templates: [], fonts: [], occasions: [], limits: {}, shape: { shape: 'name', letters: 2, tools: ['text'] } });
+  assert.equal(name.shape.single, true);
+  assert.equal(name.shape.letters, 2);
+  const full = configOf({ product: { id: 16 }, areas: [], templates: [], fonts: [], occasions: [], limits: {}, shape: { shape: 'full', letters: 60 } });
+  assert.equal(full.shape.single, false);
+});

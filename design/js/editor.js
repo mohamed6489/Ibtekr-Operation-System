@@ -525,8 +525,12 @@ export function mount(host, o) {
   function panelText(body) {
     const doc = hist.doc;
     const sel = doc.objs.find((x) => x.id === state.sel && x.k === 'text');
-    const add = el('button', { class: 'btn green', type: 'button' }, icon(ICON.plus), el('span', { text: T('addText') }));
-    add.onclick = () => {
+    // «اسم بس» (P4): one field, and the product's own letter count — the name starts on the place the admin set and the customer
+    // only types it and moves it inside the print area
+    const single = !!(config.shape && config.shape.single);
+    const chars = Number(config.shape && config.shape.letters) || D.MAX_LINE_CHARS;
+    const add = single && doc.objs.some((x) => x.k === 'text') ? null : el('button', { class: 'btn green', type: 'button' }, icon(ICON.plus), el('span', { text: T('addText') }));
+    if (add) add.onclick = () => {
       const d = D.clone(hist.doc);
       const def = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'cairo' };
       const one = D.addText(d, { font: def.id, text: T('emptyText') });
@@ -544,20 +548,20 @@ export function mount(host, o) {
           return b;
         })));
       } else body.append(el('p', { class: 's', text: T('noWords') }));
-      body.append(add);
+      if (add) body.append(add);
       return;
     }
     const longest = (s) => Math.max(...String(s).split('\n').map((l) => l.length));
     const ta = el('textarea', { rows: 2, 'aria-label': T('yourWords'), dir: 'auto', value: sel.t });
     // «الحروف في السطر 15/60», as the prototype counts it (REVIEW item 14)
-    const count = el('small', { class: 'cnt' }, el('span', { text: T('lettersInLine') + ' ' }), el('b', { class: 'num', text: longest(sel.t) + '/' + D.MAX_LINE_CHARS }));
+    const count = el('small', { class: 'cnt' }, el('span', { text: T('lettersInLine') + ' ' }), el('b', { class: 'num', text: longest(sel.t) + '/' + chars }));
     // typing is one edit, and it does not redraw the panel: the box keeps its focus and its place, and «تراجع» comes back to the
     // words that were there before the customer touched them (REVIEW items 3 and 4)
     ta.oninput = () => {
       const d = D.clone(hist.doc);
-      D.setText(d, sel.id, { t: ta.value });
+      D.setText(d, sel.id, { t: ta.value, max: chars });
       hist.edit(d);
-      count.querySelector('b').textContent = longest(ta.value) + '/' + D.MAX_LINE_CHARS;
+      count.querySelector('b').textContent = longest(ta.value) + '/' + chars;
       drawStage(); drawTools(); drawBar(); scheduleSave();
     };
     ta.onblur = () => hist.end();

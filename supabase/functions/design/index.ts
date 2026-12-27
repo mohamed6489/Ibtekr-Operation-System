@@ -266,7 +266,7 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, d.id)]);
   // the document is cleaned against every area the product has: one sheet for a mug, one per piece or page for everything else
   const shape = await shapeOf(db, d.design_product_id);
-  const doc = cleanDoc(args.doc, { areas: areas.map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets, fields: shape?.fields });
+  const doc = cleanDoc(args.doc, { areas: areas.map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets, fields: shape?.fields, chars: Number(shape?.letters) || undefined });
   if (!doc) return [400, { error: 'doc' }];
   const version = Number(args.version);
   if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];

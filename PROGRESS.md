@@ -28,8 +28,8 @@ npx playwright test -c tests/playwright.config.mjs tests/e2e/design-page.spec.mj
 ```
 من غير السيرفر: `Error: Timed out waiting 60000ms from config.webServer`. الـbash cap 120 ثانية، فشغّله في الخلفية (`setsid nohup … > /tmp/e2e.log`) واقرا اللوج.
 
-## ب. التصميم — نقطة 1 (لسه، والتحليل جاهز)
-- **الداتا جاهزة:** منتج `canvas` عنده 3 مساحات بمقاسات مختلفة (`p` 300×400، `l` 434.78×313.04، `q` 373.91×373.91)، كل واحدة عليها `opt: 'dir'` و`opt_value`، والصفحة بتفتح مساحة الاتجاه المختار بس (`design/js/editor.js:1193`).
-- **الناقص:** القوالب اتولدت مرة واحدة بمقاس 300×400 (`canvas-cv-full` … كلهم `w: 300, h: 400`)، والرسم بـ`preserveAspectRatio="xMidYMid meet"` (`design/js/render.js` → `artEl`) فبيطلع صغير في النص على مساحة العرضي، بدل ما ياخد نصف اللوحة العرضي والباقي أبيض — وده اللي في المراجعة.
-- **الحل المقترح:** `build-page-seed.mjs` يولّد نسخة من كل قالب كانفاس لكل اتجاه بمقاس مساحته (زي `make(a)`: `page/range.js:43` `G.full('cv-full')` بيتنادى بالمقاس)، ويتربط بمساحته بـ`first_template`.
-- **يتشيك كمان:** ضهر الهودي (`hood`) — أوجه مختلفة بنفس المشكلة.
+## ب. التصميم — نقطة 1: خلصت
+- `build-page-seed.mjs` بيعمل نسخة من كل قالب لكل وش مختلف المقاس: الكانفاس 3 اتجاهات (`canvas-cv-full`، `-l`، `-q`) والهودي ضهره (`hood-blank-back`). التيشيرت (وشين بنفس المقاس) فضل رسمة واحدة.
+- الـseed اتولّد تاني: **197 قالب** (176 + 14 نسخة كانفاس + 7 نسخة ضهر هودي).
+- الاختبار: «P5: the canvas is drawn per direction at its own size, and the hood's back at the back's» + **design-page 71/71** كله نجح.
+- صورة اتشافتها: `test-results/shots/canvas-portrait-1440.png` (اللوحة الطولية 300×400 صح). اتجاه العرضي متأكد منه بالداتا (434.78×313.04) مش بصورة.

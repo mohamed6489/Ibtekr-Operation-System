@@ -9,8 +9,9 @@ insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-0000000312a2', 'num-part.dev@ibtekr.local', '01000003122'),
   ('00000000-0000-4000-8000-0000000312a3', 'num-none.dev@ibtekr.local', '01000003123');
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
-  ('00000000-0000-4000-8000-0000000312a1', 'حسابات كاملة', 'num-full.dev@ibtekr.local', '01000003121', 'accounts', 'active', '{"accounts.view":"F"}'),
-  ('00000000-0000-4000-8000-0000000312a2', 'حسابات جزئي', 'num-part.dev@ibtekr.local', '01000003122', 'accounts', 'active', '{"accounts.view":"P"}'),
+  ('00000000-0000-4000-8000-0000000312a1', 'حسابات كاملة', 'num-full.dev@ibtekr.local', '01000003121', 'accounts', 'active', '{"accounts.view":"F","sensitive.commission":"F"}'),
+  ('00000000-0000-4000-8000-0000000312a2', 'حسابات جزئي', 'num-part.dev@ibtekr.local', '01000003122', 'accounts', 'active',
+   '{"accounts.view":"P","sensitive.commission":"N","orders.view":"P","marketing.view":"P"}'),
   ('00000000-0000-4000-8000-0000000312a3', 'من غير حسابات', 'num-none.dev@ibtekr.local', '01000003123', 'viewer', 'active',
    '{"accounts.view":"N","orders.view":"N","marketing.view":"N","sensitive.commission":"N"}');
 
@@ -50,6 +51,14 @@ do $$
 begin
   -- accounts.view P never sees «المرتبات»
   if public.ai_agent_number('expenses', '2099-01-01', '2099-01-31') <> 250 then raise exception 'partial: the salaries were counted'; end if;
+  -- the net is the share in disguise: no commission, no net
+  begin perform public.ai_agent_number('net', '2099-01-01', '2099-01-31'); raise exception 'partial: the net was told without the commission';
+  exception when insufficient_privilege then null; end;
+  -- company-wide totals need the page in full
+  begin perform public.ai_agent_number('orders_cancelled', '2099-01-01', '2099-01-31'); raise exception 'orders.view P read the company total';
+  exception when insufficient_privilege then null; end;
+  begin perform public.ai_agent_number('ads_spend', '2099-01-01', '2099-01-31'); raise exception 'marketing.view P read the ads spend';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 

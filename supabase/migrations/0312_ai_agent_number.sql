@@ -28,20 +28,22 @@ begin
       if coalesce(public.has_perm('accounts.view'), 'N') = 'N' then raise exception 'accounts.view is needed' using errcode = '42501'; end if;
       select coalesce(sum(x.sales), 0) into n from public.accounts_sales(v_from, v_to) x where x.is_total and x.grp = 'completed';
     when 'share' then
-      if coalesce(public.has_perm('sensitive.commission'), 'N') = 'N' then raise exception 'sensitive.commission is needed' using errcode = '42501'; end if;
+      if coalesce(public.has_perm('sensitive.commission'), 'N') <> 'F' then raise exception 'sensitive.commission is needed' using errcode = '42501'; end if;
       select coalesce(sum(x.share), 0) into n from public.accounts_sales(v_from, v_to) x where x.is_total and x.grp = 'completed';
     when 'expenses' then
       if coalesce(public.has_perm('accounts.view'), 'N') = 'N' then raise exception 'accounts.view is needed' using errcode = '42501'; end if;
       n := public.ai_agent_expenses(v_from, v_to);
-    when 'net' then -- the accounts page's own net: Ibtekr's share of the completed sales − the expenses (block 28, «صافي الفترة»)
-      if coalesce(public.has_perm('accounts.view'), 'N') = 'N' then raise exception 'accounts.view is needed' using errcode = '42501'; end if;
+    when 'net' then -- the accounts page's own net: Ibtekr's share of the completed sales − the expenses (block 28, «صافي الفترة»);
+      -- net + expenses = the share, so the net is told only to whoever may be told the share
+      if coalesce(public.has_perm('accounts.view'), 'N') = 'N' or coalesce(public.has_perm('sensitive.commission'), 'N') <> 'F' then
+        raise exception 'accounts.view and sensitive.commission are needed' using errcode = '42501'; end if;
       select coalesce(sum(x.share), 0) into n from public.accounts_sales(v_from, v_to) x where x.is_total and x.grp = 'completed';
       n := n - public.ai_agent_expenses(v_from, v_to);
     when 'ads_spend' then
-      if coalesce(public.has_perm('marketing.view'), 'N') = 'N' then raise exception 'marketing.view is needed' using errcode = '42501'; end if;
+      if coalesce(public.has_perm('marketing.view'), 'N') <> 'F' then raise exception 'marketing.view in full is needed' using errcode = '42501'; end if; -- a company-wide total, never for P
       select coalesce(sum(s.spend), 0) into n from public.mkt_ad_stats s where s.level = 'campaign' and s.day between v_from and v_to;
     when 'orders_cancelled' then
-      if coalesce(public.has_perm('orders.view'), 'N') = 'N' then raise exception 'orders.view is needed' using errcode = '42501'; end if;
+      if coalesce(public.has_perm('orders.view'), 'N') <> 'F' then raise exception 'orders.view in full is needed' using errcode = '42501'; end if; -- a company-wide total, never for P
       -- the accounts page's «ملغي» group (0193 / 0244): cancelled inside the period by the day it went cancelled, a shipment that came
       -- back is «مرتجع» and not here, a deleted order still counts with its status
       select count(*) into n from public.sales_orders_base() b

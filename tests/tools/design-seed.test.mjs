@@ -239,3 +239,49 @@ test('P3-fix1: every product’s size, dpi, photos and letters are the team’s 
     if (t.letters != null) assert.ok(p.letters <= Math.max(t.letters, 60) || p.letters === t.letters, p.key + ' letters');
   }
 });
+
+// P3-fix1, point 15: every engraved product carries its own ink and its own sentence about it — not one wood colour for all of them —
+// and the etched cups are made of templates and words only, with no colour to pick.
+test('P3-fix1 (point 15): each engraved product has its own ink and its own ink note, and the cups are templates and words only', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const engraved = products.filter((p) => p.print === 'engrave');
+  assert.ok(engraved.length >= 4, 'the engraved products are in the seed');
+  const inks = new Set();
+  for (const p of engraved) {
+    // the necklace is engraved in the metal the customer picks, so it has no single ink: it is the one engraver without a colour row
+    if (p.ink == null) { assert.equal(p.key, 'neck', p.key + ' has an ink of its own'); continue; }
+    assert.match(String(p.ink), /^#[0-9A-F]{6}$/i, p.key + ' has an ink of its own');
+    inks.add(String(p.ink).toUpperCase());
+    // the bracelet is the one engraver the page gives an ink and no sentence about it; its row is left as the page has it
+    if (p.key !== 'brace') assert.ok(p.inkNote && p.inkNote.ar && p.inkNote.en, p.key + ' has its sentence about the ink in both languages');
+    assert.ok(!p.tools.includes('bg'), p.key + ' is not painted: there is no background colour to pick');
+  }
+  // the wood's burnt brown is not the notepad's gold, nor the pen's sand, nor the glass's frosted white, nor the bracelet's black
+  for (const hex of ['#5A3416', '#EBC674', '#F4DDA4', '#FBF4EC', '#37332B']) assert.ok(inks.has(hex), 'the seed carries ' + hex);
+  assert.ok(inks.size >= 5, 'the engraved products do not all share one ink: ' + [...inks].join(' '));
+  const glass = products.find((p) => p.key === 'glass');
+  assert.deepEqual(glass.tools.slice().sort(), ['text', 'tpl'], 'the etched glass is templates and words only');
+});
+
+// P3-fix1, point 13: the calendar, the jigsaw, the memory game and the album open on their own templates with picture places in them,
+// not on an empty board.
+test('P3-fix1 (point 13): the calendar, the jigsaw, the memory game and the album all have templates with picture places', () => {
+  const products = JSON.parse(readFileSync(new URL('../../tools/design-seed/products.page.json', import.meta.url), 'utf8'));
+  const templates = JSON.parse(readFileSync(new URL('../../tools/design-seed/templates.page.json', import.meta.url), 'utf8'));
+  const mine = (key) => templates.filter((t) => (t.products || []).includes(key));
+  for (const key of ['cal', 'desk', 'puz', 'memo', 'album']) {
+    const list = mine(key);
+    assert.ok(list.length > 0, key + ' has templates of its own');
+    for (const t of list) assert.ok((t.elements || []).some((e) => e.k === 'frame'), key + ' ' + t.id + ' has a picture place');
+    // every page opens on a template it owns, and that template has a picture place
+    for (const a of products.find((p) => p.key === key).areas) {
+      if (!a.first) continue;
+      const t = list.find((x) => x.id === `${key}-${a.first}` || x.id === a.first);
+      assert.ok(t, `${key} ${a.side}: its first template ${a.first} is in the seed`);
+      assert.ok((t.elements || []).some((e) => e.k === 'frame'), `${key} ${a.side}: ${a.first} has a picture place`);
+    }
+  }
+  // the memory game's page is twelve cards
+  const memo = mine('memo')[0];
+  assert.equal((memo.elements || []).filter((e) => e.k === 'frame').length, 12, 'the memory game has twelve cards');
+});

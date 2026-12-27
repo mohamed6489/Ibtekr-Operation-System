@@ -144,5 +144,37 @@
     const hit = HR_ASKS.find(([re]) => re.test(t));
     return hit ? { metric: hit[1] } : null;
   }
-  return Object.freeze({ answer, isCount, periodOf, moneyAsk, balanceAccount, hrAsk, lateMakerAsk });
+  // the makers' ledger (the live test 26 Dec, المبتكرين 2 «رصيد Art Craft كام؟» · المبتكرين 9 and المحاسب 7 «المستحق للمبتكرين كام؟»): the
+  // maker is named, or the makers are asked for as a whole. Nothing is read here — the accounts page's own ledger answers it.
+  const MB = /(^|\s)(رصيد|الرصيد|مستحق|المستحق|مستحقات|المستحقات|owed|owes|balance)(\s|$)/;
+  const MB_ALL = /(كل المبتكرين|المبتكرين كلهم|للمبتكرين|المبتكرين|all makers|every maker|makers as a whole)/;
+  /** { name } — one maker's ledger; { all: true } — every maker's; null — not this question. */
+  function makerBalanceAsk(text, norm, names) {
+    const raw = String(text == null ? '' : text).trim(); if (!raw) return null;
+    const t = (norm ? norm(raw) : raw.toLowerCase()).replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!MB.test(t)) return null;
+    const said = (Array.isArray(names) ? names : []).map((n) => String(n || '').trim()).filter(Boolean);
+    const pad = ' ' + t + ' ';
+    const name = said.filter((n) => n.length >= 3).find((n) => { const k = (norm ? norm(n) : n.toLowerCase()).trim(); return k && pad.includes(' ' + k + ' '); });
+    if (name) return { name };
+    if (MB_ALL.test(t)) return { all: true };
+    return null;
+  }
+  // one order by its number (the live test 26 Dec, المدير 5 «أوردر 184458 حالته إيه؟» and التشغيل 5 «أوردر 184458 اتشحن ولا لأ؟»): the number
+  // has to be there, and the question has to ask about the order itself — its state or its shipment — not about a count.
+  const ORD_WORD = /(^|\s)(اوردر|أوردر|اوردارت|طلبية|طلب|order|ib)(\s|$|#|-|\d)/;
+  const ORD_SHIP = /(اتشحن|اتشحنت|شحن|شحنت|شحنة|تتبع|توصيل|وصل|shipped|shipment|tracking|delivered)/;
+  const ORD_STATE = /(حالته|حالتها|حالته ايه|فيه ايه|ايه وضعه|وضعه|اخباره|status|state)/;
+  /** { id, what: 'ship' | 'state' } — the order a question names and what it asks about it; null — not this question. */
+  function orderAsk(text, norm) {
+    const raw = String(text == null ? '' : text).trim(); if (!raw) return null;
+    const t = (norm ? norm(raw) : raw.toLowerCase()).replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
+    const m = t.match(/(?:^|\s|#|ib-)(\d{4,12})(?=\s|$)/); if (!m) return null;
+    const near = t.slice(Math.max(0, m.index - 24), m.index + m[0].length + 24);
+    if (!ORD_WORD.test(near)) return null;
+    if (ORD_SHIP.test(t)) return { id: m[1], what: 'ship' };
+    if (ORD_STATE.test(t)) return { id: m[1], what: 'state' };
+    return null;
+  }
+  return Object.freeze({ answer, isCount, periodOf, moneyAsk, balanceAccount, hrAsk, makerBalanceAsk, orderAsk, lateMakerAsk });
 });

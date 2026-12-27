@@ -113,3 +113,33 @@ test('a session with nothing waiting says it is done instead of opening an empty
   assert.equal(R.current(s, []), null);
   assert.deepEqual(j(R.decide(s, 'anything')), { ids: [], at: -1, done: true, decided: [] });
 });
+
+// The popup's six actions: which of them a design offers is its status, and what each one must ask first.
+test('the six actions are offered by status, in the plan’s order', () => {
+  const keys = (d, o) => j(R.actionsFor(d, o).map((a) => a.key));
+  assert.deepEqual(keys({ status: 'pending_review', notes: [] }), ['approve', 'askEdit', 'editMyself', 'printAsIs']);
+  assert.deepEqual(keys({ status: 'needs_changes', notes: [] }), ['approve', 'editMyself', 'resend', 'printAsIs']);
+  assert.deepEqual(keys({ status: 'approved' }), ['backToReview'], 'an approved design can only go back for another look');
+  assert.deepEqual(keys({ status: 'printed' }), [], 'a printed design has nothing left to do from here');
+  assert.deepEqual(keys({ status: 'draft' }), [], 'a design still with the customer is not in the review at all');
+});
+
+test('a note on the design makes «وافق عليه» ask first', () => {
+  const withNote = R.actionsFor({ status: 'pending_review', notes: [{ text: 'صورة مش واضحة' }] }, {});
+  assert.deepEqual(j(withNote.find((a) => a.key === 'approve').ask), ['file', 'confirm']);
+  const clean = R.actionsFor({ status: 'pending_review', notes: [] }, {});
+  assert.deepEqual(j(clean.find((a) => a.key === 'approve').ask), ['file'], 'and with no note it does not');
+  assert.match(R.actionsHtml({ id: 'd1', status: 'pending_review', notes: [{ text: 'x' }] }, {}), /على التصميم ملاحظة/);
+});
+
+test('a channel the settings closed cannot be chosen, and it says why', () => {
+  const noMail = R.actionsFor({ status: 'pending_review', notes: [] }, { emailChannel: false, email: 'a@b.c' });
+  const edit = noMail.find((a) => a.key === 'editMyself');
+  assert.deepEqual(j(edit.channels.map((c) => [c.key, c.on])), [['whatsapp', true], ['email', false], ['both', false]]);
+  assert.equal(edit.chosen, 'whatsapp', 'an order with no way to email starts on WhatsApp');
+  const noWa = R.actionsFor({ status: 'pending_review', notes: [] }, { whatsapp: false, email: 'a@b.c' });
+  assert.equal(noWa.find((a) => a.key === 'editMyself').chosen, 'email');
+  const html = R.actionsHtml({ id: 'd1', status: 'pending_review', notes: [] }, { emailChannel: false });
+  assert.match(html, /الإيميل مقفول من الإعدادات/);
+  assert.match(html, /لازم القناتين مفتوحين/);
+});

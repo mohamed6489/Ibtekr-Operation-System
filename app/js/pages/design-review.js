@@ -113,6 +113,67 @@
     return (Array.isArray(rows) ? rows : []).find((r) => String(r.id) === id) || null;
   }
 
+  // ---------------------------------------------------------------- the design's six actions
+  // The popup's six (PLAN section 5, «بوب أب التصميم»). Which of them a design offers is its status, and each one says what it needs
+  // before it can run — a note on the design makes «وافق عليه» ask first, and a channel the settings closed cannot be chosen.
+  const ACTIONS = [
+    { key: 'approve', ar: 'وافق عليه', statuses: ['pending_review', 'needs_changes'], needs: ['file'] },
+    { key: 'askEdit', ar: 'اطلب تعديل', statuses: ['pending_review'], needs: ['message'] },
+    { key: 'editMyself', ar: 'عدّله إنت', statuses: ['pending_review', 'needs_changes'], needs: ['channel', 'message'] },
+    { key: 'resend', ar: 'ابعت اللينك تاني', statuses: ['needs_changes'], needs: ['link'] },
+    { key: 'printAsIs', ar: 'اطبعه زي ما هو', statuses: ['pending_review', 'needs_changes'], needs: [] },
+    { key: 'backToReview', ar: 'رجّعه للمراجعة', statuses: ['approved'], needs: ['maker'] },
+  ];
+
+  /**
+   * The actions this design offers, in the plan's order, each with the questions it must ask before it runs:
+   *   confirm  a note is on the design, so «وافق عليه» asks first
+   *   message  a reason and a message the customer will read
+   *   channel  which way it goes — WhatsApp, email or both — and a channel the settings closed is not offered
+   */
+  function actionsFor(design, opts) {
+    const status = str(design && design.status);
+    const notes = Array.isArray(design && design.notes) ? design.notes.length : Number(design && design.notes) || 0;
+    const hasEmail = !!str(opts && opts.email).trim();
+    const wa = !(opts && opts.whatsapp === false);
+    const mail = !(opts && opts.emailChannel === false);
+    const out = [];
+    for (const a of ACTIONS) {
+      if (!a.statuses.includes(status)) continue;
+      const ask = [];
+      if (a.needs.includes('file')) ask.push('file');
+      if (a.needs.includes('message')) ask.push('message');
+      if (a.needs.includes('channel')) {
+        // the order's own email first, WhatsApp first when there is none, and a closed channel is never offered
+        ask.push('channel');
+        out.push({ ...a, ask, channels: channelList({ hasEmail, wa, mail }), chosen: hasEmail && mail ? 'email' : 'whatsapp' });
+        continue;
+      }
+      if (a.key === 'approve' && notes > 0) ask.push('confirm');
+      out.push({ ...a, ask });
+    }
+    return out;
+  }
+
+  /** Which ways a message can go, and why one of them cannot be chosen. */
+  function channelList(o) {
+    const out = [];
+    out.push({ key: 'whatsapp', ar: 'واتساب', on: !!o.wa, why: o.wa ? '' : 'واتساب مقفول من الإعدادات' });
+    out.push({ key: 'email', ar: 'إيميل', on: !!o.mail, why: o.mail ? '' : 'الإيميل مقفول من الإعدادات' });
+    out.push({ key: 'both', ar: 'الاتنين', on: !!(o.wa && o.mail), why: o.wa && o.mail ? '' : 'لازم القناتين مفتوحين' });
+    return out;
+  }
+
+  /** The popup's action row as HTML: the six, in the plan's order, and a channel that cannot be chosen says why under it. */
+  function actionsHtml(design, opts) {
+    const lang = opts && opts.lang === 'en' ? 'en' : 'ar';
+    return actionsFor(design, opts).map((a) => {
+      const why = a.channels ? a.channels.filter((c) => !c.on).map((c) => '<span class="why">' + esc(c.why) + '</span>').join('') : '';
+      const confirm = a.ask.includes('confirm') ? '<span class="ask">' + esc(lang === 'en' ? 'there is a note: ask first' : 'على التصميم ملاحظة: بيسأل الأول') + '</span>' : '';
+      return '<button type="button" class="btn s" data-do="' + esc(a.key) + '" data-design="' + esc(design && design.id) + '">' + esc(a.ar) + '</button>' + confirm + why;
+    }).join('');
+  }
+
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mins = (m) => (m === null ? '' : m < 60 ? m + ' د' : m < 48 * 60 ? Math.floor(m / 60) + ' س' : Math.floor(m / (24 * 60)) + ' يوم');
 
@@ -147,5 +208,5 @@
     return parts.join('');
   }
 
-  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, listOf, waitedMin, lateOf, groups, queue, search, html, startReview, decide, current };
+  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, ACTIONS, listOf, waitedMin, lateOf, groups, queue, search, html, startReview, decide, current, actionsFor, channelList, actionsHtml };
 })();

@@ -2154,10 +2154,16 @@ export function mount(host, o) {
   // that failed to upload must not stop a sale, and the line still says its number and its variant without it.
   async function uploadPicture() {
     try {
+      // the face the customer is on, not the document's own box: a mug's document is bigger than its print area
       const one = hist.doc;
-      const face = { w: one.w, h: one.h, shape: 'rect' };
-      const dpi = Math.max(96, Math.round(600 / (Number(face.w) / 25.4)));
-      const plan = paintPlan(one, face, { dpi, fonts, art: artOf, artBox, photos });
+      const row = areas.find((a) => String(a.id) === String(area.id)) || areas[0] || {};
+      const face = { w: Number(row.w) || one.w, h: Number(row.h) || one.h, shape: row.shape || 'rect' };
+      // 600 pixels across the face exactly, whatever the face's width is: the dpi is worked out from it, not rounded to a whole number
+      const dpi = Math.max(96, 600 / (Number(face.w) / 25.4));
+      let plan = paintPlan(one, face, { dpi, fonts, art: artOf, artBox, photos });
+      // the picture is 600 across whatever the face's own width works out to: the dpi is corrected once, against the width the plan
+      // really produced, so no rounding anywhere leaves a cart line with a picture that is 597 or 775
+      if (plan.width !== 600 && plan.width > 0) plan = paintPlan(one, face, { dpi: (dpi * 600) / plan.width, fonts, art: artOf, artBox, photos });
       const { blob } = await rasterBlob(plan, new Map());
       if (!blob || !(blob.size > 0) || blob.size > 2 * 1024 * 1024) return false;
       const started = await previewStart({ bytes: blob.size });

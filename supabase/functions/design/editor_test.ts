@@ -492,13 +492,16 @@ Deno.test('design editor: several variants at once are one group of designs (P3 
   const a = await started({ multi: true, variation: 9101 });
   assertMatch(String(a.group), /^[0-9a-f-]{36}$/, 'the first variant makes the group');
   assertEquals(db.row('designs', a.id).variant_group, a.group);
-  // the next one joins the same group: same product, its own design and its own token
-  const b = (await page({ action: 'start', product: EN, variation: 9102, group: a.group })).body;
+  // the next one joins the same group: same product, its own design and its own token — and it proves it is in the group by the
+  // id and token of a design already in it (REVIEW point 24), so a group id on its own joins nothing
+  assertEquals((await page({ action: 'start', product: EN, variation: 9102, group: a.group })).status, 400, 'a group alone joins nothing');
+  assertEquals((await page({ action: 'start', product: EN, variation: 9102, group: a.group, id: a.id, token: 'x'.repeat(43) })).status, 403, 'a wrong token');
+  const b = (await page({ action: 'start', product: EN, variation: 9102, group: a.group, id: a.id, token: a.token })).body;
   assertEquals(b.group, a.group);
   assertFalse(b.token === a.token);
   assertEquals(db.rows('designs').filter((x: any) => x.variant_group === a.group).length, 2);
   // a group of another product is not this product's
-  assertEquals((await page({ action: 'start', product: EN, variation: 9103, group: '00000000-0000-4000-8000-0000000aa777' })).status, 404);
+  assertEquals((await page({ action: 'start', product: EN, variation: 9103, group: '00000000-0000-4000-8000-0000000aa777', id: a.id, token: a.token })).status, 404);
   // and one design without the flag has no group at all
   const alone = (await page({ action: 'start', product: EN, variation: 9104 })).body;
   assertEquals(alone.group, null);

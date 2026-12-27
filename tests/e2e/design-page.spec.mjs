@@ -76,7 +76,8 @@ const openProduct = async (page, key, opts = {}) => {
   const x = prodOf(key);
   const r = await open(page, { rows: x.rows, shape: x.shape, product: { name: x.p.ar, price: opts.price || 250 }, ...opts });
   await page.goto(PAGE + '?product=16&lang=' + (opts.lang || 'ar'));
-  await expect(page.locator('.tabs [role=tab]').first()).toBeVisible({ timeout: 15000 });
+  // a product designed by questions has no tabs, and an album that is waiting for its photos shows its gate before the board
+  await expect(page.locator('.tabs [role=tab]:visible, .qs:visible, .gate:visible').first()).toBeVisible({ timeout: 15000 });
   return { ...r, p: x.p };
 };
 // P3-fix1: the document is v3 (one document, every variant, its choices and its page order). These read any shape the page saves.
@@ -1717,7 +1718,8 @@ for (const key of process.env.SHOTS_DIR ? seed('products.page.json').map((p) => 
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${process.env.SHOTS_DIR}/${key}-${w}.png` });
       // a product with pages: its second page too (the calendar's January, the album's first page), which is the one the review read
-      if ((p.pages || 0) > 1) {
+      // a page that is not open yet (the album's gate) has no row of pages to click
+      if ((p.pages || 0) > 1 && await page.locator('.areas button[data-area]').count()) {
         await page.locator(`.areas button[data-area="${key}-1"]`).click();
         await page.waitForTimeout(500);
         await page.screenshot({ path: `${process.env.SHOTS_DIR}/${key}-1-${w}.png` });

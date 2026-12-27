@@ -110,6 +110,13 @@ async function shapeOf(db: Db, designProduct: string): Promise<Json | null> {
   return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug', 'id', designProduct);
 }
 
+/** The safe margin in millimetres: the row's own finite number, and the plan's three where the row says nothing. `Number(null)` is
+ *  zero and `Number(undefined)` is NaN, so neither is a number to read — the row is checked, not coalesced (REVIEW point 23). */
+function safeOf(shape: Json | null): number {
+  const n = Number(shape?.safe);
+  return Number.isFinite(n) && n >= 0 && n <= 20 ? n : 3;
+}
+
 /** How many photos one design of this product may hold: the row's own number, and the plan's eight where the row says nothing. */
 function photoCapOf(shape: Json | null): number {
   const n = Number(shape?.photos);
@@ -177,7 +184,7 @@ async function config({ db, env }: Deps, args: Json): Promise<Answer> {
     ...configOf({
       product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
       areas, templates, fonts, occasions, lang, shape: shape ?? undefined,
-      limits: { photos: photoCapOf(shape), maxBytes: 20 * 1024 * 1024, chars: Number(shape?.letters) || 60, textPx: 200, safe: Number(shape?.safe) ?? 3 },
+      limits: { photos: photoCapOf(shape), maxBytes: 20 * 1024 * 1024, chars: Number(shape?.letters) || 60, textPx: 200, safe: safeOf(shape) },
     }),
     // Turnstile runs on every write, not only on the start: the page asks for a token when this key is here
     turnstile: env.DESIGN_TRIAL === '1' ? null : (env.TURNSTILE_SITE_KEY || null),
@@ -209,8 +216,14 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
   const group = typeof args.group === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(args.group) ? args.group : null;
   let variantGroup: string | null = null;
   if (group) {
-    const { data: sib } = await db.from('designs').select('id, design_product_id').eq('variant_group', group).limit(1);
-    if (!(sib ?? []).length || sib[0].design_product_id !== dp) return [404, { error: 'design' }];
+    // the group is joined by a design that is already in it, proved by its own id and token: a group id on its own joins nothing
+    // (REVIEW point 24), and a design of another product is not this product's group
+    const mine = typeof args.id === 'string' ? args.id : '';
+    const token = typeof args.token === 'string' ? args.token : '';
+    if (!isId(mine) || !isToken(token)) return [400, { error: 'group' }];
+    const { data: sib } = await db.from('designs').select('id, design_product_id, token_hash, variant_group').eq('id', mine).maybeSingle();
+    if (!sib || sib.variant_group !== group || sib.design_product_id !== dp) return [404, { error: 'design' }];
+    if (!sameHash(sib.token_hash, await tokenHash(token))) return [403, { error: 'token' }];
     variantGroup = group;
   } else if (args.multi === true) variantGroup = crypto.randomUUID();
   const token = newToken();

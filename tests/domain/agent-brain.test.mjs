@@ -30,7 +30,7 @@ test('a question about a number of its speciality: the number, the rule that hol
   // task 8: the shipments by their words — the stuck one over the open ones, the courier's two apart, and «متأخرة» of a shipment over an order's
   assert.equal(ask('stock', 'كام شحنة مفتوحة؟').key, 'ship_open'); assert.equal(ask('stock', 'فيه شحنات واقفة؟').key, 'ship_stuck');
   assert.equal(ask('stock', 'فيه شحنات متأخرة؟').key, 'ship_stuck'); assert.equal(ask('stock', 'كام شحنة مستنية المندوب؟').key, 'ship_waiting');
-  assert.equal(ask('stock', 'كام شحنة خرجت للتوصيل؟').key, 'ship_out'); assert.equal(ask('stock', 'كام أوردر متأخر؟').key, 'orders_late');
+  assert.equal(ask('stock', 'كام شحنة خرجت للتوصيل؟').key, 'ship_out'); assert.equal(ask('stock', 'كام أوردر قيد الشحن؟').key, 'ship_open', '«قيد الشحن» is an order status over every stage on the road — the open shipments, until the owner says otherwise'); assert.equal(ask('stock', 'كام أوردر متأخر؟').key, 'orders_late');
 });
 
 test('«إيه الأخبار؟»: the numbers the assistant watches; the general manager says where every assistant stands', () => {
@@ -108,6 +108,21 @@ test('periodOf / moneyAsk: the period the question names, and the money it asks 
   assert.equal(A.moneyAsk('حصة إبتكر من المبيعات كام؟', B.norm), 'share', 'the share wins over the sales it is taken from');
   assert.equal(A.moneyAsk('مصروفات الإعلانات الشهر ده كام؟', B.norm), 'ads_spend', 'the ads\' own spend, not every expense');
   assert.equal(A.moneyAsk('كام أوردر اتلغى الشهر ده؟', B.norm), 'orders_cancelled', 'a count a period changes, not money');
+  assert.equal(A.moneyAsk('رصيد حساب البنك كام؟', B.norm), 'bank_balance');
+  assert.equal(A.moneyAsk('رصيد Art Craft كام؟', B.norm), '', 'a maker\'s own balance is not an account of ours — the account has to be said');
+  assert.equal(A.balanceAccount('رصيد حساب البنك كام؟', B.norm), 'حساب البنك');
+  assert.equal(A.balanceAccount('رصيد حساب بوسطة كام؟', B.norm), 'حساب بوسطة');
+  assert.equal(A.balanceAccount('رصيد Art Craft كام؟', B.norm), null, 'no account said, no account to read');
+  // the six HR questions (the live test 26 Dec, الموارد 1 · 3 · 4 · 6 · 7 · 9): each names its own read of 0312
+  assert.deepEqual(A.hrAsk('مين في الدوام النهارده؟', B.norm), { metric: 'on_duty' });
+  assert.deepEqual(A.hrAsk('مين انصرافه ناقص؟', B.norm), { metric: 'missing_out' });
+  assert.deepEqual(A.hrAsk('كشف المرتبات الشهر ده', B.norm), { metric: 'payroll' });
+  assert.deepEqual(A.hrAsk('ساعات الإضافي كام؟', B.norm), { metric: 'ot_hours' });
+  assert.deepEqual(A.hrAsk('مين أعلى تقييم؟', B.norm), { metric: 'top_score' });
+  assert.deepEqual(A.hrAsk('رصيد إجازاتي كام؟', B.norm), { metric: 'leave_left' });
+  assert.equal(A.hrAsk('مبيعات الشهر ده كام؟', B.norm), null, 'not an HR question');
+  assert.equal(A.hrAsk('عايز اعدل التقييم', B.norm), null, 'an action on the same words is not a number');
+  assert.equal(A.balanceAccount('رصيد أوبريشن كام؟', B.norm), 'أوبريشن', 'the fifth account');
   assert.equal(A.moneyAsk('كام أوردر متأخر؟', B.norm), '', 'not money');
   assert.equal(A.moneyAsk('صرف المبتكرين الشهر ده', B.norm), '', 'a payout is not the ads\' spend');
 });

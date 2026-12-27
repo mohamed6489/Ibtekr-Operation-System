@@ -1483,9 +1483,21 @@
     const x = o && typeof o === 'object' ? o : {};
     if (!/^[a-z_]{3,20}$/.test(String(x.metric || ''))) return { ok: false, reason: 'invalid' };
     try {
-      const { data, error } = await cl.rpc('ai_agent_number', { p_metric: x.metric, p_from: x.from || null, p_to: x.to || null, p_vendor: x.vendor || null });
+      const { data, error } = await cl.rpc('ai_agent_number', { p_metric: x.metric, p_from: x.from || null, p_to: x.to || null, p_vendor: x.vendor || null, p_account: x.account || null });
       if (error) return { ok: false, reason: 'unavailable' };
       return { ok: true, value: Number(data) || 0 };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // the HR numbers an assistant is asked for (0314 — the live test 26 Dec, cause 3): one call on demand with the member's own rights.
+  // A refused door comes back 'forbidden' (42501) and the chat says what is needed; nothing is read for a message.
+  async function agentHr(o) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const x = o && typeof o === 'object' ? o : {};
+    if (!/^[a-z_]{3,20}$/.test(String(x.metric || ''))) return { ok: false, reason: 'invalid' };
+    try {
+      const { data, error } = await cl.rpc('ai_agent_hr', { p_metric: x.metric, p_member: x.member || null, p_month: x.month || null });
+      if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'unavailable' };
+      return { ok: true, value: data && typeof data === 'object' ? data : {} };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function agentLocal(agent, chatId, question, answer) {
@@ -1971,7 +1983,7 @@
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
-    agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
+    agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentHr, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
     trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, priceScan, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,

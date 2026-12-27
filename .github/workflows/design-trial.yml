@@ -7,28 +7,38 @@ on:
     branches: [claude/kind-einstein-rqdy7b]
     paths: ['.github/workflows/design-trial.yml']
 permissions:
-  contents: write
+  contents: read
 concurrency: deploy-design-branch
 env:
   TRIAL_REF: utkprnqqlnnoexzrdzum
   LIVE_REF: fsynculhaupcktzkfkdd
 jobs:
-  trial:
+  functions:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0
-      - uses: supabase/setup-cli@v1
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
-          version: latest
+          version: 3.8.0
       - name: functions
         run: |
           [ "$TRIAL_REF" != "$LIVE_REF" ]
           for f in design woo-webhook woo-sync; do supabase functions deploy "$f" --project-ref "$TRIAL_REF" --yes; done
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+  page:
+    needs: functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the deploy-design branch, and runs no third-party action
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - name: the design page, pointed at the trial
         run: |
           set -euo pipefail

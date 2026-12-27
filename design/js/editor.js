@@ -7,6 +7,11 @@ import { renderSvg, shapePath } from './render.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
 
+// Nothing that is not a node ever reaches the screen (REVIEW-P3-fix1 point 3): a `null` from a part that is not there used to be
+// printed as the word «null» beside the words and in the row of versions. Every append and every replaceChildren goes through these.
+const addKids = (node, ...kids) => { node.append(...kids.filter(Boolean)); return node; };
+const setKids = (node, ...kids) => { node.replaceChildren(...kids.filter(Boolean)); return node; };
+
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -19,12 +24,12 @@ const el = (tag, props = {}, ...kids) => {
     else if (k in n) n[k] = v;
     else n.setAttribute(k, String(v));
   }
-  n.append(...kids.filter(Boolean));
+  addKids(n, ...kids.filter(Boolean));
   return n;
 };
 
 const svgEl = (tag, props = {}) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, String(v)); return n; };
-const icon = (d, cls = '') => { const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: ('i ' + cls).trim() }); s.append(svgEl('path', { d })); return s; };
+const icon = (d, cls = '') => { const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: ('i ' + cls).trim() }); addKids(s, svgEl('path', { d })); return s; };
 // the prototype's own icons, path for path and in its own order: the two arrows of undo and redo are drawn for Arabic and mirrored
 // in English, the way back the other way round (REVIEW item 3)
 export const ICON = {
@@ -165,7 +170,7 @@ export function mount(host, o) {
   // and they are the product's rows — no product's name is written here
   const vars = el('div', { class: 'vars', hidden: true });
   const pluses = el('div', { class: 'pluses' });
-  board.append(holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
+  addKids(board, holder, margin, sideA, sideB, selBox, pluses, guideX, guideY);
   // the album's own first screen (PLAN section 3, «الصور الأول»): its pages do not open until the customer has the photos the
   // product asks for — and the number is the product's own row, not a number written into the page
   const gateEl = el('section', { class: 'gate', hidden: true });
@@ -173,10 +178,10 @@ export function mount(host, o) {
   const qs = el('section', { class: 'qs', hidden: true });
   // «رتّب الصفحات» (P3-fix1, point 4): the pages in their order, dragged or moved with two arrows, with the order to come back to
   const arrange = el('section', { class: 'arrange', hidden: true, role: 'dialog', 'aria-label': '' });
-  stage.append(live, gateEl, qs, vars, strip, board, tools, arrange);
-  ed.append(tabs, panel, stage);
-  root.append(bar, ed);
-  host.replaceChildren(root);
+  addKids(stage, live, gateEl, qs, vars, strip, board, tools, arrange);
+  addKids(ed, tabs, panel, stage);
+  addKids(root, bar, ed);
+  setKids(host, root);
 
   // ---------------------------------------------------------------- the board
   function drawStage() {
@@ -208,7 +213,7 @@ export function mount(host, o) {
       margin.style.width = Math.round(box.width - inset * 2) + 'px';
       margin.style.height = Math.round(box.height - inset * 2) + 'px';
     }
-    margin.replaceChildren(el('span', { text: T('safety') }));
+    setKids(margin, el('span', { text: T('safety') }));
     sideA.hidden = !isMug();
     sideB.hidden = !isMug();
     sideA.textContent = isMug() ? T('handle') : '';
@@ -227,7 +232,7 @@ export function mount(host, o) {
 
   // «+» on every place that has no photo yet: the way to put one there, exactly where the prototype draws it (REVIEW item 4)
   function drawPluses() {
-    pluses.replaceChildren();
+    setKids(pluses, );
     if (state.step !== 'design' || design.locked) return;
     const b = board.getBoundingClientRect();
     for (const o of hist.doc.objs) {
@@ -243,7 +248,7 @@ export function mount(host, o) {
       add.style.width = size + 'px';
       add.style.height = size + 'px';
       add.onclick = (e) => { e.stopPropagation(); pickFor(o.id); };
-      pluses.append(add);
+      addKids(pluses, add);
     }
   }
 
@@ -279,7 +284,7 @@ export function mount(host, o) {
     selBox.style.height = Math.max(12, Math.round(r.height)) + 'px';
     selBox.hidden = false;
     selBox.dataset.for = id;
-    selBox.replaceChildren(
+    setKids(selBox, 
       ...['nw', 'ne', 'sw', 'se'].map((c) => el('i', { class: 'h ' + c, 'data-handle': c })),
       el('i', { class: 'h rot', 'data-handle': 'rot', 'aria-hidden': 'true' }),
     );
@@ -404,7 +409,7 @@ export function mount(host, o) {
   function drawBar() {
     const back = el('a', { class: 'ib', href: 'https://ibtekr.club/', 'aria-label': T('back'), title: T('back') }, icon(ICON.back, 'flip'));
     const home = el('a', { class: 'home', href: 'https://ibtekr.club/', 'aria-label': 'ابتكر' });
-    home.append(el('img', { src: 'img/logo.svg', width: 132, height: 22, alt: '' }));
+    addKids(home, el('img', { src: 'img/logo.svg', width: 132, height: 22, alt: '' }));
     const now = state.step === 'preview' ? 1 : 0;
     const steps = el('ol', { class: 'steps' }, ...[0, 1, 2].map((i) => el('li', { text: T('steps')[i], ...(i === now ? { 'aria-current': 'step' } : {}) })));
     // «اتحفظ» stands there with its tick from the moment the page opens: a new design opens on a template and is saved at once, and
@@ -414,7 +419,7 @@ export function mount(host, o) {
         : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
           : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
     const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: previewLabel(), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
-    bar.replaceChildren(back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
+    setKids(bar, back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
   }
 
   // ---------------------------------------------------------------- the toolbar
@@ -435,7 +440,7 @@ export function mount(host, o) {
     const picked = has ? doc.objs.find((x) => x.id === state.sel) : null;
     const at = picked ? doc.objs.indexOf(picked) : -1;
     const top = at === doc.objs.length - 1, bottom = at === 0, art = Boolean(picked && picked.k === 'art');
-    tools.replaceChildren(
+    setKids(tools, 
       ibtn('undo', ICON.undo, () => {
         // a delete that reached several faces or variants comes back on all of them at once
         if (lastPhotoEdit) {
@@ -478,7 +483,7 @@ export function mount(host, o) {
   if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
   const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
   function drawTabs() {
-    tabs.replaceChildren(...TAB_KEYS.map((k) => {
+    setKids(tabs, ...TAB_KEYS.map((k) => {
       const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), 'data-tab': k, title: T('tabs')[k] }, icon(TAB_ICON[k]), el('span', { text: T('tabs')[k] }));
       b.onclick = () => { state.tab = k; drawTabs(); drawPanel(); };
       return b;
@@ -491,27 +496,27 @@ export function mount(host, o) {
     const chips = el('div', { class: 'chips' });
     const all = el('button', { class: 'chip', type: 'button', text: T('allOccasions'), 'aria-pressed': String(!state.occ) });
     all.onclick = () => { state.occ = null; drawPanel(); };
-    chips.append(all);
+    addKids(chips, all);
     // an occasion that has no template for this product has nothing behind it, so it is not offered at all (REVIEW item 8)
     for (const x of (config.occasions || []).filter((o) => tpls.some((t) => (t.occ || []).includes(o.id)))) {
       const b = el('button', { class: 'chip', type: 'button', text: x[lang] || x.id, 'aria-pressed': String(state.occ === x.id) });
       b.onclick = () => { state.occ = state.occ === x.id ? null : x.id; drawPanel(); };
-      chips.append(b);
+      addKids(chips, b);
     }
     // «من الأول» is the last one, as it is in the prototype: a board with nothing on it
     const scratch = el('button', { class: 'chip', type: 'button', text: T('fromScratch'), 'aria-pressed': String(state.occ === 'blank') });
     scratch.onclick = () => { state.occ = 'blank'; drawPanel(); };
-    chips.append(scratch);
-    body.append(chips);
+    addKids(chips, scratch);
+    addKids(body, chips);
     const grid = el('div', { class: 'tps' });
     if (state.occ === 'blank') {
       const b = el('button', { class: 'tp', type: 'button', 'aria-label': T('emptyBoard'), title: T('emptyBoard'), 'aria-pressed': String(!hist.doc.objs.length) });
       const thumb = el('span', { class: 'th' });
       thumb.innerHTML = renderSvg(D.newDoc({ area }), { w: area.w, h: area.h, shape: area.shape || 'rect' }, drawOpts('tpl-blank'));
-      b.append(thumb.firstElementChild, el('span', { text: T('emptyBoard') }));
+      addKids(b, thumb.firstElementChild, el('span', { text: T('emptyBoard') }));
       b.onclick = () => { const d = D.newDoc({ area }); hist.end(); hist.push(d); state.sel = null; commit(); };
-      grid.append(b);
-      body.append(grid);
+      addKids(grid, b);
+      addKids(body, grid);
       return;
     }
     const list = tpls.filter((x) => !state.occ || (x.occ || []).includes(state.occ));
@@ -523,11 +528,11 @@ export function mount(host, o) {
       const one = D.newDoc({ area });
       D.applyTemplate(one, tpl);
       thumb.innerHTML = renderSvg(one, { w: area.w, h: area.h, shape: area.shape || 'rect' }, drawOpts('tpl-' + tpl.id));
-      b.append(thumb.firstElementChild, el('span', { text: name }));
+      addKids(b, thumb.firstElementChild, el('span', { text: name }));
       b.onclick = () => { const d = D.clone(hist.doc); D.applyTemplate(d, tpl); hist.end(); hist.push(d); state.sel = null; commit(); };
-      grid.append(b);
+      addKids(grid, b);
     }
-    body.append(list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
+    addKids(body, list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
   }
 
   /** «رتّب الألبوم» (P3-fix1, point 1): every picture the customer uploaded goes into an empty place, page by page in the order the
@@ -566,12 +571,12 @@ export function mount(host, o) {
     input.onchange = async () => { const f = input.files && input.files[0]; if (f) await addPhoto(f, up, sel ? sel.id : null); input.value = ''; };
     // a picture picked on the board brings its own tools: zoom, the two moves, the frame's shape, and the button that swaps it
     // (REVIEW item 11) — the prototype's own set, in its own order
-    if (sel) body.append(photoTools(sel));
-    body.append(el('div', { class: 'drop' }, up, input, el('small', { text: T('photoHint') })));
+    if (sel) addKids(body, photoTools(sel));
+    addKids(body, el('div', { class: 'drop' }, up, input, el('small', { text: T('photoHint') })));
     // a photo the customer deleted leaves «صوري» at once: it is out of the design, so it is not one of the pictures they may put
     // back, and a photo put on the design after that was one the server had already thrown away (REVIEW item 2)
     const mine = Object.keys(photos).filter((id) => livePhotos.has(id));
-    if (!mine.length) { body.append(el('p', { class: 's', text: T('noPhotos') })); return; }
+    if (!mine.length) { addKids(body, el('p', { class: 's', text: T('noPhotos') })); return; }
     const grid = el('div', { class: 'pics' });
     for (const id of mine) {
       const small = sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700;
@@ -581,14 +586,14 @@ export function mount(host, o) {
       pick.onclick = () => placePhoto(id);
       const x = el('button', { type: 'button', class: 'x', 'aria-label': T('deletePhoto'), title: T('deletePhoto') }, icon(ICON.close));
       x.onclick = (e) => { e.stopPropagation(); deletePhoto(id); };
-      one.append(pick, x);
-      grid.append(one);
+      addKids(one, pick, x);
+      addKids(grid, one);
     }
     // several pages or cards: one button lays every picture the customer uploaded onto the empty places, page by page
     // several pages or cards: one button lays every picture the customer uploaded onto the pages, in their order
     const spread = state.order.length > 1 && mine.length > 1 ? el('button', { class: 'btn line wide', type: 'button', text: T('spreadAlbum'), onclick: spreadPhotos }) : null;
-    if (spread) body.append(spread);
-    body.append(el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
+    if (spread) addKids(body, spread);
+    addKids(body, el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
   }
 
   const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
@@ -606,7 +611,7 @@ export function mount(host, o) {
       return el('label', { class: 'f range' }, el('span', { text: label }), inp);
     };
     if (sel.p) {
-      box.append(
+      addKids(box, 
         slider(T('zoomPhoto'), 1, 3, Number(sel.zm ?? 1), 'zm'),
         slider(T('moveX'), 0, 1, Number(sel.px ?? 0.5), 'px'),
         slider(T('moveY'), 0, 1, Number(sel.py ?? 0.5), 'py'),
@@ -619,7 +624,7 @@ export function mount(host, o) {
         b.onclick = () => { const d = D.clone(hist.doc); D.setFrameShape(d, sel.id, k); hist.end(); hist.push(d); commit(); };
         return b;
       }));
-      box.append(el('div', { class: 'f' }, el('span', { text: T('frameShape') }), row));
+      addKids(box, el('div', { class: 'f' }, el('span', { text: T('frameShape') }), row));
     }
     return box;
   }
@@ -627,14 +632,14 @@ export function mount(host, o) {
   // the four shapes of a frame, drawn from the same path the design itself is drawn with
   function shapeIcon(k) {
     const s = svgEl('svg', { viewBox: '-1 -1 32 32', 'aria-hidden': 'true', class: 'sh' });
-    s.append(svgEl('path', { d: shapePath(k, 30, 30) }));
+    addKids(s, svgEl('path', { d: shapePath(k, 30, 30) }));
     return s;
   }
 
   /** «المنتج» (P3-fix1, point 10): the choices the product is made in, in their own tab and not over the board — the colours, who it is
    *  for, the sizes that follow, and the printed sides with their price. The rows are the product's own; no product's name is here. */
   function panelItem(body) {
-    if (!fields.length) { body.append(el('p', { class: 's', text: T('noChoices') })); return; }
+    if (!fields.length) { addKids(body, el('p', { class: 's', text: T('noChoices') })); return; }
     for (const f of fields) {
       const label = el('h3', { text: (lang === 'en' ? f.en : f.ar) || f.key });
       const chosen = opts[f.key];
@@ -666,10 +671,10 @@ export function mount(host, o) {
       if (f.check) {
         const box = el('input', { type: 'checkbox', checked: opts[f.key] === '1' });
         box.onchange = () => { opts[f.key] = box.checked ? '1' : ''; syncAreas(); drawPanel(); drawVariants(); commit(); };
-        body.append(el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }))));
+        addKids(body, el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }))));
         continue;
       }
-      body.append(el('div', { class: 'f' }, label, seg));
+      addKids(body, el('div', { class: 'f' }, label, seg));
     }
   }
 
@@ -691,15 +696,15 @@ export function mount(host, o) {
     if (!sel) {
       // the words tab opens on the words that are on the design, the way the prototype does: a list of them, and «ضيف كلام»
       const list = doc.objs.filter((x) => x.k === 'text' && x.off !== true);
-      body.append(el('h3', { text: T('wordsOnDesign') }));
+      addKids(body, el('h3', { text: T('wordsOnDesign') }));
       if (list.length) {
-        body.append(el('div', { class: 'words' }, ...list.map((x) => {
+        addKids(body, el('div', { class: 'words' }, ...list.map((x) => {
           const b = el('button', { class: 'btn line', type: 'button' }, el('span', { class: 'cut', text: x.t.replace(/\n/g, ' ') || '—' }));
           b.onclick = () => select(x.id);
           return b;
         })));
-      } else body.append(el('p', { class: 's', text: T('noWords') }));
-      if (add) body.append(add);
+      } else addKids(body, el('p', { class: 's', text: T('noWords') }));
+      if (add) addKids(body, add);
       return;
     }
     const longest = (s) => Math.max(...String(s).split('\n').map((l) => l.length));
@@ -716,26 +721,26 @@ export function mount(host, o) {
       drawStage(); drawTools(); drawBar(); scheduleSave();
     };
     ta.onblur = () => hist.end();
-    body.append(el('label', { class: 'f' }, el('span', { text: T('yourWords') }), ta, count));
+    addKids(body, el('label', { class: 'f' }, el('span', { text: T('yourWords') }), ta, count));
     const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...(config.fonts || []).map((f) => {
       const b = el('button', { type: 'button', 'aria-label': f[lang] || f.id, title: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id), text: lang === 'en' ? 'Abc' : 'ابتكر' });
       b.style.setProperty('font-family', `'${familyOf(f.id)}'`);
       b.onclick = () => setText({ f: f.id });
       return b;
     })));
-    body.append(fontRow);
-    body.append(sizeGroup(sel));
+    addKids(body, fontRow);
+    addKids(body, sizeGroup(sel));
     // engraving is one burnt colour on the whole product: the customer is not offered a palette the maker cannot print. «اسم بس»
     // (the cushion, the chain, the bracelet, the pack) never had that line — its screen is one field and a font — so it keeps none
     const ink = config.shape && config.shape.ink;
-    if (!single) body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }),
+    if (!single) addKids(body, el('div', { class: 'f' }, el('span', { text: T('colour') }),
       ink ? el('div', { class: 'ink' }, el('i', { style: `background:${ink}` }), el('span', { text: T('oneInk') }))
         : colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
     // «ترتيب السطور» is the prototype's own box for words of more than one line: on a single line there is nothing to line up, and
     // the panel does not show it (REVIEW item 10)
     if (String(sel.t).includes('\n')) {
       const aligns = lang === 'en' ? ['left', 'center', 'right'] : ['right', 'center', 'left'];
-      body.append(el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
+      addKids(body, el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
         const b = el('button', { type: 'button', 'aria-label': T(a), title: T(a), 'aria-pressed': String((sel.al || 'center') === a) }, el('span', { text: T(a) }));
         b.onclick = () => setText({ al: a });
         return b;
@@ -743,7 +748,7 @@ export function mount(host, o) {
     }
     // the prototype's panel ends with «+ ضيف كلام»: it has no «امسح» in it (the layer's own bin and the toolbar delete are the way
     // to take words off the design), and no note about long words (REVIEW item 10)
-    body.append(add);
+    addKids(body, add);
   }
 
   function setText(patch) { const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.end(); hist.push(d); commit(); }
@@ -780,7 +785,7 @@ export function mount(host, o) {
     hue.style.background = HUES;
     const chip = el('span', { class: 'pal-c' });
     const inp = el('input', { class: 'pal-x', type: 'text', dir: 'ltr', maxLength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': T('hex') });
-    sq.append(dot);
+    addKids(sq, dot);
     const show = (typing) => {
       sq.style.setProperty('--hue', `hsl(${Math.round(H)} 100% 50%)`);
       sq.style.background = SHADE;
@@ -804,14 +809,14 @@ export function mount(host, o) {
   }
 
   function panelBg(body) {
-    body.append(el('h3', { text: T('backgroundColour') }));
-    body.append(colourPanel(hist.doc.bg || '#FFFFFF', (c, done) => setBg(c, done)));
+    addKids(body, el('h3', { text: T('backgroundColour') }));
+    addKids(body, colourPanel(hist.doc.bg || '#FFFFFF', (c, done) => setBg(c, done)));
     // the magic mug's own sentence, word for word from the prototype — it is about this product, so only this product says it
-    if (isMug()) body.append(el('p', { class: 's', text: T('colourNote') }));
+    if (isMug()) addKids(body, el('p', { class: 's', text: T('colourNote') }));
     // the product's own line about its ink, from its row (REVIEW point 15)
     const inkNote = config.shape && config.shape.inkNote;
     const inkLine = inkNote ? String((lang === 'en' ? inkNote.en : inkNote.ar) || '') : '';
-    if (inkLine) body.append(el('p', { class: 's', text: inkLine }));
+    if (inkLine) addKids(body, el('p', { class: 's', text: inkLine }));
   }
   function setBg(c, done) {
     const d = D.clone(hist.doc);
@@ -832,11 +837,11 @@ export function mount(host, o) {
         const one = { v: 1, w: area.w, h: area.h, bg: null, objs: [{ ...x, x: area.w / 2, y: area.h / 2, w: area.w, h: area.h }] };
         const box = el('span');
         box.innerHTML = renderSvg(one, { w: area.w, h: area.h, shape: 'rect' }, drawOpts('lay-' + x.id));
-        if (box.firstElementChild) i.append(box.firstElementChild);
-      } else i.append(icon(ICON.photo));
+        if (box.firstElementChild) addKids(i, box.firstElementChild);
+      } else addKids(i, icon(ICON.photo));
       return i;
     };
-    body.append(el('h3', { text: T('layers') }), el('p', { class: 's', text: T('layersNote') }));
+    addKids(body, el('h3', { text: T('layers') }), el('p', { class: 's', text: T('layersNote') }));
     const list = el('ul', { class: 'lay' });
     for (const x of [...doc.objs].reverse()) {
       const row = el('li', { 'data-id': x.id, class: (state.sel === x.id ? 'on ' : '') + (x.off ? 'off' : '') });
@@ -861,10 +866,10 @@ export function mount(host, o) {
       eye.onclick = () => { const d = D.clone(hist.doc); D.toggleHidden(d, x.id); hist.end(); hist.push(d); commit(); };
       const rm = el('button', { class: 'ib', type: 'button', 'aria-label': T('remove'), title: T('remove') }, icon(ICON.trash));
       rm.onclick = () => { state.sel = x.id; removeSelected(); };
-      row.append(grip, nm, eye, rm);
-      list.append(row);
+      addKids(row, grip, nm, eye, rm);
+      addKids(list, row);
     }
-    body.append(list);
+    addKids(body, list);
     // «لون الخلفية» sits right under the layers, with its own eye: the colour can be put away without losing it (REVIEW item 9)
     const base = el('ul', { class: 'lay base' });
     const row = el('li', {});
@@ -875,9 +880,9 @@ export function mount(host, o) {
     nm.onclick = () => { state.tab = 'bg'; drawTabs(); drawPanel(); };
     const eye = el('button', { class: 'ib', type: 'button', 'aria-label': doc.bg ? T('hide') : T('show'), title: doc.bg ? T('hide') : T('show'), 'aria-pressed': String(!!doc.bg) }, icon(doc.bg ? ICON.eye : ICON.eyeoff));
     eye.onclick = () => setBg(doc.bg ? null : (state.lastBg || '#FFF7EF'), true);
-    row.append(lock, nm, eye);
-    base.append(row);
-    body.append(base);
+    addKids(row, lock, nm, eye);
+    addKids(base, row);
+    addKids(body, base);
   }
 
   function removeSelected() { if (!state.sel) return; const d = D.clone(hist.doc); D.removeObj(d, state.sel); state.sel = null; hist.end(); hist.push(d); commit(); }
@@ -943,7 +948,7 @@ export function mount(host, o) {
     if (state.conflict) {
       const open = el('button', { class: 'btn line', type: 'button', text: T('conflictOpen') });
       open.onclick = () => openLatest();
-      body.append(el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
+      addKids(body, el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
     }
     if (state.tab === 'item') panelItem(body);
     else if (state.tab === 'tpl') panelTemplates(body);
@@ -951,7 +956,7 @@ export function mount(host, o) {
     else if (state.tab === 'text') panelText(body);
     else if (state.tab === 'bg') panelBg(body);
     else panelLayers(body);
-    panel.replaceChildren(body);
+    setKids(panel, body);
   }
 
   function drawAll() {
@@ -1000,17 +1005,17 @@ export function mount(host, o) {
     const h = histories.get(vkey(state.variant, one.area.id));
     if (!h) return;
     const a = one.area;
-    host.replaceChildren();
+    setKids(host, );
     const inner = el('div', { class: 'q-page' });
     inner.style.width = Math.round(a.w * state.zoom) + 'px';
     inner.innerHTML = renderSvg(h.doc, { w: a.w, h: a.h, shape: a.shape || 'rect' }, drawOpts('q-' + one.key));
-    host.append(inner);
+    addKids(host, inner);
   }
 
   function drawQuestions() {
     qs.hidden = false;
     const one = questions[qi];
-    if (!one) { qs.replaceChildren(el('p', { class: 's', text: T('noQuestions') })); return; }
+    if (!one) { setKids(qs, el('p', { class: 's', text: T('noQuestions') })); return; }
     const q = one.q;
     const label = (lang === 'en' ? q.en : q.ar) || one.area.en || one.area.ar;
     const miss = (lang === 'en' ? q.miss_en : q.miss_ar) || T('needAnswer');
@@ -1045,7 +1050,7 @@ export function mount(host, o) {
       if (qi === questions.length - 1) { state.step = 'preview'; drawAll(); return; }
       qi += 1; drawQuestions();
     };
-    qs.replaceChildren(el('div', { class: 'q-form' }, step, head, field, note, el('div', { class: 'acts' }, back, next)),
+    setKids(qs, el('div', { class: 'q-form' }, step, head, field, note, el('div', { class: 'acts' }, back, next)),
       el('div', { class: 'q-view' }, el('div', { class: 'tools' }, zoomOut, zoom, zoomIn), shot));
     drawQPreview(one, shot);
   }
@@ -1059,14 +1064,14 @@ export function mount(host, o) {
   const gateShut = () => { const need = gateOf(); return need > 0 && !state.gateOpen && livePhotos.size < need; };
   function drawGate() {
     const need = gateOf();
-    if (!need) { gateEl.hidden = true; gateEl.replaceChildren(); return; }
+    if (!need) { gateEl.hidden = true; setKids(gateEl, ); return; }
     const have = livePhotos.size;
     if (have >= need && !state.gateOpen) { state.gateOpen = true; scheduleSave(); }
     const shut = gateShut();
     gateEl.hidden = !shut;
     board.hidden = shut;
     tools.hidden = shut;
-    if (!shut) { gateEl.replaceChildren(); return; }
+    if (!shut) { setKids(gateEl, ); return; }
     const pick = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
     const add = el('button', { class: 'btn green big', type: 'button', text: have ? T('gateMore') : T('gatePick') });
     add.onclick = () => pick.click();
@@ -1076,7 +1081,7 @@ export function mount(host, o) {
       pick.value = '';
       drawGate();
     };
-    gateEl.replaceChildren(
+    setKids(gateEl, 
       el('h2', { text: T('gateTitle') }),
       el('p', { class: 'lead', text: T('gateText', need) }),
       el('p', { class: 'prog', text: T('gateCount', have, need) }),
@@ -1219,7 +1224,7 @@ export function mount(host, o) {
   }
 
   function drawVariants() {
-    if (!fields.length && variants.length < 2) { vars.hidden = true; vars.replaceChildren(); return; }
+    if (!fields.length && variants.length < 2) { vars.hidden = true; setKids(vars, ); return; }
     vars.hidden = false;
     // a chip for every variant, the one on the screen marked, and «×» to drop it
     const chips = variants.length > 1 ? el('div', { class: 'vchips', role: 'tablist' }, ...variants.map((v, i) => {
@@ -1230,14 +1235,14 @@ export function mount(host, o) {
       x.onclick = (e) => { e.stopPropagation(); dropVariant(v.id); };
       return el('span', { class: 'vchip' }, chip, x);
     })) : null;
-    if (!fields.length) { vars.replaceChildren(chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
+    if (!fields.length) { setKids(vars, chips || '', variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : ''); return; }
     // the choices themselves are in the «المنتج» tab (point 10); the bar keeps the variants and the way to another one
     const rows = [];
     const full = variants.length >= 6;
     const more = el('button', { class: 'btn line', type: 'button', text: full ? T('variantCap') : T('variant'), disabled: full, title: full ? T('variantCap') : '', onclick: () => addVariant() });
     if (full) more.classList.add('bad');
     const all = variants.length > 1 ? el('button', { class: 'btn line', type: 'button', text: T('applyAll'), onclick: applyToAll }) : null;
-    vars.replaceChildren(...(chips ? [chips] : []), ...rows, more, all);
+    setKids(vars, ...(chips ? [chips] : []), ...rows, more, all);
   }
 
   /** The order the customer set, kept aside while the popup is open so «رجّع الترتيب» can put it back. */
@@ -1253,7 +1258,7 @@ export function mount(host, o) {
     if (!keep && orderBefore) { state.order = [...orderBefore]; }
     orderBefore = null;
     arrange.hidden = true;
-    arrange.replaceChildren();
+    setKids(arrange, );
     drawAreas();
     commit();
   }
@@ -1305,7 +1310,7 @@ export function mount(host, o) {
     };
     const done = el('button', { class: 'btn green', type: 'button', text: T('done'), onclick: () => closeArrange(true) });
     const back = el('button', { class: 'btn line', type: 'button', text: T('arrangeUndo'), onclick: () => closeArrange(false) });
-    arrange.replaceChildren(
+    setKids(arrange, 
       el('h2', { text: T('arrangePages') }),
       el('p', { class: 's', text: T('arrangeHint') }),
       el('div', { class: 'rows' }, ...state.order.map(row).filter(Boolean)),
@@ -1335,15 +1340,15 @@ export function mount(host, o) {
   }
 
   function drawAreas() {
-    if (areas.length <= 1) { strip.hidden = true; strip.replaceChildren(); return; }
+    if (areas.length <= 1) { strip.hidden = true; setKids(strip, ); return; }
     // an album whose photos are not in yet: its pages are not open, so the row of pages is not on the screen either
-    if (gateShut()) { strip.hidden = true; strip.replaceChildren(); return; }
+    if (gateShut()) { strip.hidden = true; setKids(strip, ); return; }
     strip.hidden = false;
     const id = String(area.id);
     const name = (a) => (lang === 'en' ? a.en : a.ar) || a.side || a.id;
     // a product with pages (the calendar, the album) can put its pages in order; the count comes from the product's own row
     const pages = !!(config.shape && config.shape.pages);
-    strip.replaceChildren(...state.order.map((one, i) => {
+    setKids(strip, ...state.order.map((one, i) => {
       const a = areas.find((x) => String(x.id) === one);
       if (!a) return null;
       // a small picture of what is on that face (REVIEW point 17): the customer sees the piece, not only its name
@@ -1368,8 +1373,8 @@ export function mount(host, o) {
   const livePhotos = new Set(Object.keys(photos));
   // how many photos this product takes: the product's own number, never a number written into the page
   const capOf = () => Number(config.limits && config.limits.photos) || 8;
-  const photoFull = () => { panel.append(el('p', { class: 'err', text: T('photoFull', capOf()) })); };
-  const photoBusy = () => { panel.append(el('p', { class: 'err', text: T('photoBusy') })); };
+  const photoFull = () => { addKids(panel, el('p', { class: 'err', text: T('photoFull', capOf()) })); };
+  const photoBusy = () => { addKids(panel, el('p', { class: 'err', text: T('photoBusy') })); };
   function placePhoto(assetId) {
     const doc = D.clone(hist.doc);
     const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
@@ -1402,7 +1407,7 @@ export function mount(host, o) {
     if (photoRemove) photoRemove({ asset: assetId });
     drawGate();
     commit();
-    if (used) panel.append(el('p', { class: 's', text: T('photoGone') }));
+    if (used) addKids(panel, el('p', { class: 's', text: T('photoGone') }));
   }
 
   // after «تراجع»: a photo the document names again is the customer's again — and the save that follows waits for the server to
@@ -1432,9 +1437,9 @@ export function mount(host, o) {
   }
 
   async function addPhoto(file, btn, into = null) {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { addKids(panel, el('p', { class: 'err', text: T('photoHint') })); return; }
     const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
-    if (file.size > limit) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
+    if (file.size > limit) { addKids(panel, el('p', { class: 'err', text: T('photoHint') })); return; }
     btn.setAttribute('aria-disabled', 'true');
     const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
     if (!start.ok) {
@@ -1442,11 +1447,11 @@ export function mount(host, o) {
       // the cap is full: the server says which, and the page says the number and what to do
       if (start.status === 409 && start.data && start.data.error === 'photos') return photoFull();
       if (start.status === 409 && start.data && start.data.error === 'rows') return photoBusy();
-      panel.append(el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') }));
+      addKids(panel, el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') }));
       return;
     }
     const put = await uploadFile(start.data.url, file, start.data.headers || {});
-    if (!put.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('failed') })); return; }
+    if (!put.ok) { btn.removeAttribute('aria-disabled'); addKids(panel, el('p', { class: 'err', text: T('failed') })); return; }
     // the file is in the bucket already: a storage that blinked, or a connection that dropped, is retried on the SAME path before
     // the customer is told it failed — a new attempt would take a new row and the picture would be uploaded twice (his review of
     // P2-fix2, point 1)
@@ -1460,7 +1465,7 @@ export function mount(host, o) {
       if (done.status === 409 && done.data && done.data.error === 'photos') return photoFull();
       // the design's rows are full, not its photos: the customer waits a moment instead of deleting a picture they may not have
       if (done.status === 409 && done.data && done.data.error === 'rows') return photoBusy();
-      panel.append(el('p', { class: 'err', text: T('failed') }));
+      addKids(panel, el('p', { class: 'err', text: T('failed') }));
       return;
     }
     photos[done.data.id] = done.data.url;
@@ -1531,12 +1536,12 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the preview and the cart
   const preview = el('section', { class: 'pv', hidden: true });
-  root.append(preview);
+  addKids(root, preview);
 
   function drawPreview() {
     preview.hidden = state.step !== 'preview';
     ed.hidden = state.step === 'preview';
-    if (state.step !== 'preview') { preview.replaceChildren(); return; }
+    if (state.step !== 'preview') { setKids(preview, ); return; }
     // every face the design has is shown, one after another with «1 من 13» and the two arrows (REVIEW point 19): the customer
     // approves the whole design, not the page that happened to be open
     const faces = state.order.map((id) => areas.find((a) => String(a.id) === String(id))).filter(Boolean);
@@ -1559,7 +1564,7 @@ export function mount(host, o) {
     state.confirmed = false;
     const side = el('section', { class: 'pvs' });
     go.onclick = () => {
-      if (!state.confirmed) { side.append(el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
+      if (!state.confirmed) { addKids(side, el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
       goToCart(go, price);
     };
     const back = el('button', { class: 'btn line', type: 'button', text: T('keepEditing') });
@@ -1583,7 +1588,7 @@ export function mount(host, o) {
       el('div', { class: 'acts' },
         el('button', { type: 'button', class: 'btn green', text: T('copyYes'), onclick: () => { goArea(shown.id); copyToRest(); drawPreview(); } }),
         el('button', { type: 'button', class: 'btn line', text: T('copyNo'), onclick: () => { state.copyAsk = false; drawPreview(); } }))) : null;
-    side.append(
+    addKids(side, 
       el('h1', { text: T('happyWith') }),
       pager,
       ask,
@@ -1596,7 +1601,7 @@ export function mount(host, o) {
       go,
       back,
     );
-    preview.replaceChildren(el('div', { class: 'pvwrap' }, shot, side));
+    setKids(preview, el('div', { class: 'pvwrap' }, shot, side));
   }
 
   async function goToCart(btn, price = null) {
@@ -1605,14 +1610,14 @@ export function mount(host, o) {
     const ok = await savedUpToDate();
     if (!ok) {
       btn.removeAttribute('aria-disabled'); btn.textContent = label;
-      preview.append(el('p', { class: 'err', role: 'alert', text: state.conflict ? T('conflictText') : state.rateLimited ? T('busyNow') : T('saveFailed') }));
+      addKids(preview, el('p', { class: 'err', role: 'alert', text: state.conflict ? T('conflictText') : state.rateLimited ? T('busyNow') : T('saveFailed') }));
       if (state.conflict) drawPanel();
       return;
     }
     const c = await confirmDesign({ version: state.version, notes: state.notes || [] });
-    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; preview.append(el('p', { class: 'err', role: 'alert', text: c.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
+    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: c.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
     const r = await cart();
-    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; preview.append(el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
+    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
     leave(r.url);
   }
 

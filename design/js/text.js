@@ -21,7 +21,7 @@ export const TEXT = {
     noChoices: 'المنتج ده مفيش فيه اختيارات.', spreadAlbum: 'رتّب الألبوم', arrangePages: 'رتّب الصفحات', done: 'تم', arrangeUndo: 'رجّع الترتيب', arrangeHint: 'اسحب الصفحة أو حرّكها بسهم، وأول صفحة هي الغلاف.',
     prevQuestion: 'السؤال اللي قبله', nextQuestion: 'السؤال اللي بعده', needAnswer: 'الإجابة دي مطلوبة', noQuestions: 'مفيش أسئلة على المنتج ده لسه',
     colourNote: 'اللون بيغطي مساحة الطباعة كلها. إيد المج بتفضل سودا ومن جوه أبيض.',
-    tabs: { tpl: 'قوالب', photo: 'صور', text: 'كلام', bg: 'خلفية', layers: 'الطبقات' },
+    tabs: { item: 'المنتج', tpl: 'قوالب', photo: 'صور', text: 'كلام', bg: 'خلفية', layers: 'الطبقات' },
     toolsLabel: 'أدوات التصميم',
     area: 'مكان الطباعة', areaOf: (i, n) => `مكان ${i} من ${n}`,
     allOccasions: 'الكل', noTemplates: 'مفيش قوالب للمناسبة دي',

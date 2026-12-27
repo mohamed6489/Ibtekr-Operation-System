@@ -1095,6 +1095,50 @@ test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the pic
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 20 — one history across the faces
+test('P3-fix1 (point 20): «تراجع» walks back through every face, and jumps to the face the step was taken on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = seed('products.page.json').find((p) => p.key === 'card');
+  const areas = card.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('card'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^card-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: card.shape, print: card.print, ink: card.ink, tools: card.tools, copy: card.copy, multi: card.multi, gate: card.gate, pages: card.pages, fields: card.fields };
+  const { calls, errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(4, { timeout: 15000 });
+  const sheets = () => sheetsOf(saves(calls).at(-1)?.doc);
+  const objsOn = (id) => (sheets().find((s) => s.id === id)?.objs ?? []).length;
+  const shownFace = () => page.locator('.areas button[aria-selected=true]').getAttribute('data-area');
+  const addWords = async () => {
+    await page.locator('.tabs [data-tab=text]').click();
+    await page.locator('.panel .btn.green', { hasText: 'ضيف كلام' }).click();
+    await expect(page.locator('.panel textarea')).toBeVisible();
+    await page.locator('.tools [aria-label=امسح]').count();
+  };
+  // one more word on the back, then one more on the inside right
+  await page.locator('.areas button[data-area="back"]').click();
+  const back0 = objsOn('back');
+  await addWords();
+  await expect.poll(() => objsOn('back'), { timeout: 8000 }).toBeGreaterThan(back0);
+  const back1 = objsOn('back');
+  await page.locator('.areas button[data-area="right"]').click();
+  const right0 = objsOn('right');
+  await addWords();
+  await expect.poll(() => objsOn('right'), { timeout: 8000 }).toBeGreaterThan(right0);
+  // undo once: the last step comes off «جوه يمين», where it was taken, and the page stays there
+  const beforeUndo = JSON.stringify(sheets());
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(() => JSON.stringify(sheets()), { timeout: 8000 }).not.toBe(beforeUndo);
+  expect(await shownFace()).toBe('right');
+  // undo again: the page goes back to «الضهر» by itself and takes that face's last step off — one history for the whole design
+  const beforeSecond = JSON.stringify(sheets());
+  await page.locator('.tools [aria-label=تراجع]').click();
+  await expect.poll(() => JSON.stringify(sheets()), { timeout: 8000 }).not.toBe(beforeSecond);
+  expect(await shownFace()).toBe('back');
+  expect(back1).toBeGreaterThan(back0);
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- REVIEW: the load speed — one request for a new design, two together after
 test('the load speed: a new design opens on the start alone, and a design that is already made asks for its page and its design together', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

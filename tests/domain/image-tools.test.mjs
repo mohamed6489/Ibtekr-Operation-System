@@ -16,10 +16,10 @@ test('the page\'s file and the server\'s are the same, byte for byte', () => {
   assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
 });
 
-test('the types are his answers: a post «بمراجع» · «تصميم بكلام»; a carousel «سلايدات متصلة» · «سلايدات منفصلة» · «بانوراما متقسمة»', () => {
-  assert.deepEqual(J(I.TYPES.post.map((t) => [t.id, t.name])), [['ref', 'بمراجع'], ['text', 'تصميم بكلام']]);
+test('the types are his answers: a post «صورة فقط» (27 Dec — was «بمراجع») · «تصميم بكلام»; a carousel «سلايدات متصلة» · «سلايدات منفصلة» · «بانوراما متقسمة»', () => {
+  assert.deepEqual(J(I.TYPES.post.map((t) => [t.id, t.name])), [['ref', 'صورة فقط'], ['text', 'تصميم بكلام']]);
   assert.deepEqual(J(I.TYPES.carousel.map((t) => [t.id, t.name])), [['chain', 'سلايدات متصلة'], ['apart', 'سلايدات منفصلة'], ['pano', 'بانوراما متقسمة']]);
-  assert.equal(I.typeOf('post', 'nope'), 'ref'); assert.equal(I.typeOf('carousel', 'pano'), 'pano');
+  assert.equal(I.typeOf('post', 'nope'), 'text'); assert.equal(I.typeOf('carousel', 'nope'), 'chain'); assert.equal(I.typeOf('carousel', 'pano'), 'pano'); // 27 Dec: a post with no type = «تصميم بكلام» (its words optional)
 });
 
 test('the tools in his order — Magnific on the account, the Space free, Higgsfield, Magnific API (2026-12-23-ai-models-live.md decision 3), OpenAI, Gemini — each with its unit and account', () => {
@@ -134,4 +134,25 @@ test('decision 6: Higgsfield\'s catalog of today — our rows whose endpoint is 
   assert.deepEqual(J([e.refs, e.ratios, e.hf]), [10, ['1:1', '16:9'], { img: 'image_urls', list: true, need: 1 }]);
   assert.equal(G.supports('higgsfield', 'meta/muse-image-2.0/edit', 'text'), false, 'a model that needs its references is no «تصميم بكلام»');
   assert.equal(G.setLive('higgsfield', { ids: [], add }), 0); assert.equal(G.live('higgsfield'), false, 'an empty reading leaves our own rows');
+});
+
+// Safwat 27 Dec («كلها والمش مناسب مقفول»): why a model cannot make a type — the menus lock it with this
+test('whyNot: null for a fit model, a reason in words for the unfit (no references · weak at words · no wide ratio)', () => {
+  const fit = I.modelsFor('magnific', 'text')[0]; assert.equal(I.whyNot('magnific', fit.id, 'text'), null);
+  assert.equal(I.whyNot('magnific', 'recraft-v4-1', 'ref'), 'مابياخدش صور مرجعية (صورة المنتج)');
+  assert.equal(I.whyNot('magnific', 'flux-2-max', 'text'), 'مش قوي في الكلام جوه الصورة');
+  assert.equal(I.whyNot('magnific', 'no-such-model', 'ref'), 'مش متاح دلوقتي');
+  // every model of a tool is either fit or has a reason — none is left out of a menu
+  for (const t of ['magnific', 'higgsfield', 'gemini']) for (const ty of ['ref', 'text', 'chain', 'apart', 'pano'])
+    I.modelsOf(t).forEach((m) => assert.equal(I.supports(t, m.id, ty), I.whyNot(t, m.id, ty) === null, t + ' ' + m.id + ' ' + ty));
+});
+// Safwat 27 Dec («الموديل ده انا مخترتوش» · «يسألني الأول»): the frames' model is his pick — never the list's first
+test('framePickOf: the video\'s own frame pick, else the post model of the same tool, else { need } — never the first model', () => {
+  assert.deepEqual(J(I.framePickOf('higgsfield', null, null)), { tool: 'higgsfield', model: null, res: null, type: 'ref', need: true });
+  assert.deepEqual(J(I.framePickOf('higgsfield', { tool: 'magnific', model: 'gpt-2-6' }, null)).need, true);
+  const own = I.framePickOf('higgsfield', { tool: 'higgsfield', model: 'marketing-studio/image' }, { tool: 'higgsfield', model: 'higgsfield/ads-studio/v1.0' });
+  assert.equal(own.model, 'higgsfield/ads-studio/v1.0'); assert.ok(!own.need);
+  assert.equal(I.framePickOf('higgsfield', { tool: 'higgsfield', model: 'marketing-studio/image' }, null).model, 'marketing-studio/image');
+  assert.equal(I.framePickOf('higgsfield', null, { tool: 'higgsfield', model: 'gone/model' }).model, 'gone/model', 'a model gone from the list stays the pick');
+  assert.equal(I.framePickOf('space', null, null), null);
 });

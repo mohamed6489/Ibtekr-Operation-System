@@ -59,7 +59,7 @@ test('campaignPrompt: the kind, the goal, the idea and the scene, the Arabic tex
   const p = campaignPrompt(campaignTarget(s, 'P1', null), { useCount: 2, styleCount: 1, templates: [{ kind: 'post', descr: 'المنتج في النص على كريمي' }] });
   for (const bit of ['A social media post image', 'launching a new product', '«كولكشن الشتا من Art craft — مخدات مشغولة يدويًا»', '«المخدة على كنبة لينن»',
     'Write this Arabic text on the image exactly as given', 'headline «دفا الشتا»', 'subheadline «مشغولة يدويًا»', 'a small badge in a corner «جديد»', '«ألوان دافية»',
-    'The first 2 reference images are items to use inside the design', 'The other 1 reference image is an example to match', 'not its content and not its colors', '«المنتج في النص على كريمي»']) assert.ok(p.includes(bit), bit + ' — ' + p);
+    'The first 2 reference images are items to use inside the design', 'The other 1 reference image is an example to match', 'in the same style as it', 'never its colors', 'MANDATORY instructions (in Arabic)', '«المنتج في النص على كريمي»']) assert.ok(p.includes(bit), bit + ' — ' + p);
   const cv = campaignPrompt(campaignTarget(s, 'C1', 1), {});
   assert.ok(cv.includes('Slide 2 of a 2-slide')); assert.ok(cv.includes('No text on the image.'));
   s.pieces[0].title = '<script>x</script>'; assert.ok(!campaignPrompt(campaignTarget(s, 'P1', null), {}).includes('<'));
@@ -283,7 +283,7 @@ test('templateNotes (owner batch 2 decision 14): the picked templates\' text fro
   assert.equal(templateNotes(rules, {}), '');
   assert.ok(templateNotes({ sections: { img: Array.from({ length: 4 }, (_, i) => ({ id: 'x' + i, prompt: 'ي'.repeat(600) })) } }, { tpl: ['x0', 'x1', 'x2', 'x3'] }).length <= 1200);
   const t = campaignTarget(state(), 'P1', null);
-  assert.ok(campaignPrompt(t, { tplNotes: 'ألوان الشتا الدافية' }).includes("The team's instruction templates (in Arabic): «ألوان الشتا الدافية»."));
+  assert.ok(campaignPrompt(t, { tplNotes: 'ألوان الشتا الدافية' }).includes("the team's instruction templates «ألوان الشتا الدافية»"));
   assert.ok(!campaignPrompt(t, {}).includes('instruction templates'));
   const r = marketingRequest({ task: 'fill', campaignId: C, piece: 'P1', slide: null }, { model: 'm', effort: 'low', target: t, tplNotes: 'ألوان الشتا الدافية' });
   assert.ok(JSON.stringify(r).includes('Instruction templates of the team: ألوان الشتا الدافية'));
@@ -421,4 +421,20 @@ test('decision 52: the brand line from «الهوية البصرية» (a change
   const withUse = campaignPrompt(t, { useCount: 1, styleCount: 0, brand: 'Ibtekr Club\'s brand: x' });
   assert.ok(withUse.includes('no logo other than the ones given') && withUse.includes("Ibtekr Club's brand: x") && !withUse.includes('no watermark and no logos'));
   assert.ok(campaignPrompt(t, {}).includes('no watermark and no logos'));
+});
+
+// Safwat 27 Dec: «صورة فقط» = no words on the image; «تصميم بكلام» = its words (all optional) and where they sit; the instructions come
+// last and win over the house rules; «للمطابقة» = the whole style, never its product / words / colours
+test('campaignPrompt (27 Dec): a «صورة فقط» post has no words, «تصميم بكلام» places them, the instructions are binding and last, a match is the style', () => {
+  const s = state();
+  s.w.media.post.type = 'ref';
+  const ref = campaignPrompt(campaignTarget(s, 'P1', null), { styleCount: 1, brand: 'Ibtekr palette' });
+  assert.ok(ref.includes('No text on the image.') && !ref.includes('Write this Arabic text'), ref);
+  assert.ok(ref.includes('in the same style as it') && ref.includes('never copy its product, logo, words or prices'), ref);
+  assert.ok(ref.indexOf('MANDATORY instructions') > ref.indexOf('Ibtekr palette'), 'the instructions after the house line');
+  s.w.media.post.type = 'text'; s.pieces.find((p) => p.id === 'P1').textPos = 'bottom';
+  const tx = campaignPrompt(campaignTarget(s, 'P1', null), {});
+  assert.ok(tx.includes('Write this Arabic text') && tx.includes('Place the words at the bottom of the image.'), tx);
+  s.pieces.find((p) => p.id === 'P1').textPos = 'sideways';
+  assert.ok(!campaignPrompt(campaignTarget(s, 'P1', null), {}).includes('Place the words'));
 });

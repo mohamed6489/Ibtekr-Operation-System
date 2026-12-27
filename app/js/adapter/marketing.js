@@ -348,6 +348,7 @@
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.code === 'model_gone') return MODEL_GONE(r.tool);
+    if (r.code === 'frame_model') return 'اختار موديل صور المشاهد الأول — «موديل صور المشاهد» فوق المشاهد'; // Safwat 27 Dec: never a model he did not pick
     if (r.code === 'quote') return 'المنصة مارجّعتش سعر للموديل ده — اختار موديل تاني'; // 2026-12-23-ai-models-live.md: no price = nothing made
     // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API's credits
     if (r.code === 'space') return 'القطعة دي على الـ Space — صورها بتتعمل هناك: «ابعت لـ Magnific» وبعدها «هات النتائج»';

@@ -908,8 +908,10 @@ function mktAi(c, b) {
   const t = campaignTarget(camp.state, req.piece, req.slide); if (!t) return json(400, { error: 'bad_request', field: 'piece' });
   const md = t.kind === 'كاروسيل' ? camp.state.w.media.carousel : t.kind === 'بوست' ? camp.state.w.media.post : null;
   const vmd = camp.state.w.media.video || {}; // Safwat 7 Dec: a video's frames on the image side of its own video tool (the server's imagePickOf)
-  const pk = t.kind === 'فيديو' ? (vmd.tool ? IT.framePickOf(vmd.tool, camp.state.w.media.post) : null) : md ? IT.pickOf(t.piece, md) : null;
+  const pk = t.kind === 'فيديو' ? (vmd.tool ? IT.framePickOf(vmd.tool, camp.state.w.media.post, vmd.frame) : null) : md ? IT.pickOf(t.piece, md) : null;
   const isTest = camp.state.test === true;
+  // the server's frameNeed (Safwat 27 Dec): a video's frames with no model picked = 409 frame_model, never the list's first
+  if (pk && pk.need) return json(409, { error: 'frame_model', tool: pk.tool });
   // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API (409 space)
   if (b.action === 'campaign' && t.kind === 'فيديو' && vmd.tool === 'space') return json(409, { error: 'space' });
   // the server's pickGone (Safwat 12 Dec): a post / carousel model its tool's list does not hold = 409 model_gone, never another model

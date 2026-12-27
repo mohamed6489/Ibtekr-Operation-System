@@ -126,11 +126,14 @@
       const toolRow = [U.Select({ id: 'vs-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل النوع ده', search: false, options: tools, onChange: (v) => setTool(v) })];
       const md = ok ? VT.model(d.tool, d.model) : null;
       if (md) {
-        const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
-        if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id;
-          toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => { const nx = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (nx) setModel(nx.id); } }),
-            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => mopt(d.tool, x, VT.shortLabel(x, list))), onChange: (v) => setModel(v) }));
-        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => mopt(d.tool, x, x.name)), onChange: (v) => setModel(v) }));
+        // Safwat 27 Dec: every model and company of the tool — the ones that do not make the type locked with why (VT.menuFor)
+        const menu = VT.menuFor(d.tool, d.way); const cos = VT.companies(d.tool);
+        const lock = (e, o) => Object.assign(o, e.why ? { locked: true, hint: e.why } : {});
+        const pickM = (v) => { const e = menu.find((x) => x.m.id === v); if (e && e.why) { K.toast(e.m.name + ' ' + e.why, 'info'); return; } setModel(v); };
+        if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id; const list = menu.filter((e) => e.m.co === co); const ms = list.map((e) => e.m);
+          toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name, hint: menu.some((e) => e.m.co === c.id && !e.why) ? null : 'مالهاش موديل بيعمل النوع ده' })), onChange: (v) => { const ok2 = menu.filter((e) => e.m.co === v && !e.why).map((e) => e.m); const nx = ok2.find((x) => x.name === md.name) || ok2[0]; if (nx) setModel(nx.id); else K.toast('الشركة دي مالهاش موديل بيعمل النوع ده', 'info'); } }),
+            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: list.map((e) => lock(e, mopt(d.tool, e.m, VT.shortLabel(e.m, ms)))), onChange: pickM }));
+        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: menu.map((e) => lock(e, mopt(d.tool, e.m, e.m.name))), onChange: pickM }));
       }
       const SIZE_L = Object.fromEntries(((window.IbtekrCampWiz && window.IbtekrCampWiz.VSIZES) || []).map(([v, l]) => [v, l]));
       const extra = [U.Select({ id: 'vs-size', label: 'المقاس', value: d.size, search: false, options: VT.SIZES.map((v) => ({ value: v, label: SIZE_L[v] || v })), onChange: (v) => { d.size = v; redraw(); } })];

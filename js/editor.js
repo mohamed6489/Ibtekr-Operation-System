@@ -63,7 +63,9 @@ export function mount(host, o) {
   // and its own sheets in its own page order. The old shapes still open — a v1 document is one variant with one sheet, a v2 document
   // is one variant with a sheet per area in the order it was saved.
   const savedVariants = Array.isArray(design.doc?.variants) ? design.doc.variants
-    : [{ id: 'v1', opts: design.doc?.opts ?? {}, order: Array.isArray(design.doc?.areas) ? design.doc.areas.map((x) => String(x.id)) : null,
+    // a design that was never saved starts on the product's own choices (REVIEW-P3-fix1 point 6): white, men's, L — never an
+    // empty size on the way to the cart
+    : [{ id: 'v1', opts: design.doc?.opts ?? { ...((config.shape && config.shape.opts) || {}) }, order: Array.isArray(design.doc?.areas) ? design.doc.areas.map((x) => String(x.id)) : null,
       areas: Array.isArray(design.doc?.areas) ? design.doc.areas : (design.doc && Array.isArray(design.doc.objs) ? [{ id: String(areas[0]?.id ?? 'a1'), w: design.doc.w, h: design.doc.h, bg: design.doc.bg, objs: design.doc.objs }] : []) }];
   const variants = savedVariants.map((v, i) => ({
     id: String(v.id || 'v' + (i + 1)),
@@ -111,12 +113,14 @@ export function mount(host, o) {
   // made in choices has none, and one that can be made several times at once also starts its second version from this bar
   const fields = (config.shape && config.shape.multi && Array.isArray(config.shape.fields) ? config.shape.fields : [])
     .filter((f) => f && f.key && ((Array.isArray(f.choices) && f.choices.length) || (f.choicesBy && Object.keys(f.choicesBy).length) || f.check));
-  const opts = activeVariant().opts;
+  // the choices are always the open version's (REVIEW-P3-fix1 point 4): read once at the start, a second version changed the first
+  // one's colour on the way to the cart. Every read goes through `optsOf()`.
+  const optsOf = () => activeVariant().opts;
   // «أسئلة» (P4): the product is designed by answering, not by drawing. Every area is a page and carries its own question, the
   // answers are kept with the document (opts), and a page is open only when its answer is there — the first page is always open
   const steps = !!(config.shape && config.shape.steps);
   const questions = steps ? areas.filter((a) => a && a.question && a.page).map((a) => ({ area: a, q: a.question, key: a.page })) : [];
-  const answerOf = (key) => { const v = opts[key]; return typeof v === 'string' ? v : ''; };
+  const answerOf = (key) => { const v = optsOf()[key]; return typeof v === 'string' ? v : ''; };
   const openPages = () => questions.filter((one, i) => i === 0 || answerOf(one.key).trim() !== '').map((one) => String(one.area.id));
   if (steps) { activeVariant().order = openPages(); state.order = activeVariant().order; }
   // a face that opens with a choice is in the design only while the choice says so — at the first draw too (the back of a t-shirt)
@@ -642,8 +646,8 @@ export function mount(host, o) {
     if (!fields.length) { addKids(body, el('p', { class: 's', text: T('noChoices') })); return; }
     for (const f of fields) {
       const label = el('h3', { text: (lang === 'en' ? f.en : f.ar) || f.key });
-      const chosen = opts[f.key];
-      const list = f.choicesBy && f.by ? (f.choicesBy[opts[f.by]] || []) : (f.choices || []);
+      const chosen = optsOf()[f.key];
+      const list = f.choicesBy && f.by ? (f.choicesBy[optsOf()[f.by]] || []) : (f.choices || []);
       const seg = el('div', { class: 'seg wide', role: 'group', 'aria-label': (lang === 'en' ? f.en : f.ar) || f.key },
         ...list.map((c) => {
           const hex = /^#[0-9a-f]{6}$/i.test(String(c.value)) ? String(c.value) : null;
@@ -652,15 +656,15 @@ export function mount(host, o) {
             el('span', { text: (lang === 'en' ? c.en : c.ar) || String(c.value) }),
             c.price ? el('small', { class: 'num', text: ' +' + c.price }) : null);
           b.onclick = () => {
-            opts[f.key] = String(c.value);
+            optsOf()[f.key] = String(c.value);
             // a choice another row follows (the sizes after «لمين؟»): the old value is kept only while the new list has it, and
             // otherwise the row starts on its first value — a size the customer can no longer pick is never left saved
             for (const other of fields) if (other.by === f.key) {
               const list2 = other.choicesBy?.[String(c.value)] || [];
               // the prototype's own line (setOpt): a value the new list does not offer becomes its third entry, or its last one
               // when the list is shorter — it is never left out and never removed
-              if (list2.length && !list2.some((x) => String(x.value) === String(opts[other.key] ?? ''))) {
-                opts[other.key] = String(list2[Math.min(2, list2.length - 1)].value);
+              if (list2.length && !list2.some((x) => String(x.value) === String(optsOf()[other.key] ?? ''))) {
+                optsOf()[other.key] = String(list2[Math.min(2, list2.length - 1)].value);
               }
             }
             drawPanel(); drawVariants(); commit();
@@ -669,8 +673,8 @@ export function mount(host, o) {
         }));
       // the printed sides: a tick that adds the back face to this design
       if (f.check) {
-        const box = el('input', { type: 'checkbox', checked: opts[f.key] === '1' });
-        box.onchange = () => { opts[f.key] = box.checked ? '1' : ''; syncAreas(); drawPanel(); drawVariants(); commit(); };
+        const box = el('input', { type: 'checkbox', checked: optsOf()[f.key] === '1' });
+        box.onchange = () => { optsOf()[f.key] = box.checked ? '1' : ''; syncAreas(); drawPanel(); drawVariants(); commit(); };
         addKids(body, el('div', { class: 'f' }, label, el('label', { class: 'check' }, box, el('span', { text: (lang === 'en' ? f.check.en : f.check.ar) || '' }))));
         continue;
       }
@@ -935,7 +939,7 @@ export function mount(host, o) {
 
   /** A face that opens with a choice (the back, the canvas' direction) is in the design only while the choice says so. */
   function syncAreas() {
-    const open = areas.filter((a) => !a.opt || String(opts[a.opt] ?? '') === String(a.optValue ?? ''));
+    const open = areas.filter((a) => !a.opt || String(optsOf()[a.opt] ?? '') === String(a.optValue ?? ''));
     const ids = open.map((a) => String(a.id));
     const order = state.order.filter((id) => ids.includes(id));
     for (const id of ids) if (!order.includes(id)) order.push(id);
@@ -1027,12 +1031,12 @@ export function mount(host, o) {
       field = el('div', { class: 'seg wide', role: 'group', 'aria-label': label }, ...choices.map((c) => {
         const b = el('button', { type: 'button', 'data-choice': String(c.value), 'aria-pressed': String(answerOf(one.key) === String(c.value)) },
           el('span', { text: (lang === 'en' ? c.en : c.ar) || String(c.value) }));
-        b.onclick = () => { opts[one.key] = String(c.value); drawQuestions(); commit(); };
+        b.onclick = () => { optsOf()[one.key] = String(c.value); drawQuestions(); commit(); };
         return b;
       }));
     } else {
       const input = el('input', { type: 'text', class: 'q-in', value: answerOf(one.key), maxLength: Number(q.max) || D.MAX_LINE_CHARS, dir: 'auto', 'aria-label': label, placeholder: label });
-      input.oninput = () => { opts[one.key] = input.value; putAnswer(one); activeVariant().order = openPages(); state.order = activeVariant().order; scheduleSave(); drawQPreview(one); };
+      input.oninput = () => { optsOf()[one.key] = input.value; putAnswer(one); activeVariant().order = openPages(); state.order = activeVariant().order; scheduleSave(); drawQPreview(one); };
       field = input;
     }
     const note = el('p', { class: 's', text: q.need ? miss : '' });
@@ -1255,7 +1259,11 @@ export function mount(host, o) {
   }
 
   function closeArrange(keep) {
-    if (!keep && orderBefore) { state.order = [...orderBefore]; }
+    if (!keep && orderBefore) {
+      state.order = [...orderBefore];
+      // «رجّع الترتيب» puts the version's own order back, not only the screen's: the save that follows carries the old order
+      activeVariant().order = [...orderBefore];
+    }
     orderBefore = null;
     arrange.hidden = true;
     setKids(arrange, );
@@ -1544,11 +1552,30 @@ export function mount(host, o) {
     if (state.step !== 'preview') { setKids(preview, ); return; }
     // every face the design has is shown, one after another with «1 من 13» and the two arrows (REVIEW point 19): the customer
     // approves the whole design, not the page that happened to be open
-    const faces = state.order.map((id) => areas.find((a) => String(a.id) === String(id))).filter(Boolean);
+    // every face of every version (REVIEW-P3-fix1 point 7): with two versions the customer was approving the two of them while the
+    // preview showed the open one only. The row runs version by version, and each step says whose it is.
+    const faces = variants.flatMap((v) => v.order.map((id) => ({ v, id: String(id) })).map((one) => {
+      const a = areas.find((x) => String(x.id) === one.id);
+      return a ? { ...one, a } : null;
+    })).filter(Boolean);
     const at = Math.min(Math.max(0, state.pvAt || 0), Math.max(0, faces.length - 1));
     state.pvAt = at;
-    const shown = faces[at] || area;
-    const doc = (histories.get(vkey(state.variant, shown.id)) || hist).doc;
+    const pick = faces[at] || { v: activeVariant(), id: String(area.id), a: area };
+    const shown = pick.a;
+    const doc = (histories.get(vkey(pick.v.id, shown.id)) || hist).doc;
+    // the version's own name on the step: its choices in the customer's language («أسود · رجالي · L»), as the page's chips do
+    const versionName = () => {
+      if (variants.length < 2) return '';
+      const parts = [];
+      for (const f of fields) {
+        const val = pick.v.opts?.[f.key];
+        if (val == null || val === '' || val === '1' || val === false) continue;
+        const list = f.choicesBy && f.by ? (f.choicesBy[pick.v.opts[f.by]] || []) : (f.choices || []);
+        const found = list.find((c) => String(c.value) === String(val));
+        parts.push(found ? ((lang === 'en' ? found.en : found.ar) || String(val)) : String(val));
+      }
+      return parts.join(' · ') || T('variantN', variants.findIndex((v) => v.id === pick.v.id) + 1);
+    };
     const shot = el('div', { class: 'shot' });
     shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pv'));
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
@@ -1572,7 +1599,7 @@ export function mount(host, o) {
     // the face's name, «1 من 13», and the two arrows — a product with one face has none of it
     const pager = faces.length > 1 ? el('div', { class: 'pvf' },
       el('span', { class: 'num', text: T('ofFaces', at + 1, faces.length) }),
-      el('b', { text: (lang === 'en' ? shown.en : shown.ar) || T('faceOf') }),
+      el('b', { text: [(lang === 'en' ? shown.en : shown.ar) || T('faceOf'), versionName()].filter(Boolean).join(' · ') }),
       el('button', { type: 'button', class: 'btn line', 'aria-label': T('prev'), text: T('prev'), disabled: at === 0,
         onclick: () => { state.pvAt = Math.max(0, at - 1); drawPreview(); } }),
       el('button', { type: 'button', class: 'btn line', 'aria-label': T('next'), text: T('next'), disabled: at === faces.length - 1,

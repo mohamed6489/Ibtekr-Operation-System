@@ -3,7 +3,9 @@
    Not a block. Pure (UMD), no network: the page (step 1's type → tool → model → quality, a piece's own model, the settings' «الصور»
    tab) and the server (ai-images: the tool and model a campaign image is made with, its price before «ولّد») run the same file —
    app/js/pages/image-tools.js = supabase/functions/_shared/image-tools.js byte for byte (tests/domain/image-tools.test.mjs).
-     IBImageTools.TYPES               { post: [ref · text], carousel: [chain · apart · pano] } — his answers (ي3): a post with references
+     IBImageTools.TYPES               { post: [ref · text], carousel: [chain · apart · pano] } — his answers (ي3; renamed 27 Dec — «صورة فقط»
+                                      = the product's photo with no words on it, «تصميم بكلام» = a design whose words are all optional)
+     IBImageTools.whyNot(tool, model, type) → why the model cannot make the type (the menus show it locked with this), else null
                                       (the product kept) or a design with words; a carousel of linked slides (each the one before as its
                                       reference), separate slides, or one panorama split into the slides
      IBImageTools.TOOLS               the tools in his order (the usable first on the page): magnific (the linked account's credits —
@@ -34,7 +36,7 @@
   const freeze = (o) => Object.freeze(o);
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const TYPES = freeze({
-    post: freeze([freeze({ id: 'ref', name: 'بمراجع', note: 'صور المنتج والأمثلة بتتبعت للموديل والصورة بتطلع بنفس المنتج' }), freeze({ id: 'text', name: 'تصميم بكلام', note: 'بوست فيه كلام عربي (عرض / خصم) — الموديلات القوية في الكتابة جوه الصورة' })]),
+    post: freeze([freeze({ id: 'ref', name: 'صورة فقط', note: 'صورة المنتج من غير أي كلام عليها — صور المنتج والأمثلة بتتبعت للموديل' }), freeze({ id: 'text', name: 'تصميم بكلام', note: 'تصميم فيه كلام — العنوان والبادج / العرض ومكان الكلام، وكلهم اختياري' })]),
     carousel: freeze([freeze({ id: 'chain', name: 'سلايدات متصلة', note: 'كل سلايد بياخد اللي قبله مرجع — نفس المكان والإضاءة والقصة بتكمّل' }), freeze({ id: 'apart', name: 'سلايدات منفصلة', note: 'كل سلايد بيتولد لوحده' }), freeze({ id: 'pano', name: 'بانوراما متقسمة', note: 'صورة واحدة عريضة بتتقسم على السلايدات — لما تسحب على إنستجرام بتكمّل' })]),
   });
   const typeIds = (kind) => (TYPES[kind] || []).map((t) => t.id);
@@ -112,10 +114,23 @@
     if (x.hf && x.hf.need) return type === 'ref' || type === 'chain';
     return true;
   }
+  /** Why a model cannot make the type, in the page's words (Safwat 27 Dec: «كلها والمش مناسب مقفول» — every model in the menu, the
+   *  unfit locked with its reason), else null. */
+  function whyNot(toolId, modelId, type) {
+    if (supports(toolId, modelId, type)) return null;
+    const x = modelsOf(toolId).find((y) => y.id === modelId); if (!x) return 'مش متاح دلوقتي';
+    if (type === 'text') return 'مش قوي في الكلام جوه الصورة';
+    if (type === 'pano') return 'مابيعملش صورة عريضة للبانوراما';
+    if (type === 'ref' || type === 'chain') return 'مابياخدش صور مرجعية (صورة المنتج)';
+    if (x.hf && x.hf.need) return 'محتاج صورة مرجع';
+    return 'مابيعملش النوع ده';
+  }
   const modelsFor = (toolId, type) => modelsOf(toolId).filter((x) => supports(toolId, x.id, type));
   const toolTypes = (toolId, kind) => typeIds(kind).filter((t) => modelsFor(toolId, t).length);
   function modelFor(toolId, type, modelId) { const L = modelsFor(toolId, type); return L.find((x) => x.id === modelId) || L[0] || null; }
-  const typeOf = (kind, want) => (typeIds(kind).includes(want) ? want : typeIds(kind)[0]);
+  // a post with no type picked = «تصميم بكلام» (Safwat 27 Dec: its words are optional — empty = no words), never «صورة فقط» by itself
+  const TYPE_DEF = freeze({ post: 'text' });
+  const typeOf = (kind, want) => (typeIds(kind).includes(want) ? want : TYPE_DEF[kind] || typeIds(kind)[0]);
   /** The model's resolution nearest to want (2k by default — his answer), else null (the model has no resolution of its own). */
   function resOf(toolId, modelId, want) {
     const x = model(toolId, modelId); const L = x ? x.res || [] : []; if (!L.length) return null;
@@ -215,11 +230,17 @@
    *  credits) = the linked Magnific account's — on a model that takes references (the product's photos); the campaign's post model
    *  when it is of the same tool. Another tool (the Space, the old ones) = null: the old path, as before. */
   const FRAME_TOOL = freeze({ higgsfield: 'higgsfield', magnific: 'magnific' });
-  function framePickOf(videoTool, media) {
+  /** Safwat 27 Dec («الموديل ده انا مخترتوش» · «يسألني الأول»): the frames' model is the one he picked — the video's own pick for its
+   *  frames (w.media.video.frame { tool, model }), else the campaign's post model when it is of the same tool; nothing picked =
+   *  { tool, model: null, need: true } and the page asks before «ولّد» (the server refuses: 409 frame_model) — never the list's first. */
+  function framePickOf(videoTool, media, frame) {
     const tid = FRAME_TOOL[videoTool]; if (!tid || !tool(tid)) return null;
-    const md = isObj(media) && media.tool === tid ? media : {};
-    const mo = modelFor(tid, 'ref', md.model); if (!mo) return null;
-    return { tool: tid, model: mo.id, res: resOf(tid, mo.id, md.res) || null, type: 'ref' };
+    const pickedOf = (o) => (isObj(o) && o.tool === tid && typeof o.model === 'string' && o.model !== '' ? o : null);
+    const md = pickedOf(frame) || pickedOf(media);
+    if (!md) return { tool: tid, model: null, res: null, type: 'ref', need: true };
+    const mo = modelFor(tid, 'ref', md.model);
+    const id = mo && mo.id === md.model ? mo.id : md.model; // a model not in the list now stays the pick (the server says model_gone)
+    return { tool: tid, model: id, res: mo && mo.id === id ? resOf(tid, id, md.res) || null : null, type: 'ref' };
   }
-  return freeze({ TYPES, TOOLS, SHOWN, typeIds, typeOf, tool, model, modelsOf, modelsFor, modelFor, toolTypes, supports, resOf, ratioOf, panoRatio, ratioNum, sizeNum, live, setLive, imageModelOf, defaultOf, pickOf, framePickOf, USE_AR: freeze(USE_AR) });
+  return freeze({ TYPES, TOOLS, SHOWN, typeIds, typeOf, tool, model, modelsOf, modelsFor, modelFor, toolTypes, supports, whyNot, resOf, ratioOf, panoRatio, ratioNum, sizeNum, live, setLive, imageModelOf, defaultOf, pickOf, framePickOf, USE_AR: freeze(USE_AR) });
 });

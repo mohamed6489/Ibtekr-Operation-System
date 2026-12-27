@@ -265,6 +265,13 @@ export function templateNotes(rules, media, video = false) {
  * The image prompt of a target (decision 8). ctx: { useCount, styleCount, templates: [{ kind, descr }] } — what the server could
  * load of the references. The member's own words (the idea, the scene, the text to write, the notes) go in as given, in Arabic.
  */
+// «مكان الكلام» of a «تصميم بكلام» post (Safwat 27 Dec) — '' / unknown = the model's own choice
+const TEXT_POS_EN = { top: 'at the top of the image', middle: 'in the middle of the image', bottom: 'at the bottom of the image' };
+/** The member's instructions as the image models read them (Safwat 27 Dec): binding, above the house rules — '' when there are none. */
+export function instrLine(tpl, own) {
+  const parts = [tpl ? 'the team\'s instruction templates ' + tpl : '', own ? 'the instructions for this media ' + own : ''].filter(Boolean);
+  return parts.length ? 'MANDATORY instructions (in Arabic) — follow them exactly; where they differ from anything above (the house style, the colors, the layout, the shot) they win: ' + parts.join('; ') + '.' : '';
+}
 export function campaignPrompt(t, ctx = {}) {
   const w = t.w || {}; const x = t.target; const p = t.piece;
   const n = Number.isInteger(t.slideIndex) ? t.slideIndex + 1 : null;
@@ -281,15 +288,17 @@ export function campaignPrompt(t, ctx = {}) {
     q(w.idea, 600) ? 'The campaign idea (in Arabic): ' + q(w.idea, 600) + '.' : '',
     q(x.idea, 400) ? 'This ' + (t.kind === VIDEO_KIND ? 'scene' : 'image') + ' (in Arabic): ' + q(x.idea, 400) + '.' : (x !== p && q(p.idea, 400) ? 'The ' + (t.kind === VIDEO_KIND ? 'video' : 'carousel') + ' (in Arabic): ' + q(p.idea, 400) + '.' : ''),
     t.kind === VIDEO_KIND && x !== p && q(p.idea, 400) && q(x.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
-    t.kind === VIDEO_KIND ? 'No text on the image.' : texts.length ? 'Write this Arabic text on the image exactly as given, right-to-left, clear and legible: ' + texts.map(([k, v]) => k + ' ' + v).join('; ') + '.' : 'No text on the image.',
-    q(ctx.tplNotes, 1200) ? 'The team\'s instruction templates (in Arabic): ' + q(ctx.tplNotes, 1200) + '.' : '',
-    q(t.media.notes, 400) ? 'Instructions (in Arabic): ' + q(t.media.notes, 400) + '.' : '',
+    // Safwat 27 Dec: a post of the type «صورة فقط» (ref) has no words on it — its title / badge are the «تصميم بكلام» type's only
+    t.kind === VIDEO_KIND || (t.kind === 'بوست' && t.media && t.media.type === 'ref') ? 'No text on the image.' : texts.length ? 'Write this Arabic text on the image exactly as given, right-to-left, clear and legible: ' + texts.map(([k, v]) => k + ' ' + v).join('; ') + '.' + (TEXT_POS_EN[x.textPos] ? ' Place the words ' + TEXT_POS_EN[x.textPos] + '.' : '') : 'No text on the image.',
     // Safwat 13 Dec (decision 52): «للاستخدام» = items that go into the design as they are (a product, the logo, any file);
     // «للمطابقة» = a reference for the layout — never its colours: Ibtekr's palette (brandLine) and house style
     ctx.useCount ? `The first ${ctx.useCount} reference image${ctx.useCount > 1 ? 's are items' : ' is an item'} to use inside the design (a product, the logo or another element): show ${ctx.useCount > 1 ? 'each one' : 'it'} exactly as it is (shape, colors, material, pattern, letters).` : '',
-    ctx.styleCount ? `The ${ctx.useCount ? 'other ' : ''}${ctx.styleCount} reference image${ctx.styleCount > 1 ? 's are examples' : ' is an example'} to match: follow ${ctx.styleCount > 1 ? 'their' : 'its'} layout, the place and size of the text and the kind of shot — not ${ctx.styleCount > 1 ? 'their' : 'its'} content and not ${ctx.styleCount > 1 ? 'their' : 'its'} colors.` : '',
+    ctx.styleCount ? `The ${ctx.useCount ? 'other ' : ''}${ctx.styleCount} reference image${ctx.styleCount > 1 ? 's are examples' : ' is an example'} to match: make something in the same style as ${ctx.styleCount > 1 ? 'them' : 'it'} — the layout and composition, the kind of shot and the camera angle, the light, the mood, the place and size of the text — but never copy ${ctx.styleCount > 1 ? 'their' : 'its'} product, logo, words or prices, and never ${ctx.styleCount > 1 ? 'their' : 'its'} colors (Ibtekr's palette below).` : '', // Safwat 27 Dec: «للمطابقة» = the whole style, Ibtekr's colours
     ...(Array.isArray(ctx.templates) ? ctx.templates : []).map((d) => (q(d && d.descr, 600) ? 'Match this design template\'s layout (in Arabic): ' + q(d.descr, 600) + '.' : '')),
     imgLine(ctx.brand, 600),
+    // Safwat 27 Dec («التعليمات … يلتزم بيها» · «تعليماتي تكسب»): the team's templates and this media's own instructions come last and win
+    // over everything above (the house style, the colours, the layout) — only the rules of the last line stay
+    instrLine(q(ctx.tplNotes, 1200), q(t.media.notes, 400)),
     ctx.useCount ? 'Polished, professional and warm; no watermark, and no logo other than the ones given.' : 'Polished, professional and warm; no watermark and no logos.',
   ];
   return parts.filter(Boolean).join(' ');

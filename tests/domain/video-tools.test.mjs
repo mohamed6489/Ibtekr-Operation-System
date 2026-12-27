@@ -361,3 +361,15 @@ test('ط1: the three types on their ways, an old campaign\'s type, the tools sho
   // every duration is one clipSeconds keeps as it is
   for (const id of V.SHOWN) for (const m of V.tool(id).models) for (const d of V.durations(id, m.id)) assert.equal(V.clipSeconds(id, m.id, d), d, id + ' ' + m.id + ' ' + d);
 });
+
+// Safwat 27 Dec («هنا مش ظاهر كل الموديلز اللي موجودة»): the menu shows every model of the tool — the unfit locked with what they make
+test('menuFor: the models of the way first, then every other model once (by its name) locked with what it makes', () => {
+  for (const way of ['image', 'text', 'firstlast', 'refimg']) {
+    const L = V.menuFor('higgsfield', way); const ok = L.filter((e) => !e.why);
+    assert.equal(ok.length, V.modelsFor('higgsfield', way).length, way);
+    assert.ok(L.slice(0, ok.length).every((e) => !e.why), 'the usable first');
+    const keys = L.map((e) => e.m.co + '|' + e.m.name); assert.equal(new Set(keys).size, keys.length, 'each name once');
+    L.filter((e) => e.why).forEach((e) => assert.match(e.why, /^بيعمل «.+» بس$/));
+  }
+  assert.deepEqual(J(V.menuFor('no-such-tool', 'image')), []);
+});

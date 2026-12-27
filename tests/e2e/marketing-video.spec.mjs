@@ -70,12 +70,14 @@ const modal = (page, text) => page.locator('.modal[role=dialog]', { hasText: tex
 const toast = (page) => page.locator('.toast.show');
 const made = () => mock.mkt.campaigns.at(-1);
 const piece = () => (made().state.pieces || []).find((p) => p.id === 'V1');
-// the mock finishes a job a poll («حدّث» while jobs are open; the page also polls on its own after each action)
+// the mock finishes a job a poll (the worm line while jobs are open — 27 Dec, was «حدّث»; the page also polls on its own after each action)
 async function waitStep(page, step, max = 8) {
   for (let i = 0; i < max; i++) {
     if ((await pg(page).locator('[data-cw-vstep]').getAttribute('data-cw-vstep')) === step) return;
     const btn = pg(page).locator('[data-cw-vpoll="V1"]');
-    if (await btn.count()) await btn.click({ timeout: 1500 }).catch(() => {}); else await page.waitForTimeout(250);
+    // Safwat 27 Dec: no «حدّث» button — the logo worm in a status line (a click on it reads now: the tests' quick way)
+    if (await btn.count()) { const k = await btn.evaluate((e) => ({ tag: e.tagName, worm: !!e.querySelector('svg'), text: e.textContent })).catch(() => null); if (k) { expect(k.tag).toBe('SPAN'); expect(k.worm).toBe(true); expect(k.text).toContain('شغّال'); }
+      await btn.dispatchEvent('click', {}, { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(150); } else await page.waitForTimeout(250);
   }
   await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', step);
 }
@@ -441,10 +443,10 @@ test('2026-12-23-ai-models-live.md decisions 1 and 2: the video models\' menu �
   await toStep1(page);
   const read = async () => { let L = []; const menu = page.locator('.menu[role=listbox]').last();
     await expect(async () => { if (!(await menu.isVisible())) await page.locator('#cw-md-video').click({ timeout: 1000 }); await expect(menu).toBeVisible({ timeout: 1000 });
-      L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim() }))); expect(L.length).toBeGreaterThan(0); }).toPass({ timeout: 10000 });
+      L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim(), locked: x.hasAttribute('data-opt-locked') }))); expect(L.length).toBeGreaterThan(0); }).toPass({ timeout: 10000 });
     await page.keyboard.press('Escape'); return L; };
   await expect.poll(async () => (await read()).filter((m) => /— جديد/.test(m.name)).map((m) => m.hint), { timeout: 15000 }).toEqual(['\u2066$0.04\u2069 للثانية']); // the one first seen this week, its price a second
-  expect((await read()).filter((m) => !/— جديد/.test(m.name)).every((m) => m.hint === '\u2066$0.04\u2069 للثانية')).toBe(true); // every model priced
+  expect((await read()).filter((m) => !m.locked && !/— جديد/.test(m.name)).every((m) => m.hint === '\u2066$0.04\u2069 للثانية')).toBe(true); // every model priced (27 Dec: the ones locked for the type say why instead)
   expect(mock.priceCalls.map((c) => [c.kind, c.tool])).toEqual(expect.arrayContaining([['video', 'higgsfield']]));
 });
 
@@ -667,6 +669,7 @@ function h1Campaign() {
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'firstlast', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
       music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' },
       scenes: [{ n: 1, d: 5, idea: 'مخدة على كنبة في الشمس', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }, { n: 2, d: 5, idea: 'قعدة دافية بالليل', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }] }], sched: {}, rtab: 'video' };
+  state.w.media.video.frame = { tool: 'magnific', model: 'imagen-nano-banana-2-1' }; // Safwat 27 Dec: the frames' model picked (another tool = its popup first)
   return { mktCampaigns: [{ id: H1C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG }, mktImageTools: { linked: ['magnific', 'higgsfield'] } };
 }
 test('video tools (phase ط1): «نوع الفيديو» — the types, the models of the type only, Magnific\'s live list; «مشاهد متصلة»: a scene\'s end = the next one\'s start; «زاوية الكاميرا» with «اختيار تلقائي»; the steps bar stays on top; Magnific\'s own price before «ولّد»', async ({ page }) => {
@@ -686,11 +689,13 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await page.keyboard.press('Escape'); await expect(tm).toHaveCount(0);
   // the models: the type's only — Magnific's live list (a model only the live list has), each one making a start + end frame
   await pg(page).locator('#cw-md-video').click(); const mm = page.locator('.menu[role=listbox]').last(); await expect(mm).toBeVisible();
-  const names = await mm.locator('[role=option]').evaluateAll((l) => l.map((x) => ((x.querySelector('.opt-label') || x).textContent || '').trim()));
+  // Safwat 27 Dec: every model shows — the type's first and open, the rest locked with what they make
+  const names = await mm.locator('[role=option]:not([data-opt-locked])').evaluateAll((l) => l.map((x) => ((x.querySelector('.opt-label') || x).textContent || '').trim()));
+  const lockedN = await mm.locator('[role=option][data-opt-locked]').count();
   await page.keyboard.press('Escape'); await expect(mm).toHaveCount(0);
   const want = await page.evaluate(() => window.IBVideoTools.modelsFor('magnific', 'firstlast').map((m) => m.name + (window.IBVideoTools.audio('magnific', m.id) ? '' : ' (من غير صوت)'))); // Safwat 7 Dec: a silent model says so
   expect(names).toEqual(want); expect(want.length).toBeGreaterThan(1);
-  expect(await page.evaluate(() => window.IBVideoTools.tool('magnific').models.length)).toBeGreaterThan(want.length); // the others left out
+  expect(lockedN).toBe(await page.evaluate(() => window.IBVideoTools.menuFor('magnific', 'firstlast').filter((e) => e.why).length)); expect(lockedN).toBeGreaterThan(0); // the others shown locked
   // «مدة المشهد» = the model's seconds
   await pg(page).locator('#cw-dur').click(); const dm = page.locator('.menu[role=listbox]').last(); await expect(dm).toBeVisible();
   const durs = (await dm.locator('[role=option]').allTextContents()).map((x) => parseInt(x, 10));
@@ -780,6 +785,7 @@ function h2Campaign() {
   const state = { w: { goal: 'منتج جديد', idea: 'ريل الكنبة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'bytedance-seedance-pro-2.5', notes: '', use: [], ref: [], tool: 'magnific', type: 'full', way: 'refimg' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'refimg', dur: 10, res: '1080p', sceneCount: 3, method: 'full', idea: 'الكنبة في الصالة', caption: 'كابشن', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
       music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' }, scenes: [] }], sched: {}, rtab: 'video' };
+  state.w.media.video.frame = { tool: 'magnific', model: 'imagen-nano-banana-2-1' }; // Safwat 27 Dec: the frames' model picked (else its popup first)
   return { mktCampaigns: [{ id: H2C, name: 'ريل الكنبة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG }, mktImageTools: { linked: ['magnific', 'higgsfield'] } };
 }
 test('phase ط2: «فيديو كامل» — the reference video read into words, the storyboard by AI, its frames, the approval asked again after a change, then one clip (scene null) and «خلّص الفيديو» with no cut', async ({ page }) => {
@@ -1011,7 +1017,18 @@ test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made o
   const gen = pg(page).locator('[data-cw-scene-gen="V1-0"]'); await expect(gen).toBeVisible();
   await expect(gen).not.toContainText('كريديت');
   await expect(pg(page).locator('[data-cw-balance]')).toHaveCount(0); // no image-API wallet for a video on a tool
-  await expect(async () => { await gen.click({ timeout: 2000 }); await expect(page.locator('[data-cw-it-quote]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  // Safwat 27 Dec («الموديل ده انا مخترتوش» · «يسألني الأول»): no frames' model picked = its popup first — every model of Higgsfield, the
+  // ones taking no reference locked; nothing asked of the server until he picks
+  await expect(pg(page).locator('[data-cw-frame-model]')).toContainText('لسه ماتختارش');
+  await expect(async () => { await gen.click({ timeout: 2000 }); await expect(page.locator('[data-cw-frame-pop]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  expect(mock.mkt.imgQuotes.length).toBe(0);
+  await page.locator('#cw-frame-model').click(); const fm = page.locator('.menu[role=listbox]').last(); await expect(fm).toBeVisible();
+  expect(await fm.locator('[role=option]').count()).toBe(await page.evaluate(() => window.IBImageTools.modelsOf('higgsfield').length));
+  await expect(fm.locator('[role=option][data-opt-locked]').first()).toContainText('مابياخدش صور مرجعية');
+  await fm.getByRole('option', { name: 'Marketing Studio Image 2.0', exact: false }).first().click();
+  await page.locator('[data-cw-frame-ok]').click();
+  await expect.poll(() => (mock.mkt.campaigns.find((c) => c.id === H1C).state.w.media.video.frame || {}).model).toBe('marketing-studio/image');
+  await expect(page.locator('[data-cw-it-quote]')).toBeVisible();
   const m = page.locator('.modal').filter({ has: page.locator('[data-cw-it-quote]') });
   await expect(m.locator('[data-cw-it-quote]')).toHaveAttribute('data-cw-it-quote', 'higgsfield');
   await expect(m).not.toContainText('Magnific API');
@@ -1026,6 +1043,7 @@ test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made o
 // «ولّد صور كل المشاهد», never asked twice
 test('Safwat 14 Dec (the R3 run): scene frames on Higgsfield — one still on its way = «هات الصورة» on its scene, the others made, nothing asked twice; a changed scene count = no frames for the old scenes, «ولّد الكل» plans them again first', async ({ page }) => {
   const o = h1Campaign(); const st = o.mktCampaigns[0].state; const vm = st.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  vm.frame = { tool: 'higgsfield', model: 'marketing-studio/image' }; // Safwat 27 Dec: the frames' model picked (else the popup asks first)
   st.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
   // a post already made beside it («ولّد الكل» is there for two pieces or more)
   const P = H1C + '/gen-P1-r3.png'; st.w.media.post = { count: 1, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
@@ -1077,6 +1095,7 @@ test('Safwat 14 Dec (the R3 run): scene frames on Higgsfield — one still on it
 
 test('Safwat 7 Dec («ميظهرش ف حاجة خاصة بهيكسفيلد»): a Magnific video says nothing of Higgsfield — its frame\'s price popup is Magnific\'s account, its review says the cut is on Magnific; a Higgsfield video\'s review says the system puts it together', async ({ page }) => {
   const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'magnific'; vm.way = 'image'; vm.type = 'apart';
+  vm.frame = { tool: 'magnific', model: 'imagen-nano-banana-2-1' }; // Safwat 27 Dec: the frames' model picked
   o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
   await start(page, o);
   await openMarketing(page);

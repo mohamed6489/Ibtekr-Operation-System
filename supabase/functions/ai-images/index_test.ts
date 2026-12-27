@@ -2311,7 +2311,7 @@ Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an 
 // phase ط3: the test runs go through ai_run_start (the throttle kept, nothing reserved) — the fake answers it with a pending row
 const runStart = (deps: any) => { (deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); const { data } = await deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((deps.db as any).rpc); return deps; };
 Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on the test tools; no real tool asked, no credit, test: true', async () => {
-  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true; Object.assign(st.w.media.video, { tool: 'magnific', type: 'apart', way: 'image' });
+  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true; Object.assign(st.w.media.video, { frame: { tool: 'magnific', model: 'imagen-nano-banana-2-1' }, tool: 'magnific', type: 'apart', way: 'image' });
   st.pieces[0].music = { src: 'none' }; st.pieces[0].voice = { mode: 'none' };
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, replies: [] });
   runStart(deps);
@@ -2564,7 +2564,19 @@ Deno.test('Safwat 12 Dec: «تعديل» reads Magnific\'s live list too — the
 });
 
 Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video\'s scene frame on the image side of its video tool — Higgsfield\'s video = a Higgsfield image at the video\'s ratio, Magnific\'s = the linked account\'s images; the Space = the old path', async () => {
-  const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
+  // Safwat 27 Dec: the frames' model is the one picked (w.media.video.frame) — none picked = 409 frame_model, never the list's first
+  const FRAME: Record<string, any> = { higgsfield: { tool: 'higgsfield', model: 'marketing-studio/image' }, magnific: { tool: 'magnific', model: 'imagen-nano-banana-2-1' } };
+  const none = structuredClone(VID_SEED) as any; Object.assign(none.mkt_campaigns[0].state.w.media, { video: { ...none.mkt_campaigns[0].state.w.media.video, tool: 'higgsfield' }, post: {} });
+  const N = imgMount(none, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  for (const action of ['image_quote', 'campaign']) { const r = await call(N.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'frame_model'], action + ' ' + JSON.stringify(r.body)); }
+  assertEquals([N.asked.length, N.db.rows('ai_runs').length], [0, 0], 'nothing asked, nothing reserved');
+  // a frame model not in the tool's catalog (the page's state) = 409 model_gone, nothing estimated or submitted (security review 27 Dec)
+  const gone = structuredClone(none) as any; gone.mkt_campaigns[0].state.w.media.video.frame = { tool: 'higgsfield', model: 'gone/model' };
+  const G = imgMount(gone, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } }); let est = 0;
+  (G.deps as any).higgsfield = { estimate: async () => { est++; return 0.04; }, submit: async () => { est++; return 'x'; }, status: async () => ({ done: false }) };
+  for (const action of ['image_quote', 'campaign']) { const r = await call(G.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'model_gone'], action + ' ' + JSON.stringify(r.body)); }
+  assertEquals([est, G.db.rows('ai_runs').length], [0, 0], 'nothing estimated, submitted or reserved');
+  const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool, frame: FRAME[tool] }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
   const H = imgMount(vidImg('higgsfield'), { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
   const sent: any[] = [];
   (H.deps as any).higgsfield = { estimate: async () => 0.04, submit: async (m: string, b: any) => { sent.push({ m, b }); return 'req-1'; }, status: async () => ({ done: true, url: 'https://d8j0ntlcm91z4.cloudfront.net/out.png' }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };

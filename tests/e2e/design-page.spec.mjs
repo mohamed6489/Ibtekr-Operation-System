@@ -1090,6 +1090,33 @@ test('P3-fix1 (point 18): the jigsaw is one photo — no layers tab, and the pic
   expect(errors).toEqual([]);
 });
 
+// ---------------------------------------------------------------- P3-fix1: point 19 — the preview shows every face
+test('P3-fix1 (point 19): the preview walks the whole calendar — «1 من 13» and the arrows — not only the page that was open', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cal = seed('products.page.json').find((p) => p.key === 'cal');
+  const areas = cal.areas.map((a, i) => ({ id: a.side, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
+  const mine = seed('templates.page.json').filter((t) => (t.products || []).includes('cal'));
+  const templates = mine.map((t) => ({ id: t.id.replace(/^cal-/, ''), name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h }));
+  const shape = { shape: cal.shape, print: cal.print, ink: cal.ink, tools: cal.tools, copy: cal.copy, multi: cal.multi, gate: cal.gate, pages: cal.pages, fields: cal.fields };
+  const { errors } = await open(page, { rows: { ...rows, areas, templates }, shape });
+  await page.goto(PAGE + '?product=16&lang=ar');
+  await expect(page.locator('.areas button[data-area]')).toHaveCount(13, { timeout: 15000 });
+  await page.locator('.bar .btn.gold').click();
+  await expect(page.locator('.pvf .num')).toHaveText('1 من 13');
+  await expect(page.locator('.pvf b')).toHaveText('الغلاف');
+  await expect(page.locator('.pvf button[aria-label=السابق]')).toBeDisabled();
+  // the arrow walks the pages: the second face is January, and its name comes with it
+  await page.locator('.pvf button[aria-label=التالي]').click();
+  await expect(page.locator('.pvf .num')).toHaveText('2 من 13');
+  await expect(page.locator('.pvf b')).toHaveText('يناير');
+  await page.locator('.pvf button[aria-label=التالي]').click();
+  await expect(page.locator('.pvf b')).toHaveText('فبراير');
+  // and back
+  await page.locator('.pvf button[aria-label=السابق]').click();
+  await expect(page.locator('.pvf .num')).toHaveText('2 من 13');
+  expect(errors).toEqual([]);
+});
+
 // ---------------------------------------------------------------- P3-fix1: point 21 — thirteen page names on a phone
 test('P3-fix1 (point 21): on a 390 phone the thirteen page names do not sit on each other, and the row scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

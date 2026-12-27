@@ -87,7 +87,7 @@ export function mount(host, o) {
   let hist = histories.get(vkey(variants[0].id, area.id)) || histories.values().next().value;
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, gateOpen: design.doc?.gate === true, variant: (typeof design.doc?.active === 'string' && variants.some((v) => v.id === design.doc.active) ? design.doc.active : variants[0].id), order: [] };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null, rateLimited: false, snapX: false, snapY: false, gateOpen: design.doc?.gate === true, variant: (typeof design.doc?.active === 'string' && variants.some((v) => v.id === design.doc.active) ? design.doc.active : variants[0].id), order: [], pvAt: 0 };
   state.order = activeVariant().order;
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   // the choices this design was made in, kept with the document so the maker reads them beside the file; a product that is not
@@ -1480,9 +1480,15 @@ export function mount(host, o) {
     preview.hidden = state.step !== 'preview';
     ed.hidden = state.step === 'preview';
     if (state.step !== 'preview') { preview.replaceChildren(); return; }
-    const doc = hist.doc;
+    // every face the design has is shown, one after another with «1 من 13» and the two arrows (REVIEW point 19): the customer
+    // approves the whole design, not the page that happened to be open
+    const faces = state.order.map((id) => areas.find((a) => String(a.id) === String(id))).filter(Boolean);
+    const at = Math.min(Math.max(0, state.pvAt || 0), Math.max(0, faces.length - 1));
+    state.pvAt = at;
+    const shown = faces[at] || area;
+    const doc = (histories.get(vkey(state.variant, shown.id)) || hist).doc;
     const shot = el('div', { class: 'shot' });
-    shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('pv'));
+    shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pv'));
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);
@@ -1501,8 +1507,17 @@ export function mount(host, o) {
     };
     const back = el('button', { class: 'btn line', type: 'button', text: T('keepEditing') });
     back.onclick = () => { state.step = 'design'; drawAll(); };
+    // the face's name, «1 من 13», and the two arrows — a product with one face has none of it
+    const pager = faces.length > 1 ? el('div', { class: 'pvf' },
+      el('span', { class: 'num', text: T('ofFaces', at + 1, faces.length) }),
+      el('b', { text: (lang === 'en' ? shown.en : shown.ar) || T('faceOf') }),
+      el('button', { type: 'button', class: 'btn line', 'aria-label': T('prev'), text: T('prev'), disabled: at === 0,
+        onclick: () => { state.pvAt = Math.max(0, at - 1); drawPreview(); } }),
+      el('button', { type: 'button', class: 'btn line', 'aria-label': T('next'), text: T('next'), disabled: at === faces.length - 1,
+        onclick: () => { state.pvAt = Math.min(faces.length - 1, at + 1); drawPreview(); } })) : null;
     side.append(
       el('h1', { text: T('happyWith') }),
+      pager,
       el('div', { class: 'pinfo' },
         el('b', { text: (config.product && config.product.name) || '' }),
         el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),

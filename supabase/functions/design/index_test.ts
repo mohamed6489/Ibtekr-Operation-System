@@ -11,8 +11,10 @@ const PAGE = 'https://design.ibtekr.club';
 const DP = '00000000-0000-4000-8000-0000000dd001', OFF = '00000000-0000-4000-8000-0000000dd002';
 const EN = 9001, AR = 9002;
 
-function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefined>; now?: string } = {}) {
+function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Record<string, string | undefined>; now?: string; limit?: boolean; storage?: Record<string, Uint8Array> } = {}) {
   const at = { now };
+  // the limit's own answer, for the tests that are about it: a call that is not taken answers 429 (REVIEW items 3 and 21)
+  const rate = { allowed: limit };
   const db: any = fakeDb({
     products: [
       { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/wp-content/uploads/mug.webp', permalink: 'https://old-host.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
@@ -24,7 +26,7 @@ function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefine
     rpc: {
       design_product_of: ({ p_product }: any) => ([EN, AR].includes(p_product) ? DP : null),
       // the limit's own table: this suite is not about the limit, and a limit that cannot be read now answers 503 (REVIEW 14)
-      design_rate_take: () => true,
+      design_rate_take: () => rate.allowed,
       design_link_take: ({ p_hash, p_kind }: any) => {
         const l = db.row('design_links', p_hash, 'hash');
         if (!l || l.kind !== p_kind || l.used_at || l.expires_at <= at.now) return null;
@@ -32,7 +34,9 @@ function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefine
         return l.design_id;
       },
     },
+    storage,
   });
+  // `storage` is the fake's own files: a test that needs one writes it into this object, and the function removes it from here
   const deps: any = { env: { ...ENV, WOO_URL: 'https://shop.test', DESIGN_TRIAL: '1', ...env }, db, now: () => at.now };
   const send = async (body: unknown, headers: Record<string, string>, method = 'POST') => {
     const res = await handler(new Request('https://fn.test/design', { method, headers: { 'content-type': 'application/json', ...headers }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) }), deps);
@@ -47,7 +51,7 @@ function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefine
     const raw = JSON.stringify(one), time = o.time ?? String(Math.floor(Date.parse(at.now) / 1000));
     return send(raw, { 'x-ibtekr-time': time, 'x-ibtekr-sign': await storeSign(o.secret ?? ENV.WOO_WEBHOOK_SECRET, time, raw), ...(o.origin ? { origin: o.origin } : {}) });
   };
-  return { db, deps, at, send, page, store };
+  return { db, deps, at, rate, files: storage, send, page, store };
 }
 const token43 = (c: string) => c.repeat(43);
 const linkOf = (url: string) => new URL(url).searchParams.get('ibtekr-design');
@@ -190,4 +194,53 @@ Deno.test('design: the store’s call names its own site — a copy carrying the
   const sign = await storeSign(ENV.WOO_WEBHOOK_SECRET, time, raw);
   const { send } = setup();
   assertEquals((await send(raw.replace('shop.test', 'stage.shop.test'), { 'x-ibtekr-time': time, 'x-ibtekr-sign': sign })).status, 401);
+});
+
+// ---------------------------------------------------------------- the try4 review, items 3, 5 and 6 (P2-try6)
+// These three need deno, which the delivery environment did not have: they are written and NOT run here (REPORT/ADDENDUM says
+// «مااتجرّبش»).
+
+Deno.test('design: a locked design keeps its photos, and each photo call has its own limit (REVIEW 3)', async () => {
+  const { db, page } = setup();
+  const d = (await page({ action: 'start', product: EN })).body;
+  const asset = '00000000-0000-4000-8000-00000000a001';
+  // an open design with no such photo: the row is what is missing, not the lock
+  assertEquals((await page({ action: 'photo_remove', id: d.id, token: d.token, asset })).status, 404);
+  // the order went through: neither taking a photo away nor putting it back is the customer's any more
+  db.patch('designs', d.id, { locked_at: NOW });
+  for (const action of ['photo_remove', 'photo_restore']) {
+    assertEquals(await page({ action, id: d.id, token: d.token, asset }), { status: 409, body: { error: 'locked' }, cors: PAGE }, action);
+  }
+  // and the limit: a call that cannot be taken answers 429, not a silent pass
+  const over = setup();
+  const e = (await over.page({ action: 'start', product: EN })).body;
+  over.rate.allowed = false;
+  for (const action of ['photo_remove', 'photo_restore']) {
+    assertEquals(await over.page({ action, id: e.id, token: e.token, asset }), { status: 429, body: { error: 'rate' }, cors: PAGE }, action + ' over the limit');
+  }
+});
+
+Deno.test('design: an upload that never finished lets go of its file before its row (REVIEW 5)', async () => {
+  const files: Record<string, Uint8Array> = {};
+  const { db, page } = setup({ storage: files });
+  const d = (await page({ action: 'start', product: EN })).body;
+  const path = `${d.id}/unfinished.png`;
+  // an upload that started and never said it was done: no width, and older than the hour it is given
+  await db.from('design_assets').insert({ id: '00000000-0000-4000-8000-00000000a005', design_id: d.id, storage_path: path, mime: 'image/png', bytes: 3, kind: 'original', created_at: '2026-12-23T09:00:00.000Z' });
+  files[`designs/${path}`] = new Uint8Array([1, 2, 3]);
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 3 })).status, 200);
+  assertEquals(files[`designs/${path}`], undefined, 'the file of the row that never finished is gone from the bucket');
+  assertEquals(db.rows('design_assets').some((a: any) => a.storage_path === path), false, 'and its row is gone too');
+});
+
+Deno.test('design: the templates come back in the same order on every call, from their position (REVIEW 6)', async () => {
+  const { db, page } = setup();
+  // three templates written down out of order on purpose: the answer is the position's order, not the database's own
+  for (const [id, position] of [['tpl-c', 2], ['tpl-a', 0], ['tpl-b', 1]] as [string, number][]) {
+    await db.from('design_templates').insert({ id, name_ar: id, name_en: id, position });
+    await db.from('design_product_templates').insert({ design_product_id: DP, template_id: id, active: true });
+  }
+  const ids = async () => (await page({ action: 'config', product: EN })).body.templates.map((t: any) => t.id);
+  assertEquals(await ids(), ['tpl-a', 'tpl-b', 'tpl-c']);
+  assertEquals(await ids(), ['tpl-a', 'tpl-b', 'tpl-c'], 'the same order on the next call');
 });

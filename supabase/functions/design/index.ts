@@ -93,12 +93,13 @@ async function templatesOf(db: Db, designProduct: string): Promise<Json[]> {
   if (!ids.length) return [];
   // the templates in the order they were made in — the prototype's own order — never in whatever order the database hands them
   // back: without it «the first template» was a different one from one call to the next, and a design opened on a different one
-  // each time (REVIEW item 6). `position` is the seed's own order; the id breaks a tie so two calls always answer the same thing
+  // each time (REVIEW item 6). `position` is the seed's own order, and the id breaks a tie, so two calls always answer the same
+  // thing whatever the database does with a query that has no order of its own
   const { data, error: e } = await db.from('design_templates')
     .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count, position')
-    .in('id', ids).eq('archived', false).order('position').order('id');
+    .in('id', ids).eq('archived', false);
   if (e) fail('design_templates', e);
-  return data ?? [];
+  return (data ?? []).sort((a: Json, b: Json) => (Number(a.position) || 0) - (Number(b.position) || 0) || String(a.id).localeCompare(String(b.id)));
 }
 async function fontsOf(db: Db): Promise<Json[]> {
   const { data, error } = await db.from('design_fonts').select('slug, name_ar, name_en, family, weight, file_path, is_default').eq('active', true).order('position');

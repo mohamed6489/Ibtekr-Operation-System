@@ -21,7 +21,7 @@ test('the store’s file: one small classic script in design/, deployed with the
 });
 
 test('the button is a link until the file loads, and the file never takes a click it should not', () => {
-  assert.match(php, /<a class="button alt ibtekr-design-button" data-ibtekr-design href="%s">/, 'the store draws a link, not a button');
+  assert.match(php, /<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="%s">/, 'the store draws a link, not a button');
   assert.match(php, /esc_url\( ibtekr_design_list\(\)\['page'\] \. '\/js\/popup\.js' \) \. '" data-page="/, 'the page loads the file from the design page');
   assert.match(popup, /a\.getAttribute\('href'\)/);
   assert.match(popup, /e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey/, 'a middle click or a modifier is the browser’s');

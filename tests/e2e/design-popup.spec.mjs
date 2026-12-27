@@ -18,7 +18,7 @@ const BAR = `<div id="ibtekr-quiet" dir="rtl" role="status" style="position:fixe
 const product = (bar, src = PAGE + 'js/popup.js') => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المج السحري</title></head>
 <body class="single-product postid-16">${bar ? BAR : ''}<main><h1>المج السحري</h1>
 <p class="price">250</p><div class="cart ibtekr-design-cart">
-<a class="button alt ibtekr-design-button" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
+<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
 <div id="sticky"><a class="button alt" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
 </main><script src="${src}" data-page="${PAGE.slice(0, -1)}" defer></script></body></html>`;
 

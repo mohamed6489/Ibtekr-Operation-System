@@ -3220,6 +3220,10 @@
     const ins = I.build({ objects: r.objects, stats: r.stats, orders, from, to });
     return { type: 'ads', text: I.answer(kind, ins, window.IB_LANG === 'en') + (kind === 'best_creative' || kind === 'tired' ? '\n' + 'التفاصيل والصور في «التسويق › التقارير › الأعمال الفنية».' : '') };
   }
+  // the money's name and its line (0312): the figure the server counted, in the period the question named
+  const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'] };
+  const moneyLine = (k, v, when, en) => { const n = MONEY_NAME[k] || [k, k]; const count = k === 'orders_cancelled';
+    return (en ? n[1] + ' (' + when + '): ' : n[0] + ' (' + when + '): ') + Number(v || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn') + (count ? '' : (en ? ' EGP' : ' ج.م')); };
   async function agSystem(a, q) {
     const B = window.IBBrain; const en = window.IB_LANG === 'en'; let res = null; let forms = null;
     // «إزاي…» (2026-11-28-faults-howto.md, phase B — Safwat 28 Nov): a «how do I» = the ready answer with the system's screens (IBHowTo),
@@ -3264,27 +3268,52 @@
     const ta = (a === 'designer' || a === 'buyer') && W.trendAsk ? W.trendAsk(q) : null;
     if (ta) { await agTrends(a, q, ta); return true; }
     if (a === 'buyer') { try { res = await agAds(q); } catch (e) { res = null; } }
+    // the money a question names, and the period it names (0312 — the live test 26 Dec, causes 3 and 4: «مبيعات الشهر ده كام؟»، «صرف الإعلانات
+    // امبارح كام؟»): one read on demand with the member's own rights. Nothing of it is counted in the tick.
+    if (!res && window.IBAgentBrain && window.IBAgentBrain.moneyAsk && MK().agentNumber) {
+      const mk = window.IBAgentBrain.moneyAsk(q, B && B.norm);
+      if (mk) { const pr = window.IBAgentBrain.periodOf(q, B && B.norm, TODAY()) || { from: TODAY(), to: TODAY(), label: 'النهارده' };
+        const got = await MK().agentNumber({ metric: mk, from: pr.from, to: pr.to }).catch(() => null);
+        if (got && got.ok) res = { type: 'money', text: moneyLine(mk, got.value, pr.label, en) }; }
+    }
     // chat-flows phase 4 (Safwat 25 Nov — «يجيب خطوات اي حاجة بطلبها … لو كانت اضافة او تعديل او حذف في شكل اختيارات جوه الشات … بحسب الدور»):
     // an add / edit / delete the system knows, said without what its popup needs, is that popup's questions in the chat (IBChatFlow)
     // the ask popups (2026-11-28-ask-popups.md, phase A — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup
-    if (!res && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
-    if (!res && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
+    // the owner 26 Dec (the live test, cause 5 — «كام عميل جديد» opened «إضافة عميل»): a question about how many is a number question,
+    // never an action — no entry popup and no flow opens under it; what the system does not count goes on to the assistant as it is
+    const count = !res && window.IBAgentBrain && window.IBAgentBrain.isCount ? window.IBAgentBrain.isCount(q, B && B.norm) : false;
+    if (!res && !count && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
+    if (!res && !count && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
       if (flowMay(fl.id) && window.IBSmartActions) smartRecord(a, window.IBSmartActions.fromFlow(fl.id)); await agFlowStart(a, q, fl); return true; } }
+    // who is late, and how many for one maker (the live test 26 Dec, questions المدير 6 · التشغيل 7 · المبتكرين 4): from the orders page's own
+    // late list that the chat already holds — no read, no model
+    if (!res && window.IBAgentDetails && window.IBAgentBrain && window.IBAgentBrain.lateMakerAsk) {
+      try {
+        // only from a late list the orders page has actually loaded for this member — an unloaded page is never «no one is late»
+        const src = window.IBAgentDetails.gather(); const LV = Array.isArray(src.lateVendors) ? window.IBAgentDetails.lateVendorsOf(src) : null;
+        let all = []; try { all = (window.IBVendors && window.IBVendors.store ? window.IBVendors.store.all() : []).map((v) => v && v.name).filter(Boolean); } catch (e) { all = []; }
+        const ask = LV ? window.IBAgentBrain.lateMakerAsk(q, B && B.norm, LV.map((v) => v.vendor).concat(all)) : null;
+        if (ask && ask.list) { res = LV.length ? { type: 'late', text: (en ? 'Makers with late orders:' : 'المبتكرين اللي عندهم تأخير:') + '\n' + LV.slice(0, 5).map((v) => '• ' + v.vendor + ': ' + v.count).join('\n') }
+          : { type: 'late', text: en ? 'No maker has a late order right now.' : 'مفيش مبتكر عنده أوردرات متأخرة دلوقتي.' }; }
+        else if (ask && ask.name) { const m = window.IBAgentDetails.makerLate(ask.name, src);
+          res = { type: 'late', text: m ? (en ? 'Late orders at ' + m.vendor + ': ' + m.count : 'الأوردرات المتأخرة عند ' + m.vendor + ': ' + m.count) : (en ? 'Nothing late at ' + ask.name + ' right now.' : 'مفيش أوردرات متأخرة عند ' + ask.name + ' دلوقتي.') }; }
+      } catch (e) { res = null; }
+    }
     const facts = !res && window.IBAgentBrain ? await agFactsNow() : null;
     if (facts) { let when = ''; try { when = new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(new Date(facts.at)); } catch (e) { when = ''; }
       res = window.IBAgentBrain.answer(a, q, { facts, norm: B && B.norm, thinks: B && B.thinks, when, en }); }
-    if (!res && window.IBSystemEntry) { const e = window.IBSystemEntry(q); if (e) { const f0 = e.forms && e.forms[0] ? e.forms[0].form : ''; if (f0 && await scopeGate(a, q, { form: f0 })) return true;
+    if (!res && !count && window.IBSystemEntry) { const e = window.IBSystemEntry(q); if (e) { const f0 = e.forms && e.forms[0] ? e.forms[0].form : ''; if (f0 && await scopeGate(a, q, { form: f0 })) return true;
       res = { type: 'entry', text: e.text }; forms = e.forms; } }
     // the ask popups, phase B (Safwat 28 Nov): an add / edit / delete in a few words that no flow took = «املا البيانات دي من اللينك ده»
     // — the kind and the element both said («ضيف منتجات», «امسح مبتكر») = what it is, with no popup between
-    if (!res && window.IBRequestAsk && window.IBRequestAsk.detect(q)) { const pre = window.IBRequestAsk.preOf(q);
+    if (!res && !count && window.IBRequestAsk && window.IBRequestAsk.detect(q)) { const pre = window.IBRequestAsk.preOf(q);
       if (window.IBRequestAsk.complete(pre)) { await rqaRun(a, pre, q); return true; }
       await agLocalTurn(a, q, RQ_INTRO, { rqa: { ask: pre } }); return true; }
     if (!res) return false;
     // chat-flows phase 2 (Safwat 25 Nov — «يقول بالرقم في الشات و يجيبلي لينك لبوب اب افتح فيه البيانات و اعملها مشاركة»): a number
     // answered from the system carries its «افتح التفاصيل» (the rows behind it, IBAgentDetails) and its page's link
     const dets = res.type === 'metric' ? [{ key: res.key, label: res.label }] : res.type === 'status' ? (res.keys || []) : [];
-    await agLocalTurn(a, q, res.text, { handoff: res.type === 'handoff' ? { agent: res.agent, question: res.question } : null, forms, dets }); return true;
+    await agLocalTurn(a, q, res.text, { handoff: res.type === 'handoff' ? { agent: res.agent, question: res.question } : res.next ? { agent: res.next, question: q } : null, forms, dets }); return true;
   }
   // ---- chat-flows phase 4: the steps of a popup in the chat (js/pages/chat-flow.js). Which flows a member has = the popup's own rule
   // (the same rights as by hand); the last step opens the system's popup over the chat — its own button is the confirmation.

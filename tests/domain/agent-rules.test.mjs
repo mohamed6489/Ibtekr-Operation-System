@@ -65,7 +65,7 @@ test('the numbers are counted from the rows: open, live and of today only', () =
   const f = ruleFacts(install(), at);
   assert.deepEqual(f, { orders_unconfirmed: 1, orders_late: 1, orders_risk: 1, makers_late: 1, makers_no_bank: 1, returns_waiting: 1, tickets_urgent: 1, tickets_overdue: 1, design_requests: 1,
     cs_waiting: 1, cs_waiting_minutes: 90, withdraw_pending: 1, sub_days_left: 20, hr_requests_pending: 0, overtime_pending: 1, ads_suggestions: 1, ads_spend_week: 400, posts_failed: 1, site_speed: 41, site_updates: 4,
-    ship_open: 0, ship_waiting: 0, ship_out: 0, ship_stuck: 0 });
+    ship_open: 0, ship_waiting: 0, ship_out: 0, ship_stuck: 0, makers_active: 2, hr_active: null });
   assert.deepEqual(Object.keys(f).sort(), Object.keys(METRICS).sort()); // every metric is counted
 });
 

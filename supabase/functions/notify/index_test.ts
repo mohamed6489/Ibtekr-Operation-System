@@ -729,7 +729,7 @@ Deno.test('0150 the assistants\' rules: the shipped rules on the live numbers �
   const late = A.stock.metrics.find((m: any) => m.key === 'orders_late');
   assertEquals([late.now, late.perm, late.rule], [1, 'orders.view', 'أوردرات متأخرة — 1 أو أكتر']);
   assertEquals(A.manager.metrics.find((m: any) => m.key === 'tickets_urgent').perm, 'tickets.view');
-  assertEquals(A.hr.metrics.map((m: any) => m.perm), ['hr.view', 'hr.view']);
+  assertEquals(A.hr.metrics.map((m: any) => m.perm), ['hr.view', 'hr.view', 'hr.view']); // the requests, the overtime and — 26 Dec — the active members
 });
 
 // usage plan decision 19: a tick writes a rule's note only when it is new, its words changed, or it is a week old (ai_agent_note_add renews

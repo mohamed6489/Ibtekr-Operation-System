@@ -1,6 +1,7 @@
 # Links of ibtekr.club that are not carried over as they are (package storefront-0), taken 2026-12-28: the last column says why. Written by tools/storefront/links.mjs — never by hand.
 # from: s = the live sitemap lists it · e = the page of a maker who has nothing published.
 # not written: 20 links — makers 2335 2454 2471 2583 2584 2586 2587 2630 2642 are shops opened by bots (a web address as the name), and the address of maker 1999 is a phone number.
+# 156 published English products open nothing in Arabic (their translation is not published): no link, so nothing to carry.
 # count: 95
 # count category en: 2
 # count product en: 41

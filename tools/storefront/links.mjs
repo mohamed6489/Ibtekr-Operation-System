@@ -2,7 +2,8 @@
 //
 //   node tools/storefront/links.mjs snapshot --dir <work dir>              reads the sitemap and the public lists once
 //   node tools/storefront/links.mjs crawl    --dir <work dir> [--minutes 50] [--workers 3]   asks each link what it opens (goes on from where it stopped)
-//   node tools/storefront/links.mjs write    --dir <work dir> --date 2026-12-28   → tests/fixtures/urls-2026-12.txt and urls-2026-12-out.txt
+//   node tools/storefront/links.mjs inside   --dir <work dir>              the links inside the site's own pages that are none of these, and what they open
+//   node tools/storefront/links.mjs write    --dir <work dir> --date 2026-12-28   → tests/fixtures/{urls-2026-12,urls-2026-12-out,redirects-2026-12}.txt
 //   node tools/storefront/links.mjs check    --base https://<new site> [--sample 200]   the same links on another site (S7, the move day)
 //
 // GET and HEAD only, a few at a time, and it slows down when the site does. A HEAD makes WordPress resolve the link without
@@ -30,9 +31,22 @@ async function ask(url, method = 'GET') {
 async function list(route, extra = '', sort = '&orderby=id&order=asc') {
   const out = [];
   for (let page = 1, pages = 1; page <= pages; page++) {
-    const r = await ask(`${L.HOST}/wp-json/${route}?per_page=100&page=${page}${sort}&_fields=id,link,shop_url,name,title.rendered${extra}`);
+    const r = await ask(`${L.HOST}/wp-json/${route}?per_page=100&page=${page}${sort}&_fields=id,link,shop_url,name,slug,count,title.rendered${extra}`);
     if (r.status !== 200) throw new Error(`${route}${extra} page ${page}: HTTP ${r.status}`);
     pages = r.total ?? 1; out.push(...JSON.parse(r.body)); await wait(300);
+  }
+  return out;
+}
+
+/** The pages Google may index that are in no sitemap: a brand, a value of a product attribute, a category of the blog — those with something in them. */
+export async function archives() {
+  const out = [], terms = async (route, lang) => (await list(route, lang, '')).filter((x) => x.count);
+  const attributes = JSON.parse((await ask(`${L.HOST}/wp-json/wc/store/v1/products/attributes`)).body).filter((a) => a.has_archives && L.ATTRIBUTES.includes(a.taxonomy.slice(3)));
+  const brands = await terms('wp/v2/product_brand', '');
+  for (const [lang, q] of [['', ''], ['/ar', '&lang=ar']]) {
+    for (const b of brands) out.push({ id: b.id, path: `${lang}/brand/${b.slug}/`, name: L.plain(b.name) }); // one list for both languages: the Arabic address WPML names is a 404
+    for (const t of await terms('wp/v2/categories', q)) out.push({ id: t.id, path: L.pathOf(t.link), name: L.plain(t.name) });
+    for (const a of attributes) for (const t of await terms(`wc/store/v1/products/attributes/${a.id}/terms`, q)) out.push({ id: t.id, path: `${lang}/${a.taxonomy.slice(3)}/${t.slug}/`, name: L.plain(t.name) });
   }
   return out;
 }
@@ -44,11 +58,15 @@ async function snapshot(dir) {
   await Promise.all(['', '&lang=ar'].map(async (lang) => { for (const [kind, route] of lists) ids[kind + (lang ? ' ar' : ' en')] = (await list(route, lang)).map((x) => ({ id: x.id, path: L.pathOf(x.link), name: L.plain(x.title?.rendered ?? x.name) })); }));
   const stores = (await list('dokan/v1/stores', '', '')).map((x) => ({ id: x.id, path: L.pathOf(x.shop_url) }));
   for (const s of stores) { s.products = (await ask(`${L.HOST}/wp-json/dokan/v1/stores/${s.id}/products?per_page=1&_fields=id`)).count ?? 0; await wait(150); }
-  writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ taken: new Date().toISOString(), rows, ids, stores }));
+  writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ taken: new Date().toISOString(), rows, ids, stores, archives: await archives() }));
   console.log(`sitemap rows ${rows.length} · different links ${new Set(rows.map((r) => r.loc)).size} · ` + Object.entries(ids).map(([k, v]) => `${k} ${v.length}`).join(' · ') + ` · stores ${stores.length}`);
 }
 
-/** The links to ask about: every different link of the sitemap, every published product it leaves out, every maker's page (both languages). */
+/**
+ * The links to ask about: every different link of the sitemap, every published product it leaves out, every maker's page (both languages),
+ * the archives, and an Arabic page for what WordPress lists in Arabic under an English link: never translated, it opens under /ar/ too;
+ * with a translation that is not published it does not, and `write` leaves it out.
+ */
 export function linksOf(snap) {
   const known = new Map(); // path → { id, name } from WordPress' own lists
   for (const list of Object.values(snap.ids)) for (const x of list) known.set(x.path, x);
@@ -56,6 +74,9 @@ export function linksOf(snap) {
   const add = (path, from, sitemap = '') => { if (!out.has(path)) out.set(path, { path, lang: L.langOf(path), kind: L.kindOf(path, sitemap), id: known.get(path)?.id ?? null, name: known.get(path)?.name || null, from }); };
   for (const r of snap.rows) add(L.pathOf(r.loc), 's', r.map);
   for (const [k, list] of Object.entries(snap.ids)) if (k.startsWith('product ')) for (const x of list) add(x.path, 'p');
+  const extra = (path, x) => { if (out.has(path)) return; add(path, 'i'); Object.assign(out.get(path), { id: x.id, name: x.name }); };
+  for (const x of snap.archives ?? []) extra(x.path, x);
+  for (const [k, list] of Object.entries(snap.ids)) if (k.endsWith(' ar')) for (const x of list) if (L.langOf(x.path) === 'en') extra('/ar' + x.path, x);
   for (const s of snap.stores) for (const p of [s.path, '/ar' + s.path]) { add(p, s.products ? 'v' : 'e'); out.get(p).id = s.id; }
   return [...out.values()];
 }
@@ -87,6 +108,18 @@ async function crawl(dir) {
   process.exitCode = stop ? 1 : 0;
 }
 
+/** The links inside the site's own pages (every page and post, some of the rest) that are none of ours, and what each opens. Buttons, filters and page numbers are rules, not links. */
+async function inside(dir) {
+  const { rows } = answersOf(dir), known = new Set(rows.map((r) => r.path.toLowerCase())), open = rows.filter((r) => r.answer?.verdict === 'ok');
+  const some = (kind, n) => ['en', 'ar'].flatMap((lang) => { const l = open.filter((r) => r.kind === kind && r.lang === lang); return Array.from({ length: Math.min(n, l.length) }, (_, i) => l[Math.floor((i + 0.5) * l.length / Math.min(n, l.length))].path); });
+  const todo = [...L.KINDS.flatMap((k) => some(k, { page: 999, post: 999, product: 12, category: 8 }[k] ?? 4))], pages = todo.length, found = new Map();
+  const each = (list, fn) => Promise.all(Array.from({ length: Number(arg('workers', 3)) }, async () => { for (let x = list.shift(); x; x = list.shift()) { await fn(x); await wait(100); } }));
+  await each(todo, async (page) => { for (const l of L.linksIn((await ask(L.HOST + page)).body, page)) if (!known.has(l.toLowerCase())) found.set(l, (found.get(l) ?? new Set()).add(page)); });
+  const out = [...found].map(([path, on]) => ({ path, on: on.size, hops: [] }));
+  await each([...out], async (x) => { for (let u = x.path; u && x.hops.length < 4;) { const r = await ask(new URL(u, L.HOST), 'HEAD'); x.hops.push([r.status, r.to ? L.pathOf(r.to) : null]); x.object = L.objectOfHeader(r.link); u = r.to && new URL(r.to, L.HOST).origin === L.HOST ? r.to : null; } });
+  writeFileSync(join(dir, 'inside.json'), JSON.stringify(out)); console.log(`${pages} pages read · ${out.length} other links in them · ${out.filter((x) => x.hops.at(-1)[0] !== 200).length} of these do not open`);
+}
+
 function answersOf(dir) {
   const snap = JSON.parse(readFileSync(join(dir, 'snapshot.json'), 'utf8')), last = new Map();
   for (const l of readFileSync(join(dir, 'answers.jsonl'), 'utf8').split('\n').filter(Boolean)) { const x = JSON.parse(l); last.set(x.path, x); }
@@ -99,20 +132,28 @@ function write(dir) {
   const { snap, rows } = answersOf(dir), date = arg('date', snap.taken.slice(0, 10)), month = date.slice(0, 7);
   const not = rows.filter((r) => !r.answer || ['error', 'unsure'].includes(r.answer.verdict));
   if (not.length) { console.error(`${not.length} links have no clear answer yet, e.g. ${not.slice(0, 3).map((r) => r.path).join(' ')}`); process.exitCode = 1; return; }
-  const left = rows.filter((r) => L.looksPhone(r.path) || L.looksSpam(r.path)), rest = rows.filter((r) => !left.includes(r));
+  const left = rows.filter((r) => L.looksPhone(r.path) || L.looksSpam(r.path)), none = rows.filter((r) => r.from === 'i' && r.answer.verdict === 'dead'), rest = rows.filter((r) => !left.includes(r) && !none.includes(r));
   const isOut = (r) => ['dead', 'wrong'].includes(r.answer.verdict) || r.from === 'e';
   const row = (r, to) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.answer.id ?? r.id, from: r.from, path: r.path, to, name: r.name });
   const live = rest.filter((r) => !isOut(r)).map((r) => row(r, r.answer.to ?? null));
   const out = rest.filter(isOut).map((r) => row(r, r.answer.got ? `opens ${r.answer.got.type} ${r.answer.got.id ?? ''}`.trim() : r.from === 'e' ? 'nothing published' : 'does not open'));
+  const opens = new Set(live.filter((r) => r.status === 200).map((r) => r.path)), own = new Map(Object.entries(snap.ids).flatMap(([k, l]) => l.map((x) => [`${k.split(' ')[0]} ${x.id} ${L.langOf(x.path)}`, x.path])));
+  const inner = existsSync(join(dir, 'inside.json')) ? JSON.parse(readFileSync(join(dir, 'inside.json'), 'utf8')) : [], planned = L.PLANNED.filter((r) => opens.has(r.from));
+  const sent = [...new Map(inner.map((x) => L.aliasOf(x, (type, id, lang) => own.get(`${type} ${id} ${lang}`), opens)).filter((r) => r && !opens.has(r.from)).map((r) => [r.from.toLowerCase(), r])).values()].sort((a, b) => (a.from < b.from ? -1 : 1));
   const ids = (f) => [...new Set(left.filter((r) => f(r.path)).map((r) => r.id))].sort((a, b) => a - b).join(' ');
   const by = 'Written by tools/storefront/links.mjs — never by hand.';
   writeFileSync(join(FIXTURES, `urls-${month}.txt`), L.writeFile(live, [`The public links of ibtekr.club that the new site must open (package storefront-0, output 1), one snapshot taken ${date}. ${by}`,
-    'from: s = in the live sitemap · p = a published product the sitemap leaves out · v = the page of a maker who has published products. id = the WordPress id the link opens.',
+    'from: s = in the live sitemap · p = a published product the sitemap leaves out · v = the page of a maker who has published products · i = a page Google may index that the sitemap leaves out',
+    '(a brand, a colour, material or style, a category of the blog, the Arabic page of a product that was never translated). id = the WordPress id the link opens.',
     'status 302 = the site sends a visitor without a cart or an account elsewhere.']));
   writeFileSync(join(FIXTURES, `urls-${month}-out.txt`), L.writeFile(out, [`Links of ibtekr.club that are not carried over as they are (package storefront-0), taken ${date}: the last column says why. ${by}`,
     'from: s = the live sitemap lists it · e = the page of a maker who has nothing published.',
-    `not written: ${left.length} links — makers ${ids(L.looksSpam)} are shops opened by bots (a web address as the name), and the address of maker ${ids(L.looksPhone)} is a phone number.`]));
-  console.log(`links ${live.length} (${JSON.stringify(L.countsOf(live))}) · not 200: ${live.filter((r) => r.status !== 200).length} · out ${out.length} · not written ${left.length}`);
+    `not written: ${left.length} links — makers ${ids(L.looksSpam)} are shops opened by bots (a web address as the name), and the address of maker ${ids(L.looksPhone)} is a phone number.`,
+    `${none.length} published English products open nothing in Arabic (their translation is not published): no link, so nothing to carry.`]));
+  writeFileSync(join(FIXTURES, `redirects-${month}.txt`), L.writeRedirects([...planned, ...sent], [`The redirect table of the new ibtekr.club (package storefront-0), taken ${date}: the only addresses that answer 301, besides the rules (capitals, the last slash). ${by}`,
+    'First what the owner decided (questions 1 and 14), then the old addresses found inside the site\'s own pages. Rank Math\'s own table is still to be added: it can only be exported from the WordPress admin.']));
+  const broken = inner.filter((x) => x.hops.at(-1)[0] !== 200); console.log(`redirects ${planned.length} decided + ${sent.length} found inside the pages · inner links that do not open ${broken.length}: ${broken.map((x) => x.path).join(' ')}`);
+  console.log(`links ${live.length} (${JSON.stringify(L.countsOf(live))}) · not 200: ${live.filter((r) => r.status !== 200).length} · out ${out.length} · not written ${left.length} · no Arabic page ${none.length}`);
 }
 
 /** The same links on another address: the new site before the move, or the live domain right after it. */
@@ -134,7 +175,7 @@ async function check() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = arg('dir'), what = process.argv[2];
-  if (what !== 'check' && !dir) { console.error('links: snapshot | crawl | write need --dir <work dir>; check needs --base'); process.exit(2); }
+  if (what !== 'check' && !dir) { console.error('links: snapshot | crawl | inside | write need --dir <work dir>; check needs --base'); process.exit(2); }
   if (dir) mkdirSync(dir, { recursive: true });
-  await ({ snapshot: () => snapshot(dir), crawl: () => crawl(dir), write: () => write(dir), check }[what] ?? (() => { console.error('links: snapshot | crawl | write | check'); process.exitCode = 2; }))();
+  await ({ snapshot: () => snapshot(dir), crawl: () => crawl(dir), inside: () => inside(dir), write: () => write(dir), check }[what] ?? (() => { console.error('links: snapshot | crawl | inside | write | check'); process.exitCode = 2; }))();
 }

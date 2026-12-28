@@ -14,6 +14,9 @@ export const parseUrlset = (xml) => [...String(xml).matchAll(/<url>([\s\S]*?)<\/
 export const pathOf = (url) => { const u = new URL(url, HOST); return u.pathname + u.search; };
 export const langOf = (path) => (path === '/ar/' || path.startsWith('/ar/') ? 'ar' : 'en');
 
+/** Product attributes with a page for each value (/color/black/): Google may index them, and the sitemap leaves all of them out. */
+export const ATTRIBUTES = ['color', 'material', 'style', 'weight', 'dimensions'];
+
 /** The kind of page a link names, from its own words. The site's answer is checked against it afterwards. */
 export function kindOf(path, sitemap = '') {
   const p = langOf(path) === 'ar' ? path.slice(3) : path;
@@ -22,6 +25,9 @@ export function kindOf(path, sitemap = '') {
   if (first === 'product') return 'product';
   if (first === 'product-category') return 'category';
   if (first === 'store') return 'store';
+  if (first === 'brand') return 'brand';
+  if (ATTRIBUTES.includes(first)) return 'attribute';
+  if (first === 'category') return 'topic'; // the blog's own categories
   if (first === 'project-cat') return 'project';
   if (first === 'shop' && p === '/shop/') return 'shop';
   if (p === '/blog/') return 'page'; // the page that lists the posts: the sitemap puts it first among them
@@ -36,7 +42,7 @@ export const looksSpam = (path) => /^(\/ar)?\/store\/https?[^/]/i.test(path);
 
 // What WordPress says a page is. A page built now carries it in the Link header (HEAD is enough); a page served from the
 // site's page cache does not, and there the classes of <body> say the same.
-const REST = { product: 'product', product_cat: 'category', pages: 'page', posts: 'post', 'project-cat': 'project', 'portfolio-cat': 'project', project: 'project' };
+const REST = { product: 'product', product_cat: 'category', product_brand: 'brand', categories: 'topic', pages: 'page', posts: 'post', 'project-cat': 'project', 'portfolio-cat': 'project', project: 'project' };
 export function objectOfHeader(link) {
   const m = String(link ?? '').match(/\/wp-json\/wp\/v2\/([a-z_-]+)\/(\d+)>;[^,]*rel="alternate"/);
   return m ? { type: REST[m[1]] ?? m[1], id: Number(m[2]) } : null;
@@ -47,6 +53,9 @@ export function objectOfBody(html) {
   if (has('error404')) return { type: '404', id: null };
   if (has('single-product')) return { type: 'product', id: num('postid') };
   if (has('tax-product_cat')) return { type: 'category', id: num('term') };
+  if (has('tax-product_brand')) return { type: 'brand', id: num('term') };
+  if (/(^|\s)tax-pa_/.test(body)) return { type: 'attribute', id: num('term') };
+  if (has('archive') && has('category')) return { type: 'topic', id: num('category') };
   if (has('dokan-store')) return { type: 'store', id: null };
   if (has('single-post')) return { type: 'post', id: num('postid') };
   if (/(^|\s)tax-project-cat(\s|$)/.test(body)) return { type: 'project', id: num('term') };
@@ -90,7 +99,7 @@ export function verdictOf(row, seen) {
 const letters = (t) => String(t ?? '').normalize('NFKC').replace(/×/g, 'x').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const words = (path) => { try { return decodeURIComponent(path); } catch { return path; } };
 /** The kinds whose page must carry the old name. The rest (home, cart, account …) may be worded anew. */
-export const NAMED = ['product', 'category', 'post'];
+export const NAMED = ['product', 'category', 'brand', 'attribute', 'post', 'topic'];
 
 /**
  * Why a link does not open as it should on another address, or null (question 14: the same page under the same link).
@@ -107,10 +116,41 @@ export function whyNot(row, seen, head = {}, plan = null) {
   return null;
 }
 
+/** Addresses the owner decided to send on (questions 1 and 14): the 2021 Projects archive and «no category». */
+export const PLANNED = [
+  ...[['accessories', 'decor/accessories'], ['decor', 'decor'], ['furniture', 'furniture'], ['kitchen', 'kitchen-ware'], ['lighting', 'lighting']].map(([a, b]) => ({ from: `/project-cat/${a}/`, to: `/product-category/${b}/`, why: 'the 2021 Projects archive' })),
+  ...['/product-category/uncategorized/', '/product-category/%d8%ba%d9%8a%d8%b1-%d9%85%d8%b5%d9%86%d9%81/', '/ar/product-category/uncategorized/'].map((from) => ({ from, to: langOf(from) === 'ar' ? '/ar/shop/' : '/shop/', why: 'products without a category' })),
+];
+
+/** The links of a page that lead to another page of the site: no files, no add-to-cart, no filter or sort, no page numbers, no account pages. */
+export function linksIn(html, page) {
+  const out = new Set();
+  for (const m of String(html).matchAll(/<a\b[^>]*?\bhref=(["'])(.*?)\1/gi)) {
+    let u; try { u = new URL(m[2].replace(/&amp;|&#0?38;/g, '&').trim(), HOST + page); } catch { continue; }
+    if (u.origin === HOST && !u.search && !/\.[a-z0-9]{2,5}$/i.test(u.pathname) && !/\/page\/\d+|^\/(cdn-cgi|wp-|(ar\/)?(my-account|author|tag|product-tag)\/)|^\/(ar\/)?store\/[^/]+\/./.test(u.pathname)) out.add(u.pathname);
+  }
+  return out;
+}
+
+/**
+ * A link found inside the site's own pages → its row of the redirect table, or null when it needs none.
+ * `x` { path, on (pages that carry it), hops [[status, to]], object } · `at` = (type, id, lang) → that object's own link · `opens` = the links of the file.
+ * WordPress opens a category by the last word of its address whatever comes before it, so the menu's old addresses still answer 200.
+ */
+export function aliasOf(x, at, opens) {
+  const lang = langOf(x.path), [status] = x.hops.at(-1), plainPath = (p) => words(p).toLowerCase().replace(/\/*$/, '/');
+  if (status !== 200) return null;
+  const project = /^\/portfolio\//.test(x.path); let to = project ? '/shop/' : (x.object && at(x.object.type, x.object.id, lang)) || pathOf(x.hops.filter((h) => h[1]).at(-1)?.[1] ?? x.path);
+  while (!opens.has(to) && /^\/(ar\/)?product-category\/[^/]+\/./.test(to)) to = to.replace(/[^/]+\/$/, ''); // an empty category: the nearest one above it with products
+  if (!opens.has(to) || plainPath(to) === plainPath(x.path)) return null; // the same address but for its capitals or its last slash: a rule, not a row
+  return { from: x.path.replace(/\/*$/, '/'), to, why: `${project ? 'the 2021 Projects archive' : x.hops.length > 1 ? 'the old site sends it on' : 'an old address the old site still opens'}, on ${x.on} of its pages` };
+}
+
 /** The redirect table: from, to and why, one a line. */
+export const writeRedirects = (rows, notes = []) => [...notes.map((n) => '# ' + n), '# count: ' + rows.length, '# from\tto\twhy', ...rows.map((r) => [r.from, r.to, r.why].join('\t'))].join('\n') + '\n';
 export const readRedirects = (text) => String(text).split('\n').filter((l) => l && !l.startsWith('#')).map((l) => { const [from, to, why] = l.split('\t'); return { from, to, why }; });
 
-export const KINDS = ['home', 'shop', 'category', 'product', 'page', 'post', 'project', 'store'];
+export const KINDS = ['home', 'shop', 'category', 'brand', 'attribute', 'product', 'page', 'post', 'topic', 'project', 'store'];
 const order = (r) => KINDS.indexOf(r.kind) * 2 + (r.lang === 'ar' ? 1 : 0);
 
 /** The rows as the file: comments with the pinned counts, then one tab-separated line a link. */

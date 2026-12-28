@@ -1071,7 +1071,27 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
  function archLock(){var ok=w.querySelector('[data-eok]');if(ok){ok.hidden=!!o.arch;ok.style.display=o.arch?'none':''}if(!o.arch)return;if(!body.querySelector('[data-arch-note]'))body.insertAdjacentHTML('afterbegin',archNote());lockIn(body)} // decision 9: read-only while archived
  function formVals(){var v={};body.querySelectorAll('[data-f]:not([disabled])').forEach(function(el){v[el.dataset.f]=el.value});return v}
  var body=w.querySelector('#dbody');
- var shown=null;function render(){var moved=shown!==cur;shown=cur;if(cur==='info'){body.innerHTML=sumHtml()+shipHtml()+'<div class="dgrid">'+orderInfoHtml(o,id,false)+'</div>';var ch3=body.querySelector('.sec h3');if(ch3)ch3.insertAdjacentHTML('beforeend','<span class="dnote">من الموقع — بتتعدّل من WooCommerce</span>');if(stash){Object.keys(stash).forEach(function(k){var el=body.querySelector('[data-f="'+k+'"]');if(el)el.value=stash[k]});stash=null}}else{body.innerHTML=subs(o,dstate(o))}
+ // P7: the order's designs — a chip per design with the list it is in, read once per popup. The row is read-only: nothing about a
+ // design is changed from the order's popup, and an order with no designs gets no row at all, so its popup is exactly what it was.
+ var dsnAsked=false;
+ function designsInto(host){
+  if(dsnAsked||!window.IBDesigns||!window.IBDesignOrderRow)return;
+  dsnAsked=true;
+  window.IBDesigns.forOrder(id).then(function(rows){
+   var html=window.IBDesignOrderRow.html(rows,{now:new Date().toISOString()});
+   if(!html)return;
+   var sec=host.querySelector('.det-sec')||host.querySelector('.sec');
+   if(!sec||!w.isConnected)return;
+   // the popup is a shadow tree: the row brings its own rules, which touch nothing outside it
+   if(!w.querySelector('#dsn-css')){var st=document.createElement('style');st.id='dsn-css';st.textContent=window.IBDesignOrderRow.CSS;w.appendChild(st);}
+   sec.insertAdjacentHTML('beforeend',html);
+   sec.querySelectorAll('[data-dreview]').forEach(function(b){b.addEventListener('click',function(){
+    // the review popup is P6's; until it is installed the order says which design it means and the page can listen for it
+    w.dispatchEvent(new CustomEvent('ib:design-open',{bubbles:true,detail:{id:b.getAttribute('data-dreview'),order:id}}));
+   })});
+  }).catch(function(){});
+ }
+ var shown=null;function render(){var moved=shown!==cur;shown=cur;if(cur==='info'){body.innerHTML=sumHtml()+shipHtml()+'<div class="dgrid">'+orderInfoHtml(o,id,false)+'</div>';var ch3=body.querySelector('.sec h3');if(ch3)ch3.insertAdjacentHTML('beforeend','<span class="dnote">من الموقع — بتتعدّل من WooCommerce</span>');designsInto(body);if(stash){Object.keys(stash).forEach(function(k){var el=body.querySelector('[data-f="'+k+'"]');if(el)el.value=stash[k]});stash=null}}else{body.innerHTML=subs(o,dstate(o))}
   w.querySelectorAll('[data-dtab]').forEach(function(b){var on=b.dataset.dtab===cur;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});archLock();if(moved)body.scrollTop=0} // decision 17: a tab opens at its top
  render();w.querySelector('[data-dtab="'+cur+'"]').focus();
  function syncDirty(){DG.set(infoDirty||subSnap(o)!==snap)}

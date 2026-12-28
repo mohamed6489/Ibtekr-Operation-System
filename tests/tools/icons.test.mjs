@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const root = new URL('../../app/js/', import.meta.url);
 const kit = readFileSync(new URL('blocks/10-ui-kit.js', root), 'utf8');
 const body = kit.slice(kit.indexOf('const ICONS = {'), kit.indexOf('};', kit.indexOf('const ICONS = {')));
-const names = new Set([...body.matchAll(/(?:^|[\s,{])([A-Za-z][A-Za-z0-9]*)\s*:\s*'/g)].map((m) => m[1]));
+const names = new Set([...body.matchAll(/(?:^|[\s,{])([A-Za-z][A-Za-z0-9]*)\s*:\s*['"]/g)].map((m) => m[1]));
 test('every icon the pages name exists in the kit', () => {
   const missing = [];
   for (const dir of ['blocks', 'pages']) {

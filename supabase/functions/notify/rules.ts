@@ -788,10 +788,15 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // ---- «اعمل تصميمك» (P8): the design's own state — the queue the team works from, and the one that waited over its hours
     case 'designs.status': {
       if (st === 'late') {
-        const hours: number = Number.isFinite(P) && (P as number) > 0 ? (P as number) : 24;
-        const cut = new Date(Date.now() - hours * 3600e3).toISOString();
-        const d = rows(await db.from('designs').select('id, no, status, status_at, order_id').in('status', ['pending_review', 'needs_changes']).lt('status_at', cut).limit(LIMIT));
-        return d.map((x) => ({ id: 'design:' + x.id, name: 'D-' + x.no, state: 'متأخر', line: 'مستني من أكتر من ' + hours + ' ساعة' + (x.order_id ? ' — أوردر #' + x.order_id : ''), entity: 'designs', ref: String(x.no) }));
+        // ours to do: over the settings' hours (or the alert's own). The customer's to answer: over «ننبّه الفريق بعد», from the day we asked
+        const c0 = (await db.rpc('design_cfg')).data, cfg = isObj(c0) ? c0 : {};
+        const hours: number = Number.isFinite(P) && (P as number) > 0 ? (P as number) : Number(cfg.late_h) || 24, days = Number(cfg.giveup_days) || 5;
+        const ago = (h: number) => new Date(Date.now() - h * 3600e3).toISOString(), cut = ago(hours), cutAsk = ago(days * 24);
+        const all = rows(await db.from('designs').select('id, no, status, wait, sent_at, status_at, order_id').in('status', ['pending_review', 'needs_changes']).lt('status_at', cut).limit(LIMIT));
+        const his = (x: Json) => x.status === 'needs_changes' && ['edit', 'agree'].includes(String(x.wait)) && !!x.sent_at;
+        const quiet = all.filter((x) => his(x) && String(x.sent_at) < cutAsk).map((x) => ({ id: 'design:' + x.id, name: 'D-' + x.no, state: 'متأخر', line: 'العميل ماردّش من ' + days + ' يوم — كلّموه، أو اطبعوه زي ما هو' + (x.order_id ? ' — أوردر #' + x.order_id : ''), entity: 'designs', ref: String(x.no) }));
+        const d = all.filter((x) => !his(x));
+        return [...quiet, ...d.map((x) => ({ id: 'design:' + x.id, name: 'D-' + x.no, state: 'متأخر', line: 'مستني من أكتر من ' + hours + ' ساعة' + (x.order_id ? ' — أوردر #' + x.order_id : ''), entity: 'designs', ref: String(x.no) }))];
       }
       const d = rows(await db.from('designs').select('id, no, status, order_id').eq('status', st).limit(LIMIT));
       const word = (CAT.stateOf('designs', 'status', st, null) || {}).label || st;

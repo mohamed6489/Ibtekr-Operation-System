@@ -24,7 +24,7 @@ const png = (w = 40, h = 40) => {
 const svg = () => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
 function setup({ env = {}, storage = {} }: { env?: Record<string, string | undefined>; storage?: Record<string, Uint8Array> } = {}) {
-  const rates = new Map<string, number>();
+  const rates = new Map<string, number>(), rules: any = {};
   const db: any = fakeDb({
     products: [
       { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/mug.webp', permalink: 'https://shop.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
@@ -55,6 +55,8 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
   }, {
     storage,
     rpc: {
+      design_page_rules: () => rules,
+      design_seen: ({ p_id, p_hash }: any) => { if (db.row('designs', p_id)?.token_hash === p_hash) db.patch('designs', p_id, { viewed_at: NOW }); return null; },
       design_product_of: ({ p_product }: any) => ([EN, AR].includes(p_product) ? DP : null),
       design_rate_take: ({ p_key, p_action, p_limit }: any) => { const k = p_key + p_action; const n = (rates.get(k) ?? 0) + 1; rates.set(k, n); return n <= p_limit; },
       design_save: ({ p_id, p_hash, p_version, p_doc }: any) => {
@@ -107,7 +109,7 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
   };
   const page = (body: unknown) => send(body, { origin: PAGE, 'cf-connecting-ip': '41.32.7.9' });
   const started = async (extra: Record<string, unknown> = {}) => (await page({ action: 'start', product: EN, lang: 'ar', ...extra })).body;
-  return { db, deps, rates, storage, page, started, send };
+  return { db, deps, rates, rules, storage, page, started, send };
 }
 
 const doc = (over: any = {}) => ({ v: 1, w: 205, h: 90, bg: '#FFF7EF', objs: [{ id: 't1', k: 'text', t: 'كل سنة وانتي طيبة', f: 'cairo', c: '#005642', z: 12, al: 'center', x: 102, y: 45, mw: 180 }], ...over });
@@ -119,7 +121,8 @@ Deno.test('design editor: the page is given the product’s own areas, templates
   assertEquals(r.body.product.name, 'المج السحري', 'the customer’s language');
   assertEquals(r.body.areas.map((a: any) => [a.id, a.w, a.h]), [[AREA, 205, 90], ['00000000-0000-4000-8000-0000000aa002', 205, 90]]);
   // the order is the seed's own `position`, then the id — not the order the database happens to hand them back (REVIEW 6)
-  assertEquals(r.body.templates.map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered, and the rest keep their position');
+  assertEquals(r.body.templates.filter((t: any) => !t.part).map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered, and the rest keep their position');
+  assertEquals(r.body.templates.filter((t: any) => t.part).map((t: any) => t.id), ['blank'], 'a place that names no template of its own may be started from scratch, after them');
   assertEquals(r.body.fonts.map((f: any) => f.id), ['cairo', 'aref-ruqaa'], 'a switched-off font is not offered');
   assertEquals(r.body.fonts.map((f: any) => f.family), ['Cairo', 'Aref Ruqaa'], 'the family the page draws with, not the slug');
   assertEquals(r.body.occasions.map((o: any) => o.id), ['birthday', 'love']);
@@ -798,6 +801,52 @@ Deno.test('design editor: a face the product charges for is in the line’s pric
   assertEquals(await priceNow([front], 0), 250);
   // the back opened: the product's price plus the back's own 25, and the browser never named either
   assertEquals(await priceNow([front, back], 1), 275);
-  // and closed again: back to the product's price
-  assertEquals(await priceNow([front], 2), 250);
+  // the team closes the back since (0349): a design that is on it still prints it, and still pays for it
+  db.patch('design_areas', back, { off: true });
+  assertEquals(await priceNow([front, back], 2), 275);
+  // and closed by the customer: back to the product's price
+  assertEquals(await priceNow([front], 3), 250);
+});
+
+// ---------------------------------------------------------------- the settings and what the team closes («الإعدادات» · «المنتجات» · «القوالب»)
+Deno.test('design editor: the settings steer the page — closed, Arabic only, the photo’s size and kind', async () => {
+  const s = setup();
+  Object.assign(s.rules, { mb: 5, types: ['PNG'], sure_ar: 'راجعته', warn: { weak: 'stop' }, en: false });
+  const d = await s.started({ lang: 'en' });
+  assertEquals(d.design.lang, 'ar', 'the page is in Arabic alone');
+  assertEquals([d.config.limits.maxBytes, d.config.rules.types, d.config.rules.sure.ar, d.config.rules.warn.weak, d.config.rules.en], [5 * 1024 * 1024, ['PNG'], 'راجعته', 'stop', false]);
+  const photo = (mime: string, bytes: number) => s.page({ action: 'photo_start', id: d.id, token: d.token, mime, bytes });
+  assertEquals((await photo('image/jpeg', 1000)).status, 400, 'a kind that is closed');
+  assertEquals((await photo('image/png', 5 * 1024 * 1024 + 1)).status, 400, 'over the size');
+  assertEquals((await photo('image/png', 1000)).status, 200);
+  s.rules.on = false;
+  assertEquals((await s.page({ action: 'start', product: EN, lang: 'ar' })).body, { error: 'off' }, 'no new design');
+  assertEquals((await s.page({ action: 'load', id: d.id, token: d.token })).status, 200, 'and the one that is made goes on');
+});
+Deno.test('design editor: a place, a template or a font that was closed stays with the design that holds it, and with nobody else', async () => {
+  const s = setup();
+  const d = await s.started();
+  const held = doc({ objs: [{ id: 'a', k: 'art', tpl: 'mug-party', x: 100, y: 45, w: 100, h: 40 }, { id: 't1', k: 'text', t: 'أهلا', f: 'cairo', c: '#005642', z: 12, al: 'center', x: 102, y: 45 }] });
+  const v3 = { v: 3, active: 'v1', variants: [{ id: 'v1', order: [AREA], areas: [{ id: AREA, bg: null, objs: held.objs }] }] };
+  assertEquals((await s.page({ action: 'save', id: d.id, token: d.token, version: 0, doc: v3 })).status, 200);
+  s.db.patch('design_templates', 'mug-party', { archived: true }); s.db.patch('design_fonts', 'cairo', { active: false }, 'slug'); s.db.patch('design_areas', AREA, { off: true });
+  const mine = (await s.page({ action: 'config', product: EN, lang: 'ar', id: d.id, token: d.token })).body, other = (await s.page({ action: 'config', product: EN, lang: 'ar' })).body;
+  assertEquals([mine.areas.length, other.areas.length], [2, 1]);
+  assertEquals([mine.templates.find((t: any) => t.id === 'mug-party')?.hid, other.templates.some((t: any) => t.id === 'mug-party')], [true, false]);
+  assertEquals([mine.fonts.find((f: any) => f.id === 'cairo')?.hid, other.fonts.some((f: any) => f.id === 'cairo')], [true, false]);
+  assertEquals((await s.page({ action: 'save', id: d.id, token: d.token, version: 1, doc: v3 })).status, 200);
+  assertEquals(s.db.row('designs', d.id).doc.variants[0].areas[0].objs.map((o: any) => o.tpl ?? o.f), ['mug-party', 'cairo'], 'nothing of it was dropped');
+});
+Deno.test('design editor: a file of ours is named by its place and given by its address; «عاين» is marked once', async () => {
+  const s = setup({ env: { SUPABASE_URL: 'https://db.test' } });
+  s.db.patch('design_templates', 'mug-party', { artwork: '<image href="design-lib:templates/a.webp" x="0" y="0" width="8" height="6"/>' });
+  s.db.patch('design_fonts', 'cairo', { source: 'google', file_path: 'design-lib/fonts/x.ttf' }, 'slug');
+  s.db.patch('design_areas', AREA, { pic: 'design-lib:products/m.webp', pic_w: 800, pic_h: 600, img_x: 0.1, img_y: 0.2, img_w: 0.5, img_h: 0.4 });
+  const d = await s.started(), lib = 'https://db.test/storage/v1/object/public/design-lib/';
+  assertEquals(d.config.templates.find((t: any) => t.id === 'mug-party').art.includes(lib + 'templates/a.webp'), true);
+  assertEquals([d.config.fonts.find((f: any) => f.id === 'cairo').url, d.config.fonts.find((f: any) => f.id === 'aref-ruqaa').url], [lib + 'fonts/x.ttf', null]);
+  assertEquals(d.config.areas[0].pic, { url: lib + 'products/m.webp', w: 800, h: 600, x: 0.1, y: 0.2, bw: 0.5, bh: 0.4, dark: false });
+  assertEquals((await s.page({ action: 'look', id: d.id, token: 'x'.repeat(43) })).status, 404);
+  assertEquals((await s.page({ action: 'look', id: d.id, token: d.token })).status, 200);
+  assertEquals(s.db.row('designs', d.id).viewed_at, NOW);
 });

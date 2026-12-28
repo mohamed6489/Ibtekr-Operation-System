@@ -41,6 +41,7 @@ import { emailHtml, waText } from '../_shared/notify.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
+import { tellDue } from '../_shared/design-tell.ts';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
 import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
 import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.js';
@@ -443,12 +444,14 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const dev = await devCheckNotes(deps, ctx, kept).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; });
   const dsnClean = await designCleanup(deps, ctx, kept).catch((e) => { console.error('notify design cleanup: ' + quiet(e)); return null; }); // P8 (0347) // the owner 18 Nov: the clean-up every 48 hours (0132)
+  // the customers' own designs (0349): what the settings say by themselves, and one reminder — never inside the quiet hours
+  const designs = opts.dry || quietOn ? null : await tellDue({ env: deps.env, db: deps.db, now: () => ctx.now, fetch: deps.fetch ?? fetch }).catch((e) => { console.error('notify design tell: ' + quiet(e)); return null; });
   const media = await mediaExpire(deps, ctx, kept).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
   const learn = await learnBatch(deps, ctx, kept).catch((e) => { console.error('notify ar learn: ' + quiet(e)); return null; }); // Safwat 27 Dec: the week's questions the system could not answer (0318)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(designs && designs.due ? { designs } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -789,7 +792,10 @@ async function designCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | 
     .filter((id: string) => ![...failed].some((f) => f.startsWith('design-print/' + id + '/')));
   const { data: counts, error: de } = await deps.db.rpc('design_files_done', { p_designs: rowsGone });
   if (de) throw new Error('db design_files_done ' + (de.code ?? ''));
-  const value = { last_at: ctx.now, more: work.full, files, files_failed: failed.size, rows: isObj(counts) ? counts : {} };
+  // the originals of what was printed long enough ago (0349): the row goes with its file, never before it
+  const olds = (isObj(plan) && Array.isArray((plan as Json).originals) ? (plan as Json).originals : []).map(String).filter((f: string) => !failed.has('designs/' + f));
+  if (olds.length) await deps.db.rpc('design_originals_done', { p_paths: olds });
+  const value = { last_at: ctx.now, more: work.full, files, files_failed: failed.size, originals: olds.length, rows: isObj(counts) ? counts : {} };
   await deps.db.from('sync_state').upsert({ key: 'design_cleanup', value, updated_at: ctx.now }, { onConflict: 'key' });
   return value;
 }

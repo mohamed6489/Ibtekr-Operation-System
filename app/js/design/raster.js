@@ -8,7 +8,7 @@
 //
 // The plan is pure — no DOM, no canvas — so a node test can read the numbers. draw() is the only part that needs a canvas.
 
-import { pxOf, safeArt, shapePath, textPlan } from './render.js';
+import { coverBox, pxOf, safeArt, seamOf, shapePath, textPlan, THREADS, underWord } from './render.js';
 
 const n = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const r2 = (v) => Math.round(n(v) * 100) / 100;
@@ -19,7 +19,8 @@ const isHref = (h) => typeof h === 'string' && /^(https:\/\/|blob:|data:image\/)
  * What the raster will contain, in the area's own millimetres, plus the pixel size it will be drawn at.
  * @param doc    the document (see render.js)
  * @param area   { w, h, shape? } in millimetres
- * @param opts   { dpi, art(tpl, over) → svg, artBox(tpl) → {w,h}, photos: {id: href}, fonts: [{id, family, weight}] }
+ * @param opts   { dpi, art(tpl, over) → svg, artBox(tpl) → {w,h}, photos: {id: href}, fonts: [{id, family, weight}],
+ *                 look: wordsLook(…) for a picture of the product — the print file has none }
  */
 export function paintPlan(doc, area, opts = {}) {
   const w = r2(n(area?.w, n(doc?.w)));
@@ -43,7 +44,7 @@ export function paintPlan(doc, area, opts = {}) {
     const rot = n(o.a, 0);
     if (o.k === 'text') {
       const t = textPlan(o);
-      ops.push({ k: 'text', x: r2(o.x), y: r2(o.y), rot, size: t.size, lead: t.lead, anchor: t.anchor, anchorX: t.anchorX, y0: t.y0, lines: t.lines, family: familyOf(o.f), weight: weightOf(o.f), fill: isColour(o.c), id: o.id });
+      ops.push({ k: 'text', x: r2(o.x), y: r2(o.y), rot, size: t.size, lead: t.lead, anchor: t.anchor, anchorX: t.anchorX, y0: t.y0, lines: t.lines, family: familyOf(o.f), weight: weightOf(o.f), fill: isColour((opts.look && opts.look.ink) || o.c), id: o.id });
     } else if (o.k === 'photo') {
       const pw = n(o.w), ph = n(o.h);
       const href = isHref(photos[o.p]) ? photos[o.p] : null;
@@ -63,6 +64,7 @@ export function paintPlan(doc, area, opts = {}) {
     width: pxOf(w, dpi),
     height: pxOf(h, dpi),
     bg: doc?.bg ? isColour(doc.bg) : null,
+    ...(opts.look ? { look: { ...opts.look, u: Math.max(w, h) / 1000 } } : {}),
     ops,
   };
 }
@@ -81,13 +83,30 @@ export async function loadFonts(plan) {
   await Promise.all(plan.ops.filter((o) => o.k === 'text').map((o) => document.fonts.load(`${o.weight} 20px "${o.family}"`, o.lines.join(' ') || 'ا').catch(() => [])));
 }
 
+/** A drawing that holds pictures of its own (a template drawn on a picture): an SVG shown as an image loads nothing from outside, so its
+ *  pictures are written into it first. One that does not arrive gives no drawing — never a drawing with a hole in it. */
+const inlined = new Map();
+export async function inlineArt(svg) {
+  const urls = [...new Set([...svg.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => m[1]))];
+  for (const url of urls) {
+    if (!inlined.has(url)) {
+      const got = await fetch(url.replace(/&amp;/g, '&'), { credentials: 'omit', referrerPolicy: 'no-referrer' }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+      if (!got || !/^image\//.test(got.type)) return null;
+      inlined.set(url, await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = no; f.readAsDataURL(got); }));
+    }
+    svg = svg.split(`href="${url}"`).join(`href="${inlined.get(url)}"`);
+  }
+  return svg;
+}
+
 /** Every picture the plan needs, loaded and ready to draw. The caller may pass what it already has. */
 export async function loadPictures(plan, have = {}) {
   const want = new Map();
   for (const o of plan.ops) {
     if (o.href) want.set(o.href, o.href);
     // a template's drawing arrives as a fragment in its own units: on its own it is no picture, so it gets the sheet it was drawn on
-    if (o.k === 'art') want.set(o.svg, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artPx(o, plan).w}" height="${artPx(o, plan).h}" viewBox="0 0 ${o.box.w} ${o.box.h}">${o.svg}</svg>`)}`);
+    const own = o.k === 'art' ? (typeof Image === 'undefined' ? o.svg : await inlineArt(o.svg)) : null;
+    if (own) want.set(o.svg, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artPx(o, plan).w}" height="${artPx(o, plan).h}" viewBox="0 0 ${o.box.w} ${o.box.h}">${own}</svg>`)}`);
   }
   const out = new Map(Object.entries(have));
   const load = (src) => new Promise((resolve) => {
@@ -108,15 +127,37 @@ export async function loadPictures(plan, have = {}) {
   return out;
 }
 
+/** A photo's own size, the way the browser shows it: a phone turns its picture with a note inside the file, and the numbers in the
+ *  file's header do not say so. */
+export const sizeOf = (img) => ({ w: img?.naturalWidth || img?.width || 0, h: img?.naturalHeight || img?.height || 0 });
+
+/** The photos' own sizes, by their id: what render.js needs to put a picture behind its place. One that does not arrive has none. */
+export async function pictureSizes(photos) {
+  const got = await Promise.all(Object.entries(photos || {}).map(([id, src]) => new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => ok([id, sizeOf(img)]);
+    img.onerror = () => ok(null);
+    img.src = src;
+  })));
+  return Object.fromEntries(got.filter((x) => x && x[1].w > 0 && x[1].h > 0));
+}
+
 const paintCover = (ctx, img, w, h, zm, px, py) => {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  if (!iw || !ih) return;
-  const dw = w * zm, dh = h * zm;
-  const s = Math.max(dw / iw, dh / ih);
-  const sw = iw * s, sh = ih * s;
-  // the visible centre of the picture sits on the element's centre: that is what px/py mean in the document
-  ctx.drawImage(img, -sw * px, -sh * py, sw, sh);
+  const size = sizeOf(img);
+  if (!size.w || !size.h) return;
+  const b = coverBox(w, h, size, zm, px, py);
+  ctx.drawImage(img, b.x, b.y, b.w, b.h);
 };
+
+/** What render.js puts under a word and in it, on the canvas: `s` is its pixels for a millimetre. */
+function dress(ctx, o, look, s) {
+  const e = underWord(look, o.size, look.u);
+  Object.assign(ctx, { shadowColor: e.c + Math.round(e.a * 255).toString(16).padStart(2, '0'), shadowOffsetX: 0, shadowOffsetY: e.dy * s, shadowBlur: e.blur * 2 * s });
+  if (!look.stitch) return;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 24; g.fillStyle = o.fill; g.fillRect(0, 0, 24, 24); g.lineWidth = 2.6;
+  for (const l of THREADS(o.fill)) { g.strokeStyle = l.c; g.beginPath(); for (const x of l.x) { g.moveTo(x, 24); g.lineTo(x + 24, 0); } g.stroke(); }
+  const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix([look.u, 0, 0, look.u, 0, 0])); ctx.fillStyle = p;
+}
 
 /**
  * Draw the plan on a canvas, at its own pixel size. The canvas is resized to plan.width × plan.height, so a 15 × 20 cm area at
@@ -154,31 +195,24 @@ export function draw(canvas, plan, pictures = new Map()) {
       ctx.textAlign = o.anchor === 'start' ? 'left' : o.anchor === 'end' ? 'right' : 'center'; // the sheet's sides, whatever the language
       ctx.fillStyle = o.fill;
       ctx.font = `${o.weight} ${o.size}px "${o.family}"`;
-      o.lines.forEach((line, i) => ctx.fillText(line, o.anchorX, o.y0 + i * o.lead));
-    } else if (o.k === 'photo') {
-      ctx.beginPath();
-      ctx.rect(-o.w / 2, -o.h / 2, o.w, o.h);
-      ctx.clip();
+      const put = (how) => o.lines.forEach((line, i) => ctx[how](line, o.anchorX, o.y0 + i * o.lead));
+      if (plan.look) dress(ctx, o, plan.look, s);
+      put('fillText');
+      if (plan.look && plan.look.stitch) { const k = seamOf(o.fill, plan.look.u); Object.assign(ctx, { shadowColor: 'transparent', strokeStyle: k.c, lineWidth: k.w, lineJoin: 'round' }); put('strokeText'); put('fillText'); }
+    } else if (o.k === 'photo' || o.k === 'frame') {
+      // the shape is drawn from its own corner and the picture from the middle of its place, as in render.js
+      ctx.translate(-o.w / 2, -o.h / 2);
+      ctx.clip(new Path2D(shapePath(o.k === 'frame' ? o.shape : 'rect', o.w, o.h)));
+      ctx.translate(o.w / 2, o.h / 2);
       const img = o.href ? pictures.get(o.href) : null;
       if (img) paintCover(ctx, img, o.w, o.h, o.zm, o.px, o.py);
       else { ctx.fillStyle = '#DDD5C6'; ctx.fillRect(-o.w / 2, -o.h / 2, o.w, o.h); }
-    } else if (o.k === 'frame') {
-      ctx.beginPath();
-      const p = new Path2D(shapePath(o.shape, o.w, o.h));
-      ctx.save();
-      ctx.translate(-o.w / 2, -o.h / 2);
-      ctx.clip(p);
-      const img = o.href ? pictures.get(o.href) : null;
-      if (img) paintCover(ctx, img, o.w, o.h, o.zm, o.px, o.py);
-      else { ctx.fillStyle = '#DDD5C6'; ctx.fillRect(0, 0, o.w, o.h); }
-      ctx.restore();
     } else if (o.k === 'art') {
       const img = pictures.get(o.svg);
-      if (!img) continue;
       // the drawing keeps its own units and fits the place it takes, the way the SVG's meet does
       const k = Math.min(o.w / o.box.w, o.h / o.box.h);
       const dw = o.box.w * k, dh = o.box.h * k;
-      ctx.drawImage(img, -o.w / 2 + (o.w - dw) / 2, -o.h / 2 + (o.h - dh) / 2, dw, dh);
+      if (img) ctx.drawImage(img, -o.w / 2 + (o.w - dw) / 2, -o.h / 2 + (o.h - dh) / 2, dw, dh);
     }
     ctx.restore();
   }

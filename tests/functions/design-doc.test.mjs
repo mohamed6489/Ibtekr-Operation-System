@@ -2,7 +2,7 @@
 // numbers, hex colours, our fonts, and only this design's own photos. The function `design` calls the same file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_OBJS, MAX_PHOTOS, cleanDoc, cleanNotes, colourOf, configOf, linesOf, variantsOver } from '../../supabase/functions/_shared/design-doc.js';
+import { MAX_OBJS, MAX_PHOTOS, answersAt, cleanDoc, cleanNotes, colourOf, configOf, inkArt, linesOf, variantsOver } from '../../supabase/functions/_shared/design-doc.js';
 
 const AREA = { w: 205, h: 90 };
 const CTX = { area: AREA, fonts: ['Cairo', 'Aref Ruqaa'], defaultFont: 'Aref Ruqaa', templates: ['mug-party'], assets: new Set(['11111111-1111-4111-8111-111111111111']) };
@@ -87,7 +87,7 @@ test('the page’s configuration is a list of names: no token, no customer, no p
   });
   // 0334: the page is also told which choice opens an area, and which template it starts on (P3)
   // 0335 (P4): the page is also told which question opens an area, and what that question is
-  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect', opt: null, optValue: null, first: null, page: null, question: null });
+  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect', opt: null, optValue: null, first: null, page: null, question: null, pic: null });
   assert.equal(out.fonts[0].def, true);
   assert.equal(out.templates[0].art, '<rect/>');
   assert.equal(JSON.stringify(out).includes('token'), false);
@@ -198,4 +198,96 @@ test('P5: the cart’s lines are one document per variant, and a single variant 
   assert.equal(cartLines({ v: 3, active: 'v1', variants: [variant('v1', '#FFFFFF')] }), null);
   assert.equal(cartLines({ areas: [] }), null);
   assert.equal(cartLines(null), null);
+});
+
+// ---------------------------------------------------------------- what the other tabs of the page brought (decisions 45 to 56)
+const FACE = (o) => ({ id: 'a1', side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 200, h_mm: 100, clip: 'rect', ...o });
+const LIB = [{ slug: 'cairo', name_ar: 'القاهرة', name_en: 'Cairo', weight: 700, is_default: true }, { slug: 'aref-ruqaa', name_ar: 'رقعة', name_en: 'Ruqaa' }];
+const page = (shape, areas = [FACE()], more = {}) => configOf({ product: { id: 1 }, areas, templates: [], fonts: LIB, occasions: [], limits: {}, shape, ...more });
+
+test('the sheet keeps the template it was made from: one of the product’s, or one of the starts every product has — and nothing else', () => {
+  const said = (tpl) => cleanDoc({ v: 1, ...AREA, tpl, objs: [text()] }, CTX).tpl;
+  assert.equal(said('mug-party'), 'mug-party');
+  for (const start of ['photo', 'name', 'words', 'full', 'blank', 'ph-arch', 'ph-round']) assert.equal(said(start), start);
+  for (const other of ['mug-gone', '<script>', 'MUG-PARTY', 7, null, { id: 'mug-party' }]) assert.equal(said(other), undefined, String(other));
+  // on every shape of document
+  const areas = [{ id: 'a1', ...AREA }, { id: 'a2', ...AREA }], sheets = [{ id: 'a1', tpl: 'mug-party', objs: [] }, { id: 'a2', tpl: 'x-1', objs: [] }];
+  assert.deepEqual(cleanDoc({ v: 2, areas: sheets }, { ...CTX, areas }).areas.map((a) => a.tpl ?? null), ['mug-party', null]);
+  assert.deepEqual(cleanDoc({ v: 3, active: 'v1', variants: [{ id: 'v1', areas: sheets }] }, { ...CTX, areas }).variants[0].areas.map((a) => a.tpl ?? null), ['mug-party', null]);
+});
+
+test('what a template keeps from the customer: words their place or all of them, a photo its place, a drawing nothing', () => {
+  const frame = { k: 'frame', x: 10, y: 10, w: 20, h: 20 }, art = { k: 'art', tpl: 'mug-party', x: 10, y: 10, w: 20, h: 20 };
+  const out = cleanDoc({ v: 1, ...AREA, objs: [text({ hold: 'pos' }), text({ id: 't2', hold: 'all' }), text({ id: 't3', hold: 'none' }), { ...frame, id: 'f1', hold: 'pos' }, { ...frame, id: 'f2', hold: 'all' }, { ...art, id: 'x1', hold: 'pos' }] }, CTX);
+  assert.deepEqual(out.objs.map((o) => o.hold ?? null), ['pos', 'all', null, 'pos', null, null]);
+});
+
+test('the answers of «أسئلة»: a photo is this design’s own, a choice is one of the question’s, and a size is a number', () => {
+  const pages = [{ key: 'who', kind: 'text', max: 5 }, { key: 'pic', kind: 'photo' }, { key: 'food', kind: 'choice', choices: [{ value: 'k1' }, { value: 'k2' }] }], opts = (o) => cleanDoc({ v: 1, ...AREA, objs: [], opts: o }, { ...CTX, pages }).opts;
+  assert.deepEqual(opts({ who: '  سارة ومنى ', 'who:z': '14.5', pic: ASSET, food: 'k2', other: 'x' }), { who: 'سارة ', 'who:z': '14.5', pic: ASSET, food: 'k2' });
+  assert.equal(opts({ pic: ASSET.replace('1111', '2222'), food: 'k9', 'food:z': '10', 'pic:z': '9', 'who:z': '0.2' }), undefined, 'another design’s photo, a choice nobody offers, and sizes that are not a size');
+  for (const z of ['1e3', '-4', '99999', 12, 'x']) assert.equal(opts({ 'who:z': z }), undefined, String(z));
+});
+
+test('an answer is printed on the place its question names — another place, never a chain and never itself', () => {
+  const a = { side: 'who', question: { on: 'front' } }, b = { side: 'front', question: {} }, c = { side: 'x', question: { on: 'who' } }, me = { side: 'me', question: { on: 'me' } }, areas = [a, b, c, me];
+  assert.equal(answersAt(a, areas), b); assert.equal(answersAt(b, areas), null); assert.equal(answersAt(c, areas), null, 'that one sends its own away'); assert.equal(answersAt(me, areas), null); assert.equal(answersAt({ side: 'z', question: { on: 'gone' } }, areas), null);
+  assert.deepEqual(page({ shape: 'steps' }, [FACE({ id: 'i1', side: 'front', page_key: 'who', question: { ar: 'مين؟' } }), FACE({ id: 'i2', side: 'more', page_key: 'say', question: { ar: 'تقوله إيه؟', on: 'front' } })]).areas.map((x) => x.question.on), [null, 'i1']);
+});
+
+test('where a product the team added starts: its own way of designing, in parts of the place — and one of the page’s library starts as it is named', () => {
+  const at = (shape, areas, more) => { const c = page(shape, areas, more); return [c.templates.filter((t) => t.part).map((t) => t.id), c.areas.map((a) => a.first)]; };
+  const many = (n, side = (i) => String(i + 1)) => Array.from({ length: n }, (_, i) => FACE({ id: 'a' + i, side: side(i) }));
+  assert.deepEqual(at({ shape: 'photo' }), [['photo'], ['photo']]); assert.deepEqual(at({ shape: 'name', tools: ['text'] }), [['name'], ['name']]);
+  assert.deepEqual(at({ shape: 'engrave', print: 'engrave', tools: ['tpl', 'text'] }), [['words'], ['words']]);
+  assert.deepEqual(at({ shape: 'full', tools: ['tpl', 'photo', 'text', 'bg'] }), [['full', 'blank'], ['full']]); assert.deepEqual(at({ shape: 'full', tools: ['tpl', 'text'] }), [['blank'], ['blank']], 'no photos, no full photo');
+  assert.deepEqual(at({ shape: 'pages', pages: 3, tools: ['photo'] }, many(3))[1], ['ph-arch', 'ph-full', 'ph-full']);
+  assert.deepEqual(at({ shape: 'album', gate: 9, tools: ['photo'] }, many(9))[1], ['ph-arch', 'ph-full', 'ph-two', 'ph-grid', 'ph-full', 'ph-three', 'ph-round', 'ph-arch', 'ph-full'], 'the pages of an album are not all alike');
+  assert.deepEqual(at({ shape: 'pieces', tools: ['photo'] }, many(3))[1], ['full', null, null], 'the rest of a set waits for «انسخه على الباقي»');
+  assert.deepEqual(at({ shape: 'pieces', tools: ['photo'] }, many(2, (i) => ['front', 'inside'][i]))[1], ['full', 'blank'], 'faces with names of their own are not copies of each other');
+  assert.deepEqual(at({ shape: 'options', tools: ['item', 'photo'] }, many(2, (i) => ['front', 'back'][i]))[1], ['full', 'blank']);
+  // the templates the team chose for it come first; one closed since is not a start; questions have none
+  const chosen = { templates: [{ id: 'mug-gone', hid: true }, { id: 'mug-party' }] };
+  assert.deepEqual(at({ shape: 'full', tools: ['photo'] }, [FACE()], chosen)[1], ['mug-party']); assert.deepEqual(at({ shape: 'steps' }), [[], [null]]);
+  assert.deepEqual(at({ shape: 'full', tools: ['photo'] }, [FACE({ first_template: 'mug-party' })], chosen), [[], ['mug-party']]);
+});
+
+test('«اسم بس» on a new product: in the box the settings gave it, in what it is made with, and in what can be read on a dark one', () => {
+  const one = (shape, area = {}) => { const c = page({ shape: 'name', tools: ['text'], ...shape }, [FACE(area)]); return { box: c.shape.nameBox, ...c.templates[0].objs[0] }; };
+  const mine = one({ name_box: [10, 20, 50, 30] }); assert.deepEqual([mine.x, mine.y, mine.mw, Math.round(mine.z * 1000), mine.f, mine.c, mine.t], [0.35, 0.35, 0.5, 222, 'aref-ruqaa', '#005642', 'اسمك']); assert.deepEqual(mine.box, [10, 20, 50, 30]);
+  assert.deepEqual(one({}).box, [3, 8, 94, 84]); assert.deepEqual(one({ mug: true }).box, [48, 24, 42, 46], 'away from the drawn mug’s handle');
+  assert.equal(one({ ink: '#5a3416' }).c, '#5A3416'); assert.equal(one({ threads: ['#C39E57', '#FFFFFF'] }).c, '#C39E57'); assert.equal(one({}, { pic_dark: true }).c, '#FFF7EF');
+});
+
+test('a photo on a product that turns stands on the sides the team chose; on a flat one it is the whole place', () => {
+  const at = (shape) => page({ shape: 'photo', tools: ['photo'], ...shape }).templates[0].objs.map((o) => [o.x, o.w, o.h]);
+  assert.deepEqual(at({ mug: true, faces: ['right', 'left'] }), [[0.8, 0.3, 0.86], [0.2, 0.3, 0.86]]); assert.deepEqual(at({ mug: true }), [[0.5, 1, 1]]); assert.deepEqual(at({ faces: ['right'] }), [[0.5, 1, 1]]);
+});
+
+test('an engraving is one colour: a drawing and words made for another material take its ink, a drawing of several colours and the wood that shows do not', () => {
+  assert.equal(inkArt('<path fill="#005642"/><g stroke="#005642"/>', '#5A3416'), '<path fill="#5A3416"/><g stroke="#5A3416"/>'); assert.equal(inkArt('<path fill="#D3A067"/><path fill="#005642"/>', '#5A3416'), '<path fill="#D3A067"/><path fill="#5A3416"/>');
+  const two = '<path fill="#005642"/><path fill="#C39E57"/>'; assert.equal(inkArt(two, '#5A3416'), two); assert.equal(inkArt(two, null), two); assert.equal(inkArt(null, '#5A3416'), null);
+  const t = [{ id: 'mug-party', artwork: '<path fill="#005642"/>', artwork_over: '<path fill="#005642"/>', elements: [{ k: 'text', t: 'منى', c: '#A3273B' }] }], c = (print) => page({ shape: 'engrave', print, ink: '#5A3416' }, [FACE()], { templates: t }).templates[0];
+  assert.deepEqual([c('engrave').art, c('cut').over, c('engrave').objs[0].c], ['<path fill="#5A3416"/>', '<path fill="#5A3416"/>', '#5A3416']); assert.deepEqual([c('print').art, c('print').objs[0].c], ['<path fill="#005642"/>', '#A3273B']);
+});
+
+test('what the product stands on, and whether the end of its print is drawn on it', () => {
+  const s = (shape) => page(shape).shape;
+  assert.deepEqual([s({ scene: 'gold' }).scene, s({ scene: 'green' }).scene, s({ scene: 'url(x)' }).scene, s({}).scene], ['gold', 'green', null, null]);
+  // a product printed on its own colour shows where the print stops; one that is covered by it, or made of its photos, does not
+  assert.deepEqual(['full', 'photo', 'pages', 'steps'].map((shape) => s({ shape, tools: ['tpl', 'photo'] }).frame), [true, false, false, false]);
+  assert.equal(s({ shape: 'full', tools: ['tpl', 'bg'] }).frame, false); assert.equal(s({ shape: 'album', gate: 20, tools: ['photo'] }).frame, false); assert.equal(s({ shape: 'photo', tools: ['photo'], frame: true }).frame, true, 'its own row says so'); assert.equal(s({ shape: 'full', tools: ['tpl'], frame: false }).frame, false);
+});
+
+test('«المنتج بيلف»: its own picture turns with the print on it; without a picture it is the drawn mug, and a flat picture is where the design is made', () => {
+  const pic = { pic: 'https://x/jar.png', pic_w: 300, pic_h: 400, img_x: 0.1, img_y: 0.2, img_w: 0.5, img_h: 0.4, pic_dark: true }, turn = { box: [20, 10, 60, 80], face: null, around: 240 };
+  const jar = page({ mug: true, turn }, [FACE(pic)]); assert.deepEqual(jar.shape.turn, { url: 'https://x/jar.png', w: 300, h: 400, box: [20, 10, 60, 80], face: null, around: 240 }); assert.equal(jar.shape.mug, false); assert.equal(jar.areas[0].pic, null, 'its print is laid flat');
+  const mug = page({ mug: true, turn }, [FACE()]); assert.equal(mug.shape.mug, true); assert.equal(mug.shape.turn, null);
+  assert.deepEqual(page({}, [FACE(pic)]).areas[0].pic, { url: 'https://x/jar.png', w: 300, h: 400, x: 0.1, y: 0.2, bw: 0.5, bh: 0.4, dark: true }); assert.equal(page({}, [FACE({ ...pic, img_w: 0 })]).areas[0].pic, null, 'nobody marked the place on it');
+});
+
+test('the settings’ own words and rules, and what was closed since this design was made', () => {
+  const c = page({ dpi: '200', note: { ar: 'هيوصلك أسود', en: 'Comes black' } }, [FACE()], { templates: [{ id: 'mug-party', hid: true }, { id: 'mug-name' }], fonts: [{ slug: 'cairo', hid: true, url: 'https://x/a.woff2' }], limits: { safe: 0 }, rules: { sharp: 'strict', warn: { hole: 'stop' }, sure_ar: 'راجعت', types: ['PNG'], en: false } });
+  assert.deepEqual([c.shape.dpi, c.shape.note], [200, { ar: 'هيوصلك أسود', en: 'Comes black' }]); assert.deepEqual(c.templates.filter((t) => !t.part).map((t) => !!t.hid), [true, false]); assert.deepEqual([c.fonts[0].hid, c.fonts[0].url], [true, 'https://x/a.woff2']);
+  assert.deepEqual(c.rules, { en: false, types: ['PNG'], sharp: 'strict', warn: { hole: 'stop' }, sure: { ar: 'راجعت', en: '' } }); assert.equal(c.limits.safe, 0, 'a margin of nothing is a margin the settings gave'); assert.equal(page({}).limits.safe, 3);
 });

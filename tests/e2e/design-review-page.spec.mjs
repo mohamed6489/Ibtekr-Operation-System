@@ -1,0 +1,108 @@
+// P6/P7: «تصميمات العملاء» in the real page — the four lists, and the design's popup on top of them, drawn by the app's own shell and
+// styles (not a harness). Mocked Supabase only.
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+
+const ADMIN = 'admin.dev@ibtekr.local';
+let mock = null; let pageErrors = [];
+test.beforeEach(async ({ page }) => {
+  test.skip(LIVE, 'the mocked Supabase only');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page);
+  const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const order = mock.orders[0];
+  mock.designs = [
+    { id: 'd0000000-0000-4000-8000-000000000001', no: 1052, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'pending_review', order_id: order.id, order_item_id: 1, copied_from: null, locked_at: null, created_at: at(40), updated_at: at(30), status_at: at(30), doc_version: 4, confirmed_version: 4, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000002', no: 1053, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'needs_changes', order_id: order.id, order_item_id: 2, copied_from: null, locked_at: null, created_at: at(10), updated_at: at(3), status_at: at(3), doc_version: 2, confirmed_version: 2, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000003', no: 1050, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'approved', order_id: order.id, order_item_id: 3, copied_from: null, locked_at: null, created_at: at(20), updated_at: at(6), status_at: at(6), doc_version: 3, confirmed_version: 3, preview_path: null, print_path: 'x/y.pdf', approved_at: at(6) },
+  ];
+});
+test.afterEach(() => { expect(pageErrors).toEqual([]); });
+
+async function signIn(page) {
+  await page.goto('/');
+  await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+}
+async function openReview(page) {
+  await page.evaluate(() => { location.hash = 'design-review'; });
+  await expect(page.locator('#pg-design-review')).toBeVisible();
+  await expect(page.locator('#pg-design-review .dlist')).toHaveCount(4);
+}
+
+test('the four lists in the real page: separate lists under their own headings, and «مفيش حاجة هنا» only where a list is empty', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page); await openReview(page);
+  const names = await page.locator('#pg-design-review .dlist-head h3').allTextContents();
+  expect(names).toEqual(['مستني المراجعة', 'مستني العميل', 'جاهز للطباعة', 'اتطبع']);
+  // the counts and the rows are the designs' own status
+  const counts = await page.locator('#pg-design-review .count').allTextContents();
+  expect(counts).toEqual(['1', '1', '1', '0']);
+  // the empty list says so, and only it
+  expect(await page.locator('#pg-design-review .empty').count()).toBe(1);
+  expect(await page.locator('#pg-design-review [data-list="printed"] .empty').count()).toBe(1);
+  // «متأخر» is on the design that has waited 30 hours, in words
+  await expect(page.locator('#pg-design-review [data-list="review"] .late')).toHaveText('متأخر');
+  await page.screenshot({ path: 'test-results/shots/design-review-1440.png', fullPage: false });
+});
+
+test('the design popup opens from its row, with the six actions its status allows, and closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page); await openReview(page);
+  await page.locator('#pg-design-review [data-list="review"] [data-act]').click();
+  const pop = page.locator('#pg-design-review .dr-pop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('h2')).toContainText('D-1052');
+  const acts = await pop.locator('[data-do]').allTextContents();
+  expect(acts).toEqual(['وافق عليه', 'اطلب تعديل', 'عدّله إنت', 'اطبعه زي ما هو']);
+  await page.screenshot({ path: 'test-results/shots/design-review-popup-1440.png', fullPage: false });
+  await pop.getByRole('button', { name: 'إغلاق' }).click();
+  await expect(page.locator('#pg-design-review .dr-pop')).toHaveCount(0);
+});
+
+test('a phone: the lists stack and stay readable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page); await openReview(page);
+  await expect(page.locator('#pg-design-review .dlist')).toHaveCount(4);
+  await page.screenshot({ path: 'test-results/shots/design-review-390.png', fullPage: true });
+});
+
+// P6/P7: the hand-off the owner asked for — «افتح التصميم» in the order's own popup opens the review's popup for that design, and backing
+// out of it leaves the lists. The order's popup is block 29's shadow tree in the real page; nothing here is a harness.
+test('the order popup hands its design to the review popup, and backing out leaves the lists', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  const orderId = mock.orders[0].id;
+  // the app's own door to the order's popup (OrdersApp.details), so this is the real dialog and not a harness
+  await page.evaluate((id) => { location.hash = 'orders'; }, orderId);
+  await expect(page.locator('[data-o="' + orderId + '"]').first()).toBeVisible();
+  await page.evaluate((id) => window.OrdersApp.details(id, 'info'), orderId);
+  const row = page.locator('[data-dsn-row]').first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('D-1052');
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/shots/order-popup-design-1440.png', fullPage: false });
+  await page.locator('[data-dreview="d0000000-0000-4000-8000-000000000001"]').first().click();
+  const pop = page.locator('#pg-design-review .dr-pop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('h2')).toContainText('D-1052');
+  await page.screenshot({ path: 'test-results/shots/design-open-from-order-1440.png', fullPage: false });
+  await pop.getByRole('button', { name: 'إغلاق' }).click();
+  await expect(page.locator('#pg-design-review .dr-pop')).toHaveCount(0);
+  await expect(page.locator('#pg-design-review .dlist')).toHaveCount(4);
+});
+
+test('the order popup with its design row on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const orderId = mock.orders[0].id;
+  await page.evaluate(() => { location.hash = 'orders'; });
+  await expect(page.locator('[data-o="' + orderId + '"]').first()).toBeVisible();
+  await page.evaluate((id) => window.OrdersApp.details(id, 'info'), orderId);
+  const row = page.locator('[data-dsn-row]').first();
+  await expect(row).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/shots/order-popup-design-390.png', fullPage: false });
+});

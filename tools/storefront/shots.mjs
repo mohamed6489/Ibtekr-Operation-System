@@ -50,7 +50,10 @@ async function take(m) {
     await page.evaluate(async () => {
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 30000); y += innerHeight * 0.6) { scrollTo(0, y); await wait(350); }
-      const end = Date.now() + 12000; while (Date.now() < end && [...document.images].some((i) => i.getClientRects().length && !i.complete)) await wait(300);
+      // a picture still waits while it is not loaded, or while the site's late loader keeps its empty stand-in in its place
+      // (only what a reader can see: a slide further along a slider loads when it is reached)
+      const waits = (i) => { const r = i.getBoundingClientRect(); return i.getClientRects().length && r.right > 0 && r.left < innerWidth && (!i.complete || (i.currentSrc.startsWith('data:image/svg') && i.dataset.lazySrc)); };
+      const end = Date.now() + 12000; while (Date.now() < end && [...document.images].some(waits)) await wait(300);
       scrollTo(0, 0);
     });
     await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
@@ -60,7 +63,11 @@ async function take(m) {
     // the whole page once more at one pixel a point: without the bars that float over it, and with what waits for the reader shown
     await page.addStyleTag({ content: '.wd-toolbar,.scrollToTop,.wd-sticky-btn,.woodmart-sticky-btn,[class*="whatsapp"]{display:none!important} *{content-visibility:visible!important} .elementor-invisible{visibility:visible!important} [class*="wd-animation"],.wd-animation{opacity:1!important;transform:none!important}' });
     await page.waitForTimeout(800);
-    const full = await webp(await page.screenshot({ fullPage: true, scale: 'css', animations: 'disabled', clip: { x: 0, y: 0, width: m.width, height: Math.min(height, FULL_MAX) } }), 0.6);
+    // taken twice, the second one kept: the page is laid out again for a whole-page picture and some of its pictures switch to
+    // another size of the file then, which the first one would catch while it is still empty
+    const whole = () => page.screenshot({ fullPage: true, scale: 'css', animations: 'disabled', clip: { x: 0, y: 0, width: m.width, height: Math.min(height, FULL_MAX) } });
+    await whole(); await page.evaluate(() => Promise.race([Promise.all([...document.images].filter((i) => i.getClientRects().length).map((i) => i.decode().catch(() => {}))), new Promise((ok) => setTimeout(ok, 6000))]));
+    const full = await webp(await whole(), 0.6);
     const names = [m.file, m.file.replace('.webp', '-full.webp')];
     writeFileSync(join(out, names[0]), top); writeFileSync(join(out, names[1]), full);
     return { screen: m.screen, lang: m.lang, width: m.width, url, status: res?.status() ?? null, page_height: height, ...(m.needs === 'cart' ? { empty_cart: true } : {}), files: names.map((f, i) => ({ file: f, bytes: [top, full][i].length, sha256: createHash('sha256').update([top, full][i]).digest('hex') })) };

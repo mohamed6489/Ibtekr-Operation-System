@@ -23,7 +23,7 @@ async function ask(url, method = 'GET') {
   const r = await fetch(url, { method, redirect: 'manual', headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(45000) });
   const body = method === 'HEAD' ? '' : await r.text();
   if (r.headers.get('cf-mitigated')) throw Object.assign(new Error('Cloudflare asked for a challenge'), { stop: true });
-  return { status: r.status, to: r.headers.get('location'), link: r.headers.get('link'), total: Number(r.headers.get('x-wp-totalpages')) || null, body, ms: Date.now() - at };
+  return { status: r.status, to: r.headers.get('location'), by: r.headers.get('x-redirect-by'), link: r.headers.get('link'), total: Number(r.headers.get('x-wp-totalpages')) || null, body, ms: Date.now() - at };
 }
 
 /** A public REST list, page by page: { id, link } of every published row. */
@@ -71,10 +71,10 @@ async function crawl(dir) {
     try {
       const h = await ask(L.HOST + row.path, 'HEAD'); let object = L.objectOfHeader(h.link), head = null;
       if (h.status === 200 && !object && row.kind !== 'store') { const g = await ask(L.HOST + row.path); object = L.objectOfBody(g.body); head = L.headOf(g.body); h.status = g.status; h.to = g.to; }
-      seen = { status: h.status, to: h.to, object, ms: h.ms, ...(head ? { head } : {}) };
+      seen = { status: h.status, to: h.to, by: h.by, object, ms: h.ms, ...(head ? { head } : {}) };
     } catch (e) { if (e.stop) stop = e.message; seen = { status: 0, error: String(e.message).slice(0, 80), ms: 45000 }; }
     const v = L.verdictOf(row, seen);
-    appendFileSync(file, JSON.stringify({ path: row.path, status: seen.status, ...v, ms: seen.ms, ...(seen.object ? { object: seen.object } : {}), ...(seen.head ? { head: seen.head } : {}), ...(seen.error ? { error: seen.error } : {}) }) + '\n');
+    appendFileSync(file, JSON.stringify({ path: row.path, status: seen.status, ...v, ms: seen.ms, ...(seen.by ? { by: seen.by } : {}), ...(seen.object ? { object: seen.object } : {}), ...(seen.head ? { head: seen.head } : {}), ...(seen.error ? { error: seen.error } : {}) }) + '\n');
     times.push(seen.ms); if (times.length > 30) times.shift();
     if ([403, 429, 503].includes(seen.status) || seen.status >= 520) { slow++; await wait(Math.min(60000, 5000 * slow)); if (slow > 12) stop = `the site refused ${slow} times (last ${seen.status})`; } else slow = Math.max(0, slow - 1);
     if (++n % 250 === 0) console.log(`${new Date().toISOString().slice(11, 19)} ${done.size + n} · median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]} ms`);
@@ -89,7 +89,9 @@ async function crawl(dir) {
 function answersOf(dir) {
   const snap = JSON.parse(readFileSync(join(dir, 'snapshot.json'), 'utf8')), last = new Map();
   for (const l of readFileSync(join(dir, 'answers.jsonl'), 'utf8').split('\n').filter(Boolean)) { const x = JSON.parse(l); last.set(x.path, x); }
-  return { snap, rows: linksOf(snap).map((r) => ({ ...r, answer: last.get(r.path) ?? null })) };
+  // the verdict is worked out again from what the site answered, so a better rule also counts for the answers already in
+  const again = (r, a) => (a ? { status: a.status, by: a.by ?? null, head: a.head ?? null, ...L.verdictOf(r, { status: a.status, to: a.to, object: a.object }) } : null);
+  return { snap, rows: linksOf(snap).map((r) => ({ ...r, answer: again(r, last.get(r.path)) })) };
 }
 
 function write(dir) {

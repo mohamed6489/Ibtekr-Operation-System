@@ -7,6 +7,7 @@ import { METRICS, permOf } from '../../supabase/functions/_shared/agent-rules.js
 
 const TODAY = '2026-11-22'; const NOW = Date.parse('2026-11-22T10:00:00Z');
 const base = () => ({
+  seo: { no_copy: 7, off_base: 2, no_translation: 11, broken: 1, noindex_live: 0, missing_meta: 23, dupe_titles: 4, rank_drop: null, clicks_drop: null, thin: 9, orphans: 6 },
   delay: {},
   orders: [
     { id: 1, status: 'جاري التنفيذ', confirm: 'مؤكد بعربون', confirm_at: '2026-11-01', placed_at: '2026-10-30T10:00:00Z' }, // 21 days against 7: late
@@ -49,7 +50,10 @@ test('every metric of the rules is counted from the rows — one key each, none 
   assert.deepEqual(f, { orders_unconfirmed: 1, orders_late: 1, orders_risk: 1, makers_late: 1, makers_no_bank: 2, returns_waiting: 1, tickets_urgent: 1, tickets_overdue: 1,
     design_requests: 2, cs_waiting: 2, cs_waiting_minutes: 90, cs_comments_waiting: 1, withdraw_pending: 1, sub_days_left: 3, sub_month: 1, hr_requests_pending: 2, overtime_pending: 1, ads_suggestions: 1,
     ads_spend_week: 1500, posts_failed: 1, site_speed: 41, site_updates: 3, ship_open: 4, ship_waiting: 1, ship_out: 1, ship_stuck: 2, makers_active: 3, hr_active: null,
-    cs_new_month: 4 });
+    cs_new_month: 4,
+    content_no_copy: 7, content_off_base: 2, content_no_translation: 11,
+    seo_broken: 1, seo_noindex_live: 0, seo_missing_meta: 23, seo_dupe_titles: 4, seo_rank_drop: null, seo_clicks_drop: null,
+    seo_thin: 9, seo_orphans: 6 });
 });
 
 test('a shipment stands stuck after more than 3 whole days in one stage, or at a failed attempt; one that ended counts nowhere', () => {

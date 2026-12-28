@@ -6,7 +6,7 @@
 import { START_WORKFLOW, linkOf } from './backup-start.js';
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure', 'cloudflare']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure', 'cloudflare', 'gsc']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -57,6 +57,9 @@ export const SECRET_FIELDS = Object.freeze({
   // with one permission, Workers AI · Read. Since 2026 Cloudflare prefixes tokens cfut_/cfat_/cfk_ + 40 characters + a checksum;
   // older 40-character tokens still work, so both shapes pass. No spaces in either.
   cloudflare: { account_id: { kind: 'id', re: /^[a-f0-9]{32}$/i }, token: { ...KEY, re: /^(cf(ut|at|k)_)?[A-Za-z0-9_-]{38,80}$/ } },
+  // Google Search Console (Safwat 27 Dec — «نوصل Search Console، ويكون لها مكان في شاشة الربط»): a service account's JSON key, pasted
+  // whole, and the property it may read. Read-only by the scope the token is minted with (_shared/gsc.js), never a write.
+  gsc: { sa_json: { ...KEY, kind: 'text', re: /^\{[\s\S]{200,12000}\}$/ }, site: { kind: 'id', optional: true, re: /^(sc-domain:)?[a-z0-9.-]{4,120}\/?$/i } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -188,6 +191,15 @@ export function probesOf(name, link, ctx) {
     // YouTube: the cheapest read (1 unit of the day's 10,000), the key in a header; SerpApi: its own account read (free — it counts no
     // search) — the key in the query, as SerpApi takes it (the probe's address is never logged)
     case 'youtube': return [{ id: 'regions', method: 'GET', url: 'https://www.googleapis.com/youtube/v3/i18nRegions?part=snippet&hl=ar', headers: { 'x-goog-api-key': L.key }, ok: acct((b) => (Array.isArray(b?.items) ? 'YouTube Data API شغّال' : 'ok')) }];
+    // Search Console: the credential is a signed assertion, so the token is minted by the caller (settings-admin) and handed in as
+    // ctx.gscToken — no token, no header, and Google answers 401, which the card shows as «مفتاح مش مقبول» rather than a false pass
+    case 'gsc': return [{ id: 'sites', method: 'GET', url: 'https://searchconsole.googleapis.com/webmasters/v3/sites',
+      headers: typeof C.gscToken === 'string' && C.gscToken ? { Authorization: 'Bearer ' + C.gscToken } : {},
+      ok: (status, b) => {
+        if (status < 200 || status >= 300) return null;
+        const n = b && Array.isArray(b.siteEntry) ? b.siteEntry.length : 0;
+        return { account: n ? 'متصل · ' + n + ' خاصية' : 'متصل — بس مفيش خاصية، ضيف إيميل الخدمة في Search Console' };
+      } }];
     case 'serpapi': return [{ id: 'account', method: 'GET', url: 'https://serpapi.com/account.json?api_key=' + encodeURIComponent(L.key), headers: {},
       ok: acct((b) => [b?.plan_name, b?.plan_searches_left != null ? b.plan_searches_left + ' بحث فاضل الشهر ده' : ''].filter(Boolean).join(' · ')) }];
     // Higgsfield (phase F): its own estimate of the setup's example clip (Seedance 2.5, 5 s, 720p, 16:9 — no spend): the key works, the
@@ -301,4 +313,6 @@ export const CARDS = Object.freeze([
   { id: 'azure', kind: 'ai', name: 'Azure (صوت)', secret: 'azure', used: true },
   // Safwat 27 Dec: the image engine — the free Workers AI account (10,000 neurons a day), linked and tested from here like the
   // rest; ai-images reads it as CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN (0321), never from a setting
-  { id: 'cloudflare', kind: 'ai', name: 'Cloudflare (توليد الصور)', secret: 'cloudflare', used: true }]);
+  { id: 'cloudflare', kind: 'ai', name: 'Cloudflare (توليد الصور)', secret: 'cloudflare', used: true },
+  // Safwat 27 Dec: the content-and-SEO assistant's own read of what Google showed — a card like the rest, linked once
+  { id: 'gsc', kind: 'site', name: 'Google Search Console', secret: 'gsc', used: true }]);

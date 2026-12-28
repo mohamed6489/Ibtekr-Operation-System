@@ -75,6 +75,12 @@
     ads_suggestions: ['marketing', 'التسويق'], ads_spend_week: ['marketing', 'التسويق'], posts_failed: ['marketing', 'التسويق'],
     ship_open: ['orders', 'الأوردرات'], ship_waiting: ['orders', 'الأوردرات'], ship_out: ['orders', 'الأوردرات'], ship_stuck: ['orders', 'الأوردرات'],
     makers_active: ['makers', 'المبتكرين'], hr_active: ['hr', 'الموارد البشرية'], // 26 Dec: two counts whose list is the page itself
+    // the merged content-and-SEO assistant (Safwat 27 Dec — 0324): its rows are the assistant's own page (seo_pages / seo_issues
+    // behind it), not one of the member's loaded pages — so the number opens the assistant rather than a table it does not have
+    content_no_copy: ['ai', 'الذكاء الاصطناعي'], content_off_base: ['ai', 'الذكاء الاصطناعي'], content_no_translation: ['ai', 'الذكاء الاصطناعي'],
+    seo_broken: ['ai', 'الذكاء الاصطناعي'], seo_noindex_live: ['ai', 'الذكاء الاصطناعي'], seo_missing_meta: ['ai', 'الذكاء الاصطناعي'],
+    seo_dupe_titles: ['ai', 'الذكاء الاصطناعي'], seo_rank_drop: ['ai', 'الذكاء الاصطناعي'], seo_clicks_drop: ['ai', 'الذكاء الاصطناعي'],
+    seo_thin: ['ai', 'الذكاء الاصطناعي'], seo_orphans: ['ai', 'الذكاء الاصطناعي'],
   };
   const has = (key) => Object.prototype.hasOwnProperty.call(READ, key);
   const go = (key) => (GO[key] ? { hash: GO[key][0], label: GO[key][1] } : null);

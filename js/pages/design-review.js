@@ -155,6 +155,20 @@
     return out;
   }
 
+  /**
+   * §5's popup says «الأوردر والعميل والمبتكر» in words: the three facts, labelled, and «—» for one the row does not carry. The maker is
+   * the line's own vendor (the adapter puts it on the row as `maker`), so a design on a multi-maker order names the right one.
+   */
+  function factsOf(design) {
+    const d = design || {};
+    const has = (v) => str(v).trim() !== '';
+    return [
+      { key: 'order', label: 'الأوردر', value: has(d.order_no) ? '#' + str(d.order_no).trim() : '—' },
+      { key: 'customer', label: 'العميل', value: has(d.customer) ? str(d.customer).trim() : '—' },
+      { key: 'maker', label: 'المبتكر', value: has(d.maker) ? str(d.maker).trim() : '—' },
+    ];
+  }
+
   /** Which ways a message can go, and why one of them cannot be chosen. */
   function channelList(o) {
     const out = [];
@@ -208,5 +222,5 @@
     return parts.join('');
   }
 
-  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, ACTIONS, listOf, waitedMin, lateOf, groups, queue, search, html, startReview, decide, current, actionsFor, channelList, actionsHtml };
+  window.IBDesignReview = { LISTS, LATE_AFTER_MIN, ACTIONS, listOf, waitedMin, lateOf, groups, queue, search, html, startReview, decide, current, actionsFor, channelList, actionsHtml, factsOf };
 })();

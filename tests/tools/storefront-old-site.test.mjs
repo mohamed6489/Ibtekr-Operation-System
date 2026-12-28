@@ -53,10 +53,10 @@ test('the search words: each group is one meaning, held to the shop\'s own produ
     const words = Object.keys(g.words); assert.ok(words.length > 1); assert.ok(g.named > 0); assert.equal(g.named, namedWith(names, words).length, `${words[0]}: the products named with a word of the group`);
     for (const [w, n] of Object.entries(g.words)) assert.ok(n.length === 3 && n.every(Number.isInteger) && n[1] <= n[2], w);
   }
-  for (const [name, word] of [['مرآة حائط', 'مراة'], ['طقم المرايا', 'مرايا'], ['مكرميه بالرف', 'رف'], ['صائد احلام كبير', 'صائد الأحلام'], ['Macrame Shelf', 'macrame']]) assert.ok(holds(name, word), `${name} ← ${word}`);
+  for (const [name, word] of [['مرآة حائط', 'مراة'], ['طقم المرايا', 'مرايا'], ['مكرميه بالرف', 'رف'], ['صائد احلام كبير', 'صائد الأحلام'], ['Macrame Shelf', 'macrame'], ['Macramé Wall Décor', 'macrame'], ['2مكرمية معلقة', 'مكرمية']]) assert.ok(holds(name, word), `${name} ← ${word}`);
   for (const [name, word] of [['امرأة', 'مرآة'], ['مزهرية', 'زهرية'], ['مفرش', 'رف'], ['كوبري', 'كوب']]) assert.ok(!holds(name, word), `${name} is not ${word}`);
   // the plan's numbers
-  assert.deepEqual([all.length, d.groups.length, d.groups.flatMap(fewIn).length, d.groups.flatMap(blindIn).length], [99, 20, 51, 22]);
+  assert.deepEqual([all.length, d.groups.length, d.groups.flatMap(fewIn).length, d.groups.flatMap(blindIn).length], [100, 20, 52, 22]);
   const group = { named: 9, words: { مزهرية: [7, 3, 3], فاظة: [319, 0, 3], رف: [0, 0, 0] } }; assert.deepEqual([blindIn(group), fewIn(group)], [['فاظة', 'رف'], ['رف']]); assert.equal(linesOf([group, { words: { لوحة: [97, 3, 3], تابلوه: [2, 1, 1] } }]), 'مزهرية, فاظة, رف\nلوحة, تابلوه');
 });
 

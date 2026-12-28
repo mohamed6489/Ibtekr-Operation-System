@@ -78,9 +78,12 @@ async function start(siteKey = null) {
 async function openApprove() {
   show(el('div', { className: 'center' }, brand(), el('p', { className: 'lead', textContent: t.wait })));
   const r = await call('approve_take', { token: approveToken });
-  if (r.status === 404) return stop(t.lost, t.lostText, link(t.shop, STORE, 'main'));
+  // an expired or already-used link is not a connection problem: retrying opens nothing, and the customer needs a new link from the team
+  if (r.status === 404) return stop(t.linkUsed, t.linkUsedText, link(t.shop, STORE, 'main'));
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, openApprove));
   const design = r.data, config = r.data.config || {};
+  // a design the page cannot draw is not a design to approve: no picture, no buttons
+  if (!design.doc || !Array.isArray(design.doc.objs) || !design.doc.objs.length) return stop(t.noView, t.noViewText, link(t.shop, STORE, 'main'));
   const face = el('div', { className: 'apwrap' });
   face.innerHTML = renderSvg(design.doc || { v: 1, w: 0, h: 0, objs: [] }, { w: (design.area && design.area.w) || design.doc?.w, h: (design.area && design.area.h) || design.doc?.h, shape: (design.area && design.area.shape) || 'rect' },
     { fonts: (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 })), dir: lang === 'en' ? 'ltr' : 'rtl', prefix: 'ap' });
@@ -93,11 +96,21 @@ async function openApprove() {
     const why = d.status === 409 && d.data.error === 'file' ? t.noFileYet : d.status === 409 && d.data.error === 'version' ? t.changed : d.status === 404 ? t.lost : t.failed;
     face.append(el('p', { className: 'err', role: 'alert', textContent: why }));
   };
+  // a photo the design names but the server no longer has is a grey block on the print: the customer is told, and «موافق» is not
+  // offered until the team has looked at it — «عايز أغيّر حاجة» still is, because that is the way out of it
+  const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
+  const missing = (Array.isArray(design.doc.objs) ? design.doc.objs : []).filter((o) => o && o.k === 'photo' && o.p && !photos[o.p]).length;
   const ok = el('button', { type: 'button', className: 'btn main', textContent: t.approvePrint });
   const no = el('button', { type: 'button', className: 'btn line', textContent: t.wantChange });
-  ok.onclick = () => answer('ok', ok);
+  if (missing) {
+    ok.setAttribute('aria-disabled', 'true');
+    ok.setAttribute('disabled', 'disabled');
+  } else {
+    ok.onclick = () => answer('ok', ok);
+  }
   no.onclick = () => answer('change', no);
-  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.approveTitle }), el('p', { className: 'lead', textContent: t.approveText }), face, el('div', { className: 'acts' }, ok, no)));
+  const warn = missing ? el('p', { className: 'err', role: 'alert', textContent: t.photoMissing }) : null;
+  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.approveTitle }), el('p', { className: 'lead', textContent: t.approveText }), face, warn, el('div', { className: 'acts' }, ok, no)));
 }
 
 async function openEdit() {

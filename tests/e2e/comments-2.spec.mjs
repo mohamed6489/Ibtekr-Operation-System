@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, SITE } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
+import { openDrawer, closeDrawer, orderDrawer } from './orders-ui.mjs';
 // The owner's comments on «نسخة التعليقات» — batch 2 (docs/superpowers/plans/2026-11-15-comments.md): one case a comment (or a small
 // group on the same screen), named by the comment's number there. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
@@ -49,16 +50,15 @@ test('comment 5 — orders: a confirmation date typed on a confirmed order is sa
   await signIn(page);
   await go(page, 'orders');
   await expect(page.locator('#orders')).toBeVisible();
-  await page.evaluate(() => window.OrdersApp.toggle && window.OrdersApp.toggle('181668'));
   const o = mock.orders.find((x) => x.id === 181668); o.confirm = 'مؤكد بدون عربون';
   mock.orderItems.find((i) => i.id === 5002).expected_at = '2026-11-03'; // the maker of 5002 was told on 3 Nov; 5001's maker not yet
   await page.evaluate(() => window.IBOrders.refetch('181668'));
-  const cd = page.locator('#orders input[data-fi="cd:181668"]');
-  await cd.fill('01/11/2026'); await cd.press('Enter');
+  // the date is the drawer's (card v7): typed — or picked — and saved with the drawer
+  const typeDate = async (v) => { const d = await openDrawer(page, '181668'); await d.locator('input[data-f="cdate"]').fill(v); await d.locator('[data-eok]').click(); await expect(orderDrawer(page)).toHaveCount(0); };
+  await typeDate('01/11/2026');
   await expect.poll(() => mock.patches.some((p) => p.table === 'orders' && p.id === 181668 && p.confirm_at === '2026-11-01')).toBe(true);
-  // a date moved — typed straight into the field that kept the focus (the picker shut after the first save): it is saved all the
-  // same, and no line's notify date follows it
-  await page.locator('#orders input[data-fi="cd:181668"]').fill('05/11/2026'); await page.locator('#orders input[data-fi="cd:181668"]').press('Enter');
+  // a date moved: it is saved all the same, and no line's notify date follows it
+  await typeDate('05/11/2026');
   await expect.poll(() => mock.patches.some((p) => p.table === 'orders' && p.id === 181668 && p.confirm_at === '2026-11-05')).toBe(true);
   await page.evaluate(() => window.IBOrders.refetch('181668'));
   await expect.poll(() => page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp).sort())).toEqual(['', '2026-11-03']);
@@ -610,8 +610,8 @@ test('comment 15 — «استرجاع» on the order with its reason: a product 
   const O = page.locator('#orders'); const card = (id) => O.locator('.card[data-o="' + id + '"]');
   await expect(O.locator('#list .card')).toHaveCount(3);
   const modal = (t) => page.locator('.modal[role=dialog]').filter({ hasText: t });
-  for (const id of ['181668', '180656']) { const b = card(id).locator('[data-tg]').first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); }
   // a product returned by itself: the reason is required
+  await openDrawer(page, '181668');
   await O.locator('select[data-ss="5002"]').selectOption('مرتجع للمبتكر');
   const one = modal('مرتجع للمبتكر — فرعي #181670');
   await expect(one.locator('#reason')).toBeVisible();
@@ -623,11 +623,13 @@ test('comment 15 — «استرجاع» on the order with its reason: a product 
   await one.getByRole('button', { name: 'تسجيل مرتجع للمبتكر' }).click();
   await expect.poll(() => { const i = mock.orderItems.find((x) => x.id === 5002); return [i.status, i.ret && i.ret.reason]; }).toEqual(['مرتجع للمبتكر', 'فيه عيب']);
   // the order refunded with its reason: its other product takes it, the field is not asked again
+  await closeDrawer(page);
   await O.locator('select[data-st="181668"]').selectOption('استرجاع');
   const ord = modal('استرجاع — IB-181668');
   await ord.locator('#reason').click(); await page.getByRole('option', { name: 'العميل غيّر رأيه' }).click();
   await ord.getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => { const o = mock.orders.find((x) => x.id === 181668); return [o.status, o.ret && o.ret.reason]; }).toEqual(['استرجاع', 'العميل غيّر رأيه']);
+  await openDrawer(page, '181668');
   await O.locator('select[data-ss="5001"]').selectOption('مرتجع للمبتكر');
   const two = modal('مرتجع للمبتكر — فرعي #181669');
   await expect(two.locator('[data-ret-from-order]')).toContainText('العميل غيّر رأيه');
@@ -725,12 +727,9 @@ const dlg = (page, text) => page.locator('.modal[role=dialog]', { hasText: text 
 async function ordersOpen(page) {
   await signIn(page); await go(page, '#orders');
   await expect(page.locator('#orders .card[data-o="181668"]')).toBeVisible();
-  for (const id of await page.locator('#orders #list .card').evaluateAll((cs) => cs.map((c) => c.dataset.o))) { // decision 48: the orders start closed
-    const b = page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first();
-    if ((await b.getAttribute('aria-label')) === 'فتح') await b.click();
-    await expect(page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first()).toHaveAttribute('aria-label', 'طي');
-  }
 }
+// where an order stands in the hub is said over its makers, in its drawer
+const gathered = async (page, id, text) => { await openDrawer(page, id); await expect(orderDrawer(page).locator('.consbar')).toContainText(text); await closeDrawer(page); };
 const gatherMenu = async (page, id) => { await page.locator(`#orders .card[data-o="${id}"] [data-more="o:${id}"]`).click(); await page.locator('#orders #mpop [data-ma="cons"]').click(); };
 const hubLot = (id, order, item, name, extra) => ({ id, reason: 'تجميع أوردر', status: 'وصل المخزن', sku: 'IBTA4040PAHC000013', name, vendor_id: 'a0000000-0000-4000-8000-000000000001', order_id: order, item_id: item, ref: 'IB-' + order, loc: 'T', mode: 'أمانة', cost: 650, condition: null, condition_note: null, note: null, product_id: null, since: '2026-11-10', closed_at: null, created_by: null, created_at: '2026-11-10T10:00:00Z', ...(extra || {}) });
 const hubIn = (id, lot) => ({ id, lot_id: lot, type: 'in', qty: 1, label: 'دخول — تجميع', reason: 'تجميع أوردر', ref: null, note: null, by: null, at: '2026-11-10T10:00:00Z' });
@@ -784,12 +783,13 @@ test('comments 22 and 25 — «تجميع في المخزن»: the products as a
   await expect(one).toContainText('من المبتكر للمخزن');
   await one.getByRole('button', { name: 'ابدأ التجميع' }).click();
   await expect.poll(() => mock.inv.inv_consolidation_items.map((x) => x.item_id).sort()).toEqual([5001, 5003]);
-  await expect(page.locator('#orders .card[data-o="180686"] .consbar')).toContainText('0 من 1 وصلوا');
+  await gathered(page, '180686', '0 من 1 وصلوا');
 });
 
 test('comment 24 — a product set «جاهز للشحن من المبتكر للمخزن» asks «هتجمّع الأوردر ده في المخزن؟»: «لأ» leaves the order, «أيوه» opens the gather popup; an order already gathered takes the product in without asking', async ({ page }) => {
   await ordersOpen(page);
   const READY = 'جاهز للشحن من المبتكر للمخزن';
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption(READY);
   const ask = page.locator('.modal[role=dialog]').filter({ has: page.locator('[data-cons-ask="181668"]') });
   await expect(ask).toContainText('هتجمّع الأوردر ده في المخزن؟');
@@ -807,7 +807,7 @@ test('comment 24 — a product set «جاهز للشحن من المبتكر ل�
   let started = 0;
   await page.route('**/rest/v1/inv_consolidations*', async (route) => { if (route.request().method() === 'POST') { started++; await new Promise((r) => setTimeout(r, 900)); } await route.fallback(); });
   await m.getByRole('button', { name: 'ابدأ التجميع' }).click();
-  await expect(page.locator('#orders .card[data-o="181668"] .consbar')).toContainText('0 من 1 وصلوا');
+  await expect(orderDrawer(page).locator('.consbar')).toContainText('0 من 1 وصلوا');
   // the order is gathered now: the first product set ready again joins it — no question — even while the gathering is still being written
   await page.locator('#orders select[data-ss="5001"]').selectOption('مؤكد');
   await page.locator('#orders select[data-ss="5001"]').selectOption(READY);
@@ -815,7 +815,7 @@ test('comment 24 — a product set «جاهز للشحن من المبتكر ل�
   await expect.poll(() => mock.inv.inv_consolidation_items.map((x) => x.item_id).sort()).toEqual([5001, 5002]);
   expect(started).toBe(1); expect(mock.inv.inv_consolidations).toHaveLength(1); // one gathering, the product joined it
   await expect(ask).toHaveCount(0);
-  await expect(page.locator('#orders .card[data-o="181668"] .consbar')).toContainText('0 من 2 وصلوا');
+  await expect(orderDrawer(page).locator('.consbar')).toContainText('0 من 2 وصلوا');
 });
 
 test('comment 23 — «تجميع أوردرات» lists every order gathered in the hub: a product received «وصل المخزن» as «تجميع أوردر» opens the order\'s consolidation, and pieces received before with no consolidation are listed — «إلغاء التجميع» records it', async ({ page }) => {
@@ -823,8 +823,9 @@ test('comment 23 — «تجميع أوردرات» lists every order gathered in
   mock.inv.inv_lots.push(hubLot(L, 180686, 5003, 'Cushion')); mock.inv.inv_moves.push(hubIn(71, L));
   await ordersOpen(page);
   // the order whose piece is in the hub is gathered on the orders page too (no row yet)
-  await expect(page.locator('#orders .card[data-o="180686"] .consbar')).toContainText('1 من 1');
+  await gathered(page, '180686', '1 من 1');
   // «وصل المخزن» on a product of an order that is not gathered, kept as «تجميع أوردر»
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption('وصل المخزن');
   const a = dlg(page, 'وصل المخزن — فرعي #181669');
   await a.getByRole('radio', { name: /^تجميع أوردر/ }).click();
@@ -832,6 +833,7 @@ test('comment 23 — «تجميع أوردرات» lists every order gathered in
   await expect.poll(() => mock.inv.inv_consolidations.filter((c) => c.order_id === 181668 && c.status === 'open').length).toBe(1);
   await expect.poll(() => mock.inv.inv_consolidation_items.map((x) => x.item_id).sort()).toEqual([5001, 5002]); // the order's open products
   // the hub's tab: both orders
+  await closeDrawer(page);
   await go(page, '#inventory-consolidate');
   const cards = page.locator('#pg-inventory section.card.cons');
   await expect(cards).toHaveCount(2);

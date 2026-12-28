@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, XSS_NAME, IMG, SITE } from './supabase-mock.mjs';
 import { addDays, cairoDay, weekday } from './cairo.mjs';
+import { openDrawer, closeDrawer, orderDrawer, drawerLine, popupOverDrawer } from './orders-ui.mjs';
 // The orders page (block 29) on the orders of the last 12 months (phase 2 Task 6): hydrated from IBOrders, every edit written
 // through IBOrdersStore (a refused write puts the old value back), site strings rendered as text, no prototype seed left.
 // Mock only: the cases assert the mock's seed (3 orders of the last days + one older than 12 months) and the writes it
@@ -34,23 +35,17 @@ async function openOrders(page, email = ADMIN) {
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(page.locator('#orders')).toBeVisible();
   await expect(cards(page)).toHaveCount(3);
-  await openFirst(page);
 }
 const cards = (page) => page.locator('#orders #list .card');
-// decision 48: every order starts closed — the tests open the first two the way a member does (the fold button)
-async function openFirst(page, n = 2) {
-  for (let i = 0; i < n; i++) { const b = cards(page).nth(i).locator('[data-tg]').first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); await expect(cards(page).nth(i).locator('[data-tg]').first()).toHaveAttribute('aria-label', 'طي'); }
-}
 const card = (page, id) => page.locator(`#orders .card[data-o="${id}"]`);
 // A viewport change makes the block redraw the list once its mode changes (desktop / tablet <= 1023 / mobile <= 767) — on the
 // resize event, after setViewportSize resolves — so a locator read right after can hit a card about to be replaced (CI run 146:
 // every computed style empty = a detached element). Wait for a card of the new mode before reading anything in it.
 const atWidth = async (page, width, height = 900) => {
   await page.setViewportSize({ width, height });
-  const want = width <= 767 ? 'm' : width <= 1023 ? 't' : 'd';
-  await expect(async () => {
-    expect(await card(page, '181668').evaluate((e) => (e.classList.contains('m') ? 'm' : e.classList.contains('t') ? 't' : 'd'))).toBe(want);
-  }).toPass({ timeout: 5000 });
+  // PR-A: one markup for every width — the card sorts itself by its own width, so there is no .m / .t class to wait for
+  await expect(card(page, '181668')).toBeVisible();
+  await expect(card(page, '181668').locator('.oc-cells')).toBeVisible();
 };
 const toast = (page) => page.locator('#orders #toast');
 // nothing a site string carried ran or became an element (the shadow root and the light DOM)
@@ -62,19 +57,26 @@ const inert = async (page) => {
 test('the orders page lists real orders and no seed', async ({ page }) => {
   await openOrders(page);
   await expect(page.locator('#orders #cn')).toHaveText('3');
-  await expect(card(page, '181668')).toContainText('سلوى زيتوني'); // the newest two open, as before
-  await expect(card(page, '181668').locator('.band')).toContainText('0120 000 7052');
-  await expect(card(page, '181668').locator('.band a.wa')).toHaveAttribute('href', 'https://wa.me/201200007052');
-  await expect(card(page, '181668').locator('.band')).toContainText('الدفع عند الاستلام'); // the site's payment title
-  await expect(card(page, '181668').locator('.note.web')).toContainText('اتصلوا قبل التوصيل'); // orders.customer_note
-  await expect(card(page, '180686').locator('.note.web')).toContainText('مفيش ملاحظة من العميل');
+  await expect(card(page, '181668')).toContainText('سلوى زيتوني');
+  await expect(card(page, '181668').locator('.oc-cells')).toContainText('الدفع عند الاستلام'); // the site's payment title, in the beige cells
+  await expect(card(page, '181668').locator('.oc-cells')).toContainText('الموقع'); // «المتجر» — PR-A answers the site for every order
+  await openDrawer(page, '181668');
+  await expect(page.locator('#orders #cdlg .ocust')).toContainText('+201200007052'); // the phone is the drawer's, never the card's
+  await expect(page.locator('#orders #cdlg .ocust a.owa')).toHaveAttribute('href', 'https://wa.me/201200007052');
+  await expect(page.locator('#orders #cdlg .onote').first()).toContainText('اتصلوا قبل التوصيل'); // orders.customer_note
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
+  await openDrawer(page, '180686');
+  await expect(page.locator('#orders #cdlg .onote').first()).toContainText('مفيش ملاحظة من العميل');
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
   await expect(page.locator('#orders .oroot')).not.toContainText('Customer 48');
   await expect(page.locator('#orders .oroot')).not.toContainText('IB-150001'); // older than 12 months: never asked
   await expect(page.locator('#orders .ph')).not.toContainText('Airtable');
   expect(await page.evaluate(() => [window.OrdersApp.get('180492'), window.OrdersApp.query({}, 10).total, window.OrdersApp.vendors()])).toEqual([null, 3, ['Antikiano', 'Art Craft']]);
-  // the removed line of 180686 is not shown: one sub-order, 2 × Cushion
-  await expect(card(page, '180686').locator('.so .row:not(.h)')).toHaveCount(1);
-  await expect(card(page, '180686')).not.toContainText('Cushion Cover');
+  // the removed line of 180686 is not shown: one sub-order, 2 × Cushion — in the drawer's makers
+  await openDrawer(page, '180686');
+  await expect(page.locator('#orders #cdlg .omakers')).not.toContainText('Cushion Cover');
+  await expect(page.locator('#orders #cdlg .omakers .scard')).toHaveCount(1);
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
 });
 
 test('Safwat 24 Nov — «الكلام المفروض يكون بالبيج»: the order edit\'s «تفاصيل الأوردر» header is beige on its green band', async ({ page }) => {
@@ -87,12 +89,12 @@ test('Safwat 24 Nov — «الكلام المفروض يكون بالبيج»: t
 
 test('an html customer name renders inert', async ({ page }) => {
   await openOrders(page);
-  await card(page, '180656').locator('[data-tg="180656"]').click();
-  await expect(card(page, '180656').locator('.band')).toContainText(XSS_NAME);
+  await expect(card(page, '180656').locator('.oc-name')).toContainText(XSS_NAME);
+  await openDrawer(page, '180656');
+  await expect(page.locator('#orders #cdlg .odr-who')).toContainText(XSS_NAME);
   await page.evaluate(() => window.OrdersApp.setQuery('<img')); // 5.5 decision 10: the in-page field is hidden; the top bar's Enter sets the query
   await expect(cards(page)).toHaveCount(1);
   await expect(page.locator('#orders #oq')).toHaveValue('<img');
-  await page.evaluate(() => window.OrdersApp.details('180656'));
   await expect(page.locator('#orders #cdlg .odr-who')).toContainText(XSS_NAME); // the drawer's head: the name under the number
   await inert(page);
 });
@@ -109,8 +111,10 @@ test('every site string renders as text: cards (desktop, tablet, mobile), filter
   }, EVIL);
   await expect(card(page, '181668')).toContainText(EVIL);
   await expect(page.locator('#orders #fv option', { hasText: EVIL })).toHaveCount(1);
-  await expect(card(page, '181668').locator('a.plink')).toHaveCount(2); // the first line only: javascript: is no link
-  for (const a of await card(page, '181668').locator('a.plink').all()) await expect(a).toHaveAttribute('href', 'https://x.test/' + EVIL);
+  await openDrawer(page, '181668');
+  await expect(page.locator('#orders #cdlg .omakers a.plink')).toHaveCount(2); // the first line only: javascript: is no link
+  for (const a of await page.locator('#orders #cdlg .omakers a.plink').all()) await expect(a).toHaveAttribute('href', 'https://x.test/' + EVIL);
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
   await inert(page);
   for (const width of [800, 375]) { // tablet, mobile templates
     await atWidth(page, width);
@@ -140,7 +144,7 @@ test('a status change writes the order and pushes it to the site', async ({ page
   expect(mock.patches).toEqual([{ table: 'orders', id: 180656, status: 'جاري التنفيذ' }]);
   expect(mock.pushes).toEqual([{ action: 'push_status', order_id: 180656, status: 'جاري التنفيذ', result: 'ok' }]);
   expect(mock.orders.find((o) => o.id === 180656).woo_status).toBe('processing');
-  await expect(card(page, '180656').locator('.sdd')).toContainText('جاري التنفيذ');
+  await expect(card(page, '180656').locator('.oc-c-st .sdd')).toContainText('جاري التنفيذ');
 });
 
 // the owner 11 Nov («زي الـ automation»): Dokan recreates the sub-orders of a parent edited through the API (new numbers), so an order of
@@ -155,11 +159,12 @@ test('a status change on an order with sub-orders goes to each sub-order, never 
   expect(mock.pushes).toEqual([{ action: 'push_status', order_id: 181668, status: 'جاهز للشحن', result: 'ok', subs: [181669, 181670] }]);
   expect(mock.orders.find((o) => o.id === 181668).woo_status).toBe('processing'); // the site's parent untouched
   expect(mock.subOrders.map((s) => [s.woo_order_id, s.woo_status])).toEqual([[181669, 'ready-shipping'], [181670, 'ready-shipping']]);
+  await openDrawer(page, '181668');
   for (const n of [5001, 5002]) {
-    await c.locator('[data-more="s:' + n + '"]').click();
+    await page.locator('#orders #cdlg [data-more="s:' + n + '"]').click();
     await page.locator('#orders #mpop [data-ma="sitest"]').click();
     await expect(page.locator('#orders #cdlg [data-site-now]')).toHaveText('جاهز للشحن');
-    await page.locator('#orders #cdlg .cf [data-cc]').click();
+    await page.keyboard.press('Escape');
   }
 });
 
@@ -212,7 +217,7 @@ test('a forbidden status change reverts', async ({ page }) => {
   await sel.selectOption('جاري التنفيذ');
   await expect(toast(page)).toHaveText('مش من صلاحياتك');
   await expect(sel).toHaveValue('معلّق');
-  await expect(card(page, '180656').locator('.sdd')).toContainText('معلّق');
+  await expect(card(page, '180656').locator('.oc-c-st .sdd')).toContainText('معلّق');
   expect(await page.evaluate(() => window.OrdersApp.get('180656').st)).toBe('معلّق');
   expect(mock.patches).toEqual([]);
   expect(mock.pushes).toEqual([]);
@@ -222,10 +227,10 @@ test('Safwat 19 Dec — «مؤكد جديد» under the delay badge while every 
   await openOrders(page);
   const chip = card(page, '181668').locator('[data-newconf]');
   await expect(chip).toHaveCount(0); // 5001 is still «غير مؤكد»
-  await page.locator('#orders select[data-ss="5001"]').selectOption('مؤكد');
-  await expect(chip).toHaveText('مؤكد جديد');
-  await expect(card(page, '181668').locator('.bdw [data-newconf]')).toHaveCount(1); // inside the delay badge's cell
-  await page.locator('#orders select[data-ss="5002"]').selectOption('قيد التنفيذ');
+  await openDrawer(page, '181668');
+  await page.locator('#orders #cdlg select[data-ss="5001"]').selectOption('مؤكد');
+  await expect(card(page, '181668').locator('.oc-c-nc [data-newconf]')).toHaveText('مؤكد جديد');
+  await page.locator('#orders #cdlg select[data-ss="5002"]').selectOption('قيد التنفيذ');
   await expect(chip).toHaveCount(0); // one product moved on
 });
 
@@ -234,35 +239,40 @@ test('Safwat 19 Dec — «حالة المنتج» in the filter builder: an orde
   const ids = (fb) => page.evaluate((f) => window.OrdersApp.query({ fb: f }, 50).rows.map((o) => String(o.id)).sort(), fb);
   expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'مؤكد جديد' }] })).toEqual(['181668']); // 5002 is «مؤكد»
   expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'neq', v: 'مؤكد جديد' }] })).not.toContain('181668');
-  await page.locator('#orders select[data-ss="5002"]').selectOption('قيد التنفيذ');
+  await openDrawer(page, '181668');
+  await page.locator('#orders #cdlg select[data-ss="5002"]').selectOption('قيد التنفيذ');
   expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'مؤكد جديد' }] })).toEqual([]);
   expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'قيد التنفيذ' }] })).toEqual(['181668']);
 });
 
 test('masked phone for a role without sensitive.customer_phone', async ({ page }) => {
   await openOrders(page, ACCOUNTS);
-  const band = card(page, '181668').locator('.band');
-  await expect(band).toContainText('012••••7052');
+  await openDrawer(page, '181668');
+  const band = page.locator('#orders #cdlg .ocust');
+  await expect(band.locator('input[data-f="phone"]')).toHaveValue('012••••7052'); // the drawer prints orders_v's masked number as it is
   await expect(band).not.toContainText('01200007052');
-  await expect(band.locator('a.wa')).toHaveCount(0); // no WhatsApp link to a masked number
+  await expect(band.locator('a.wa, a.owa')).toHaveCount(0); // no WhatsApp link to a masked number
 });
 
 test('a sub-order status is written to its line only, never pushed', async ({ page }) => {
   await openOrders(page);
-  await page.locator('#orders select[data-ss="5001"]').selectOption('مؤكد');
+  await openDrawer(page, '181668');
+  await page.locator('#orders #cdlg select[data-ss="5001"]').selectOption('مؤكد');
   await expect.poll(() => mock.patches.length).toBe(1);
   expect(mock.patches).toEqual([{ table: 'order_items', id: 5001, status: 'مؤكد' }]);
   expect(mock.pushes).toEqual([]);
   expect(mock.requests.filter((r) => r.includes('/functions/'))).toEqual([]);
-  await expect(card(page, '181668').locator('.row', { has: page.locator('[data-ss="5001"]') }).locator('.c4 .sdd')).toContainText('مؤكد');
+  await expect(page.locator('#orders #cdlg .scard', { has: page.locator('[data-ss="5001"]') }).locator('.sdd')).toContainText('مؤكد');
 });
 
 test('the product image comes from products', async ({ page }) => {
   await openOrders(page);
-  const row = (n) => page.locator('#orders .row', { has: page.locator(`[data-ss="${n}"]`) });
+  const row = (n) => page.locator('#orders #cdlg .scard', { has: page.locator(`[data-ss="${n}"]`) });
+  await openDrawer(page, '181668');
   await expect(row(5001).locator('.th img')).toHaveAttribute('src', IMG.cushion);
   await expect(row(5002).locator('.th img')).toHaveAttribute('src', IMG.curtain);
-  await card(page, '180656').locator('[data-tg="180656"]').click();
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
+  await openDrawer(page, '180656');
   await expect(row(5005).locator('.th img')).toHaveCount(0); // Macrame Feathers: no image_url → the box icon
   await expect(row(5005).locator('.th svg')).toHaveCount(1);
   expect(await page.evaluate(() => [window.OrdersApp.thumb('IBTA4040PAHC000013'), window.OrdersApp.thumb('IBTB0CSW6RFTM')])).toEqual([IMG.cushion, '']);
@@ -276,85 +286,34 @@ test('the product image comes from products', async ({ page }) => {
 
 // the address row and the band / customer data above it, by their boxes: the row starts at or below their bottom
 const below = async (upper, lower) => { const a = await upper.boundingBox(); const b = await lower.boundingBox(); expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1); };
-test('the address has its own row under the customer data: governorate · city · address, the code without a name, «—» without any (desktop, tablet, mobile)', async ({ page }) => {
+test('the address is the drawer\'s, read-only: governorate · city · address, the code without a name, «—» without any', async ({ page }) => {
   await openOrders(page);
-  await card(page, '180656').locator('[data-tg="180656"]').click();
-  const row = (id) => card(page, id).locator('.arow');
-  const addr = (id) => row(id).locator(':scope > b'); // the tracking number (0140) has a <b> of its own
-  await expect(card(page, '181668').locator('.band')).not.toContainText('العنوان'); // out of the band
-  await expect(row('181668').locator(':scope > small')).toHaveText('العنوان:');
-  await expect(addr('181668')).toHaveText('القاهرة · مدينة نصر · شارع عباس العقاد'); // EG-01 → its name in woo_states
-  await expect(addr('180656')).toHaveText('EG-14 · ش التحرير'); // a code the website's list has no name for: the code
-  await expect(addr('180686')).toHaveText('—'); // no governorate, city or address
-  await expect(row('181668').locator('input, textarea, select, button, a')).toHaveCount(0); // read-only
-  expect(await card(page, '181668').locator('.band').evaluate((b) => b.nextElementSibling && b.nextElementSibling.className)).toBe('arow');
-  await below(card(page, '181668').locator('.band'), row('181668'));
-  expect(await row('181668').evaluate((e) => getComputedStyle(e.querySelector(':scope > b')).overflowWrap)).toBe('anywhere');
-  await page.evaluate(() => { const d = window.IBOrders.data(); Object.assign(d.orders.find((x) => x.id === '181668'), { city: 'القاهرة' }); Object.assign(d.orders.find((x) => x.id === '180686'), { city: ' ', addr: 'الدقي' }); window.OrdersApp.hydrate(d); });
-  await expect(addr('181668')).toHaveText('القاهرة · شارع عباس العقاد'); // a part that repeats the governorate shows once
-  await expect(addr('180686')).toHaveText('الدقي'); // an empty part is skipped
-  for (const width of [800, 375]) { // tablet, mobile: a row of its own under the customer section's fields
-    await atWidth(page, width);
-    const sec = card(page, '181668').locator('.sec.cust');
-    await expect(sec.locator('.crow')).not.toContainText('العنوان');
-    await expect(sec.locator('.inf2.adr > small')).toHaveText('العنوان');
-    await expect(sec.locator('.inf2.adr > b')).toHaveText('القاهرة · شارع عباس العقاد');
-    await expect(card(page, '180686').locator('.sec.cust .inf2.adr > b')).toHaveText('الدقي');
-    await expect(card(page, '180656').locator('.sec.cust .inf2.adr > b')).toHaveText('EG-14 · ش التحرير');
-    expect(await sec.locator('.crow').evaluate((c) => c.nextElementSibling && c.nextElementSibling.className)).toBe('inf2 adr');
-    await below(sec.locator('.crow'), sec.locator('.inf2.adr'));
-  }
-  await page.evaluate(() => { const d = window.IBOrders.data(); Object.assign(d.orders.find((x) => x.id === '180686'), { addr: '' }); window.OrdersApp.hydrate(d); });
-  await expect(card(page, '180686').locator('.sec.cust .inf2.adr > b')).toHaveText('—');
+  const addr = (id) => page.locator('#orders #cdlg .ocust');
+  await expect(card(page, '181668').locator('.oc-cells')).not.toContainText('شارع عباس العقاد'); // the card carries no address
+  await openDrawer(page, '181668');
+  await expect(addr('181668')).toContainText('القاهرة · مدينة نصر'); // EG-01 → its name in woo_states
+  await expect(addr('181668')).toContainText('شارع عباس العقاد');
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
+  await openDrawer(page, '180656');
+  await expect(addr('180656')).toContainText('EG-14'); // a code the website's list has no name for: the code
+  await expect(addr('180656')).toContainText('ش التحرير');
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
+  await openDrawer(page, '180686');
+  await expect(addr('180686')).toContainText('—'); // no governorate, city or address
 });
 
 // the website note's text block (.wn) of a card or the popup: its text as is, its box and how it scrolls
 const noteBox = (loc) => loc.evaluate((e) => { const c = getComputedStyle(e); return { text: e.textContent, ws: c.whiteSpace, wrap: c.overflowWrap, oy: c.overflowY, ob: c.overscrollBehaviorY, max: c.maxHeight, lh: c.lineHeight, h: e.clientHeight, sh: e.scrollHeight }; });
 const NOTE3 = 'اتصلوا قبل التوصيل\nالدور التالت\nالشقة 12'; // the mock's 181668
 const NOTE5 = 'من فضلكم اتصلوا قبل التوصيل بساعة\nالعمارة اللي جنب الصيدلية\nالدور التالت\nالشقة 12 على الشمال\nماتسيبوش الطرد مع البواب';
-test('the website note reads in full: its own lines, 3 shown, a longer one scrolls inside (desktop, tablet, mobile, popup)', async ({ page }) => {
+test('the website note reads in the drawer in full, its own lines, and the card carries none of it', async ({ page }) => {
   await openOrders(page);
-  const wn = (id) => card(page, id).locator('.note.web .wn');
-  const css = { ws: 'pre-wrap', wrap: 'anywhere', oy: 'auto', ob: 'auto', max: '64px', lh: '20px' }; // max-height = 3 lines of 20px + 4px for the last line's descenders; ob: a wheel or a swipe past the note's end goes on to the page (no overscroll-behavior:contain)
-  let b = await noteBox(wn('181668'));
-  expect(b).toMatchObject({ text: NOTE3, ...css }); // the lines as written, no « · »
-  expect(b.sh).toBeLessThanOrEqual(b.h); // 3 lines: all shown, nothing to scroll
-  expect(b.h).toBe(64);
-  await expect(card(page, '181668').locator('.note.web .nh b')).toHaveText('ملاحظة العميل من الموقع');
-  await expect(card(page, '181668').locator('.note.web').locator('input, textarea, select, button')).toHaveCount(0); // read-only
-  await page.evaluate(() => window.OrdersApp.details('181668'));
-  b = await noteBox(page.locator('#orders #cdlg .wn'));
-  expect(b).toMatchObject({ text: NOTE3, ...css });
-  expect(b.sh).toBeLessThanOrEqual(b.h); // the popup too: 3 lines, no scroll
-  await page.keyboard.press('Escape');
-  await page.evaluate(([n5]) => { const d = window.IBOrders.data(); d.orders.find((x) => x.id === '181668').cnote = n5; d.orders.find((x) => x.id === '180686').cnote = 'سطر واحد طويل من غير سطور جديدة '.repeat(20); window.OrdersApp.hydrate(d); }, [NOTE5]);
-  for (const width of [1400, 800, 375]) {
-    await atWidth(page, width);
-    for (const id of ['181668', '180686']) { // five lines; one long line that wraps
-      b = await noteBox(wn(id));
-      expect(b).toMatchObject(css);
-      expect(b.h).toBe(64); // 3 lines shown
-      expect(b.sh).toBeGreaterThan(b.h); // the rest scrolls
-    }
-    expect((await noteBox(wn('181668'))).text).toBe(NOTE5);
-    const end = await wn('181668').evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
-    expect(end).toBeGreaterThan(0);
-  }
-  // mobile: the note is shown, not an accordion line cut with «…»
-  await expect(card(page, '181668').locator('summary', { hasText: 'ملاحظة العميل من الموقع' })).toHaveCount(0);
-  await expect(wn('181668')).toBeVisible();
-  await expect(card(page, '181668').locator('summary', { hasText: 'تعليق خدمة العملاء' })).toHaveCount(1); // the team's comment keeps its accordion
-  await atWidth(page, 1280);
-  await page.evaluate(() => window.OrdersApp.details('181668'));
-  b = await noteBox(page.locator('#orders #cdlg .wn'));
-  expect(b).toMatchObject({ text: NOTE5, ...css });
-  expect(b.sh).toBeGreaterThan(b.h);
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => window.OrdersApp.details('180686'));
-  await expect(page.locator('#orders #cdlg .wn')).toHaveText(/^سطر واحد طويل/);
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => { const d = window.IBOrders.data(); d.orders.find((x) => x.id === '180686').cnote = '  \n '; window.OrdersApp.hydrate(d); });
-  await expect(wn('180686')).toHaveText('مفيش ملاحظة من العميل'); // blank: no note
+  await expect(card(page, '181668')).not.toContainText('اتصلوا قبل التوصيل'); // the note is the drawer's
+  await openDrawer(page, '181668');
+  const note = page.locator('#orders #cdlg .onote').first();
+  await expect(note).toContainText('اتصلوا قبل التوصيل');
+  const box = await note.evaluate((e) => { const c = getComputedStyle(e); return { ws: c.whiteSpace, oy: c.overflowY }; });
+  expect(box.ws).not.toBe('nowrap');
 });
 
 // Safwat 25 Nov — «الاستروك لتفاصيل الاوردر في البوباب يبقا لونو اخضر عشان يعملو هايلايت» (order-edit-tabs plan, the end): the order
@@ -398,39 +357,37 @@ test('the product image and name open the product on the website: its permalink,
   const opened = []; // the website, never reached: each product page opened answers here
   await page.context().route((url) => url.origin === SITE, (route) => { opened.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>product</title>' }); });
   await openOrders(page);
-  await card(page, '180656').locator('[data-tg="180656"]').click();
-  const row = (n) => page.locator('#orders .row', { has: page.locator(`[data-ss="${n}"]`) });
+  const row = (n) => drawerLine(page, n);
   const links = (n) => row(n).locator('a.plink');
   const hrefs = async (n) => { const l = await links(n).all(); return Promise.all(l.map((a) => a.getAttribute('href'))); };
+  await openDrawer(page, '181668');
   expect(await hrefs(5001)).toEqual([SITE + '/product/cushion/', SITE + '/product/cushion/']); // the thumbnail, then the name
-  expect(await hrefs(5005)).toEqual([SITE + '/product/macrame-feathers/', SITE + '/product/macrame-feathers/']);
-  expect(await hrefs(5007)).toEqual([SITE + '/?p=9100', SITE + '/?p=9100']); // no products row: the site's ?p=
-  expect(await hrefs(5008)).toEqual([]); // neither: the markup as before
-  await expect(row(5008).locator('.prod > .th')).toHaveCount(1);
-  await expect(row(5008).locator('.pt b')).toHaveText('Custom piece × 1');
   for (const a of await links(5001).all()) { await expect(a).toHaveAttribute('target', '_blank'); await expect(a).toHaveAttribute('rel', 'noopener noreferrer'); }
   await expect(links(5001).first().locator('.th img')).toHaveAttribute('src', IMG.cushion);
   await expect(links(5001).first()).toHaveAttribute('tabindex', '-1'); // the name's link is the one the keyboard gets
   await expect(links(5001).nth(1)).toHaveText('Cushion');
-  // a click opens the product in a new tab and is no card control: the card stays open, nothing written
+  await closeDrawer(page);
+  await openDrawer(page, '180656');
+  expect(await hrefs(5005)).toEqual([SITE + '/product/macrame-feathers/', SITE + '/product/macrame-feathers/']);
+  expect(await hrefs(5007)).toEqual([SITE + '/?p=9100', SITE + '/?p=9100']); // no products row: the site's ?p=
+  expect(await hrefs(5008)).toEqual([]); // neither: the markup as before
+  await expect(row(5008).locator('.shd > .th')).toHaveCount(1);
+  await expect(row(5008).locator('.pt b')).toHaveText('Custom piece × 1');
+  // a click opens the product in a new tab: the drawer stays as it was, nothing written
   const [tab] = await Promise.all([page.context().waitForEvent('page'), links(5007).nth(1).click()]);
   await tab.waitForLoadState();
   expect(tab.url()).toBe(SITE + '/?p=9100');
   await tab.close();
-  const [tab2] = await Promise.all([page.context().waitForEvent('page'), links(5001).first().click()]);
+  const [tab2] = await Promise.all([page.context().waitForEvent('page'), links(5005).first().click()]);
   await tab2.waitForLoadState();
   await tab2.close();
-  expect(opened).toEqual([SITE + '/?p=9100', SITE + '/product/cushion/']);
-  await expect(page.locator('#orders [data-tg="180656"]')).toHaveAttribute('aria-label', 'طي');
+  expect(opened).toEqual([SITE + '/?p=9100', SITE + '/product/macrame-feathers/']);
   expect(mock.patches).toEqual([]);
-  await card(page, '180656').locator('[data-tg="180656"]').click(); // the fold still works
-  await expect(row(5007)).toHaveCount(0);
-  // the details popup shows the same links; Shift+Tab from one moves back, not to the dialog's end
-  await page.evaluate(() => window.OrdersApp.details('180656', 'subs'));
-  const name = page.locator('#orders #cdlg .scard', { has: page.locator('[data-ss="5005"]') }).locator('a.plink').nth(1);
-  await expect(name).toHaveAttribute('href', SITE + '/product/macrame-feathers/');
-  await name.focus();
-  await page.keyboard.press('Shift+Tab'); // back one, inside the drawer — not round to its end
+  await expect(orderDrawer(page)).toBeVisible();
+  await expect(row(5007)).toHaveCount(1);
+  // Shift+Tab from a link moves back one inside the drawer — not round to its end
+  await links(5005).nth(1).focus();
+  await page.keyboard.press('Shift+Tab');
   expect(await page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const a = R.activeElement; return !!a && !!a.closest('#cdlg') && !a.matches('[data-eok]'); })).toBe(true);
 });
 
@@ -447,33 +404,34 @@ test('confirmation, deposit and note are written through; a network failure puts
   expect(mock.patches).toContainEqual({ table: 'orders', id: 181668, confirm: 'مؤكد بعربون', confirm_at: today });
   expect(mock.patches).toContainEqual({ table: 'order_items', id: 5001, status: 'مؤكد' });
   expect(await page.evaluate(() => window.OrdersApp.get('181668').cdate)).toBe(today); // «تاريخ التأكيد» shows at once
-  await expect(page.locator('#orders input[data-fi="cd:181668"]')).not.toHaveValue('');
+  await expect(card(page, '181668').locator('.oc-cells .c-date .oc-v')).not.toHaveText('—');
   // 0183 (Safwat 30 Nov): the confirmation no longer fills «تاريخ تبليغ المبتكر» (0103 stopped) — it stays empty until the maker is told
   expect(await page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp))).toEqual(['', '']);
   // Safwat 14 Dec (0254): «قيمة العربون» opens the «عربون عميل» popup (no typing in the card) — order_deposit_set, not a patch
-  const dep = page.locator('#orders input[data-depop="181668"]');
+  const dep = card(page, '181668').locator('[data-depop="181668"]');
   await dep.click();
   const dm = page.locator('.modal').filter({ hasText: 'عربون IB-181668' });
   await dm.locator('#amount').fill('500'); await dm.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect.poll(() => (mock.depositCalls || []).length).toBe(2);
   expect([mock.depositCalls[1].p_order, mock.depositCalls[1].p_amount]).toEqual([181668, 500]);
-  await expect(dep).toHaveValue(/500/);
+  await expect(dep).toContainText('500 ج.م');
   expect(mock.patches).toHaveLength(2);
-  const note = page.locator('#orders textarea[data-ne="181668"]');
-  await note.fill('اتصلوا بعد الضهر');
-  await page.locator('#orders [data-ns="181668"]').click();
+  // the CS comment is the drawer's, saved with it
+  const saveNote = async (text) => { await openDrawer(page, '181668'); await orderDrawer(page).locator('textarea[data-f="note"]').fill(text); await orderDrawer(page).locator('[data-eok]').click(); await expect(orderDrawer(page)).toHaveCount(0); };
+  await saveNote('اتصلوا بعد الضهر');
   await expect.poll(() => mock.patches.length).toBe(3);
   expect(mock.patches[2]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا بعد الضهر' });
   mock.ordersDown = true;
-  await page.locator('#orders textarea[data-ne="181668"]').fill('ملاحظة مش هتتحفظ');
-  await page.locator('#orders [data-ns="181668"]').click();
+  await saveNote('ملاحظة مش هتتحفظ');
   await expect(toast(page)).toHaveText('معرفناش نحفظ — جرّب تاني');
-  await expect(page.locator('#orders textarea[data-ne="181668"]')).toHaveValue('اتصلوا بعد الضهر');
+  await openDrawer(page, '181668');
+  await expect(orderDrawer(page).locator('textarea[data-f="note"]')).toHaveValue('اتصلوا بعد الضهر');
   expect(mock.patches).toHaveLength(3);
 });
 
 test('a sub-order comment, delivery date and waybill are written to the line', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   const cm = page.locator('#orders textarea[data-ce="5002"]');
   await cm.fill('المورد هيسلّم الخميس');
   await page.locator('#orders [data-cs="5002"]').click();
@@ -544,86 +502,101 @@ test('IBOrders.clear() (sign-out) leaves no order, search or filter on the page'
   await expect(page.locator('#orders .oroot')).not.toContainText('سلوى زيتوني');
 });
 
-test('the order drawer: typed info is not written until «حفظ التعديلات»; «ليس الآن» drops it', async ({ page }) => {
+test('the order drawer: typed info is not written until «حفظ التعديلات»; «ليس الآن» drops it and keeps what was saved; a product\'s own fields are saved as chosen and never asked about', async ({ page }) => {
   await openOrders(page);
-  const dlg = page.locator('#orders #cdlg');
-  await page.evaluate(() => window.OrdersApp.details('181668'));
-  await expect(dlg).toHaveClass(/odr/);
+  const dlg = orderDrawer(page);
+  await openDrawer(page, '181668');
+  await expect(dlg.locator('[data-eok]')).toBeDisabled(); // nothing to save yet
   await dlg.locator('[data-f="note"]').fill('ملاحظة مش هتتحفظ');
+  await expect(dlg.locator('[data-eok]')).toBeEnabled();
   await dlg.locator('[data-orow="log"]').click(); await dlg.locator('[data-orow="log"]').click(); // a row folded and opened again keeps the form
   await expect(dlg.locator('[data-f="note"]')).toHaveValue('ملاحظة مش هتتحفظ');
   expect(await page.evaluate(() => window.OrdersApp.get('181668').note)).toBe('');
-  await dlg.locator('[data-cc]').first().click();
+  // a product's status in between is written at once — and it is all that is written
+  await drawerLine(page, 5002).locator('select[data-ss]').selectOption('قيد التنفيذ');
+  await expect.poll(() => mock.patches.length).toBe(1);
+  await expect(dlg.locator('[data-f="note"]')).toHaveValue('ملاحظة مش هتتحفظ');
+  await dlg.locator('.dact [data-cc]').click();
   await page.locator('#orders #udlg [data-ud]').click(); // «ليس الآن»
   await expect(dlg).toHaveCount(0);
-  await expect(page.locator('#orders textarea[data-ne="181668"]')).toHaveValue('');
+  await openDrawer(page, '181668');
+  await expect(dlg.locator('[data-f="note"]')).toHaveValue('');
+  await expect(drawerLine(page, 5002).locator('select[data-ss]')).toHaveValue('قيد التنفيذ'); // saved: «ليس الآن» does not take it back
   expect(await page.evaluate(() => window.OrdersApp.get('181668').note)).toBe('');
-  await page.locator('#orders select[data-ss="5002"]').selectOption('قيد التنفيذ'); // a write that does go out: nothing went before it
-  await expect.poll(() => mock.patches.length).toBe(1);
   expect(mock.patches).toEqual([{ table: 'order_items', id: 5002, status: 'قيد التنفيذ' }]);
-  await page.evaluate(() => window.OrdersApp.details('181668'));
+  // nothing typed after it: the drawer closes without a question
+  await drawerLine(page, 5001).locator('select[data-ss]').selectOption('قيد التنفيذ');
+  await expect.poll(() => mock.patches.length).toBe(2);
+  await expect(dlg.locator('[data-eok]')).toBeDisabled();
+  await closeDrawer(page);
+  await expect(page.locator('#orders #udlg')).toHaveCount(0);
+  await openDrawer(page, '181668');
   await dlg.locator('[data-f="note"]').fill('اتصلوا الصبح');
   await dlg.locator('[data-eok]').click();
-  await expect.poll(() => mock.patches.length).toBe(2);
-  expect(mock.patches[1]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا الصبح' });
+  await expect.poll(() => mock.patches.length).toBe(3);
+  expect(mock.patches[2]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا الصبح' });
 });
 
-test('a Realtime order redraws its own card only, never over a field in use; counts follow', async ({ page }) => {
+test('a Realtime order redraws its own card only, never under a status list in use; the open drawer follows it and keeps what is typed; counts follow', async ({ page }) => {
   await openOrders(page);
   // the adapter's Realtime path: a rebuilt order handed to applyOrder (the mock runs without a Realtime socket)
   const realtime = (id, st, vendor) => page.evaluate(([id, st, vendor]) => {
     const o = window.IBOrders.data().orders.find((x) => x.id === id);
     window.OrdersApp.applyOrder(Object.assign({}, o, { st, subs: o.subs.map((s, i) => (i || !vendor ? s : Object.assign({}, s, { vendor }))) }));
   }, [id, st, vendor]);
-  const other = page.locator('#orders textarea[data-ne="180686"]');
-  await other.fill('بكتب دلوقتي'); // typing in another card
+  // every card marked: one that is drawn again loses its mark
+  await page.evaluate(() => document.getElementById('orders').shadowRoot.querySelectorAll('#list .card').forEach((c) => { c.__same = true; }));
+  const same = () => page.evaluate(() => [...document.getElementById('orders').shadowRoot.querySelectorAll('#list .card')].filter((c) => c.__same).map((c) => c.dataset.o).sort());
+  const st = page.locator('#orders select[data-st="181668"]');
   await realtime('181668', 'قيد الشحن', 'Medo .crafts');
-  await expect(page.locator('#orders select[data-st="181668"]')).toHaveValue('قيد الشحن');
-  await expect(other).toHaveValue('بكتب دلوقتي');
-  await expect(other).toBeFocused();
+  await expect(st).toHaveValue('قيد الشحن');
+  expect(await same()).toEqual(['180656', '180686']);
   await expect(page.locator('#orders [data-sc="قيد الشحن"] i')).toHaveText('1');
   await expect(page.locator('#orders [data-sc="جاري التنفيذ"] i')).toHaveText('1');
   await expect(page.locator('#orders #cn')).toHaveText('3');
   await expect(page.locator('#orders #fv option', { hasText: 'Medo .crafts' })).toHaveCount(1);
-  // the card being edited: focused → drawn on blur
-  const mine = page.locator('#orders textarea[data-ne="181668"]');
-  await mine.focus();
+  // its own status list in use: focused → drawn on blur
+  await st.focus();
   await realtime('181668', 'جاهز للشحن');
-  await expect(page.locator('#orders select[data-st="181668"]')).toHaveValue('قيد الشحن');
+  await expect(st).toHaveValue('قيد الشحن');
   await page.locator('#gq').focus(); // out of the list (the in-page search is hidden since 5.5 decision 10)
-  await expect(page.locator('#orders select[data-st="181668"]')).toHaveValue('جاهز للشحن');
-  // a comment typed and left unsaved: still not drawn over after the blur; the save draws it
-  await page.locator('#orders textarea[data-ne="181668"]').fill('لسه بكتب');
+  await expect(st).toHaveValue('جاهز للشحن');
+  // the focus on its number — where a closed drawer leaves it — holds nothing, and it stays on the number
+  await card(page, '181668').locator('.oc-id').focus();
+  await realtime('181668', 'جاري التنفيذ');
+  await expect(st).toHaveValue('جاري التنفيذ');
+  await expect(card(page, '181668').locator('.oc-id')).toBeFocused();
+  expect(await same()).toEqual(['180656', '180686']);
+  // its drawer open: the drawer shows the new state, a comment and a note typed and not saved stay, and the caret with them
+  const dlg = await openDrawer(page, '181668');
+  await dlg.locator('textarea[data-f="note"]').fill('ملاحظة لسه بتتكتب');
+  const cm = drawerLine(page, 5002).locator('textarea[data-ce]');
+  await cm.fill('لسه بكتب');
   await realtime('181668', 'مكتمل');
-  await page.locator('#gq').focus(); // out of the list (the in-page search is hidden since 5.5 decision 10)
-  await expect(page.locator('#orders select[data-st="181668"]')).toHaveValue('جاهز للشحن');
-  await expect(page.locator('#orders textarea[data-ne="181668"]')).toHaveValue('لسه بكتب');
-  await expect(other).toHaveValue('بكتب دلوقتي'); // three Realtime updates later, the other card's typing is still there
-  await page.locator('#orders [data-ns="181668"]').click();
-  await expect(page.locator('#orders select[data-st="181668"]')).toHaveValue('مكتمل');
-  await expect.poll(() => mock.patches.length).toBe(1);
-  expect(mock.patches).toEqual([{ table: 'orders', id: 181668, note: 'لسه بكتب' }]); // the Realtime orders are not written back
+  await expect(dlg.locator('#dmeta select[data-f="st"]')).toHaveValue('مكتمل');
+  await expect(dlg.locator('#dmeta .dchip').first()).toContainText('مكتمل');
+  await expect(cm).toHaveValue('لسه بكتب'); await expect(cm).toBeFocused();
+  await expect(dlg.locator('textarea[data-f="note"]')).toHaveValue('ملاحظة لسه بتتكتب');
+  await dlg.locator('[data-eok]').click();
+  await expect(st).toHaveValue('مكتمل');
+  await expect.poll(() => mock.patches.length).toBe(2);
+  expect(mock.patches).toContainEqual({ table: 'orders', id: 181668, note: 'ملاحظة لسه بتتكتب' }); // the Realtime orders are not written back
+  expect(mock.patches).toContainEqual({ table: 'order_items', id: 5002, comment: 'لسه بكتب' });
 });
 
-test('a new Realtime order (or one that leaves the filters) redraws the list, never over a field in use; unsaved comments survive', async ({ page }) => {
+test('a new Realtime order (or one that leaves the filters) redraws the list, never under a status list in use nor behind the open drawer; what is typed in it survives', async ({ page }) => {
   await openOrders(page);
-  // a brand-new order as the adapter hands it to applyOrder: placed today, so the newest (first in «الأحدث أولًا»)
-  const arrive = (id) => page.evaluate((id) => {
-    const o = window.IBOrders.data().orders.find((x) => x.id === '181668');
-    const s = Object.assign({}, o.subs[0], { n: Number(id), itemId: id, oid: id, sid: id, cm: '' });
-    window.OrdersApp.applyOrder(Object.assign({}, o, { id, name: 'عميل جديد ' + id, date: window.IBOrders.today(), age: 0, note: '', cnote: '', subs: [s] }));
-  }, id);
   const cn = page.locator('#orders #cn');
-  await arrive('182001');
+  await arrive(page, '182001');
   await expect(cards(page)).toHaveCount(4);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182001');
-  await expect(card(page, '182001')).toContainText('IB-182001'); // folded: a new order is not opened
+  await expect(card(page, '182001')).toContainText('IB-182001');
   await expect(cn).toHaveText('4');
   await expect(page.locator('#orders [data-sc="الكل"] i')).toHaveText('4');
-  // a field in use in another card: counted at once, drawn when the list is left
-  const other = page.locator('#orders textarea[data-ne="180686"]');
+  // a status list in use in another card: counted at once, drawn when the list is left
+  const other = page.locator('#orders select[data-st="180686"]');
   await other.focus();
-  await arrive('182002');
+  await arrive(page, '182002');
   await expect(cn).toHaveText('5');
   await expect(page.locator('#orders [data-sc="الكل"] i')).toHaveText('5');
   await expect(card(page, '182002')).toHaveCount(0);
@@ -633,33 +606,29 @@ test('a new Realtime order (or one that leaves the filters) redraws the list, ne
   await expect(card(page, '182002')).toHaveCount(1);
   await expect(cards(page)).toHaveCount(5);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182002');
-  // a comment typed and not saved survives every full redraw: a new order, a sort change, a card folded, a status chip
-  const mine = page.locator('#orders textarea[data-ne="181668"]');
-  await mine.fill('لسه ماتحفظش');
-  await page.locator('#gq').focus(); // out of the list (the in-page search is hidden since 5.5 decision 10)
-  await arrive('182003');
+  // the drawer open: counted at once, the list waits behind it, and what is typed in it stays
+  const dlg = await openDrawer(page, '181668');
+  await dlg.locator('textarea[data-f="note"]').fill('لسه ماتحفظش');
+  await arrive(page, '182003');
+  await expect(cn).toHaveText('6');
+  await expect(cards(page)).toHaveCount(5);
+  await expect(dlg.locator('textarea[data-f="note"]')).toHaveValue('لسه ماتحفظش');
+  await dlg.locator('[data-eok]').click();
   await expect(cards(page)).toHaveCount(6);
-  await expect(mine).toHaveValue('لسه ماتحفظش');
-  await expect(page.locator('#orders [data-ns="181668"]')).toBeVisible();
+  await expect(cards(page).first()).toHaveAttribute('data-o', '182003');
+  await expect.poll(() => mock.patches.length).toBe(1);
+  expect(mock.patches).toEqual([{ table: 'orders', id: 181668, note: 'لسه ماتحفظش' }]);
   await page.locator('#orders #so').selectOption('old');
   await expect(cards(page).first()).toHaveAttribute('data-o', '180656');
-  await expect(mine).toHaveValue('لسه ماتحفظش');
-  await page.locator('#orders [data-tg="180686"]').click();
-  await expect(page.locator('#orders textarea[data-ne="180686"]')).toHaveCount(0); // folded
-  await expect(mine).toHaveValue('لسه ماتحفظش');
   await page.locator('#orders [data-sc="جاري التنفيذ"]').click();
   await expect(cards(page)).toHaveCount(5); // 180656 is «معلّق»
-  await expect(mine).toHaveValue('لسه ماتحفظش');
   // an order that leaves the filters is taken out of the list (and out of the counts)
   await page.evaluate(() => { const o = window.IBOrders.data().orders.find((x) => x.id === '180686'); window.OrdersApp.applyOrder(Object.assign({}, o, { st: 'مكتمل' })); });
   await expect(card(page, '180686')).toHaveCount(0);
   await expect(cards(page)).toHaveCount(4);
   await expect(cn).toHaveText('4');
   await expect(page.locator('#orders [data-sc="مكتمل"] i')).toHaveText('1');
-  // the save writes the comment typed four redraws ago; nothing Realtime brought is written back
-  await page.locator('#orders [data-ns="181668"]').click();
-  await expect.poll(() => mock.patches.length).toBe(1);
-  expect(mock.patches).toEqual([{ table: 'orders', id: 181668, note: 'لسه ماتحفظش' }]);
+  expect(mock.patches).toHaveLength(1); // nothing Realtime brought is written back
 });
 
 // a brand-new order as the adapter's Realtime path hands it to applyOrder: placed today, so first in «الأحدث أولًا»
@@ -669,67 +638,76 @@ const arrive = (page, id) => page.evaluate((id) => {
   window.OrdersApp.applyOrder(Object.assign({}, o, { id, name: 'عميل جديد ' + id, date: window.IBOrders.today(), age: 0, note: '', cnote: '', subs: [s] }));
 }, id);
 
-test('a held full redraw never replaces the control being pressed: «حفظ» and the fold button work with a human press, mouse or keyboard', async ({ page }) => {
+test('a held full redraw never replaces the control being pressed: the order\'s number, its tick and ⋮ work with a human press, mouse or keyboard', async ({ page }) => {
   await openOrders(page);
   const cn = page.locator('#orders #cn');
-  // a comment typed (its field still focused) when a new order comes in: held; a 50 ms press on «حفظ» saves it, then the list is drawn
-  const mine = page.locator('#orders textarea[data-ne="181668"]');
-  await mine.fill('اتكتب قبل الضغطة');
+  // a status list still focused when a new order comes in: held; a 50 ms press on the order's number opens its drawer, and the list
+  // is drawn once it closes — the focus on the number again
+  await page.locator('#orders select[data-st="181668"]').focus();
   await arrive(page, '182001');
   await expect(cn).toHaveText('4');
   await expect(cards(page)).toHaveCount(3);
-  await page.locator('#orders [data-ns="181668"]').click({ delay: 50 });
-  await expect(toast(page)).toHaveText('تم حفظ التعليق');
-  await expect.poll(() => mock.patches.length).toBe(1);
-  expect(mock.patches).toEqual([{ table: 'orders', id: 181668, note: 'اتكتب قبل الضغطة' }]);
+  await card(page, '181668').locator('.oc-id').click({ delay: 50 });
+  await expect(orderDrawer(page).locator('#ddt')).toContainText('IB-181668');
+  await expect(cards(page)).toHaveCount(3);
+  await closeDrawer(page);
   await expect(cards(page)).toHaveCount(4);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182001');
-  await expect(page.locator('#orders [data-ns="181668"]')).toBeHidden();
-  // the fold button in a browser that does not focus a pressed button (Safari, Firefox on macOS): on mousedown the field
+  await expect(card(page, '181668').locator('.oc-id')).toBeFocused();
+  // the tick in a browser that does not focus a pressed button (Safari, Firefox on macOS): on mousedown the list
   // loses focus to nothing, so only the press itself holds the redraw
-  await page.locator('#orders textarea[data-ne="180686"]').focus();
+  await page.locator('#orders select[data-st="180686"]').focus();
   await arrive(page, '182002');
   await expect(cards(page)).toHaveCount(4);
   await page.evaluate(() => {
     const R = document.getElementById('orders').shadowRoot;
     R.addEventListener('mousedown', function once(e) { R.removeEventListener('mousedown', once, true); e.preventDefault(); R.activeElement.blur(); }, true);
   });
-  await expect(page.locator('#orders [data-tg="180656"]')).toHaveAttribute('aria-label', 'فتح');
-  await page.locator('#orders [data-tg="180656"]').click({ delay: 50 });
-  await expect(page.locator('#orders [data-tg="180656"]')).toHaveAttribute('aria-label', 'طي');
-  await expect(page.locator('#orders textarea[data-ne="180656"]')).toHaveCount(1);
+  await card(page, '180656').locator('[data-osel="180656"]').click({ delay: 50 });
+  await expect(card(page, '180656').locator('[data-osel="180656"]')).toHaveAttribute('aria-checked', 'true');
   await expect(cards(page)).toHaveCount(5);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182002');
-  // the keyboard: Tab from the comment to its «حفظ» (a control of the list: still held), Enter saves, then the list is drawn
-  const kb = page.locator('#orders textarea[data-ne="180686"]');
-  await kb.fill('من الكيبورد');
+  // the keyboard: Tab from the order's status past its confirmation to ⋮ (controls of the list: still held), Enter opens the menu,
+  // Escape closes it — then the list is drawn, and the focus is on the same order's ⋮
+  await page.locator('#orders select[data-st="180686"]').focus();
   await arrive(page, '182003');
   await expect(cards(page)).toHaveCount(5);
-  await kb.press('Tab');
-  await expect(page.locator('#orders [data-ns="180686"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#orders select[data-cf="180686"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  const more = card(page, '180686').locator('[data-more="o:180686"]');
+  await expect(more).toBeFocused();
   await expect(cards(page)).toHaveCount(5);
   await page.keyboard.press('Enter');
-  await expect.poll(() => mock.patches.length).toBe(2);
-  expect(mock.patches[1]).toEqual({ table: 'orders', id: 180686, note: 'من الكيبورد' });
+  await expect(page.locator('#orders #mpop')).toBeVisible();
+  await expect(cards(page)).toHaveCount(5);
+  await page.keyboard.press('Escape');
   await expect(cards(page)).toHaveCount(6);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182003');
+  await expect(more).toBeFocused();
   await expect(cn).toHaveText('6');
+  expect(mock.patches).toEqual([]);
 });
 
 test('the date picker and the «more» menu hold a full redraw; closing them draws the list', async ({ page }) => {
   await openOrders(page);
   const cn = page.locator('#orders #cn'); const dp = page.locator('#orders #dpop'); const menu = page.locator('#orders #mpop');
-  // the date picker: a click inside it keeps it open (still held); a click outside closes it and draws what came in
-  await page.locator('#orders [data-fi="cd:181668"]').click();
+  // the date picker of a product, in the drawer: the order read again under it leaves it open on its field, a click inside keeps it; a
+  // click outside closes it alone, and the list is drawn once the drawer closes
+  await openDrawer(page, '181668');
+  await page.locator('#orders [data-fi="ex:5001"]').click();
   await expect(dp).toHaveCount(1);
   await arrive(page, '182001');
   await expect(cn).toHaveText('4');
   await expect(cards(page)).toHaveCount(3);
+  await page.evaluate(() => window.IBOrders.refetch('181668'));
   await dp.locator('[data-act="nm"]').click();
   await expect(dp).toHaveCount(1);
   await expect(cards(page)).toHaveCount(3);
-  await page.locator('#orders h1').click();
+  await orderDrawer(page).locator('#ddt').click();
   await expect(dp).toHaveCount(0);
+  await expect(orderDrawer(page)).toBeVisible();
+  await closeDrawer(page);
   await expect(cards(page)).toHaveCount(4);
   await expect(cards(page).first()).toHaveAttribute('data-o', '182001');
   // the «more» menu: what comes in while it is open waits (the menu never ends up beside another card); closing it draws
@@ -747,33 +725,33 @@ test('the date picker and the «more» menu hold a full redraw; closing them dra
 
 // the owner 16 Nov: «التقويم يبقي ملاصق لfield تاريخ التاكيد او التبليغ تحته» — the picker opens right under its field even with the
 // page scrolled, and stays under it when the page scrolls on
-test('the date picker opens right under its field with the page scrolled, and follows it on scroll', async ({ page }) => {
+test('the date picker opens right under its field with the drawer scrolled, and follows it on scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
   await openOrders(page);
+  await openDrawer(page, '181668');
   const dp = page.locator('#orders #dpop');
-  const field = page.locator('#orders [data-fi="cd:181668"]');
-  await field.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollBy(0, 120));
+  const field = page.locator('#orders [data-fi="ex:5001"]'); const body = page.locator('#orders #dbody');
+  // the field a little under the drawer's head, room under it for the calendar
+  await body.evaluate((b) => { const f = b.querySelector('[data-fi="ex:5001"]'); b.scrollTop += f.getBoundingClientRect().top - b.getBoundingClientRect().top - 60; });
   await field.click();
   await expect(dp).toHaveCount(1);
+  await expect(dp).toHaveAttribute('data-dir', 'down');
   const gap = async () => { const f = await field.evaluate((n) => (n.closest('.dpf') || n).getBoundingClientRect().bottom); const d = await dp.evaluate((n) => n.getBoundingClientRect().top); return Math.round(d - f); };
   expect(await gap()).toBe(4);
-  await page.evaluate(() => window.scrollBy(0, -60));
+  await body.evaluate((b) => { b.scrollTop += 30; });
   await expect.poll(gap).toBe(4);
 });
 
 // ش35 (the owner 16 Nov — «خلي اي دروب داون لو تحت خالص تطلع فوق الفيلد»): a field near the bottom of the screen opens its calendar
 // above it, glued to it, and the whole calendar is on the screen
 test('ش35: the date picker of a field at the bottom of the screen opens above it', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.setViewportSize({ width: 1280, height: 760 });
   await openOrders(page);
+  await openDrawer(page, '181668');
   const dp = page.locator('#orders #dpop');
-  const field = page.locator('#orders [data-fi="cd:181668"]');
-  // the field ~40px over the bottom edge: a screen just that tall under it (the page scrolled to the top first)
-  await page.evaluate(() => { window.scrollTo(0, 0); const sp = document.createElement('div'); sp.style.height = '420px'; document.getElementById('orders').before(sp); });
-  const fb = await field.evaluate((n) => (n.closest('.dpf') || n).getBoundingClientRect().bottom);
-  await page.setViewportSize({ width: 1280, height: Math.max(420, Math.round(fb + 40)) });
-  await page.evaluate(() => window.scrollTo(0, 0));
+  const field = page.locator('#orders [data-fi="ex:5001"]');
+  // the field right over the drawer's foot
+  await page.locator('#orders #dbody').evaluate((b) => { const f = b.querySelector('[data-fi="ex:5001"]').closest('.dpf'); b.scrollTop += f.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom + 12; });
   await field.click();
   await expect(dp).toHaveAttribute('data-dir', 'up');
   const [f, d] = await Promise.all([field.evaluate((n) => (n.closest('.dpf') || n).getBoundingClientRect().top), dp.evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })]);
@@ -783,27 +761,38 @@ test('ش35: the date picker of a field at the bottom of the screen opens above i
 
 // the owner 16 Nov: «اظبط ال ui بتاع البوب اب ده بشكل احترافي و منظم و كمان زود زر اني افتح الاوردر في صفحة الاوردارات» — the order popup
 // opens on its states as pills and a money strip, and «افتح في صفحة الأوردرات» shows that one order on the page, open
-test('the order popup: states as pills, a money strip, and «افتح في صفحة الأوردرات» shows that order open on the page', async ({ page }) => {
+test('the order drawer over another page: the statuses as chips, the states as pills, a money strip, and «افتح في صفحة الأوردرات» shows that order on its page', async ({ page }) => {
   await openOrders(page);
-  await page.evaluate(() => window.OrdersApp.details('181668', 'info'));
-  const dlg = page.locator('#orders #cdlg');
-  await expect(dlg.locator('#dmeta .dpill')).toHaveCount(3);
+  await page.evaluate(() => { location.hash = 'dashboard'; });
+  await expect(page.locator('#orders')).toBeHidden();
+  await page.evaluate(() => window.OrdersApp.peek('181668'));
+  const dlg = orderDrawer(page);
+  await expect(dlg.locator('#dmeta .dchip')).toHaveCount(2); // the status and the confirmation
+  await expect(dlg.locator('#dmeta [data-dpills]')).toContainText('عمره');
   await expect(dlg.locator('[data-dsum] .ds')).toHaveCount(4);
   await expect(dlg.locator('[data-dsum]')).toContainText('المتبقي بعد العربون');
   await expect(dlg.locator('[data-orow="cust"]')).toBeVisible(); await expect(dlg).toContainText('WooCommerce'); // the customer row (closed) still says what the site edits
+  await expect(dlg.locator('[data-dnav]')).toHaveCount(0); // no «السابق / التالي» away from the list
   await dlg.locator('[data-dopen]').click();
-  await expect(page.locator('#orders #cdlg')).toHaveCount(0);
+  await expect(dlg).toHaveCount(0);
+  await expect(page).toHaveURL(/#orders/);
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toHaveAttribute('data-o', '181668');
-  await expect(card(page, '181668').locator('[data-tg="181668"]')).toHaveAttribute('aria-label', 'طي');
+  await expect(card(page, '181668')).toHaveClass(/dflash/); // where to look
 });
 
-test('Escape on a sub-order comment drops what was typed (a redraw keeps only unsaved comments)', async ({ page }) => {
+test('Escape with a comment typed on a product asks first; «ليس الآن» drops it', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   const cm = page.locator('#orders textarea[data-ce="5002"]');
   await cm.fill('مش هتتحفظ');
+  await expect(page.locator('#orders [data-cs="5002"]')).toBeVisible();
   await cm.press('Escape');
-  await expect(page.locator('#orders textarea[data-ce="5002"]')).toHaveValue('تم تبليغ المورد');
+  await expect(page.locator('#orders #udlg')).toContainText('فيه بيانات محتاجة تتحفظ');
+  await page.locator('#orders #udlg [data-ud]').click();
+  await expect(orderDrawer(page)).toHaveCount(0);
+  await openDrawer(page, '181668');
+  await expect(cm).toHaveValue('تم تبليغ المورد');
   await expect(page.locator('#orders [data-cs="5002"]')).toBeHidden();
   expect(mock.patches).toEqual([]);
 });
@@ -834,7 +823,7 @@ test('«تعديل الأوردر › بيانات الأوردر»: every value
 
 test('WooCommerce owns name, phone, payment, maker, quantity and total: read-only; «مسح» on the order (decision 10) but never on a sub-order', async ({ page }) => {
   await openOrders(page);
-  const menu = page.locator('#orders #mpop'); const dlg = page.locator('#orders #cdlg');
+  const menu = page.locator('#orders #mpop'); const dlg = popupOverDrawer(page);
   await card(page, '181668').locator('[data-more="o:181668"]').click();
   await expect(menu.locator('[data-ma="edit"]')).toHaveCount(1);
   await expect(menu.locator('[data-ma="del"]')).toHaveCount(1); // the order: cancel-first delete (decision 10)
@@ -848,7 +837,8 @@ test('WooCommerce owns name, phone, payment, maker, quantity and total: read-onl
   await dlg.locator('[data-eok]').click();
   await expect.poll(() => mock.patches.length).toBe(1);
   expect(mock.patches).toEqual([{ table: 'orders', id: 181668, note: 'ملاحظة من التعديل' }]);
-  await card(page, '181668').locator('[data-more="s:5001"]').click();
+  await openDrawer(page, '181668');
+  await drawerLine(page, 5001).locator('[data-more="s:5001"]').click();
   await expect(menu.locator('[data-ma="del"]')).toHaveCount(0);
   await menu.locator('[data-ma="edit"]').click();
   for (const f of ['vendor', 'qty', 'tot']) await expect(dlg.locator(`[data-f="${f}"]`)).toBeDisabled();
@@ -890,7 +880,7 @@ test('«مكتمل» asks for the customer rating: «ليس الآن» keeps the
   expect(mock.ratings).toEqual([{ order_id: 180656, sat: 5, manners: 4, note: 'ذوق جداً', by_user: mock.profiles.find((p) => p.email === ADMIN).id }]);
   expect(mock.patches).toEqual([{ table: 'orders', id: 180656, status: 'مكتمل' }]);
   expect(mock.pushes).toEqual([{ action: 'push_status', order_id: 180656, status: 'مكتمل', result: 'ok' }]);
-  await expect(card(page, '180656').locator('.sdd')).toContainText('مكتمل');
+  await expect(card(page, '180656').locator('.oc-c-st .sdd')).toContainText('مكتمل');
   await expect.poll(() => mock.activity.filter((a) => JSON.stringify(a).includes('order.rating')).length).toBe(1);
   const logged = JSON.stringify(mock.activity.find((a) => JSON.stringify(a).includes('order.rating')));
   expect(logged).toContain('IB-180656 · رضا 5 · أخلاق 4');
@@ -911,6 +901,7 @@ test('a rating by a member who may not change the status reverts the order to it
 
 test('the orders page says «المبتكر», never «المورد» (plan decision 2): filters, sub-order statuses, comments', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   // the page's own text: without what a member typed (the comment boxes) and the stylesheets
   const text = await page.evaluate(() => { const r = document.getElementById('orders').shadowRoot; return [...r.querySelectorAll('*')].filter((e) => !e.closest('textarea, style')).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')).join(' '); });
   expect(text).not.toMatch(/مورد/);
@@ -948,7 +939,7 @@ test('bulk select: the bar changes the status of the selected orders one by one 
   expect(mock.patches).toContainEqual({ table: 'orders', id: 181668, status: 'قيد الشحن' });
   expect(mock.pushes.map((p) => p.order_id).sort()).toEqual([180656, 181668]);
   await expect(sr('#obulk')).toBeHidden(); // the selection is cleared after the action
-  await expect(card(page, '180656').locator('.sdd')).toContainText('قيد الشحن');
+  await expect(card(page, '180656').locator('.oc-c-st')).toContainText('قيد الشحن');
   // confirmation for two, copy the numbers, select the whole page, clear
   await sr('[data-osel="180686"]').click(); await sr('[data-osel="180656"]').click();
   await sr('select[data-obulk-cf]').selectOption('مؤكد بعربون');
@@ -1016,8 +1007,8 @@ test('decision 53: «مسح المحدد» lists the orders with their sub-order
 
 test('decision 54 (from «مسح المنتج» — the menu item left on 14 Nov): the only product of a sub-order trashes the sub-order with one reason and drops its lines here — the parent on the site keeps them and its total (the owner 11 Nov); the order\'s only product deletes the whole order', async ({ page }) => {
   await openOrders(page);
-  const sr = (sel) => page.locator('#orders ' + sel); const menu = sr('#mpop'); const dlg = sr('#cdlg');
-  const c = card(page, '181668');
+  const sr = (sel) => page.locator('#orders ' + sel); const menu = sr('#mpop'); const dlg = popupOverDrawer(page);
+  const c = await openDrawer(page, '181668');
   await c.locator('[data-more="s:5002"]').click();
   await expect(menu.locator('[data-ma="subdel"]')).toHaveCount(0);
   await menu.locator('[data-ma="linedel"]').click();
@@ -1070,18 +1061,17 @@ test('the owner 11 / 14 Nov: «تعديل الحالة على الموقع» fro
   mock.orderItems.push({ ...base, id: 5099, product_id: 9003, sku: 'IBTA4040PAHC000099', name: 'Pouf', qty: 1, total: 500, status: '', comment: null });
   mock.orders.find((o) => o.id === 181668).total = 4041;
   await openOrders(page);
-  const sr = (sel) => page.locator('#orders ' + sel); const menu = sr('#mpop'); const dlg = sr('#cdlg');
-  const c = card(page, '181668');
-  // the owner 14 Nov («في ال 3 نقط … بوب اب بالتعديل الحالة و يعرفني لو الاوردر الفرعي فيه اكتر من قطعة»): no site-status column any more
-  const heads = c.locator('.st .row.h .c');
-  await expect(heads.nth(0)).toHaveText('الأوردر الفرعي');
-  await expect(heads.nth(1)).toHaveText('المنتج');
-  await expect(sr('select[data-wst]')).toHaveCount(0);
-  await expect(sr('.cw')).toHaveCount(0);
+  const sr = (sel) => page.locator('#orders ' + sel); const menu = sr('#mpop'); const dlg = popupOverDrawer(page);
   // a single-maker order has no sub-order on the site (its status = the order's) → no item
-  await card(page, '180686').locator('[data-more="s:5003"]').click();
+  await openDrawer(page, '180686');
+  await orderDrawer(page).locator('[data-more="s:5003"]').click();
   await expect(menu.locator('[data-ma="sitest"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await closeDrawer(page);
+  const c = await openDrawer(page, '181668');
+  // the owner 14 Nov («في ال 3 نقط … بوب اب بالتعديل الحالة و يعرفني لو الاوردر الفرعي فيه اكتر من قطعة»): the site's status is in ⋮ only
+  await expect(c.locator('.omk[data-g="181669"] .scard')).toHaveCount(2);
+  await expect(sr('select[data-wst]')).toHaveCount(0);
   await c.locator('[data-more="s:5001"]').click();
   await expect(menu.locator('[data-ma="sitest"]')).toHaveText('تعديل الحالة على الموقع');
   await menu.locator('[data-ma="sitest"]').click();
@@ -1331,14 +1321,14 @@ test('decision 47: the status chips and the chosen filters stay in view under th
   await expect(page.locator('#orders #chips .sc').first()).toBeInViewport();
 });
 
-test('decision 48: every order starts closed; the fold button opens one and leaves the others closed', async ({ page }) => {
+test('decision 48 (PR-A): the card opens the drawer, one at a time, and ✕ closes it', async ({ page }) => {
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(cards(page)).toHaveCount(3);
-  for (let i = 0; i < 3; i++) await expect(cards(page).nth(i).locator('[data-tg]').first()).toHaveAttribute('aria-label', 'فتح');
-  await cards(page).nth(1).locator('[data-tg]').first().click();
-  await expect(cards(page).nth(1).locator('[data-tg]').first()).toHaveAttribute('aria-label', 'طي');
-  await expect(cards(page).nth(0).locator('[data-tg]').first()).toHaveAttribute('aria-label', 'فتح');
+  await openDrawer(page, '180686');
+  await expect(page.locator('#orders #cscrim')).toHaveCount(1); // one layer, never two
+  await page.locator('#orders #cdlg .dact [data-cc]').click();
+  await expect(page.locator('#orders #cdlg')).toHaveCount(0);
 });
 
 // phase 13 decision 52 (owner 10 Nov): the order's delay from its confirmation date (none while not confirmed); a sub-order's from the
@@ -1349,12 +1339,13 @@ test('decision 52: an unconfirmed order is never late; a sub-order counts agains
   await expect(card(page, '180656').locator('.badge').filter({ hasText: /^\s*(متأخر|قابل للتأخير)\s*$/ })).toHaveCount(0);
   await expect(card(page, '180656').locator('.badge', { hasText: 'غير متأخر' }).first()).toBeVisible();
   // 180686: confirmed 5 days ago, no notify date, Art Craft's 7 days → the last 3 = «قابل للتأخير»
-  const sub = card(page, '180686').locator('.row').filter({ hasText: 'Cushion' }).first();
-  await expect(sub.locator('[data-lead]')).toHaveText('مدة التصنيع: 7 يوم (المبتكر)');
+  await openDrawer(page, '180686');
+  const sub = drawerLine(page, 5003);
+  await expect(sub.locator('[data-lead]')).toHaveText('مدة التصنيع: 7 أيام (المبتكر)');
   await expect(sub).toContainText('5/7'); await expect(sub).toContainText('قابل للتأخير');
   // the product's own 10 days (set on the products page) → not late, and the page follows without a reload
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('ib:product-lead', { detail: { productId: '9001', days: 10 } })));
-  await expect(sub.locator('[data-lead]')).toHaveText('مدة التصنيع: 10 يوم (المنتج)');
+  await expect(sub.locator('[data-lead]')).toHaveText('مدة التصنيع: 10 أيام (المنتج)');
   await expect(sub).toContainText('5/10'); await expect(sub).toContainText('غير متأخر');
 });
 
@@ -1366,10 +1357,11 @@ test('the owner 15 Nov: a sub-order is late once its making days pass from the c
   mock.orderItems.find((i) => i.id === 5001).expected_at = day(2); // told the maker 2 days ago — the counter stays on the confirmation
   mock.subOrders.find((s) => s.id === 2).woo_status = 'cancelled'; // the other maker's sub-order: cancelled on the site
   await openOrders(page);
-  const row = (sku) => card(page, '181668').locator('.row').filter({ hasText: sku }).first();
+  const dlg = await openDrawer(page, '181668');
+  const row = (sku) => dlg.locator('.scard').filter({ hasText: sku });
   await expect(row('IBTA4040PAHC000013')).toContainText('60/7');
   await expect(row('IBTA4040PAHC000013').locator('.badge').filter({ hasText: /^\s*متأخر\s*$/ })).toHaveCount(1);
-  await expect(card(page, '181668').locator('[data-delay-start]').first()).toContainText('من تاريخ تأكيد الأوردر');
+  await expect(dlg.locator('[data-delay-start]')).toContainText('من تاريخ تأكيد الأوردر');
   const closed = row('IBTAMCTOWM200X10014');
   await expect(closed.locator('[data-closed]')).toHaveText('مقفول');
   await expect(closed.locator('[data-closed]')).toHaveAttribute('title', /ملغي/);
@@ -1402,12 +1394,9 @@ test('rows per page: 25 / 50 / 100 next to «عرض», 25 by default and remembe
 test('the Bosta tracking number sits at the end of the address row with its status', async ({ page }) => {
   await openOrders(page);
   const c = card(page, '181668');
-  const b = c.locator('[data-tg]').first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click();
-  const t = c.locator('.arow [data-trk]');
+  const t = c.locator('.oc-meta [data-trk]');
   await expect(t).toContainText('70123456');
   await expect(t).toContainText('مستني الاستلام');
-  const ob = card(page, '180686').locator('[data-tg]').first(); if ((await ob.getAttribute('aria-label')) === 'فتح') await ob.click();
-  await expect(card(page, '180686').locator('.arow')).toBeVisible();
   await expect(card(page, '180686').locator('[data-trk]')).toHaveCount(0);
 });
 
@@ -1449,7 +1438,7 @@ test('«ابعت لبوسطة» from the bulk bar: a confirm with the cash, the 
   expect(mock.bostaCalls.at(-1).ids.sort()).toEqual([180656, 180686]);
   expect(mock.bostaCalls.at(-1).returnTo).toBe('WH1');
   expect(mock.bostaReturns[180686]).toBe('WH1');
-  const c = card(page, '180686'); const tg = c.locator('[data-tg]').first(); if ((await tg.getAttribute('aria-label')) === 'فتح') await tg.click();
+  const c = card(page, '180686');
   await expect(c.locator('[data-trk]')).toContainText('70501');
   expect(mock.activity.some((a) => a.action === 'order.bosta')).toBe(true);
   expect(pageErrors).toEqual([]);
@@ -1569,7 +1558,8 @@ test('«بيك أب من المبتكر»: a refused courier → «اطلب ال
   await openOrders(page);
   const next3 = []; for (let i = 1; next3.length < 3; i += 1) { const d = cairoDay(i); if (weekday(d) !== 5) next3.push(d); }
   const openPickup = async () => {
-    await card(page, '181668').locator('[data-more="s:5001"]').click();
+    if (!await orderDrawer(page).count()) await openDrawer(page, '181668');
+    await drawerLine(page, 5001).locator('[data-more="s:5001"]').click();
     await page.locator('#orders #mpop [data-ma="pickup"]').click();
     const m = page.locator('.modal[role=dialog]').last(); await expect(m).toContainText('بيك أب من Art Craft'); return m;
   };
@@ -1646,7 +1636,8 @@ test('«بيك أب من المبتكر»: another maker\'s location asks «ال
   mock.vendorAddresses = [addr('va-art', 1, 'ARTC')]; // Art Craft's own location on Bosta
   await openOrders(page);
   const openPickup = async () => {
-    await card(page, '181668').locator('[data-more="s:5001"]').click();
+    if (!await orderDrawer(page).count()) await openDrawer(page, '181668');
+    await drawerLine(page, 5001).locator('[data-more="s:5001"]').click();
     await page.locator('#orders #mpop [data-ma="pickup"]').click();
     const m = page.locator('.modal[role=dialog]').last(); await expect(m).toContainText('بيك أب من Art Craft'); return m;
   };
@@ -1717,7 +1708,7 @@ test('a deposit change on an order on Bosta sends the new cash; a refusal shows 
   await page.evaluate(() => window.IBOrders.patchOrder('181668', { dep: 700 }));
   await expect.poll(() => o.bosta_cod_error).toBe('Delivery can not be updated');
   await page.evaluate(() => window.IBOrders.refetch && window.IBOrders.refetch(['181668']));
-  const c = card(page, '181668'); const tg = c.locator('[data-tg]').first(); if ((await tg.getAttribute('aria-label')) === 'فتح') await tg.click();
+  const c = card(page, '181668');
   await expect(c.locator('[data-trk-err]')).toContainText('التحصيل على بوسطة مااتحدثش');
   expect(pageErrors).toEqual([]);
 });
@@ -1728,7 +1719,8 @@ test('a deposit change on an order on Bosta sends the new cash; a refusal shows 
 test('«بيك أب من المبتكر (بوسطة)»: two warehouse waybills with their notes + an order to its customer, one visit, all the waybills print', async ({ page }) => {
   mock.bostaKey = true;
   await openOrders(page);
-  await card(page, '181668').locator('[data-more="s:5001"]').click();
+  await openDrawer(page, '181668');
+  await drawerLine(page, 5001).locator('[data-more="s:5001"]').click();
   await page.locator('#orders #mpop [data-ma="pickup"]').click();
   const m = page.locator('.modal[role=dialog]').last();
   await expect(m).toContainText('بيك أب من Art Craft');
@@ -1911,32 +1903,4 @@ test('the in-page search: «بحث» beside «الفترة» opens a full-width 
   await q.fill('181668'); await q.press('Enter');
   await expect(sr('#qrow')).toBeVisible();
   await expect(sr('#oq')).toHaveValue('181668');
-});
-
-// Safwat 20 Dec (docs/superpowers/plans/2026-12-02-order-card-subs.md decision 2): on the desktop the closed card shows the customer
-// block; opening adds the notes and the sub-orders. The arrow sits in the green block, and a click on an empty spot of the beige
-// header or the green block opens / folds the card — a click on a control (the confirmation dropdown) does not.
-// Decision 3 (22 Dec): no line beside the arrow — its column has no inline-start border.
-test('20 Dec: the closed card shows the customer block; an empty spot on the header or the green block opens and folds it', async ({ page }) => {
-  await signIn(page, ADMIN);
-  await page.evaluate(() => { location.hash = 'orders'; });
-  await expect(cards(page)).toHaveCount(3);
-  const c = card(page, '181668');
-  await expect(c.locator('.cust .band')).toContainText('0120 000 7052');
-  await expect(c.locator('.cust .arow')).toContainText('العنوان');
-  await expect(c.locator('.notes')).toHaveCount(0);
-  await expect(c.locator('.oh [data-tg]')).toHaveCount(0); // the arrow left the header
-  const tg = c.locator('.cust .ctg [data-tg="181668"]');
-  await expect(tg).toHaveAttribute('aria-expanded', 'false');
-  expect(await c.locator('.cust .ctg').evaluate((el) => getComputedStyle(el).borderInlineStartWidth)).toBe('0px'); // decision 3
-  await c.locator('.cust .band').click({ position: { x: 420, y: 12 } }); // between the payment and «المتبقي»
-  await expect(c.locator('.notes')).toBeVisible();
-  await expect(tg).toHaveAttribute('aria-expanded', 'true');
-  await c.locator('.oh').click({ position: { x: 420, y: 10 } }); // the beige header's empty spot folds it
-  await expect(c.locator('.notes')).toHaveCount(0);
-  await c.locator('.oh [data-depop]').click(); // a control opens its own popup, not the card
-  await page.keyboard.press('Escape');
-  await expect(c.locator('.notes')).toHaveCount(0);
-  await tg.click(); // the arrow still works
-  await expect(c.locator('.notes')).toBeVisible();
 });

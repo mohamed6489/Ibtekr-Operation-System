@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
+import { openDrawer, closeDrawer, drawerLine } from './orders-ui.mjs';
 
 // The order edit in tabs + «حالة المنتج» and «ملغي» + «+ إضافة منتج» (docs/superpowers/plans/2026-11-14-order-edit-tabs.md, the owner
 // 14 Nov). Mock only: the cases assert the writes the mock recorded (subStatuses / lineAdds / patches) and its copy of 0094's
@@ -25,7 +26,6 @@ async function openOrders(page) {
   await expect(page.locator('#root')).toBeVisible();
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(cards(page)).toHaveCount(3);
-  for (let i = 0; i < 2; i++) { const b = cards(page).nth(i).locator('[data-tg]').first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); }
 }
 const openMenu = async (page, key) => { await sr(page, `[data-more="${key}"]`).first().click(); await expect(sr(page, '#mpop')).toBeVisible(); };
 const editOrder = async (page, id) => { await openMenu(page, 'o:' + id); await sr(page, '#mpop [data-ma="edit"]').click(); };
@@ -33,7 +33,8 @@ const editOrder = async (page, id) => { await openMenu(page, 'o:' + id); await s
 test('decisions 3 and 4: ⋮ of a product — «تعديل الحالة على الموقع», no «مسح الأوردر الفرعي» / «تعديل الكمية»; its «تعديل» has no customer data, «حالة المنتج», and «الحالة على الموقع» (several makers only) — «ملغي» there cancels its products', async ({ page }) => {
   Object.assign(mock.orders.find((o) => o.id === 181668), { confirm: 'مؤكد بدون عربون', confirm_at: cairoDay(-30) }); // confirmed 30 days ago: late (the owner 15 Nov — from the confirmation)
   await openOrders(page);
-  const badge = card(page, '181668').locator('select[data-ss="5001"]').locator('xpath=ancestor::div[contains(@class,"row")][1]').locator('.badge');
+  await openDrawer(page, '181668');
+  const badge = drawerLine(page, 5001).locator('.scnt .badge');
   await expect(badge).toHaveText('متأخر');
   await openMenu(page, 's:5001');
   const menu = sr(page, '#mpop');
@@ -42,7 +43,7 @@ test('decisions 3 and 4: ⋮ of a product — «تعديل الحالة على �
   await expect(menu.locator('[data-ma="subdel"]')).toHaveCount(0);
   await expect(menu.locator('[data-ma="qty"]')).toHaveCount(0);
   await menu.locator('[data-ma="edit"]').click();
-  const dlg = sr(page, '#cdlg');
+  const dlg = sr(page, '#cdlg.edlg'); // over the drawer
   await expect(dlg.locator('#edt')).toHaveText('تعديل المنتج — الأوردر الفرعي #181669');
   await expect(dlg).not.toContainText('معلومات العميل');
   await expect(dlg.locator('[data-f="name"], [data-f="phone"]')).toHaveCount(0);
@@ -56,13 +57,14 @@ test('decisions 3 and 4: ⋮ of a product — «تعديل الحالة على �
   await expect(toast(page)).toHaveText('الأوردر الفرعي #181669 بقى «ملغي» على الموقع');
   expect(mock.subStatuses).toEqual([{ order_id: 181668, sub_id: 181669, status: 'cancelled', by: ADMIN }]);
   // 0094: the sub-order «cancelled» → its product «ملغي» (the server's trigger; no write of the line from the page)
-  await expect(card(page, '181668').locator('select[data-ss="5001"]')).toHaveValue('ملغي');
+  await expect(drawerLine(page, 5001).locator('select[data-ss]')).toHaveValue('ملغي');
   expect(mock.orderItems.find((i) => i.id === 5001).status).toBe('ملغي');
   expect(mock.orderItems.find((i) => i.id === 5002).status).toBe('مؤكد'); // the other maker's
   expect(mock.patches.filter((p) => p.table === 'order_items')).toEqual([]);
   // a cancelled product has no delay counter on its line — «مقفول» (the owner 15 Nov: not «غير متأخر»)
   await expect(badge).toHaveText('مقفول');
   // an order of one maker: no «الحالة على الموقع» (its status = the order's)
+  await closeDrawer(page); await openDrawer(page, '180686');
   await openMenu(page, 's:5003');
   await expect(sr(page, '#mpop [data-ma="sitest"]')).toHaveCount(0);
   await sr(page, '#mpop [data-ma="edit"]').click();
@@ -81,12 +83,16 @@ test('decisions 1 and 2: the order cancelled → its products «ملغي» (a re
   await page.locator('[role=listbox] [role=option]').first().click();
   await kd.getByRole('button', { name: 'تأكيد' }).click();
   await expect(kd).toHaveCount(0);
-  await expect(card(page, '181668').locator('select[data-ss="5001"]')).toHaveValue('ملغي');
-  await expect(card(page, '181668').locator('select[data-ss="5002"]')).toHaveValue('مرتجع للمبتكر');
+  await openDrawer(page, '181668');
+  // no work left on it: every maker's row but the first starts closed
+  await sr(page, '#cdlg .omk [data-grp][aria-expanded="false"]').click();
+  await expect(drawerLine(page, 5001).locator('select[data-ss]')).toHaveValue('ملغي');
+  await expect(drawerLine(page, 5002).locator('select[data-ss]')).toHaveValue('مرتجع للمبتكر');
   expect(mock.orderItems.find((i) => i.id === 5001).status).toBe('ملغي');
   expect(mock.orderItems.find((i) => i.id === 5002).status).toBe('مرتجع للمبتكر');
   // by hand on another order's product
-  await card(page, '180686').locator('select[data-ss="5003"]').selectOption('ملغي');
+  await closeDrawer(page); await openDrawer(page, '180686');
+  await drawerLine(page, 5003).locator('select[data-ss]').selectOption('ملغي');
   await expect.poll(() => mock.patches.filter((p) => p.table === 'order_items').map((p) => [p.id, p.status])).toEqual([[5003, 'ملغي']]);
 });
 
@@ -184,7 +190,7 @@ test('decision 6: «+ إضافة منتج» — the maker\'s products only, the 
   await expect(toast(page)).toHaveText('اتضاف «Macrame Curtain» × 2 على الأوردر الفرعي #181670 — الأوردر الأصلي على الموقع زي ما هو');
   expect(mock.lineAdds).toEqual([{ order_id: 181668, sub_id: 181670, product_id: 9002, variation_id: 90022, qty: 2, price: 320, by: ADMIN }]);
   expect(Number(mock.orders.find((o) => o.id === 181668).total)).toBe(3541); // the parent on the site untouched
-  // the order read again: the new line in the tab and on the card
+  // the order read again: the new line in the tab
   await expect(dlg.locator('[data-esub="181670"] .eline')).toHaveCount(2);
   await expect(dlg.locator('[data-esub="181670"]')).toContainText('640 ج.م');
   await expect.poll(() => mock.activity.filter((a) => a.action === 'order.line_add').map((a) => a.new_value)).toEqual(['IB-181668 · الفرعي #181670 · منتج #9002 / 90022 · × 2']);

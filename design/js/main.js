@@ -5,6 +5,7 @@ import { drop, keep, kept } from './keep.js';
 import { leave } from './frame.js';
 import { TEXT } from './text.js';
 import { mount } from './editor.js';
+import { renderSvg } from './render.js';
 import { getToken } from './turnstile.js';
 
 const STORE = 'https://ibtekr.club/';
@@ -13,6 +14,8 @@ const digits = (k) => (/^[1-9]\d{0,14}$/.test(here.get(k) ?? '') ? here.get(k) :
 const product = digits('product'), variation = digits('variation');
 // «عدّل التصميم» من السلة (P5): اللينك بيحمل رقم سطر واحد، والصفحة بتفتح نسخته هو
 const editToken = /^[A-Za-z0-9_-]{43}$/.test(here.get('edit') ?? '') ? here.get('edit') : null;
+// «وافق على التعديل» (P7): the team edited this design and the customer opens the link to look and decide
+const approveToken = /^[A-Za-z0-9_-]{43}$/.test(here.get('approve') ?? '') ? here.get('approve') : null;
 const lang = here.get('lang') === 'en' ? 'en' : 'ar';
 const t = TEXT[lang];
 const page = document.getElementById('page');
@@ -38,6 +41,7 @@ function busy(text, label) {
 }
 
 async function begin() {
+  if (approveToken) return openApprove();
   if (editToken) return openEdit();
   if (!product) return stop(t.none, t.noneText, link(t.shop, STORE, 'main'));
   mine = kept(product, variation);
@@ -68,6 +72,34 @@ async function start(siteKey = null) {
 
 /** The cart's own line (P5, point 6): its edit link is answered with the design itself and a token for this visit, so the page opens
  *  the variant the customer pressed on — not the first one, and not a new design. */
+// The customer's approval of the team's edit: the design as it now stands, and two ways to answer. The link is spent by the answer,
+// not by opening it — a customer who looks twice is not locked out. The page never says the print exists; the server refuses an
+// approval whose file is missing or whose version is not the one on the screen, and the page says which of the two happened.
+async function openApprove() {
+  show(el('div', { className: 'center' }, brand(), el('p', { className: 'lead', textContent: t.wait })));
+  const r = await call('approve_take', { token: approveToken });
+  if (r.status === 404) return stop(t.lost, t.lostText, link(t.shop, STORE, 'main'));
+  if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, openApprove));
+  const design = r.data, config = r.data.config || {};
+  const face = el('div', { className: 'apwrap' });
+  face.innerHTML = renderSvg(design.doc || { v: 1, w: 0, h: 0, objs: [] }, { w: (design.area && design.area.w) || design.doc?.w, h: (design.area && design.area.h) || design.doc?.h, shape: (design.area && design.area.shape) || 'rect' },
+    { fonts: (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 })), dir: lang === 'en' ? 'ltr' : 'rtl', prefix: 'ap' });
+  const answer = async (decision, btn) => {
+    btn.setAttribute('aria-disabled', 'true');
+    const d = await call('approve_decide', { token: approveToken, decision });
+    if (d.ok) return stop(decision === 'ok' ? t.approved : t.askChange, decision === 'ok' ? t.approvedText : t.askChangeText, link(t.shop, STORE, 'main'));
+    btn.removeAttribute('aria-disabled');
+    // the two refusals the customer can act on: a design whose file is not drawn yet, and a design that changed under him
+    const why = d.status === 409 && d.data.error === 'file' ? t.noFileYet : d.status === 409 && d.data.error === 'version' ? t.changed : d.status === 404 ? t.lost : t.failed;
+    face.append(el('p', { className: 'err', role: 'alert', textContent: why }));
+  };
+  const ok = el('button', { type: 'button', className: 'btn main', textContent: t.approvePrint });
+  const no = el('button', { type: 'button', className: 'btn line', textContent: t.wantChange });
+  ok.onclick = () => answer('ok', ok);
+  no.onclick = () => answer('change', no);
+  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.approveTitle }), el('p', { className: 'lead', textContent: t.approveText }), face, el('div', { className: 'acts' }, ok, no)));
+}
+
 async function openEdit() {
   show(el('div', { className: 'center' }, brand(), el('p', { className: 'lead', textContent: t.wait })));
   const r = await call('open_link', { token: editToken });

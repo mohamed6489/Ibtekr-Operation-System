@@ -32,12 +32,8 @@
     'input,select,textarea{font-size:16px!important}',
     /* small controls: a 44px tap area without growing what you see */
     '.ocb,.ibtn{position:relative}.ocb::after,.ibtn::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}',
-    '.oh.m .ibtn[data-more],.scard .ibtn[data-more]{width:40px}.ocb{width:24px;height:24px;flex-basis:24px;border-radius:6px}.ocb svg{width:16px;height:16px}',
-    '.card{border-radius:12px}.toolbar{border-radius:12px}',
-    /* the customer's details: «label … value» on one line each, not a tall column */
-    '.sec.cust .crow{gap:0}.sec.cust .inf2{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding-block:6px;border-bottom:1px solid rgba(255,247,239,.14)}',
-    '.sec.cust .inf2 small{flex:none}.sec.cust .inf2 b{flex:0 1 auto;min-width:0;justify-content:flex-end;text-align:end}',
-    '.sec.cust .inf2.adr{flex-direction:column;align-items:stretch;gap:2px;border-bottom:0}.sec.cust .inf2.adr b{text-align:start}',
+    '.scard .ibtn[data-more]{width:40px}.ocb{width:24px;height:24px;flex-basis:24px;border-radius:6px}.ocb svg{width:16px;height:16px}',
+    '.toolbar{border-radius:12px}',
     /* a row's ⋮ menu: up from the bottom, by the thumb (the page places it with inline styles) */
     '#mpop{position:fixed!important;top:auto!important;left:0!important;right:0!important;bottom:0!important;width:auto!important;max-width:none!important;min-width:0;max-height:min(80vh,80dvh)!important;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:20px 20px 0 0;padding:6px 12px calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 32px rgba(46,42,27,.24),0 0 0 100vmax rgba(46,42,27,.38);animation:m-up .22s cubic-bezier(.2,.8,.2,1)}',
     '#mpop::before{content:"";display:block;flex:none;width:36px;height:4px;border-radius:2px;background:var(--bd);opacity:.45;margin:4px auto 8px}',
@@ -121,10 +117,14 @@
     /* ---- a 44px touch target for everything you press (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md; css/mobile.css §51):
        what you see keeps its size, a hit area of (box − 44) ÷ 2 on each side is added round it — logical insets, the same in RTL; the
        pager is a line of its own, so its numbers and its size list are 44 together ---- */
-    '@media (max-width:1023px) and (pointer:coarse){:where(.otab,.sc,.ibtn,.ocb,.car-b,.pgb){position:relative}',
-    ':is(.otab,.sc,.ibtn,.ocb,.car-b,.pgb)::after{content:"";position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;',
+    '@media (max-width:1023px) and (pointer:coarse){:where(.otab,.sc,.ibtn,.ocb,.car-b,.pgb,.oc-id,.oc-wa,.oc-go,.oc-meta .tk){position:relative}',
+    ':is(.otab,.sc,.ibtn,.ocb,.car-b,.pgb,.oc-id,a.oc-wa,.oc-go,.oc-meta .tk)::after{content:"";position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;',
     'inset-block:min(0px,calc((100% - 44px) / 2));inset-inline:min(0px,calc((100% - 44px) / 2))}',
-    '.pg .pgb,.pgb{min-width:44px;height:44px}.pg .pgsize select{height:44px}.oh .ibtn+.ibtn{margin-inline-start:10px}}',
+    '.pg .pgb,.pgb{min-width:44px;height:44px}.pg .pgsize select{height:44px}',
+    /* the order card (PR-A, docs/superpowers/plans/2026-12-26-order-drawer.md decision 3): its controls keep their 28px and answer 44 — the
+       two lines of the head stand 12px apart so no area takes from another, a choice is pressed on the list itself, and a line with a
+       request's tag is as tall as the finger */
+    '.och{row-gap:12px}.och .ocb{margin-inline-end:4px}.och .oc-go{margin-inline-start:8px}.och .sdd{overflow:visible}.och .sdd select{inset-block:-8px;height:auto}.oc-meta:has(.tk){min-height:44px}}',
   ].join('');
 
   function dress(host) {

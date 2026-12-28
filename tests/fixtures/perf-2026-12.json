@@ -1,0 +1,550 @@
+{
+  "taken": "2026-12-28T15:14:39.236Z",
+  "lighthouse": "13.9.1",
+  "network": "Slow 4G (simulated: 150 ms RTT, 1.6 Mbps, CPU ×4)",
+  "site": "https://ibtekr.club",
+  "missing": [
+    "checkout ar",
+    "checkout en"
+  ],
+  "rows": [
+    {
+      "screen": "home",
+      "lang": "ar",
+      "url": "https://ibtekr.club/ar/",
+      "runs": 3,
+      "weight_kb": 800,
+      "requests": 135,
+      "ttfb_ms": 258,
+      "fcp_ms": 1804,
+      "lcp_ms": 2704,
+      "cls": 0,
+      "tbt_ms": 13,
+      "speed_index_ms": 2575,
+      "scores": {
+        "performance": 95,
+        "accessibility": 85,
+        "best-practices": 81,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 800,
+          "requests": 135
+        },
+        "script": {
+          "kb": 329,
+          "requests": 24
+        },
+        "image": {
+          "kb": 174,
+          "requests": 11
+        },
+        "document": {
+          "kb": 121,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 97,
+          "requests": 92
+        },
+        "font": {
+          "kb": 76,
+          "requests": 3
+        },
+        "other": {
+          "kb": 3,
+          "requests": 4
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2403,
+      "final_url": "https://ibtekr.club/ar/",
+      "inp_ms": 57,
+      "inp_taps": 2,
+      "all_lcp_ms": [
+        2704,
+        2732,
+        2656
+      ]
+    },
+    {
+      "screen": "home",
+      "lang": "en",
+      "url": "https://ibtekr.club/",
+      "runs": 3,
+      "weight_kb": 745,
+      "requests": 130,
+      "ttfb_ms": 241,
+      "fcp_ms": 1827,
+      "lcp_ms": 2502,
+      "cls": 0,
+      "tbt_ms": 0,
+      "speed_index_ms": 2094,
+      "scores": {
+        "performance": 96,
+        "accessibility": 85,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 745,
+          "requests": 130
+        },
+        "script": {
+          "kb": 310,
+          "requests": 22
+        },
+        "image": {
+          "kb": 180,
+          "requests": 12
+        },
+        "document": {
+          "kb": 114,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 94,
+          "requests": 91
+        },
+        "font": {
+          "kb": 45,
+          "requests": 2
+        },
+        "other": {
+          "kb": 2,
+          "requests": 2
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2351,
+      "final_url": "https://ibtekr.club/",
+      "inp_ms": 48,
+      "inp_taps": 2,
+      "all_lcp_ms": [
+        3334,
+        2356,
+        2502
+      ]
+    },
+    {
+      "screen": "category",
+      "lang": "ar",
+      "url": "https://ibtekr.club/ar/product-category/furniture-ar/",
+      "runs": 3,
+      "weight_kb": 1028,
+      "requests": 146,
+      "ttfb_ms": 137,
+      "fcp_ms": 1829,
+      "lcp_ms": 3179,
+      "cls": 0,
+      "tbt_ms": 0,
+      "speed_index_ms": 2352,
+      "scores": {
+        "performance": 92,
+        "accessibility": 91,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 1028,
+          "requests": 146
+        },
+        "image": {
+          "kb": 468,
+          "requests": 14
+        },
+        "script": {
+          "kb": 258,
+          "requests": 23
+        },
+        "document": {
+          "kb": 117,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 108,
+          "requests": 103
+        },
+        "font": {
+          "kb": 76,
+          "requests": 3
+        },
+        "other": {
+          "kb": 2,
+          "requests": 2
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2625,
+      "final_url": "https://ibtekr.club/ar/product-category/furniture-ar/",
+      "inp_ms": 53,
+      "inp_taps": 4,
+      "all_lcp_ms": [
+        3179,
+        3176,
+        3401
+      ]
+    },
+    {
+      "screen": "category",
+      "lang": "en",
+      "url": "https://ibtekr.club/product-category/furniture/",
+      "runs": 3,
+      "weight_kb": 941,
+      "requests": 146,
+      "ttfb_ms": 229,
+      "fcp_ms": 1839,
+      "lcp_ms": 3114,
+      "cls": 0,
+      "tbt_ms": 0,
+      "speed_index_ms": 2240,
+      "scores": {
+        "performance": 93,
+        "accessibility": 88,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 941,
+          "requests": 146
+        },
+        "image": {
+          "kb": 417,
+          "requests": 14
+        },
+        "script": {
+          "kb": 258,
+          "requests": 23
+        },
+        "document": {
+          "kb": 110,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 108,
+          "requests": 104
+        },
+        "font": {
+          "kb": 45,
+          "requests": 2
+        },
+        "other": {
+          "kb": 2,
+          "requests": 2
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2647,
+      "final_url": "https://ibtekr.club/product-category/furniture/",
+      "inp_ms": 147,
+      "inp_taps": 4,
+      "all_lcp_ms": [
+        3481,
+        3114,
+        3107
+      ]
+    },
+    {
+      "screen": "product",
+      "lang": "ar",
+      "url": "https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3-a108/",
+      "runs": 3,
+      "weight_kb": 1058,
+      "requests": 152,
+      "ttfb_ms": 617,
+      "fcp_ms": 2127,
+      "lcp_ms": 3102,
+      "cls": 0,
+      "tbt_ms": 45,
+      "speed_index_ms": 3201,
+      "scores": {
+        "performance": 91,
+        "accessibility": 88,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 1058,
+          "requests": 152
+        },
+        "image": {
+          "kb": 443,
+          "requests": 16
+        },
+        "script": {
+          "kb": 288,
+          "requests": 27
+        },
+        "document": {
+          "kb": 135,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 117,
+          "requests": 103
+        },
+        "font": {
+          "kb": 76,
+          "requests": 3
+        },
+        "other": {
+          "kb": 1,
+          "requests": 2
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2199,
+      "final_url": "https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3-a108/",
+      "inp_ms": 70,
+      "inp_taps": 5,
+      "all_lcp_ms": [
+        3639,
+        3101,
+        3102
+      ]
+    },
+    {
+      "screen": "product",
+      "lang": "en",
+      "url": "https://ibtekr.club/product/fiberglass-pendant-light-a108/",
+      "runs": 3,
+      "weight_kb": 1023,
+      "requests": 151,
+      "ttfb_ms": 258,
+      "fcp_ms": 1976,
+      "lcp_ms": 2876,
+      "cls": 0,
+      "tbt_ms": 39,
+      "speed_index_ms": 2763,
+      "scores": {
+        "performance": 93,
+        "accessibility": 89,
+        "best-practices": 100,
+        "seo": 100
+      },
+      "by_type": {
+        "total": {
+          "kb": 1023,
+          "requests": 151
+        },
+        "image": {
+          "kb": 443,
+          "requests": 16
+        },
+        "script": {
+          "kb": 288,
+          "requests": 27
+        },
+        "document": {
+          "kb": 127,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 117,
+          "requests": 103
+        },
+        "font": {
+          "kb": 45,
+          "requests": 2
+        },
+        "other": {
+          "kb": 2,
+          "requests": 2
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 1
+        }
+      },
+      "dom_nodes": 2226,
+      "final_url": "https://ibtekr.club/product/fiberglass-pendant-light-a108/",
+      "inp_ms": 207,
+      "inp_taps": 5,
+      "all_lcp_ms": [
+        3031,
+        2875,
+        2876
+      ]
+    },
+    {
+      "screen": "cart",
+      "lang": "ar",
+      "url": "https://ibtekr.club/ar/cart/",
+      "empty_cart": true,
+      "runs": 3,
+      "weight_kb": 1773,
+      "requests": 178,
+      "ttfb_ms": 8669,
+      "fcp_ms": 2580,
+      "lcp_ms": 3930,
+      "cls": 0,
+      "tbt_ms": 115,
+      "speed_index_ms": 14467,
+      "scores": {
+        "performance": 73,
+        "accessibility": 91,
+        "best-practices": 100,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1773,
+          "requests": 178
+        },
+        "script": {
+          "kb": 1198,
+          "requests": 71
+        },
+        "image": {
+          "kb": 324,
+          "requests": 49
+        },
+        "document": {
+          "kb": 95,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 77,
+          "requests": 51
+        },
+        "font": {
+          "kb": 76,
+          "requests": 3
+        },
+        "other": {
+          "kb": 2,
+          "requests": 3
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 218,
+          "requests": 3
+        }
+      },
+      "dom_nodes": 1107,
+      "final_url": "https://ibtekr.club/ar/cart/",
+      "inp_ms": 110,
+      "inp_taps": 2,
+      "all_lcp_ms": [
+        5994,
+        3930,
+        3782
+      ]
+    },
+    {
+      "screen": "cart",
+      "lang": "en",
+      "url": "https://ibtekr.club/cart/",
+      "empty_cart": true,
+      "runs": 3,
+      "weight_kb": 1729,
+      "requests": 173,
+      "ttfb_ms": 2785,
+      "fcp_ms": 2717,
+      "lcp_ms": 2717,
+      "cls": 0,
+      "tbt_ms": 195,
+      "speed_index_ms": 9334,
+      "scores": {
+        "performance": 80,
+        "accessibility": 87,
+        "best-practices": 100,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1729,
+          "requests": 173
+        },
+        "script": {
+          "kb": 1199,
+          "requests": 71
+        },
+        "image": {
+          "kb": 318,
+          "requests": 46
+        },
+        "document": {
+          "kb": 87,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 77,
+          "requests": 50
+        },
+        "font": {
+          "kb": 45,
+          "requests": 2
+        },
+        "other": {
+          "kb": 2,
+          "requests": 3
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 218,
+          "requests": 3
+        }
+      },
+      "dom_nodes": 1107,
+      "final_url": "https://ibtekr.club/cart/",
+      "inp_ms": 106,
+      "inp_taps": 2,
+      "all_lcp_ms": [
+        2685,
+        3630,
+        2717
+      ]
+    }
+  ]
+}

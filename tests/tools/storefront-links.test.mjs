@@ -22,6 +22,9 @@ test('what a link names', () => {
   // a phone as an address: Latin, Arabic digits, encoded
   for (const p of ['/store/12345678/', '/store/٠١٢٣٤٥٦٧/', '/store/' + encodeURIComponent('٠١٢٣٤٥٦٧') + '/']) assert.ok(L.looksPhone(p), p);
   assert.ok(!L.looksPhone('/product/lamp-1234567/'));
+  // a shop a bot opened: its name is a web address
+  for (const p of ['/store/httpsexample-test/', '/ar/store/http-example/']) assert.ok(L.looksSpam(p), p);
+  for (const p of ['/store/m/', '/store/http/', '/product/https-lamp/']) assert.ok(!L.looksSpam(p), p);
 });
 
 test('what the site says a page is: from the header, and from <body> when the page comes out of the cache', () => {
@@ -44,8 +47,9 @@ test('the verdict of one link', () => {
 
 test('the list to ask about: each link once, published products the sitemap leaves out, makers in both languages', () => {
   const rows = [['page-sitemap.xml', '/'], ['product-sitemap1.xml', '/product/a/'], ['product-sitemap2.xml', '/product/a/']].map(([map, p]) => ({ map, loc: L.HOST + p }));
-  const got = linksOf({ rows, ids: { 'product en': [{ id: 1, path: '/product/a/' }, { id: 2, path: '/product/b/' }] }, stores: [{ id: 5, path: '/store/m/' }] });
-  assert.deepEqual(got.map((r) => [r.path, r.from, r.id]), [['/', 's', null], ['/product/a/', 's', 1], ['/product/b/', 'p', 2], ['/store/m/', 'v', 5], ['/ar/store/m/', 'v', 5]]);
+  const got = linksOf({ rows, ids: { 'product en': [{ id: 1, path: '/product/a/' }, { id: 2, path: '/product/b/' }] }, stores: [{ id: 5, path: '/store/m/', products: 3 }, { id: 6, path: '/store/n/', products: 0 }] });
+  assert.deepEqual(got.map((r) => [r.path, r.from, r.id]), [['/', 's', null], ['/product/a/', 's', 1], ['/product/b/', 'p', 2], ['/store/m/', 'v', 5], ['/ar/store/m/', 'v', 5], ['/store/n/', 'e', 6], ['/ar/store/n/', 'e', 6]],
+    'v = the maker has products, e = nothing published');
 });
 
 test('the file goes out and comes back the same', () => {

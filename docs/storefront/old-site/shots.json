@@ -1,0 +1,508 @@
+{
+ "taken": "2026-12-28",
+ "site": "https://ibtekr.club",
+ "wanted": 36,
+ "have": 24,
+ "missing": [
+  "checkout-ar-390",
+  "checkout-ar-820",
+  "checkout-ar-1440",
+  "checkout-en-390",
+  "checkout-en-820",
+  "checkout-en-1440",
+  "thanks-ar-390",
+  "thanks-ar-820",
+  "thanks-ar-1440",
+  "thanks-en-390",
+  "thanks-en-820",
+  "thanks-en-1440"
+ ],
+ "shots": [
+  {
+   "screen": "home",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://ibtekr.club/ar/",
+   "status": 200,
+   "page_height": 7413,
+   "files": [
+    {
+     "file": "home-ar-390.webp",
+     "bytes": 71318,
+     "sha256": "4fe3e89e101633741c57576edace833ed72ad98fa50b3b255612fba85f09227d"
+    },
+    {
+     "file": "home-ar-390-full.webp",
+     "bytes": 218984,
+     "sha256": "5a182c9586e2fd1071063ddfadb5052f82a0bf58f5a0ceaeebb069d914b16c05"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://ibtekr.club/ar/",
+   "status": 200,
+   "page_height": 8761,
+   "files": [
+    {
+     "file": "home-ar-820.webp",
+     "bytes": 140732,
+     "sha256": "13e0797acc9b40f6ed8ee435d1f5527236eedf9f885b42eccb00cccb0f1e9a00"
+    },
+    {
+     "file": "home-ar-820-full.webp",
+     "bytes": 365446,
+     "sha256": "0a8db39c02f17506d96868586f9312a320f2e2e3f24100866bebfdefa135cd70"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://ibtekr.club/ar/",
+   "status": 200,
+   "page_height": 7244,
+   "files": [
+    {
+     "file": "home-ar-1440.webp",
+     "bytes": 104492,
+     "sha256": "5fa548e90637c99fcd2c68ffc3636a28e8f863e7f7aaaa02d346aa9b2e796bca"
+    },
+    {
+     "file": "home-ar-1440-full.webp",
+     "bytes": 434314,
+     "sha256": "68b2c685aa732cc3d8af3abebd40db9c7fd60da3b162c5e802f5cf295257fd6c"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "lang": "en",
+   "width": 390,
+   "url": "https://ibtekr.club/",
+   "status": 200,
+   "page_height": 7530,
+   "files": [
+    {
+     "file": "home-en-390.webp",
+     "bytes": 72494,
+     "sha256": "8a4ed8dd89bbc6822a49730230cf7c3edde64644cd4215b2395107e117991a9c"
+    },
+    {
+     "file": "home-en-390-full.webp",
+     "bytes": 228274,
+     "sha256": "8603b3ee8d65a2db46f46d32828d2e5bd44dd683e8139d3a32ff87ac9cc53251"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "lang": "en",
+   "width": 820,
+   "url": "https://ibtekr.club/",
+   "status": 200,
+   "page_height": 9095,
+   "files": [
+    {
+     "file": "home-en-820.webp",
+     "bytes": 132174,
+     "sha256": "cbd0dd2f4082efb61f492fbd0d01ec282f6059ee6ac9592638930781090bfb80"
+    },
+    {
+     "file": "home-en-820-full.webp",
+     "bytes": 395860,
+     "sha256": "2bc73476a6411aebfc9cd5a35e5e6f5951e6268a201e1194529e3e3b0985ae8d"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://ibtekr.club/",
+   "status": 200,
+   "page_height": 7340,
+   "files": [
+    {
+     "file": "home-en-1440.webp",
+     "bytes": 110560,
+     "sha256": "88a7b201b558a7273755b3670ef4552f13fca0494aee0311a3e725477b275d6b"
+    },
+    {
+     "file": "home-en-1440-full.webp",
+     "bytes": 461854,
+     "sha256": "dfbac3d441cf40dc6a4e9ac4091bfa682bb27f17f2e82c5baa9f0df1991f946e"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://ibtekr.club/ar/product-category/furniture-ar/",
+   "status": 200,
+   "page_height": 5580,
+   "files": [
+    {
+     "file": "category-ar-390.webp",
+     "bytes": 74034,
+     "sha256": "4ab7783c9b424fbf685e3f82f9fa74f00b9fca279032a7b22ff567cd53e2a779"
+    },
+    {
+     "file": "category-ar-390-full.webp",
+     "bytes": 186390,
+     "sha256": "27e6862a9c7ec10f4a45afab0a91ad6810fefbe59bf240226519cdb77478e3fa"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://ibtekr.club/ar/product-category/furniture-ar/",
+   "status": 200,
+   "page_height": 5241,
+   "files": [
+    {
+     "file": "category-ar-820.webp",
+     "bytes": 193346,
+     "sha256": "cee42e1fb0dfd37593004c83f1f23d5c8e15cfbe43baa35f0f659f3bb00e464a"
+    },
+    {
+     "file": "category-ar-820-full.webp",
+     "bytes": 280628,
+     "sha256": "1af1154b33d88a87db234b257d8aee1fb70e5debe02889c9d47d30b62186435b"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://ibtekr.club/ar/product-category/furniture-ar/",
+   "status": 200,
+   "page_height": 4549,
+   "files": [
+    {
+     "file": "category-ar-1440.webp",
+     "bytes": 100372,
+     "sha256": "fd2a1826bebcab9df1dfb9c855a5674600219f80f549a12f67daf553517e652a"
+    },
+    {
+     "file": "category-ar-1440-full.webp",
+     "bytes": 319744,
+     "sha256": "db86d433d40b19c6664055a485f631520c56e3c99b8b8ad313df3582532bd139"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "en",
+   "width": 390,
+   "url": "https://ibtekr.club/product-category/furniture/",
+   "status": 200,
+   "page_height": 5620,
+   "files": [
+    {
+     "file": "category-en-390.webp",
+     "bytes": 84042,
+     "sha256": "30f431e861ff7e932c0b26f97b8620dc3e1c611e94cee7ee848ee775ded25d0f"
+    },
+    {
+     "file": "category-en-390-full.webp",
+     "bytes": 199798,
+     "sha256": "980e35c125d6f7b885e20011a591e75896c60ae4817cffba556e12f146b7fa19"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "en",
+   "width": 820,
+   "url": "https://ibtekr.club/product-category/furniture/",
+   "status": 200,
+   "page_height": 5254,
+   "files": [
+    {
+     "file": "category-en-820.webp",
+     "bytes": 202984,
+     "sha256": "afcd234f5ddcdc927273444d429ed87a5a1e9271134d37c783384abbcc53c6ca"
+    },
+    {
+     "file": "category-en-820-full.webp",
+     "bytes": 296716,
+     "sha256": "a84df9bb30a87e40390ce7980dd3153fc0cc4e5b08ca0db1e9b8bbaca3e7e64f"
+    }
+   ]
+  },
+  {
+   "screen": "category",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://ibtekr.club/product-category/furniture/",
+   "status": 200,
+   "page_height": 4666,
+   "files": [
+    {
+     "file": "category-en-1440.webp",
+     "bytes": 87820,
+     "sha256": "0465f84c5d7084e22311a11f371207042efcee20bbd46a8333b0ba727bd9a5d5"
+    },
+    {
+     "file": "category-en-1440-full.webp",
+     "bytes": 296136,
+     "sha256": "fcc3446a0638ef569ca6f7b382f40c1954597576b8055bb4a748b28c2ff88b3c"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3-a108/",
+   "status": 200,
+   "page_height": 3810,
+   "files": [
+    {
+     "file": "product-ar-390.webp",
+     "bytes": 47920,
+     "sha256": "630a1b09b90aefa1c9f38610c87cf40d48445666f139409216f5b368cb4128d2"
+    },
+    {
+     "file": "product-ar-390-full.webp",
+     "bytes": 90904,
+     "sha256": "2e123403ff5f5c255cf1bbb5d2757ca5f12cc2630ff5eccd529a1d35432393a7"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3-a108/",
+   "status": 200,
+   "page_height": 3285,
+   "files": [
+    {
+     "file": "product-ar-820.webp",
+     "bytes": 110434,
+     "sha256": "bf681719b6b2e4b561954ae0b240463d45a158253daeb3a510cab624f5750a6c"
+    },
+    {
+     "file": "product-ar-820-full.webp",
+     "bytes": 121298,
+     "sha256": "87d52def7e2b6a48228fe21bd5f97003bff6913f4025ff2483cebd7e3a263314"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3-a108/",
+   "status": 200,
+   "page_height": 2771,
+   "files": [
+    {
+     "file": "product-ar-1440.webp",
+     "bytes": 111892,
+     "sha256": "909557ad8f5b577cab0f7b440734adf97bb01a99272f3fa211cb7692fdf3b912"
+    },
+    {
+     "file": "product-ar-1440-full.webp",
+     "bytes": 116996,
+     "sha256": "db395b88c8afba34b1768284f2ce59b37e02a7fcbed9f4075c694341cf2256d1"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "en",
+   "width": 390,
+   "url": "https://ibtekr.club/product/fiberglass-pendant-light-a108/",
+   "status": 200,
+   "page_height": 4126,
+   "files": [
+    {
+     "file": "product-en-390.webp",
+     "bytes": 53030,
+     "sha256": "52151f60ff9dfeb195991c62180e76c616deabc94f883ecdc5660f5d113a71d1"
+    },
+    {
+     "file": "product-en-390-full.webp",
+     "bytes": 102640,
+     "sha256": "1cbd60ae66df1bc84e0a62dbee2a4e95fcb7d0bab418b974c929af2183f0f8f3"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "en",
+   "width": 820,
+   "url": "https://ibtekr.club/product/fiberglass-pendant-light-a108/",
+   "status": 200,
+   "page_height": 4534,
+   "files": [
+    {
+     "file": "product-en-820.webp",
+     "bytes": 80438,
+     "sha256": "7bd98945d3f382463337b2d08d0facbab8de0a5e232604745d7e783c49f758c4"
+    },
+    {
+     "file": "product-en-820-full.webp",
+     "bytes": 154716,
+     "sha256": "e04fc262a09540b1dc2c0b26d772410b33741b7809403e6600cece255b731959"
+    }
+   ]
+  },
+  {
+   "screen": "product",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://ibtekr.club/product/fiberglass-pendant-light-a108/",
+   "status": 200,
+   "page_height": 2732,
+   "files": [
+    {
+     "file": "product-en-1440.webp",
+     "bytes": 132714,
+     "sha256": "483759d4552c7fc48e07e092b385bc8fd4af9a0fda75fc2a1f81cae4e688606e"
+    },
+    {
+     "file": "product-en-1440-full.webp",
+     "bytes": 125468,
+     "sha256": "a7d5b080cc9a24d7d5e0c10d6c2a205bf37e94a70afa4f8678322daf55d8da43"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 1957,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-ar-390.webp",
+     "bytes": 40156,
+     "sha256": "16e8a61641f503d7cbfde23803c1a722a57a32906e62d9e1d4993923e9ba2b6b"
+    },
+    {
+     "file": "cart-ar-390-full.webp",
+     "bytes": 47944,
+     "sha256": "c93e1a88b6c495585cbaf7368aae379819ca652e35e1770c33c8ab372efa1817"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 2046,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-ar-820.webp",
+     "bytes": 109338,
+     "sha256": "f99ddb22c79e29fbb9c1da239bd62e1c3e24e09a642f69e9b1e56d4d6e2ba0d9"
+    },
+    {
+     "file": "cart-ar-820-full.webp",
+     "bytes": 68690,
+     "sha256": "fe8fd8c841d33ffc1ec7003bcf2e63d7632c13883342974939ff449babebc1fe"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 1352,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-ar-1440.webp",
+     "bytes": 49768,
+     "sha256": "77858a9ff2dd57dc71ca5dc5cb64b5f42d74e6ba8b072e6da57036892a63b708"
+    },
+    {
+     "file": "cart-ar-1440-full.webp",
+     "bytes": 41868,
+     "sha256": "1bbd8288d7739b8b8a70997b6a0ca8bcde5bdae700caad7d4853a4f67aa9cd1c"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "en",
+   "width": 390,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 2009,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-en-390.webp",
+     "bytes": 49390,
+     "sha256": "6a361c67ccaae245e9d199ca2dca1a0bdd5ef04e7a5ed500f25dcd64c8be62e1"
+    },
+    {
+     "file": "cart-en-390-full.webp",
+     "bytes": 52950,
+     "sha256": "9fdca6d2e5293a90cce058487affb31aa8d5597159051ec587c6295d742b56c7"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "en",
+   "width": 820,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 2075,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-en-820.webp",
+     "bytes": 112652,
+     "sha256": "e36181c4712f5ea7b9d3419d61d9523776fe67a760d485b8c620f3cd9c27e452"
+    },
+    {
+     "file": "cart-en-820-full.webp",
+     "bytes": 73926,
+     "sha256": "be0acce924235f4f01281017ab7557dcb0cac8541795e91770f26f07cc0b046b"
+    }
+   ]
+  },
+  {
+   "screen": "cart",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 1372,
+   "empty_cart": true,
+   "files": [
+    {
+     "file": "cart-en-1440.webp",
+     "bytes": 61794,
+     "sha256": "d8f89c535a68baff326af526e98372a5b53fcce6159eb14341478c6764674e2f"
+    },
+    {
+     "file": "cart-en-1440-full.webp",
+     "bytes": 49578,
+     "sha256": "0b5e785bc3ff655b18b3c1d1c7132214835cbacf6731659cb41fae1f8dc9fe1d"
+    }
+   ]
+  }
+ ]
+}

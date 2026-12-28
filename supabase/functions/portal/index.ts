@@ -19,7 +19,7 @@ import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -28,7 +28,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status', 'designs'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -431,6 +431,43 @@ async function ledger(deps: Deps, who: Who, args: Json) {
 
 // decision 11: the maker's own line, «قيد التنفيذ» ↔ «جاهز للشحن» — straight, not a request (Safwat). His line only, the order alive and
 // not in the archive, the sub-order open; one conditional write on the status he saw (a team change in the same second wins).
+// P8: the maker's designs — his own lines' only, approved and the deposit in, of an order that still runs (makerDesigns holds the rule).
+// The print file is signed for an hour from the private bucket «design-print», like the special request's pictures: the maker gets the
+// link, never a path. The answer carries no customer field at all — the test reads the reply itself for the name and the phone.
+async function designs(deps: Deps, who: Who) {
+  const { data: items } = await deps.db.from('order_items').select('id, order_id, vendor_id, name, removed, dropped_at').eq('vendor_id', who.vendor).limit(2000);
+  const mine = (Array.isArray(items) ? items : []).filter((it: Json) => !it.removed && !it.dropped_at);
+  const ids = mine.map((it: Json) => it.id).filter((x: unknown) => x != null);
+  const rows: Json[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await deps.db.from('designs').select('id, no, status, order_item_id, doc_version, print_path, print_w, print_h, approved_at').in('order_item_id', ids.slice(i, i + 200));
+    for (const d of Array.isArray(data) ? data : []) rows.push(d);
+  }
+  const orderIds = [...new Set(mine.map((it: Json) => it.order_id).filter((x: unknown) => x != null))];
+  const ords: Json[] = [];
+  for (let i = 0; i < orderIds.length; i += 100) {
+    const { data } = await deps.db.from('orders').select('id, number, status, confirm, deleted_at, archived_at').in('id', orderIds.slice(i, i + 100));
+    for (const o of Array.isArray(data) ? data : []) ords.push(o);
+  }
+  const out = makerDesigns({ designs: rows, items: mine, orders: ords });
+  await signPrints(deps, out);
+  return json(200, { result: 'ok', rows: out });
+}
+
+// the print file, an hour's link from the private bucket; a file that does not sign goes without a link rather than with a broken one
+async function signPrints(deps: Deps, rows: Json[]) {
+  const paths = [...new Set(rows.map((r: Json) => r.print).filter((p: unknown) => typeof p === 'string' && p))] as string[];
+  const urls = new Map<string, string>();
+  const st = (deps.db as Json).storage;
+  if (paths.length && st && typeof st.from === 'function') {
+    try {
+      const { data } = await st.from('design-print').createSignedUrls(paths, 3600);
+      for (const x of Array.isArray(data) ? data : []) if (x && x.path && x.signedUrl && !x.error) urls.set(String(x.path), String(x.signedUrl));
+    } catch (_e) { /* none signed — the rows go without the file */ }
+  }
+  for (const r of rows) { r.url = urls.get(String(r.print)) ?? null; delete r.print; }
+}
+
 async function lineStatus(deps: Deps, who: Who, args: Json) {
   const id = Number(args.id); const to = String(args.status ?? '');
   if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
@@ -440,6 +477,13 @@ async function lineStatus(deps: Deps, who: Who, args: Json) {
   if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
   // a line nobody set yet starts only on a confirmed order (lineStatusOk — the pilot, Safwat 23 Dec)
   if (!lineStatusOk(it.status, to, isConfirmed(o.confirm))) return json(409, { error: 'not_allowed', status: it.status ?? null });
+  // P8: «قيد التنفيذ» on a line that carries a design waits for the design to be approved and the deposit to be in — refused here, not
+  // only hidden in the page, because a maker starting a line he cannot see is a mug made from the wrong file
+  if (to === 'قيد التنفيذ') {
+    const { data: dsn } = await deps.db.from('designs').select('id, status').eq('order_item_id', id).maybeSingle();
+    const why = startRefusal(isObj(dsn) ? dsn : null, o);
+    if (why) return json(409, { error: 'design_wait', reason: why });
+  }
   if (it.sub_order_id != null) {
     const { data: so } = await deps.db.from('sub_orders').select('id, woo_status').eq('id', it.sub_order_id).maybeSingle();
     if (isObj(so) && so.woo_status && !OPEN_SUB.includes(String(so.woo_status))) return json(409, { error: 'closed' });
@@ -478,6 +522,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'request_create') return await requestCreate(deps, who, args);
     if (action === 'request_cancel') return await requestCancel(deps, who, args);
     if (action === 'ledger') return await ledger(deps, who, args);
+    if (action === 'designs') return await designs(deps, who);
     if (action === 'line_status') return await lineStatus(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {

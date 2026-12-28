@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, loginInput, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
+import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, designReady, loginInput, makerDesigns, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, startRefusal, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
 // the maker portal (phase 13 T4): the pure rules of the Edge Function portal
 
 const NOW = '2026-11-09T12:00:00Z';
@@ -262,4 +262,55 @@ test('cairoDay / ordersFrom (Safwat 24 Dec): a moment on Cairo\'s day, a plain d
   assert.deepEqual(['2026-12-21T22:10:00+00:00', '2026-12-21T21:59:59Z', '2026-07-10T21:30:00Z', '2026-12-21', '2026-10-20T10:00:00', null, ''].map(cairoDay),
     ['2026-12-22', '2026-12-21', '2026-07-11', '2026-12-21', '2026-10-20', '', '']);
   assert.deepEqual(['2026-12-24T10:00:00Z', '2026-12-31T22:30:00Z', '2027-03-01T08:00:00Z', '2027-06-30T10:00:00Z'].map(ordersFrom), ['2026-07-01', '2026-08-01', '2026-10-01', '2027-01-01']); // 31 Dec 22:30 in UTC is January in Cairo
+});
+
+// P8: the design the maker is given. Three rules, and the plan says them in its own words: his own line only, approved and the deposit
+// in, and an order that still runs. A design that is not approved is not his to see yet, and neither is one whose deposit is still out —
+// that is what «المبتكر مابيشوفش حاجة قبل الموافقة والعربون» means, and the server refuses «قيد التنفيذ» for the same reason.
+test('designReady: approved, and the deposit in — nothing else opens it', () => {
+  assert.equal(designReady({ status: 'approved' }, { confirm: 'مؤكد بعربون' }), true);
+  assert.equal(designReady({ status: 'printed' }, { confirm: 'مؤكد بعربون' }), true);
+  assert.equal(designReady({ status: 'approved' }, { confirm: 'مؤكد بدون عربون' }), false, 'approved but no deposit: still waiting');
+  assert.equal(designReady({ status: 'approved' }, { confirm: 'غير مؤكد' }), false);
+  assert.equal(designReady({ status: 'pending_review' }, { confirm: 'مؤكد بعربون' }), false, 'not reviewed yet');
+  assert.equal(designReady({ status: 'needs_changes' }, { confirm: 'مؤكد بعربون' }), false);
+  assert.equal(designReady(null, { confirm: 'مؤكد بعربون' }), false);
+  assert.equal(designReady({ status: 'approved' }, null), false);
+});
+
+test('startRefusal: the reason the line may not start — the design, or the deposit; a line with no design waits for nothing', () => {
+  assert.equal(startRefusal(null, { confirm: 'غير مؤكد' }), null, 'an ordinary line is the maker\'s as it always was');
+  assert.equal(startRefusal({ status: 'pending_review' }, { confirm: 'مؤكد بعربون' }), 'design');
+  assert.equal(startRefusal({ status: 'needs_changes' }, { confirm: 'مؤكد بعربون' }), 'design');
+  assert.equal(startRefusal({ status: 'approved' }, { confirm: 'مؤكد بدون عربون' }), 'deposit');
+  assert.equal(startRefusal({ status: 'approved' }, { confirm: 'مؤكد بعربون' }), null);
+  assert.equal(startRefusal({ status: 'printed' }, { confirm: 'مؤكد بعربون' }), null);
+});
+
+test('makerDesigns: his own line\'s designs only, and the row carries no customer field at all', () => {
+  const items = [
+    { id: 11, order_id: 181668, name: 'Cushion', status: 'مؤكد' },
+    { id: 12, order_id: 181668, name: 'Removed', removed: true },
+    { id: 13, order_id: 180686, name: 'Vase', status: 'مؤكد' },
+    { id: 14, order_id: 170000, name: 'Gone', status: 'مؤكد' },
+  ];
+  const orders = [
+    { id: 181668, number: '181668', status: 'جاري التنفيذ', confirm: 'مؤكد بعربون', customer_name: 'سلوى زيتوني', customer_phone: '01200007052' },
+    { id: 180686, number: '180686', status: 'جاري التنفيذ', confirm: 'مؤكد بدون عربون' },
+    { id: 170000, number: '170000', status: 'ملغي', confirm: 'مؤكد بعربون' },
+  ];
+  const designs = [
+    { id: 'a', no: 1052, status: 'approved', order_item_id: 11, doc_version: 4, print_path: 'a/x.pdf', print_w: 1772, print_h: 2362, approved_at: '2026-12-28T00:00:00Z' },
+    { id: 'b', no: 1053, status: 'pending_review', order_item_id: 12 },           // the line is gone
+    { id: 'c', no: 1054, status: 'approved', order_item_id: 13 },                  // no deposit
+    { id: 'd', no: 1055, status: 'approved', order_item_id: 14 },                  // the order is cancelled
+    { id: 'e', no: 1056, status: 'pending_review', order_item_id: 11 },            // not reviewed
+  ];
+  const rows = makerDesigns({ designs, items, orders });
+  assert.deepEqual(rows, [{ id: 'a', no: 'D-1052', line: 11, order: '181668', prod: 'Cushion', status: 'approved', word: 'جاهز للطباعة', version: 4, print: 'a/x.pdf', w: 1772, h: 2362, approved: '2026-12-28T00:00:00Z' }]);
+  const text = JSON.stringify(rows);
+  assert.ok(!text.includes('سلوى') && !text.includes('01200007052'), 'no customer data in the reply');
+  // another maker's line is not in `items` at all — the function reads by vendor_id before this helper sees anything
+  assert.deepEqual(makerDesigns({ designs, items: [], orders }), []);
+  assert.equal(makerDesigns({ designs: [{ id: 'z', no: 1, status: 'approved', order_item_id: null }], items, orders }).length, 0, 'a design with no line is nobody\'s to see yet');
 });

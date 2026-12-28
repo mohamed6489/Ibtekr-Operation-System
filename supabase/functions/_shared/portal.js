@@ -388,6 +388,51 @@ export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
 
 /** decision 11 (Safwat 23 Dec): the maker moves his own open line between «قيد التنفيذ» and «جاهز للشحن» (0288) — the team then says
  *  «للعميل» / «للمخزن»; from «مؤكد» he can start it. Anything else (shipped, cancelled, returned, the team's routes) is the team's. */
+// P8: the design the maker is given, and the two things that must be true before he starts the line. The plan's own words (P8): «المبتكر
+// مابيشوفش حاجة قبل الموافقة والعربون» و««قيد التنفيذ» مرفوضة من السيرفر قبلهم». So a design is his to see when it is approved (its print
+// file is made from the reviewed version) and the order's deposit is in — «مؤكد بعربون» is the system's own word for that, not a column
+// invented here. Nothing in these rows is the customer's: no name, no phone, no address, no note.
+export const DESIGN_SEEN = ['approved', 'printed'];
+export const DEPOSIT_CONFIRM = 'مؤكد بعربون';
+export const DESIGN_WORDS = { approved: 'جاهز للطباعة', printed: 'اتطبع' };
+
+/** approved, and the deposit is in: the two the maker waits for */
+export function designReady(d, order) {
+  return isObj(d) && DESIGN_SEEN.includes(String(d.status ?? '')) && isObj(order) && String(order.confirm ?? '') === DEPOSIT_CONFIRM;
+}
+
+/**
+ * Why the line may not start yet, or null. A line with no design waits for nothing (an ordinary line is the maker's as it always was);
+ * a design that is not approved yet is «design»; approved but the deposit is still out is «deposit». The page says which, so the maker
+ * knows whether to wait on the review or on the customer.
+ */
+export function startRefusal(design, order) {
+  if (!isObj(design)) return null;
+  if (!DESIGN_SEEN.includes(String(design.status ?? ''))) return 'design';
+  if (String((order ?? {}).confirm ?? '') !== DEPOSIT_CONFIRM) return 'deposit';
+  return null;
+}
+
+/** The maker's designs: his own lines' only, approved and paid, of an order that still runs; the print file as a path here (the function signs it) */
+export function makerDesigns({ designs, items, orders }) {
+  const byItem = new Map((items ?? []).filter(isObj).map((it) => [String(it.id), it]));
+  const byOrder = new Map((orders ?? []).filter(isObj).map((o) => [String(o.id), o]));
+  const out = [];
+  for (const d of designs ?? []) {
+    if (!isObj(d) || d.order_item_id == null) continue;
+    const it = byItem.get(String(d.order_item_id));
+    if (!it || it.removed || it.dropped_at) continue;
+    const o = byOrder.get(String(it.order_id));
+    if (!o || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) continue;
+    if (!designReady(d, o)) continue;
+    out.push({ id: String(d.id), no: 'D-' + String(d.no ?? ''), line: Number(it.id), order: String(o.number ?? o.id), prod: String(it.name ?? ''),
+      status: String(d.status), word: DESIGN_WORDS[String(d.status)] ?? String(d.status), version: d.doc_version != null ? Number(d.doc_version) : null,
+      print: d.print_path ? String(d.print_path) : null, w: d.print_w != null ? Number(d.print_w) : null, h: d.print_h != null ? Number(d.print_h) : null,
+      approved: d.approved_at ?? null });
+  }
+  return out.sort((a, b) => (a.no < b.no ? 1 : a.no > b.no ? -1 : 0));
+}
+
 export const MAKER_SET = ['قيد التنفيذ', 'جاهز للشحن'];
 export const MAKER_FROM = ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن'];
 // Safwat 23 Dec (the pilot — «زود مؤكد جديد»): a line nobody set yet (empty or «غير مؤكد») on a confirmed order is «مؤكد جديد» too —

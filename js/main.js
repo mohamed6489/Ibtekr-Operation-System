@@ -2,10 +2,10 @@
 // store's cart. The function `design` is the page's only door (api.js); the editor is js/editor.js and the drawing is js/render.js.
 import { call, upload } from './api.js';
 import { drop, keep, kept } from './keep.js';
-import { leave } from './frame.js';
+import { leave, tell } from './frame.js';
 import { TEXT } from './text.js';
 import { mount } from './editor.js';
-import { renderSvg } from './render.js';
+import { renderSvg, sheetsOf } from './render.js';
 import { getToken } from './turnstile.js';
 
 const STORE = 'https://ibtekr.club/';
@@ -82,11 +82,18 @@ async function openApprove() {
   if (r.status === 404) return stop(t.linkUsed, t.linkUsedText, link(t.shop, STORE, 'main'));
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, openApprove));
   const design = r.data, config = r.data.config || {};
+  const areas = design.areas || [], sheets = sheetsOf(design.doc, areas, design.area).filter((x) => x.doc.bg || (x.doc.objs || []).length);
   // a design the page cannot draw is not a design to approve: no picture, no buttons
-  if (!design.doc || !Array.isArray(design.doc.objs) || !design.doc.objs.length) return stop(t.noView, t.noViewText, link(t.shop, STORE, 'main'));
-  const face = el('div', { className: 'apwrap' });
-  face.innerHTML = renderSvg(design.doc || { v: 1, w: 0, h: 0, objs: [] }, { w: (design.area && design.area.w) || design.doc?.w, h: (design.area && design.area.h) || design.doc?.h, shape: (design.area && design.area.shape) || 'rect' },
-    { fonts: (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 })), dir: lang === 'en' ? 'ltr' : 'rtl', prefix: 'ap' });
+  if (!sheets.length) return stop(t.noView, t.noViewText, link(t.shop, STORE, 'main'));
+  const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
+  const tpl = (id) => (config.templates || []).find((x) => x.id === id);
+  const draw = { fonts: config.fonts || [], photos, dir: lang === 'en' ? 'ltr' : 'rtl', art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
+  // every face of it, one under another: he agrees to the whole design, not to the first page of it
+  const face = el('div', { className: 'apwrap' }, ...sheets.map((x, i) => {
+    const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i });
+    if (sheets.length > 1) one.append(el('figcaption', { textContent: (lang === 'en' ? x.en : x.ar) || t.ofFaces(i + 1, sheets.length) }));
+    return one;
+  }));
   const answer = async (decision, btn) => {
     btn.setAttribute('aria-disabled', 'true');
     const d = await call('approve_decide', { token: approveToken, decision });
@@ -98,8 +105,7 @@ async function openApprove() {
   };
   // a photo the design names but the server no longer has is a grey block on the print: the customer is told, and «موافق» is not
   // offered until the team has looked at it — «عايز أغيّر حاجة» still is, because that is the way out of it
-  const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
-  const missing = (Array.isArray(design.doc.objs) ? design.doc.objs : []).filter((o) => o && o.k === 'photo' && o.p && !photos[o.p]).length;
+  const missing = sheets.flatMap((x) => x.doc.objs || []).filter((o) => o && o.off !== true && o.p && !photos[o.p]).length;
   const ok = el('button', { type: 'button', className: 'btn main', textContent: t.approvePrint });
   const no = el('button', { type: 'button', className: 'btn line', textContent: t.wantChange });
   if (missing) {
@@ -110,7 +116,7 @@ async function openApprove() {
   }
   no.onclick = () => answer('change', no);
   const warn = missing ? el('p', { className: 'err', role: 'alert', textContent: t.photoMissing }) : null;
-  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.approveTitle }), el('p', { className: 'lead', textContent: t.approveText }), face, warn, el('div', { className: 'acts' }, ok, no)));
+  show(el('div', { className: 'center' }, brand(), el('h1', { textContent: t.approveTitle }), el('p', { className: 'lead', textContent: t.approveText }), design.asked ? el('p', { className: 'asked', textContent: design.asked }) : null, face, warn, el('div', { className: 'acts' }, ok, no)));
 }
 
 async function openEdit() {
@@ -120,7 +126,8 @@ async function openEdit() {
   if (r.status === 404) return stop(t.lost, t.lostText, link(t.shop, STORE, 'main'));
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, openEdit));
   mine = { id: r.data.id, token: r.data.token };
-  if (product) keep(product, variation, mine);
+  // an order's design is not this browser's next design: it is not kept for the product's page
+  if (product && !r.data.review) keep(product, variation, mine);
   const c = await call('config', { product, lang });
   if (!c.ok) return stop(t.lost, t.lostText, busy(t.reload, openEdit));
   return opened(r.data, c.data);
@@ -184,7 +191,10 @@ function edit(design, config) {
     previewStart: (args) => call('preview_start', { id: mine.id, token: mine.token, ...args }),
     previewDone: (args) => call('preview_done', { id: mine.id, token: mine.token, ...args }),
     uploadFile: (url, file, headers) => upload(url, file, headers),
-    cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url } : { ok: false }; },
+    review: design.review || null, asked: design.asked || null,
+    // an order's design went back to the team: the customer reads it did, and the team's own popup takes it from here
+    sent: (team) => { mounted?.destroy?.(); if (!(team && tell('ibtekr-design-saved'))) stop(t.sentBack, t.sentBackText, link(t.shop, STORE, 'main')); },
+    cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url, keys: r.data.keys || [] } : { ok: false }; },
     leave,
     openLatest: () => { mounted?.destroy(); open(); },
     // several variants at once live in the one document (P3-fix1, points 5 and 9): the editor makes them, so a new variant never

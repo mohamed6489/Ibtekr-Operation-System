@@ -5,6 +5,7 @@
 // per entity), and when an alert leaves the bell («تفاصيل الظهور»: a fixed time from its writing · the entity left the state + its
 // hours · read + its hours). Nothing here reads a table or knows a phone number, an address or a message's text beyond its line.
 import './notif-catalog.js';
+import { reportText } from './report-text.js';
 
 // deno-lint-ignore no-explicit-any
 const C = /** @type {any} */ (globalThis).IBNotifCatalog;
@@ -35,10 +36,16 @@ export function permOf(member, roles, key) {
 export const rolesOf = (member) => [member.role_id].concat(Array.isArray(member.extra_roles) ? member.extra_roles : []).filter(Boolean);
 
 // the members a rule writes to: active, in one of its roles at the level it asks for (Safwat 3 Dec — «مدير او موظف او الكل»:
-// IBNotifCatalog.reaches, «الإدارة» always), and the element's page not closed to them
+// IBNotifCatalog.reaches, «الإدارة» always), and the element's page not closed to them.
+// «لكل عضو» (27 Dec 2026 — package report-01): a rule that names members in `users` writes to exactly those (and «الإدارة»),
+// whatever their roles and whatever level the rule asks for — naming a person is the choice, and the page's permission still
+// decides whether the element reaches him at all.
 export function recipients(rule, members, roles) {
   const el = C.el(rule.element); const perm = el ? el.perm : null;
-  return (members || []).filter((m) => m && m.status === 'active' && C.reaches(rule, m) && permOf(m, roles, perm) !== 'N');
+  const named = Array.isArray(rule && rule.users) ? rule.users.map((x) => String(x || '')).filter(Boolean) : [];
+  return (members || []).filter((m) => m && m.status === 'active'
+    && (named.length ? named.includes(String(m.id)) || m.role_id === 'admin' : C.reaches(rule, m))
+    && permOf(m, roles, perm) !== 'N');
 }
 
 // the rows to write for a rule that runs now. ents: [{ id, name, ref, state, line, entity, users?, perm? }] — `users` narrows the
@@ -49,7 +56,7 @@ export function recipients(rule, members, roles) {
 // «لحظي» (Safwat 1 Dec [#13] — `rule.instant`, the rule then runs every tick): a «state» rule writes a thing's alert the tick it enters
 // the state and renews it only when the repeat's gap has passed since that thing's last alert (`existing` rows carry `at`; `clock` =
 // the tick's Cairo { day, min, ms }) — a thing that left the state and is back (its alert hidden by «حتى تغيير الوضع») is told at once.
-export function writePlan({ rule, ents, existing, members, roles, now, lineFor, clock }) {
+export function writePlan({ rule, ents, existing, members, roles, now, lineFor, clock, whole: forceWhole = false }) {
   const kind = C.kindOf(rule); const to = recipients(rule, members, roles); const elPerm = (C.el(rule.element) || {}).perm || null;
   const inst = kind === 'state' && C.isInstant(rule); const nowMs = Date.parse(now);
   const tick = clock && clock.ms != null ? clock : { day: String(now).slice(0, 10), min: 0, ms: nowMs };
@@ -62,6 +69,12 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor, 
       // the member it concerns and his manager, the request's team, the conversation's assignee …); the page whole (F) gets all
       // an element with no page of its own (the daily report, the assistants) is «whole» for the admin only — its entities name their
       // members (`users`), or say nothing of anyone's records (the daily report's line is per member)
+      // `forceWhole` (a «تقرير» rule with scope 'role' — package report-01): the role's whole scope for every one of its members,
+      // the same items for all of them — «الفريق كله يشوف نفس الصورة»
+      // Safwat 27 Dec (his voice — «خلاص خليه ياخد اللي يخصه بس»): a «تقرير دور» (scope 'role') gives the whole role's scope to the
+      // members who see that page in full (F) only; a member whose permission is partial (P) still gets what names him, never the role's all
+      // security review 27 Dec: a role scope never widens an item that names its own people (`e.users`) — only the admin, or a
+      // page permission F on the element, reads past that list; `forceWhole` (kept in the signature) widens nothing by itself
       const whole = elPerm ? permOf(m, roles, elPerm) === 'F' : (m.role_id === 'admin' || !Array.isArray(e.users));
       // `only`: the named members (and the admin) and no one else — a request reaches the team it is for and its opener, not every
       // member who may read all the requests
@@ -95,21 +108,60 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor, 
 // per part with nothing «existing»), as `meta.items` [{ p: the part's «العنصر › الوضع», t: the line's title, b: its body, e: its page
 // link, g: its owner's name }] (REPORT_MAX at most — `n` counts them all). parts: [{ rule: the part (partsOf), ents, lineFor }].
 export const REPORT_MAX = 300;
-export function reportPlan({ rule, parts, members, roles, now, lists }) {
+// the role a report is for, by its name (a «لكل دور» report's title) — the rule's roles are ids, the rows carry the names
+const roleWord = (rule, roles) => (Array.isArray(rule.roles) ? rule.roles : []).map((id) => { const r = (roles || []).find((x) => String(x.id) === String(id)); return r ? String(r.name || r.id) : String(id); }).filter(Boolean).join('، ').slice(0, 60);
+/**
+ * A «تقرير» rule's rows. `scope` (0320 — package report-01): 'own' = each recipient his own things (the default, unchanged);
+ * 'role' = the role's whole scope for every member of it, the same items under the title «تقرير دور ‹اسم الدور›».
+ * `from`/`to` are the window's days (the run's `since` and Cairo's day) — the message's header, and the bell's own line.
+ * `previous` = Map<user_id, { last: Set<entity id>, older: Set<entity id> }> (the last two reports) — the message marks what
+ * was here last week and what came back; nothing is stored for it beyond the ids in `meta`.
+ * A week with nothing (`empty = 'line'`): one row per recipient, written hidden (`hide_at = now`) so the bell stays clean —
+ * the message says «مفيش جديد», and the row is what carries it out.
+ */
+export function reportPlan({ rule, parts, members, roles, now, lists, scope, from, to, previous }) {
   const by = new Map(); const per = new Map();
+  const whole = scope === 'role';
   for (const x of parts || []) {
     const label = C.partLabel(x.rule, lists || {});
-    const plan = writePlan({ rule: x.rule, ents: x.ents, existing: [], members, roles, now, lineFor: x.lineFor });
+    const plan = writePlan({ rule: x.rule, ents: x.ents, existing: [], members, roles, now, lineFor: x.lineFor, whole });
     for (const a of plan.inserts) {
-      const l = by.get(a.user_id) || []; l.push({ p: label, t: a.title, b: a.body || '', e: a.entity || null, g: a.meta && a.meta.gname ? a.meta.gname : null }); by.set(a.user_id, l);
+      const l = by.get(a.user_id) || []; l.push({ p: label, t: a.title, b: a.body || '', e: a.entity || null, id: a.entity_id || null, g: a.meta && a.meta.gname ? a.meta.gname : null }); by.set(a.user_id, l); // `id`: the entity itself (the week-over-week marks compare it, not the page link)
       const c = per.get(a.user_id) || new Map(); c.set(label, (c.get(label) || 0) + 1); per.set(a.user_id, c);
     }
   }
   const hide = rule.show === 'fixed' ? new Date(Date.parse(now) + Number(rule.hours) * H).toISOString() : null;
   const name = String(rule.name || '').slice(0, 100);
-  return [...by.entries()].map(([uid, items]) => ({ at: now, kind: 'rule:report', title: name + ' — ' + items.length, user_id: uid,
-    body: [...per.get(uid).entries()].map(([k, n]) => n + ' ' + k).join(' · ').slice(0, 300), entity: null, entity_id: 'report',
-    rule_id: rule.id, section_id: rule.section_id, hide_at: hide, meta: { lv: C.levelOfAll(rule), report: true, n: items.length, items: items.slice(0, REPORT_MAX) } }));
+  const rw = whole ? roleWord(rule, roles) : '';
+  const head = (rw ? 'تقرير دور ' + rw : name) + ' — ';
+  const win = Object.assign({}, from ? { from: String(from).slice(0, 10) } : {}, to ? { to: String(to).slice(0, 10) } : {});
+  if (!by.size) {
+    if (rule.empty !== 'line') return [];
+    return recipients(rule, members, roles).map((m) => ({ at: now, kind: 'rule:report', title: head + '0', user_id: String(m.id), body: '',
+      entity: null, entity_id: 'report', rule_id: rule.id, section_id: rule.section_id, hide_at: now,
+      meta: Object.assign({ lv: C.levelOfAll(rule), report: true, n: 0, items: [], empty: true }, win) }));
+  }
+  return [...by.entries()].map(([uid, items]) => {
+    const pv = previous && previous.get(String(uid)) || null;
+    return { at: now, kind: 'rule:report', title: head + items.length, user_id: uid,
+      body: [...per.get(uid).entries()].map(([k, n]) => n + ' ' + k).join(' · ').slice(0, 300), entity: null, entity_id: 'report',
+      rule_id: rule.id, section_id: rule.section_id, hide_at: hide,
+      meta: Object.assign({ lv: C.levelOfAll(rule), report: true, n: items.length, items: items.slice(0, REPORT_MAX) }, win,
+        pv && pv.last && pv.last.size ? { prev_last: [...pv.last].slice(0, REPORT_MAX) } : {},
+        pv && pv.older && pv.older.size ? { prev_older: [...pv.older].slice(0, REPORT_MAX) } : {}) };
+  });
+}
+
+/**
+ * A rule's window: from its last run to now — and, for a «تقرير» rule that has not run yet, the repeat's own length (a weekly
+ * report's first week is a week, not the engine's twenty minutes). A rule saved a moment ago reports from its save, never a week
+ * it did not exist for. (The old `last_run ?? max(updated_at, now − 20 min)` stays for every alert.)
+ */
+export function windowSince(rule, nowMs, updatedAt) {
+  const span = C.repeatMinutes(rule && rule.repeat);
+  const back = rule && rule.mode === 'report' && Number.isFinite(span) && span > 0 ? span : 20;
+  const floor = Date.parse(String(updatedAt == null ? '' : updatedAt));
+  return new Date(Math.max(Number.isFinite(floor) ? floor : nowMs, nowMs - back * 60_000)).toISOString();
 }
 // a «فردي» rule's extra part keeps its alerts apart from the rule's own: its entity ids carry «x<part>|» (part 0 — the rule's own
 // element — as before)
@@ -323,16 +375,26 @@ export function outboundPlan({ rules, inserts, gates }) {
     for (const ch of ['email', 'whatsapp']) {
       if (!chs.includes(ch) || !(gates && gates[ch] === true)) continue;
       const k = ch + '|' + a.user_id + '|' + r.id;
-      const g = by.get(k) || { ch, member: String(a.user_id), rule: String(r.id), name: String(r.name || ''), wa: typeof r.wa_number === 'string' && r.wa_number ? r.wa_number : null, items: [] };
-      g.items.push({ title: String(a.title || ''), body: a.body ? String(a.body) : '' }); by.set(k, g);
+      const g = by.get(k) || { ch, member: String(a.user_id), rule: String(r.id), name: String(r.name || ''), wa: typeof r.wa_number === 'string' && r.wa_number ? r.wa_number : null, wa_tpl: typeof r.wa_tpl === 'string' && r.wa_tpl ? r.wa_tpl : null, items: [] }; // wa_tpl: «قالب واتساب للتقرير»
+      g.items.push({ title: String(a.title || ''), body: a.body ? String(a.body) : '', rep: a.meta && a.meta.report === true ? a.meta : null }); by.set(k, g);
     }
   }
   return [...by.values()].slice(0, OUT_MAX).map((g) => {
+    // «تقرير» (package report-01): a report's message is the report itself — the long shape for e-mail and for a free text, the
+    // short one for an approved template — never the row's one-line summary. A silent quiet week returns no message at all.
+    const rep = g.items.length === 1 && g.items[0].rep ? g.items[0].rep : null;
+    if (rep) {
+      const t = reportText({ rule: { name: g.name, empty: 'line' }, items: rep.items || [], n: rep.n,
+        from: rep.from, to: rep.to, previous: { last: new Set(rep.prev_last || []), older: new Set(rep.prev_older || []) } });
+      if (!t.long) return null;
+      return { ch: g.ch, member: g.member, rule: g.rule, wa: g.wa, tpl: g.wa_tpl, title: t.long.split('\n')[0].slice(0, 150), body: t.long.slice(0, 4000),
+        short: t.short.slice(0, 900), count: Number(rep.n) || 0, report: true };
+    }
     const one = g.items.length === 1;
     const title = one ? g.items[0].title : g.name + ' (' + g.items.length + ')';
     const lines = one ? (g.items[0].body ? [g.items[0].body] : []) : g.items.slice(0, OUT_LINES).map((x) => x.title).concat(g.items.length > OUT_LINES ? ['وكمان ' + (g.items.length - OUT_LINES)] : []);
     return { ch: g.ch, member: g.member, rule: g.rule, wa: g.wa, title: title.slice(0, 150), body: lines.join(' · ').slice(0, 900), count: g.items.length };
-  });
+  }).filter(Boolean);
 }
 
 // «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec — docs/superpowers/plans/2026-12-20-instant-alerts.md): the database pokes the engine the

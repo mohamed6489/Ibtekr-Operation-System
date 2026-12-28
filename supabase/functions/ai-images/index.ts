@@ -74,6 +74,7 @@ import {
 import { magnific, ProviderError, shape, type Provider, type Ref } from './providers/magnific.ts';
 import { openaiImage } from './providers/openai-image.ts';
 import { geminiImage } from './providers/gemini-image.ts';
+import { cloudflareImage } from './providers/cloudflare.ts';
 import { IMAGE_PROVIDERS, IMAGE_USD, VEO_USD_PER_SECOND, VOICE_USD_PER_1K, imagePick, imageStyle, providersOf, videoPick, voicePick } from '../_shared/ai-providers.js';
 import { elevenTts } from './providers/elevenlabs.ts';
 import { veoAspect, veoDownload, veoPoll, veoSeconds, veoStart } from './providers/veo.ts';
@@ -1964,6 +1965,7 @@ async function imageLinked(deps: Deps): Promise<string[]> {
   if (deps.env.MAGNIFIC_API_KEY?.trim()) linked.push('magnific_api'); // decision 3: the API key (gone while paused — app_secret_env)
   if (deps.env.OPENAI_API_KEY?.trim()) linked.push('openai');
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
+  if (deps.env.CLOUDFLARE_API_TOKEN?.trim()) linked.push('cloudflare'); // images-01: the free image engine, from its card
   return linked;
 }
 // the tools a campaign can make its images with — linked and not paused (names, never a key), the default, the caps, Magnific's live list
@@ -3214,7 +3216,7 @@ async function videoTools(deps: Deps, who: Who) {
   if (tokens) linked.push('magnific');
   if (hfOn(deps)) linked.push('higgsfield'); // phase F: its API key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
-  if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
+  if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // images-01's cloudflare is an IMAGE engine: it belongs in the image tools' list, never here // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.RUNWAYML_API_SECRET?.trim()) linked.push('runway'); // phase D: the same
   if (deps.env.KLING_API_KEY?.trim()) linked.push('kling'); // phase E: the same
   if (deps.env.ELEVENLABS_API_KEY?.trim()) linked.push('elevenlabs');
@@ -3728,7 +3730,7 @@ async function realDeps(): Promise<Deps> {
     userDb: (jwt) => createClient(env.SUPABASE_URL ?? '', env.SUPABASE_ANON_KEY ?? '', { ...NO_SESSION, global: { headers: { Authorization: `Bearer ${jwt}` } } }),
     userId: async (jwt) => { const { data, error } = await service.auth.getUser(jwt); return error ? null : data?.user?.id ?? null; },
     provider: magnific(env),
-    providers: { openai: openaiImage(env), gemini: geminiImage(env) },
+    providers: { openai: openaiImage(env), gemini: geminiImage(env), cloudflare: cloudflareImage(env) },
     tts: (r) => elevenTts(env, r),
     veo: { start: (r) => veoStart(env, r), poll: (op) => veoPoll(env, op), download: (uri) => veoDownload(env, uri) },
     fal: { submit: (m, i) => falSubmit(env, m, i), status: (u) => falStatus(env, u), result: (u) => falResult(env, u), download: (u) => falDownload(u) },

@@ -119,16 +119,22 @@ async function coverOf(deps: Deps, site: Site, path: string, cache: Map<string, 
 
 // the site's own posts, per language: what the review checks a slug and a title against (the page reads the same two lists through
 // this action, so a duplicate slug is caught before the press, not by WordPress)
-type Index = { slugs: string[]; titles: string[] };
+type Index = { ids: number[]; slugs: string[]; titles: string[] };
+// WordPress answers an Arabic link percent-encoded and the article carries it as it is read: compared raw, no Arabic link was ever a duplicate
+const plainSlug = (x: unknown) => { const s = str(x, 1200); try { return decodeURIComponent(s).slice(0, 200); } catch { return s.slice(0, 200); } };
 async function indexOf(deps: Deps, site: Site): Promise<Record<string, Index>> {
-  const out: Record<string, Index> = { ar: { slugs: [], titles: [] }, en: { slugs: [], titles: [] } };
+  const out: Record<string, Index> = { ar: { ids: [], slugs: [], titles: [] }, en: { ids: [], slugs: [], titles: [] } };
   for (const lang of ['ar', 'en']) {
-    const r = await wp(deps, site, `/wp/v2/posts?per_page=100&_fields=slug,title&lang=${lang}`, { method: 'GET' });
-    if (!r.ok || !Array.isArray(r.body)) continue;
-    out[lang] = {
-      slugs: (r.body as Json[]).map((x) => str(x.slug, 200)).filter(Boolean),
-      titles: (r.body as Json[]).map((x) => str(isObj(x.title) ? x.title.rendered : '', 200)).filter(Boolean),
-    };
+    for (let page = 1; page <= 10; page++) {
+      const r = await wp(deps, site, `/wp/v2/posts?per_page=100&page=${page}&orderby=id&order=asc&_fields=id,slug,title&lang=${lang}`, { method: 'GET' });
+      if (!r.ok || !Array.isArray(r.body)) break;
+      (r.body as Json[]).forEach((x) => {
+        out[lang].ids.push(Number(x.id) || 0); // the three lists run side by side
+        out[lang].slugs.push(plainSlug(x.slug));
+        out[lang].titles.push(str(isObj(x.title) ? x.title.rendered : '', 200));
+      });
+      if (r.body.length < 100) break;
+    }
   }
   return out;
 }
@@ -138,6 +144,8 @@ async function catsOf(deps: Deps, site: Site) {
   if (!r.ok || !Array.isArray(r.body)) return { ok: false as const, message: 'مش قادر أقرا أقسام المدونة ' + why(r) };
   return { ok: true as const, cats: r.body };
 }
+
+const VERSION: Record<string, string> = { ar: 'النسخة العربي', en: 'النسخة الإنجليزي' };
 
 async function postArticle(deps: Deps, who: Who, args: Json) {
   const site = siteOf(deps);
@@ -163,8 +171,16 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
   const I = (globalThis as any).IBBlog;
   if (!I) return json(500, { result: 'error', reason: 'failed', message: 'ملف المراجعة مش متحمّل' });
 
+  // what was published before (a second press updates the same two posts)
+  const { data: rows } = await deps.db.from('mkt_blog_posts').select('*').eq('campaign_id', campaignId).eq('piece_id', pieceId);
+  const was: Record<string, Json> = {};
+  (rows ?? []).forEach((r: Json) => { was[String(r.lang)] = r; });
+  const wpOf = (l: string) => Number((was[l] ?? {}).wp_id ?? 0);
+
   // the same review the page ran — the server does not take the page's word for it, and it brings the site's own slugs and titles
-  const review = I.pairCheck(piece, await indexOf(deps, site));
+  // (the article's own two posts are not duplicates of themselves)
+  const index = await indexOf(deps, site);
+  const review = I.pairCheck(piece, { ar: { ...index.ar, own: wpOf('ar') }, en: { ...index.en, own: wpOf('en') } });
   if (review.blocks > 0) {
     const which = ['ar', 'en'].filter((l) => review[l].blocks > 0).map((l) => (l === 'ar' ? 'العربية' : 'الإنجليزية'));
     return json(200, { result: 'error', reason: 'seo_blocked', message: 'مساعد SEO لاقي حاجات لازم تتظبط في النسخة ' + which.join(' و '), review: { ar: review.ar.blocks, en: review.en.blocks } });
@@ -174,18 +190,13 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
     return json(200, { result: 'error', reason: 'pair_incomplete', message: 'النسخة ' + which.join(' و ') + ' لسه ناقصة — المقال بينشر بالنسختين مع بعض' });
   }
 
-  // what was published before (a second press updates the same two posts)
-  const { data: rows } = await deps.db.from('mkt_blog_posts').select('*').eq('campaign_id', campaignId).eq('piece_id', pieceId);
-  const was: Record<string, Json> = {};
-  (rows ?? []).forEach((r: Json) => { was[String(r.lang)] = r; });
-
   const chk = await bridge(deps, site, '/check', { method: 'GET' });
   // no bridge on the site (its own route answers 404): said now, before a cover is uploaded for a post that has nowhere to go
   if (chk.status === 404) return json(200, { result: 'error', reason: 'bridge_missing', message: NO_BRIDGE });
   const defaultLang = chk.ok && isObj(chk.body) && str(chk.body.default, 4) === 'ar' ? 'ar' : 'en';
   const order = [defaultLang, defaultLang === 'ar' ? 'en' : 'ar'];
   const cache = new Map<string, number>();
-  let anchor = order.map((l) => Number((was[l] ?? {}).wp_id ?? 0)).find((n) => n > 0) ?? 0;
+  let anchor = order.map(wpOf).find((n) => n > 0) ?? 0;
   let shared = order.map((l) => Number((was[l] ?? {}).cover_media ?? 0)).find((n) => n > 0) ?? 0;
 
   const published: Record<string, Json> = {};
@@ -200,11 +211,15 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
     const media = cover.id ?? shared;
     if (media && !shared) shared = media;
 
+    // the other version is always named: an article deleted on the site and made again is linked again (one already linked is left as it is)
+    const own = wpOf(lang);
     const payload = I.wp(Object.assign({}, a, { lang, cat: piece.cat }), {
       featured: media || 0,
-      translation_of: Number((was[lang] ?? {}).wp_id ?? 0) ? 0 : anchor,
+      translation_of: anchor && anchor !== own ? anchor : 0,
     });
-    if (Number((was[lang] ?? {}).wp_id ?? 0)) payload.id = Number((was[lang] ?? {}).wp_id);
+    if (own) payload.id = own;
+    // the same press twice — the first answer was lost — is the same article, not a second one (bridge 1.1.0)
+    payload.ref = [campaignId, pieceId, lang].join(':');
 
     const r = await bridge(deps, site, '/post', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
     if (!r.ok || !isObj(r.body) || !Number(r.body.id)) { failed[lang] = 'الموقع رفض المقال: ' + why(r); continue; }
@@ -228,6 +243,8 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
       failed[lang] = 'اتنشر على الموقع (#' + id + ') بس السطر ماحفظش — جرّب «حدّث النسختين» تاني';
       continue;
     }
+    // «عربي وإنجليزي مترابطين» is what the button promises: a version WPML did not link is said, never counted as done
+    if (r.body.linked === false) failed[lang] = 'اتنشر على الموقع (#' + id + ') بس ماترابطش بالنسخة التانية في WPML — جرّب «حدّث النسختين» تاني';
   }
 
   for (const [lang, message] of Object.entries(failed)) {
@@ -238,8 +255,11 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
 
   const okLangs = Object.keys(published);
   if (!okLangs.length) return json(200, { result: 'error', reason: 'wp', message: Object.values(failed)[0] ?? 'النشر مش راضي يشتغل' });
-  if (okLangs.length < order.length) {
-    return json(200, { result: 'partial', published, failed, message: 'اتنشر ' + okLangs.join(' و ') + '، وفشل ' + Object.keys(failed).join(' و ') });
+  const bad = Object.keys(failed);
+  if (bad.length) {
+    const done = okLangs.filter((l) => !failed[l]);
+    return json(200, { result: 'partial', published, failed,
+      message: (done.length ? 'اتنشرت ' + done.map((l) => VERSION[l]).join(' و') + '، بس ' : '') + bad.map((l) => VERSION[l] + ': ' + failed[l]).join(' · ') });
   }
   const anyPublished = Object.values(published).some((p) => p.status === 'publish');
   const link = str((published[defaultLang] ?? Object.values(published)[0]).link, 400);
@@ -269,7 +289,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'ping') {
       if (!site) return json(200, { result: 'error', reason: 'not_configured', message: 'إعدادات الموقع ناقصة' });
       const r = await bridge(deps, site, '/check', { method: 'GET' });
-      if (r.ok && isObj(r.body) && r.body.ok === true) return json(200, { result: 'ok', bridge: true, langs: r.body.langs, default: r.body.default, push: site.push });
+      if (r.ok && isObj(r.body) && r.body.ok === true) return json(200, { result: 'ok', bridge: true, ver: str(r.body.ver, 20), langs: r.body.langs, default: r.body.default, push: site.push });
       const plain = await wp(deps, site, '/wp/v2/posts?per_page=1&_fields=id', { method: 'GET' });
       return json(200, {
         result: 'error',
@@ -289,7 +309,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'term') {
       const term = isObj(args.term) ? args.term : {};
       const op = str(args.op, 10) === 'delete' ? 'delete' : 'save';
-      const body = { key: str(term.key, 80), name_ar: str(term.name_ar, 80), name_en: str(term.name_en, 80) };
+      // an Arabic slug is percent-encoded (six characters a letter): cut at 80 it named no category — WordPress keeps up to 200
+      const body = { key: str(term.key, 200), name_ar: str(term.name_ar, 80), name_en: str(term.name_en, 80) };
       const r = await bridge(deps, site, '/term', { method: op === 'delete' ? 'DELETE' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       if (!r.ok) return json(200, { result: 'error', reason: r.status === 409 ? 'in_use' : 'wp', message: why(r) });
       return json(200, { result: 'ok', cats: r.body });

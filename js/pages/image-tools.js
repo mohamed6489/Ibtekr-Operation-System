@@ -94,6 +94,12 @@
       m({ id: 'gemini-2-5-flash', name: 'Google Gemini 2.5 Flash (Nano Banana)', note: 'سريع ورخيص — للتجارب والتعديلات البسيطة', refs: 6, credits: 20 }),
       m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 16, text: true, credits: 60 }),
     ]) }),
+    // images-01 (27 Dec): Cloudflare's free image engine — 10,000 neurons a day, its card in «الربط بالمنصات» holds the key.
+    // klein takes up to four reference images, each under 512×512 (the server shrinks them); schnell is text only.
+    freeze({ id: 'cloudflare', name: 'Cloudflare (FLUX — مجاني)', short: 'Cloudflare', unit: 'free', link: 'cloudflare', models: freeze([
+      m({ id: 'flux-2-klein-4b', name: 'FLUX.2 Klein', note: 'توليد وتعديل بالمراجع — مجاني في حدود حسابك اليومية', refs: 4, ratios: MG_RATIOS, text: true, usd: 0 }),
+      m({ id: 'flux-1-schnell', name: 'FLUX.1 Schnell', note: 'نص بس — سريع، من غير صور مرجعية', refs: 0, text: true, usd: 0 }),
+    ]) }),
     freeze({ id: 'openai', name: 'OpenAI (GPT Image)', short: 'OpenAI', unit: 'usd', link: 'openai', models: freeze([m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 8, ratios: freeze(['1:1', '2:3', '3:2']), text: true, usd: 0.17 })]) }),
     freeze({ id: 'gemini', name: 'Google Gemini (Nano Banana)', short: 'Gemini', unit: 'usd', link: 'gemini', models: freeze([m({ id: 'gemini-3-pro-image', name: 'Nano Banana Pro (Gemini 3 Pro Image)', note: 'مراجع وكلام', refs: 6, ratios: MG_RATIOS, text: true, usd: 0.13 }), m({ id: 'gemini-nano-banana-3', name: 'Nano Banana 3 (Gemini)', note: 'الأحدث — تعديل دقيق على صورة، وأرخص', refs: 6, ratios: MG_RATIOS, usd: 0.034 }),
       m({ id: 'gemini-2.5-flash-image', name: 'Nano Banana (Gemini 2.5 Flash Image)', note: 'القديم — جوجل ممكن توقّفه من مارس 2027', refs: 6, ratios: MG_RATIOS, usd: 0.04 })]) }),

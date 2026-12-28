@@ -13,7 +13,7 @@
 // opens the order: it stays out of the repository.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { SITE } from './pages.mjs';
+import { SITE, plainError } from './pages.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
 /** The product in the product pictures, one colour of it: one maker, no heavy shipping class. */
@@ -66,4 +66,5 @@ async function main() {
     writeFileSync(file, JSON.stringify({ site: base, storage: await ctx.storageState(), order: { id, key: u.searchParams.get('key') } })); console.log(`order ${id} placed`);
   } finally { await browser.close(); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// what the browser says when it fails names the page it was on: after the order that address opens it
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main().catch((e) => { console.error('guest: ' + plainError(e.message)); process.exit(1); });

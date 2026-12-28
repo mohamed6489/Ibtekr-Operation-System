@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { LANGS, SITE, gridOf, isTracker, matrix } from './pages.mjs';
+import { LANGS, SITE, gridOf, isTracker, matrix, plainError } from './pages.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
 const out = arg('out'), only = (arg('only', '') || '').split(',').filter(Boolean);
@@ -47,7 +47,7 @@ async function take(m) {
   const page = await ctx.newPage();
   try {
     const plain = m.url.replace(SITE, base), url = m.needs === 'order' ? `${plain}${guest.order.id}/?key=${guest.order.key}` : plain, res = await page.goto(url, { waitUntil: 'load', timeout: 90000 });
-    if (new URL(page.url()).pathname !== new URL(url).pathname) return { ...m, missing: `sends to ${new URL(page.url()).pathname}` };
+    if (new URL(page.url()).pathname !== new URL(url).pathname) return { ...m, missing: plainError(`sends to ${new URL(page.url()).pathname}`, guest?.order) };
     if (m.needs === 'cart' && !(await page.locator('.cart_item').count())) return { ...m, missing: 'the cart of this session is empty' };
     await page.addStyleTag({ content: '#ibtekr-quiet{display:none!important}' });
     if (m.needs === 'order') await page.evaluate((id) => { // the repository is public: the order's number is written as zeros
@@ -88,7 +88,7 @@ for (const lang of LANGS) { // one language at a time: the shop writes a cart's 
   const queue = matrix().filter((m) => m.lang === lang && can(m) && (!only.length || only.includes(m.screen)));
   await Promise.all(Array.from({ length: 3 }, async () => {
     for (let m = queue.shift(); m; m = queue.shift()) {
-      const r = await take(m).catch((e) => ({ screen: m.screen, lang: m.lang, width: m.width, missing: String(e.message).split('\n')[0] }));
+      const r = await take(m).catch((e) => ({ screen: m.screen, lang: m.lang, width: m.width, missing: plainError(e.message, guest?.order) }));
       rows.push(r); console.log(`${m.file} ${r.missing ? 'MISSING — ' + r.missing : r.files.map((f) => Math.round(f.bytes / 1024) + ' KB').join(' + ')}`);
     }
   }));

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { LANGS, SCREENS, WIDTHS, gridOf, isTracker, matrix } from '../../tools/storefront/pages.mjs';
+import { LANGS, SCREENS, WIDTHS, gridOf, isTracker, matrix, plainError } from '../../tools/storefront/pages.mjs';
 import { FIVE, middle, missingOf, numbersOf, tapsOf } from '../../tools/storefront/perf.mjs';
 import { GUEST, holdBack, refusal } from '../../tools/storefront/guest.mjs';
 
@@ -57,6 +57,9 @@ test('the guest: nothing is written to the live site, and an order only on a sil
   assert.equal(refusal('https://stage.ibtekr.club'), null);
   const ok = { banner: true, methods: ['cod'], lines: 1 }; assert.equal(holdBack(ok), null);
   for (const bad of [{ banner: false }, { methods: [] }, { methods: ['cod', 'paymob-main'] }, { methods: ['paymob-main'] }, { lines: 0 }, { lines: 2 }, { order: { id: 1 } }]) assert.ok(holdBack({ ...ok, ...bad }), JSON.stringify(bad));
+  // what the browser says when a page fails holds its address, and an order's address opens the order
+  const order = { id: 987654, key: 'wc_' + 'order_Ab12Cd34Ef56' }, said = plainError(`page.goto: net::ERR_TIMED_OUT at https://a.club/checkout/order-received/${order.id}/?key=${order.key}\nCall log: ${order.key}`, order);
+  assert.equal(said, 'page.goto: net::ERR_TIMED_OUT at https://a.club/checkout/order-received/000000/'); assert.equal(plainError(`sends to /x/${order.id}/${order.key}`, order), 'sends to /x/000000/' + '0'.repeat(order.key.length)); assert.equal(plainError('no cart', undefined), 'no cart');
   assert.ok(!Object.keys(GUEST).some((k) => /email/.test(k)), 'nobody to write to'); assert.match(GUEST.billing_phone, /^01(0)\1{8}$/);
 });
 

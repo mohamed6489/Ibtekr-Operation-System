@@ -28,6 +28,13 @@ export const TRACKERS = ['google-analytics.com', 'analytics.google.com', 'google
   'connect.facebook.net', 'facebook.com/tr', 'analytics.tiktok.com', 'clarity.ms', 'static.cloudflareinsights.com', 'snap.licdn.com', 'ct.pinterest.com', 'bat.bing.com', 'googlesyndication.com', 'google.com/pagead', 'google.com/ccm', 'stats.wp.com', 'pixel.wp.com'];
 export const isTracker = (url) => TRACKERS.some((t) => String(url).includes(t));
 
+/** An error as it may be printed: its first line, no query on an address, and the test order's number and key as zeros (they open the order). */
+export function plainError(text, order) {
+  let t = String(text).split('\n')[0].replace(/(https?:\/\/[^\s?"]*)\?[^\s"]*/g, '$1');
+  for (const v of [order?.key, order?.id]) if (v) t = t.replaceAll(String(v), '0'.repeat(String(v).length));
+  return t;
+}
+
 /** The screens × languages × widths, in reading order; `file` is the picture's name. */
 export function matrix(screens = SCREENS) {
   return screens.flatMap((s) => LANGS.flatMap((lang) => WIDTHS.map((width) => ({

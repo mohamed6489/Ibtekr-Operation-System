@@ -18,8 +18,8 @@ test('«المساعدين» — a tab per assistant (+ مساعد جديد · �
   await signIn(page);
   await page.evaluate(() => { location.hash = 'settings-ai'; });
   await page.locator('#pg-settings').getByRole('tab', { name: 'المساعدين' }).click();
-  // the eight of the system, in their order: a tab each (the owner 22 Nov — «بدل ما المساعدين تحت بعض تفصلهم في تابس»)
-  await expect(page.locator('[data-ag-tab]')).toHaveText(['الميديا باير الذكي', 'الديزاينر الذكي', 'المبرمج الذكي', 'التشغيل الذكي', 'خدمة العملاء الذكية', 'خدمة المبتكرين الذكية', 'المحاسب الذكي', 'الموارد البشرية الذكية']);
+  // the nine of the system (the legal one since 0322), in their order: a tab each (the owner 22 Nov — «بدل ما المساعدين تحت بعض تفصلهم في تابس»)
+  await expect(page.locator('[data-ag-tab]')).toHaveText(['الميديا باير الذكي', 'الديزاينر الذكي', 'المبرمج الذكي', 'التشغيل الذكي', 'خدمة العملاء الذكية', 'خدمة المبتكرين الذكية', 'المحاسب الذكي', 'الموارد البشرية الذكية', 'الشؤون القانونية']);
   // a new assistant: the name, the page that opens it, the data it reads — it opens on its own tab in «الذكاء الاصطناعي»
   await page.locator('[data-set-ag-add]').click();
   const md = page.locator('.modal[role=dialog]', { hasText: 'مساعد جديد' });

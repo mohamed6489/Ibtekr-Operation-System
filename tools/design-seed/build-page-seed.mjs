@@ -25,22 +25,60 @@ const THREAD = (() => {
 for (const f of ['logo.js', 'art.js', 'products.js', 'designs.js', 'range.js']) {
   new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, f), 'utf8') + '\n}')(win, doc, class { constructor() {} });
 }
-// The two products without a board ask questions instead of opening a board: their words are the page's own (page/book.js and
-// page/choc.js, `FORMS.book`/`FORMS.choc`), written here as rows so the seed carries them and the page reads them like any other row.
+// The two products without a board ask questions instead of opening a board: their words, their pages and their drawings are the page's own
+// (page/book.js and page/choc.js, `FORMS.book`/`FORMS.choc`, and the sizes of page/book.css), written here as rows (design/js/story.js reads
+// them), so the page draws them like any other row and names no product. Sizes are in hundredths of the page's width.
+const formWin = Object.assign({ PICS: { leaf: () => '' } }, { ART: win.ART });
+new Function('window', readFileSync(join(PAGE, 'book.js'), 'utf8').replace('window.FORMS = {', 'window.BOOK = PIC; window.FORMS = {'))(formWin);
+new Function('window', 'FORMS', readFileSync(join(PAGE, 'choc.js'), 'utf8').replace('FORMS.choc = {', 'window.CHOC = PIC; window.LOOK = LOOK; FORMS.choc = {'))(formWin, formWin.FORMS);
+const GEO = (() => { const w = {}; new Function('window', readFileSync(join(PAGE, 'geo.js'), 'utf8'))(w); return w.GEO; })();
+if (!formWin.BOOK || !formWin.CHOC || !GEO) throw new Error('the pages of the book and of the box were not found');
+// a drawing is kept without its own <svg>, and a drawing inside it stays inside a group: render.js takes an outer <svg> off
+const drawing = (s) => `<g>${s.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</g>`;
+const LOOKS = Object.entries(formWin.LOOK);
+const PAGEART = [
+  ...['m', 'f'].flatMap((g) => [[`book-cover-${g}`, formWin.BOOK.cover({ g })], [`book-friend-${g}`, formWin.BOOK.friend({ g })]]),
+  ['book-city', formWin.BOOK.city({})], ['book-gift', formWin.BOOK.gift()], ['book-photo', formWin.BOOK.photo()],
+  // the label that lies over the lid carries the name: it is drawn on the sheet too, so the file and the review read as the box does
+  ...LOOKS.flatMap(([k]) => [[`choc-lid-${k}`, formWin.CHOC.lid({ k }), '<g><path d="M39 291H602V349H39Z" fill="#E3B04E"/><rect x="133" y="234" width="374" height="170" rx="85" fill="#F3EBDC"/><rect x="144" y="245" width="352" height="148" rx="74" fill="none" stroke="#E3B04E" stroke-width="3"/></g>'],
+    [`choc-card-${k}`, formWin.CHOC.card({ k })],
+    [`choc-snap-${k}`, formWin.CHOC.snap({ k }), '<g><rect x="133.12" y="94.72" width="373.76" height="373.76" rx="14" fill="none" stroke="#FFFDF9" stroke-width="10.24"/></g>']]),
+].map(([id, art, over]) => ({ id, art: drawing(art), over: over ?? null }));
+/** How a page looks on the product: its pictures (design/img/steps), and where the page is on them, in parts of the picture. */
+const leafOf = (n, [x, y, w], more = {}) => { const g = GEO[n], p = (v) => Math.round(v * 1e5) / 1e5; const { flip, over = [], tile, wall, matt } = more;
+  return { pic: n, w: g.w, h: g.h, x: p((x + g.ox) / g.w), y: p((y + g.oy) / g.h), bw: p(w / g.w), ...(flip ? { flip } : {}), ...(over.length ? { over: over.map((v) => ({ pic: v, x: p((g.ox - GEO[v].ox) / g.w), y: p((g.oy - GEO[v].oy) / g.h), w: p(GEO[v].w / g.w), h: p(GEO[v].h / g.h) })) } : {}), ...(tile ? { tile: { pic: tile, x: p(-GEO[tile].ox / 6.4), y: p(-GEO[tile].oy / 6.4), w: p(GEO[tile].w / 6.4), h: p(GEO[tile].h / 6.4), cw: 100 / 6.4, ch: 108 / 6.4 } } : {}), ...(wall ? { wall } : {}), ...(matt ? { matt } : {}) }; };
+const COVER = leafOf('book-cover', [80, 80, 640], { flip: true }), INNER = leafOf('book-page', [61, 80, 640], { flip: true });
+const CREAM = '#FFF7EF', GOLD = '#E6BA65', INKS = '#2E2A1B', GREEN = '#005642', t2 = (ar, en) => ({ ar, en });
+const FROM = (ar, en) => ({ key: 'from', kind: 'text', max: 20, px: 32, ar: 'من مين؟', en: 'From', hint: t2(ar, en), ph: t2('من مين', 'From') });
 const STEPS = {
   book: [
-    { key: 'cover', ar: 'الغلاف', en: 'Cover', q: { ar: 'مين بطل القصة؟', en: 'Who is the hero?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الطفل الأول', miss_en: 'Write the child’s name first' } },
-    { key: 'city', ar: 'أول الحكاية', en: 'The story begins', q: { ar: 'ساكن فين؟', en: 'Where do they live?', kind: 'text', need: true, max: 16, miss_ar: 'اكتب المدينة الأول', miss_en: 'Write the city first' } },
-    { key: 'friend', ar: 'الطلوع للقمر', en: 'Up to the moon', q: { ar: 'مين أعز أصحابه؟', en: 'Who is their best friend?', kind: 'text', need: true, max: 12, miss_ar: 'اكتب اسم الصاحب الأول', miss_en: 'Write the friend’s name first' } },
-    { key: 'gift', ar: 'الإهداء', en: 'Dedication', q: { ar: 'إهداء منك', en: 'A few words from you', kind: 'text', need: false, max: 60 } },
-    { key: 'photo', ar: 'صورة البطل', en: 'The hero', q: { ar: 'صورة البطل', en: 'The hero’s photo', kind: 'photo', need: false } },
+    { key: 'cover', ar: 'الغلاف', en: 'Cover', q: { ar: 'مين بطل القصة؟', en: 'Who is the hero?', kind: 'text', need: true, max: 12, px: 96, miss_ar: 'اكتب اسم الطفل الأول', miss_en: 'Write the child’s name first',
+      label: t2('اسم الطفل', 'Child’s name'), hint: t2('زي: سارة', 'e.g. Sara'), ph: t2('اسم الطفل', 'Name'), called: t2('قصة {cover}', '{cover}’s story'),
+      more: [{ key: 'who', kind: 'choice', ar: 'ولد ولا بنت؟', en: 'Boy or girl?', choices: [{ value: 'm', ar: 'ولد', en: 'Boy' }, { value: 'f', ar: 'بنت', en: 'Girl' }] }],
+      page: { art: 'book-cover-{who}', mark: GOLD, line: true, leaf: COVER, words: [{ box: [5, 6, 90, 42], gap: 1.4, parts: [{ t: '{cover}', key: 'cover', z: 15, lead: 1.15, f: 'lalezar', c: GOLD, small: 0.72 }, { t: t2('ومفتاح القمر', 'and the key to the moon'), z: 7, lead: 1.4, f: 'cairo', c: CREAM }] }] } } },
+    { key: 'city', ar: 'أول الحكاية', en: 'The story begins', q: { ar: 'ساكن فين؟', en: 'Where do they live?', kind: 'text', need: true, max: 16, px: 35, miss_ar: 'اكتب المدينة الأول', miss_en: 'Write the city first',
+      title: t2('{who=m:ساكن فين؟,f:ساكنة فين؟}', 'Where do they live?'), label: t2('المدينة', 'City'), hint: t2('زي: المنصورة', 'e.g. Cairo'), ph: t2('المدينة', 'City'),
+      page: { art: 'book-city', mark: GOLD, line: true, leaf: INNER, words: [{ box: [8, 7, 84, 47], parts: [{ t: t2('في ليلة هادية، {cover} {who=m:لقى,f:لقت} مفتاح بيلمع تحت المخدة.', 'One quiet night, {cover} found a shining key under the pillow.'), key: 'city', z: 5.4, lead: 1.7, f: 'cairo', c: CREAM, hi: GOLD }] },
+        { box: [28, 57, 44, 11.5], at: 'mid', parts: [{ t: '{city}', key: 'city', z: 6, lead: 1.2, f: 'cairo', c: '#FFFFFF' }] }] } } },
+    { key: 'friend', ar: 'الطلوع للقمر', en: 'Up to the moon', q: { ar: 'مين أعز أصحابه؟', en: 'Who is their best friend?', kind: 'text', need: true, max: 12, px: 35, miss_ar: 'اكتب اسم الصاحب الأول', miss_en: 'Write the friend’s name first',
+      title: t2('مين أعز أصحاب {cover|البطل}؟', 'Who is {cover|the hero}’s best friend?'), label: t2('اسم الصاحب', 'Friend’s name'), hint: t2('زي: يوسف', 'e.g. Omar'), ph: t2('اسم الصاحب', 'A friend'),
+      page: { art: 'book-friend-{who}', mark: GOLD, line: true, leaf: INNER, words: [{ box: [8, 7, 84, 42], parts: [{ t: t2('{cover} و{friend} طلعوا السلم لحد السما.', '{cover} and {friend} climbed the ladder, all the way up to the sky.'), key: 'friend', z: 5.4, lead: 1.7, f: 'cairo', c: CREAM, hi: GOLD }] }] } } },
+    { key: 'gift', ar: 'الإهداء', en: 'Dedication', q: { ar: 'إهداء منك', en: 'A few words from you', kind: 'text', need: false, max: 60, px: 45, label: t2('كلام الإهداء', 'Your words'), hint: t2('زي: خليك دايمًا بتحلم', 'e.g. Keep dreaming'), ph: t2('كلام الإهداء هنا', 'Your words here'), more: [FROM('زي: بابا وماما', 'e.g. Mum and Dad')],
+      page: { art: 'book-gift', mark: '#8F887B', line: true, leaf: INNER, words: [{ box: [14, 32, 72, 54], at: 'mid', gap: 4, parts: [{ t: '{gift}', key: 'gift', z: 7, lead: 1.7, f: 'aref-ruqaa', c: INKS }, { t: '{from}', key: 'from', z: 5, lead: 1.6, f: 'cairo', c: GREEN }] }] } } },
+    { key: 'photo', ar: 'صورة البطل', en: 'The hero', q: { ar: 'صورة البطل', en: 'The hero’s photo', kind: 'photo', need: false, title: t2('{who=m:صورة البطل,f:صورة البطلة}', 'The hero’s photo'), note: t2('لو حابب. من غيرها الكتاب بيتطبع من غير صفحة الصورة', 'Optional. Without it the book has no photo page'),
+      page: { art: 'book-photo', mark: GOLD, line: true, leaf: INNER, face: { key: 'photo', sh: 'circle', x: 22.8, y: 13.1, w: 54.4, h: 54.4 }, words: [{ box: [4, 71, 92, 22], at: 'end', parts: [{ t: t2('{who=m:بطل,f:بطلة} الحكاية: {cover}', 'The hero of this story: {cover}'), key: 'cover', z: 6.4, lead: 1.7, f: 'cairo', c: CREAM, hi: GOLD }] }] } } },
   ],
   choc: [
-    { key: 'lid', ar: 'العلبة وهي مقفولة', en: 'The closed box', q: { ar: 'أنهي شكل للعلبة؟', en: 'Which look for the box?', kind: 'choice', need: true, miss_ar: 'اختار شكل العلبة الأول', miss_en: 'Pick the box’s look first', choices: [
-      { value: 'a', ar: 'زليج', en: 'Zellige' }, { value: 'b', ar: 'قلوب', en: 'Hearts' }, { value: 'c', ar: 'نجوم', en: 'Stars' }, { value: 'd', ar: 'شمس', en: 'Sunrays' }] } },
-    { key: 'open', ar: 'العلبة من جوه', en: 'Inside the box', q: { ar: 'العلبة باسم مين؟', en: 'Whose name is on it?', kind: 'text', need: true, max: 10, miss_ar: 'اكتب الاسم الأول', miss_en: 'Write the name first' } },
-    { key: 'card', ar: 'الكارت', en: 'The card', q: { ar: 'كلمة على الكارت', en: 'A few words on the card', kind: 'text', need: false, max: 60 } },
-    { key: 'snap', ar: 'جوه الغطا', en: 'Inside the lid', q: { ar: 'صورة تفاجئه', en: 'A photo to surprise them', kind: 'photo', need: false } },
+    { key: 'lid', ar: 'العلبة وهي مقفولة', en: 'The closed box', q: { ar: 'أنهي شكل للعلبة؟', en: 'Which look for the box?', kind: 'choice', need: true, miss_ar: 'اختار شكل العلبة الأول', miss_en: 'Pick the box’s look first',
+      choices: LOOKS.map(([value, x]) => ({ value, ar: x.n[0], en: x.n[1], look: { tpl: `choc-lid-${value}`, box: [48, 48, 544, 544] } })),
+      page: { art: 'choc-lid-{lid}', over: true, mark: '#8F887B', leaf: leafOf('choc-lid', [0, 0, 640], { over: ['choc-over'] }), words: [{ box: [22, 38, 56, 24], at: 'mid', parts: [{ t: '{open}', key: 'open', z: 12.5, per: 82, one: true, lead: 1.2, f: 'lalezar', c: GREEN, small: 0.72 }] }] } } },
+    { key: 'open', ar: 'العلبة من جوه', en: 'Inside the box', q: { ar: 'العلبة باسم مين؟', en: 'Whose name is on it?', kind: 'text', need: true, max: 10, px: 80, miss_ar: 'اكتب الاسم الأول', miss_en: 'Write the name first',
+      label: t2('الاسم (كل حرف على قطعة)', 'Name (a letter on each piece)'), hint: t2('زي: منى', 'e.g. Mona'), ph: t2('الاسم', 'Name'), called: { ar: `باسم {open} · {lid=${LOOKS.map(([k, x]) => `${k}:${x.n[0]}`)}}`, en: `For {open} · {lid=${LOOKS.map(([k, x]) => `${k}:${x.n[1]}`)}}` },
+      page: { bg: `{lid=${LOOKS.map(([k, x]) => `${k}:${x.bg}`)}}`, mark: '#8F887B', leaf: leafOf('choc-a', [0, 0, 640], { tile: 'choc-m', wall: true, matt: true }), cells: { key: 'open', cols: 5, x: 18.125, y: 22.344, dx: 15.9375, dy: 18.4375, z: 9.4, f: 'cairo', c: '#F3E2C0', ph: t2('اسم', 'NAME') } } } },
+    { key: 'card', ar: 'الكارت', en: 'The card', q: { ar: 'كلمة على الكارت', en: 'A few words on the card', kind: 'text', need: false, max: 60, px: 47, label: t2('كلامك', 'Your words'), hint: t2('زي: كل سنة وانتي طيبة', 'e.g. Happy birthday'), ph: t2('كلامك هنا', 'Your words here'), more: [FROM('زي: كريم', 'e.g. Karim')],
+      page: { art: 'choc-card-{lid}', mark: '#8F887B', leaf: leafOf('choc-card', [0, 0, 640]), words: [{ box: [16, 28, 68, 45], at: 'mid', gap: 2.6, parts: [{ t: '{card}', key: 'card', z: 7.4, lead: 1.6, f: 'aref-ruqaa', c: GREEN }, { t: '{from}', key: 'from', z: 5, lead: 1.5, f: 'cairo', c: GREEN }] }] } } },
+    { key: 'snap', ar: 'جوه الغطا', en: 'Inside the lid', q: { ar: 'صورة تفاجئه', en: 'A photo to surprise them', kind: 'photo', need: false, title: t2('صورة تفاجئ {open|صاحب العلبة}', 'A photo to surprise {open|them}'), note: t2('لو حابب. بتتطبع جوه غطا العلبة', 'Optional. Printed inside the lid'),
+      page: { art: 'choc-snap-{lid}', over: true, mark: '#8F887B', leaf: leafOf('choc-in', [0, 0, 640]), face: { key: 'snap', sh: 'rect', x: 20, y: 14, w: 60, h: 60 }, words: [{ box: [12, 75, 76, 12], at: 'end', parts: [{ t: t2('مخصوص لـ {open}', 'Made for {open}'), key: 'open', z: 6.2, lead: 1.7, f: 'cairo', c: CREAM, hi: '#FFE2A0' }] }] } } },
   ],
 };
 
@@ -68,6 +106,19 @@ for (const [id, row] of Object.entries(limitsWin.__P || {})) if (!LIMITS.has(id)
 const P = win.PRODUCTS;
 const SHAPES = win.SHAPES;
 if (!P || !SHAPES) throw new Error('the page’s tables did not load');
+
+// what a template is called and the occasions it is for are the team's own list (src/data.js `T`), and the prototype's page takes both
+// from it (page/lib.js `add`: `occs: x.occ`, `ar: x.name`). The two mugs share one list; a product's other faces are the same template at
+// their own size. One that is not in the list (a whole photo, an empty board, the pages of a calendar) keeps the page's name and has no
+// occasion: it is there under «الكل».
+const TEAM = new Map((limitsWin.DASIGN?.T || []).map((t) => [t.id, t]));
+if (TEAM.size < 100) throw new Error('the team’s list of templates was not found in src/data.js');
+const plain = (v) => String(v || '').replace(/['’]/g, "'");
+const namedAs = (id, t) => {
+  const x = TEAM.get(id.replace(/^white-/, 'mug-'));
+  if (!x) return { ar: t.ar, en: t.en, occ: [] };
+  return { ar: x.name || t.ar, en: x.en && plain(x.en) !== plain(t.en) ? x.en : t.en, occ: [...x.occ] };
+};
 
 // the nine groups the page itself sorts its products into, in its own order
 const SHAPE = ['full', 'pieces', 'engrave', 'options', 'name', 'steps', 'pages', 'photo', 'album'];
@@ -157,6 +208,7 @@ for (const [key, p] of Object.entries(P)) {
   const limits = LIMITS.get(key) || {};
   const steps = STEPS[key] || [];
   if (steps.length) {
+    // their pages are drawn square (the box's own size is the owner's to say before it opens: the team's file has 20 × 14 cm)
     // the book and the chocolate box print a file as well: their page size, their dpi and their file come from the team's row
     const one = { w: limits.mm?.[0]?.[0] || 210, h: limits.mm?.[0]?.[1] || 210 };
     products.push({
@@ -167,9 +219,11 @@ for (const [key, p] of Object.entries(P)) {
       dpi: Number.isFinite(Number(limits.dpi)) ? Number(limits.dpi) : null, file: limits.file ?? null,
       mug: false, look: null, lock: false, stitch: false, auto: false, frame: false,
       fields: [], opts: {}, steps,
-      areas: steps.map((st, i) => ({ side: st.key, ar: st.ar, en: st.en, w: one.w, h: one.h, clip: 'rect', first: null, opt: null, optValue: null, kind: null, page: st.key, question: st.q, position: i })),
-      templates: [],
+      areas: steps.map((st, i) => ({ side: st.key, ar: st.ar, en: st.en, w: one.w, h: one.w, clip: 'rect', first: null, opt: null, optValue: null, kind: null, page: st.key, question: st.q, position: i })),
+      templates: PAGEART.filter((t) => t.id.startsWith(key + '-')).map((t) => t.id),
     });
+    // the pages' own drawings: the product's, and never a template to pick from (`page`)
+    for (const t of PAGEART.filter((x) => x.id.startsWith(key + '-'))) templates.push({ id: t.id, ar: p.ar, en: p.en, occ: [], products: [key], size: { w: 640, h: 640 }, w: one.w, h: one.w, bg: null, art: t.art, over: t.over, elements: [], page: true });
     continue;
   }
   const areas = (p.areas || []).map((a, i) => {
@@ -195,9 +249,9 @@ for (const [key, p] of Object.entries(P)) {
     const h = p.many ? boardMm[1] : (mm && mm[1] > 0 ? mm[1] : boardMm[1]);
     // the page compares `first` to a template's own id, and the templates carry the product's prefix (REVIEW-P3-fix1 point 2):
     // `cal-m1`, `card-cd-msg`. A face with no `first` of its own opens on the product's first template, as the page does
-    // a face that opens with a choice opens on the product's own first template when it has none of its own (the canvas' three
-    // directions all open on `cv-full`), and the first face opens on it too
-    const own = a.first || ((i === 0 || opt) ? (p.first || null) : null);
+    // a face with none of its own opens on the product's first template, whichever face it is: the four coasters of a set, the canvas'
+    // three directions
+    const own = a.first || p.first || null;
     return { side: String(a.id), ar: a.ar || '', en: a.en || a.ar || '', w, h, clip: a.clip || 'rect', first: own ? `${key}-${own}` : null, opt, optValue, kind: a.kind || null, position: i };
   });
   // the product's own templates, drawn in its own units; a layout template (`make`) is asked for each of its faces. The units the
@@ -219,13 +273,10 @@ for (const [key, p] of Object.entries(P)) {
     const units = face ? { w: Math.round(face.w * uMm * 100) / 100, h: Math.round(face.h * uMm * 100) / 100 } : { w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) };
     const made = typeof t.make === 'function' ? t.make(units) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
     mine.push({
-      id: face && face !== first ? `${key}-${t.id}-${face.side}` : `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
+      id: face && face !== first ? `${key}-${t.id}-${face.side}` : `${key}-${t.id}`, ...namedAs(`${key}-${t.id}`, t), products: [key],
       // `size` is the box the artwork was drawn in (the product's own units, 1230 × 540 for the mug), and the elements are in
       // millimetres: the page renders the drawing with this viewBox and places the elements in the area's millimetres
       size: units,
-      // the occasions the product offers, on every template it has: the page's chips are the occasions a template behind them exists for
-      // the page writes an occasion as `['birthday', 'عيد ميلاد', 'Birthday']` (page/art.js), a bare id, or `{ id }`
-      occ: (Array.isArray(p.occ) ? p.occ : []).map((o) => (Array.isArray(o) ? String(o[0]) : (typeof o === 'string' ? o : o && o.id))).filter(Boolean),
       // the millimetres this template is drawn for, the same units as its elements (REVIEW-P3-fix1 point 1): the area's own
       // millimetres, and the elements divided by the same units-per-millimetre the drawing box uses
       w: face ? face.w : (areas[0]?.w ?? Math.round(((p.areas?.[0]?.w ?? 600) / u) * 100) / 100),
@@ -249,7 +300,7 @@ for (const [key, p] of Object.entries(P)) {
   templates.push(...mine);
   products.push({
     key, ar: p.ar, en: p.en, it: p.it || [p.ar, p.en], shape, active: false,
-    print: p.ink ? 'engrave' : 'print',
+    print: p.ink ? 'engrave' : p.stitch ? 'embroider' : 'print', // what makes it: a name that is sewn is threads on the page, and its file is «اسم وخط»
     ink: p.ink && typeof p.ink === 'string' ? p.ink : null,
     inkNote: p.inkNote ? { ar: p.inkNote[0], en: p.inkNote[1] } : null,
     note: p.note ? { ar: p.note[0], en: p.note[1] } : null,
@@ -274,10 +325,10 @@ for (const [key, p] of Object.entries(P)) {
     mug: key === 'mug' || key === 'white',
     // what the page draws the design on, where a product shows a real object rather than a flat sheet: the two etched glasses are drawn
     // on a cup. The row says it, so the page's drawing code holds no product's name (P3 rule)
-    draw: key === 'glass' ? 'cup' : null,
+    draw: key === 'glass' ? 'cup' : key === 'mug' ? 'magic' : null, // and of the two mugs one is the magic one: black until it is warm
     // where the month is printed on the sheet: under the picture, or beside it. The value names the place, not the product — the code
     // that draws the sheet must not name a product (P3 rule), so the two are «under» and «beside»
-    look: p.look || null, layout: key === 'desk' ? 'beside' : key === 'cal' ? 'under' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame,
+    look: p.look || null, layout: key === 'desk' ? 'beside' : key === 'cal' ? 'under' : null, lock: !!p.lock, stitch: !!p.stitch, auto: !!p.auto, frame: !!p.frame, scene: p.scene || null,
     // the thread the name is sewn in: the product's own list where the page gives one, and the page's eight threads for a sewn product
     // (page/any.js `THREAD`) — the choice that sat under the name field and had no row (review of 09f046c2, second review, point 5)
     threads: p.stitch ? (Array.isArray(p.threads) && p.threads.length ? p.threads : THREAD) : null,
@@ -288,6 +339,15 @@ for (const [key, p] of Object.entries(P)) {
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });
+}
+// The library's designs for a product twice as tall as it is wide (page/lib.js `TALL`): on no product yet, so they wait in the list for one
+// of their size. Drawn at 8 units a millimetre, the size of a phone's back (75 × 158 mm).
+win.DRAW = { photos: {}, load: async () => null };
+new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, 'lib.js'), 'utf8') + '\n}')(win, doc, class { constructor() {} });
+for (const [id, x] of win.LIB?.all || []) {
+  if (!id.startsWith('tall-')) continue;
+  const made = typeof x.t.make === 'function' ? x.t.make({ w: x.w, h: x.h }) : x.t;
+  templates.push({ id, ...namedAs(id, x.t), products: [], size: { w: x.w, h: x.h }, w: x.w / 8, h: x.h / 8, bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null, elements: elementsOf(made.objs, 8) });
 }
 // The files the seed will read once the switch is complete (products.json and templates.json are still the old pair until the
 // questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).

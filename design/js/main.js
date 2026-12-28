@@ -3,9 +3,11 @@
 import { call, upload } from './api.js';
 import { drop, keep, kept } from './keep.js';
 import { leave, tell } from './frame.js';
+import { loadFonts } from './fonts.js';
 import { TEXT } from './text.js';
 import { mount } from './editor.js';
-import { renderSvg, sheetsOf } from './render.js';
+import { renderSvg, seenOn, sheetsOf, wordsLook } from './render.js';
+import { pictureSizes } from './raster.js';
 import { getToken } from './turnstile.js';
 
 const STORE = 'https://ibtekr.club/';
@@ -87,10 +89,12 @@ async function openApprove() {
   if (!sheets.length) return stop(t.noView, t.noViewText, link(t.shop, STORE, 'main'));
   const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
   const tpl = (id) => (config.templates || []).find((x) => x.id === id);
-  const draw = { fonts: config.fonts || [], photos, dir: lang === 'en' ? 'ltr' : 'rtl', art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
+  const [sizes] = await Promise.all([pictureSizes(photos), loadFonts(config.fonts)]);
+  const v0 = (design.doc.variants || []).find((v) => v.id === design.doc.active) || {}, hue = (v0.opts || {}).color;
+  const draw = { fonts: config.fonts || [], photos, sizes, dir: lang === 'en' ? 'ltr' : 'rtl', look: wordsLook(config.shape, hue), art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
   // every face of it, one under another: he agrees to the whole design, not to the first page of it
   const face = el('div', { className: 'apwrap' }, ...sheets.map((x, i) => {
-    const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i });
+    const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i }); one.style.setProperty('--paper', seenOn(config.shape, hue));
     if (sheets.length > 1) one.append(el('figcaption', { textContent: (lang === 'en' ? x.en : x.ar) || t.ofFaces(i + 1, sheets.length) }));
     return one;
   }));
@@ -128,13 +132,14 @@ async function openEdit() {
   mine = { id: r.data.id, token: r.data.token };
   // an order's design is not this browser's next design: it is not kept for the product's page
   if (product && !r.data.review) keep(product, variation, mine);
-  const c = await call('config', { product, lang });
+  const c = await call('config', { product, lang, ...mine });
   if (!c.ok) return stop(t.lost, t.lostText, busy(t.reload, openEdit));
   return opened(r.data, c.data);
 }
 
 /** Open the editor with what the server already sent: the design and its configuration, in one answer. */
 function opened(design, config) {
+  if (arabicOnly(config)) return;
   if (design.locked) return locked(design);
   if (!(config.areas || []).length) return stop(t.noAreas, t.noAreasText, link(t.shop, STORE, 'main'), design.product && design.product.url ? link(t.back, design.product.url) : null);
   if (design.status === 'in_cart') return inCart(design, config);
@@ -145,13 +150,14 @@ async function open() {
   // an existing design: the design and the page's configuration are two questions with no answer between them, so they go together
   // (REVIEW: the load speed). The load no longer carries the configuration (REVIEW of p3-fix1, point 17): the configuration is asked
   // once, here, in the same breath — not built twice.
-  const [r, c0] = await Promise.all([call('load', mine), call('config', { product, lang })]);
+  const [r, c0] = await Promise.all([call('load', mine), call('config', { product, lang, ...mine })]);
   if (r.status === 404) { drop(product, variation); return start(); }
   if (!r.ok) return stop(t.lost, t.lostText, busy(t.reload, open));
   const design = r.data;
   if (design.locked) return locked(design);
   const config = c0.ok ? c0.data : null;
   if (!config) return stop(t.lost, t.lostText, busy(t.reload, open));
+  if (arabicOnly(config)) return;
   // a product with no print area yet — the t-shirt and the wood until P3: the page says so instead of opening an editor with nothing
   // to design on, which is what a customer met before (REVIEW item 15)
   if (!(config.areas || []).length) return stop(t.noAreas, t.noAreasText, link(t.shop, STORE, 'main'), design.product && design.product.url ? link(t.back, design.product.url) : null);
@@ -179,7 +185,15 @@ function locked(design) {
     el('div', { className: 'acts' }, busy(t.again, async () => { drop(product, variation); await start(); }), p.url ? link(t.back, p.url) : null)));
 }
 
-function edit(design, config) {
+/** The page is in Arabic alone («الإنجليزي» is off in the settings): an English visit reads the same design in Arabic. */
+function arabicOnly(config) {
+  if (lang !== 'en' || !config.rules || config.rules.en !== false) return false;
+  location.replace(location.pathname + location.search.replace(/([?&]lang=)en\b/, '$1ar'));
+  return true;
+}
+
+async function edit(design, config) {
+  await loadFonts(config.fonts);
   mounted = mount(page, {
     t, lang, config, design,
     save: (args) => call('save', { id: mine.id, token: mine.token, ...args }),
@@ -196,6 +210,7 @@ function edit(design, config) {
     sent: (team) => { mounted?.destroy?.(); if (!(team && tell('ibtekr-design-saved'))) stop(t.sentBack, t.sentBackText, link(t.shop, STORE, 'main')); },
     cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url, keys: r.data.keys || [] } : { ok: false }; },
     leave,
+    look: () => call('look', { id: mine.id, token: mine.token }),
     openLatest: () => { mounted?.destroy(); open(); },
     // several variants at once live in the one document (P3-fix1, points 5 and 9): the editor makes them, so a new variant never
     // leaves the first one without a way back — there is only ever one design, one id and one token.
@@ -203,5 +218,7 @@ function edit(design, config) {
   mounted.drawAll();
 }
 
-addEventListener('pageshow', (e) => { if (e.persisted) begin(); }); // «رجوع» from the store: the page comes back as it was left, so ask again
-begin();
+// the system's own editor of the templates and its live view (js/studio.js): the page is told what to draw, and asks the function nothing
+const studio = here.has('studio');
+addEventListener('pageshow', (e) => { if (e.persisted && !studio) begin(); }); // «رجوع» from the store: the page comes back as it was left, so ask again
+if (studio) import('./studio.js').then((m) => m.studio(page)); else begin();

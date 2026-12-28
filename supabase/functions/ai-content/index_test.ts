@@ -1270,6 +1270,24 @@ Deno.test('category_name (category-ai decision 3): products.add or the admin; th
   assertEquals((await call(wrong.deps, { action: 'category_name', name: 'Lighting', from: 'en' })).body.name, '', 'English back for an Arabic ask = nothing');
 });
 
+// «اكتب بالذكاء الاصطناعي» in «اعمل تصميمك» (2026-12-23-design-editor.md decision 50): each field is asked for by who keeps that part of the page
+Deno.test('design_words: design_can of the field’s own part (the settings’ words: the admin); nothing asked for a refused body or member; the light model, one line back, ai_runs assistant / template by the field', async () => {
+  const can: string[] = []; const memberRpc = { design_can: ({ p_what }: any) => { can.push(p_what); return p_what === 'library'; } };
+  const { deps, db, asked } = setup({ memberRpc, replies: [msg({ text: '«ورد وذكريات».' }, { model: 'claude-haiku-5-5' }), msg({ text: 'Roses' }, { model: 'claude-haiku-5-5' }), msg({ text: 'Design yours' }, { model: 'claude-haiku-5-5' })] });
+  const ask = (field: string, extra: any = {}, jwt: string | null = 'jwt-view') => call(deps, { action: 'design_words', field, lang: 'ar', context: { occasions: ['عيد الأم'] }, ...extra }, jwt);
+  assertEquals((await ask('tpl', {}, null)).res.status, 401);
+  assertEquals((await ask('price')).body, { error: 'bad_request', field: 'field' });
+  assertEquals((await ask('tpl', { lang: 'fr' })).body, { error: 'bad_request', field: 'lang' });
+  for (const f of ['side', 'question', 'ask', 'changed', 'btn', 'sure']) assertEquals((await ask(f)).res.status, 401, f);
+  assertEquals([asked.length, db.rows('ai_runs').length, can], [0, 0, ['products', 'products', 'review', 'review']], 'the settings’ words never ask design_can: they are the admin’s');
+  const r = await ask('tpl', { avoid: ['حفلة ورد'] });
+  assertEquals([r.res.status, r.body.result, r.body.text], [200, 'ok', 'ورد وذكريات']);
+  assertEquals(asked[0].model, 'claude-haiku-5-5'); assert(asked[0].messages[0].content[0].text.includes('حفلة ورد'));
+  const row = db.rows('ai_runs').at(-1); assertEquals([row.action, row.source, row.label, row.status], ['assistant', 'template', 'design · tpl', 'ok']);
+  assertEquals((await ask('occ')).body.text, '', 'English for an Arabic ask = nothing to put in the field');
+  assertEquals((await ask('btn', { lang: 'en' }, 'jwt-admin')).body.text, 'Design yours');
+});
+
 // The owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): the answer names a figure while the
 // message carried no block of the system's data → nothing is shown or kept, and the member is asked to approve the kind (the page's own
 // `need` path). An answer with no figure goes through; a link's digits are not a figure; once the kind is approved the read travels with

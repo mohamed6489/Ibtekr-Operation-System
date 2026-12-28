@@ -25,22 +25,31 @@ export function newDoc({ area, template = null, bg = null } = {}) {
 }
 
 /** A template's drawing and words, on the area the document is for. A template is drawn once, in the millimetres of the product
- *  it was made for (its `w`/`h`), so on another area of the same proportions its elements are measured by the same factor; its
- *  drawing keeps its own units and the renderer gives it its own viewBox. Words are copied, so the customer's own words never
- *  change the template, and the photos the customer already put on the design come with them. */
-export function applyTemplate(doc, template) {
-  const keep = doc.objs.filter((o) => o.k === 'photo' || (o.k === 'frame' && o.p));
+ *  it was made for (its `w`/`h`), so on another area of the same proportions its elements are measured by the same factor and sit in
+ *  the middle with the drawing, which keeps its own units and is given its own viewBox by the renderer.
+ *  What the customer made comes along (the prototype's `carry`): his photos go into the template's places in their order, and the words
+ *  he wrote (`own` says which they are) take the place of the template's. Words it has no place for stay where he put them; a photo it
+ *  has no place for is off the design and still under «صوري».
+ *  A start every product has (design-doc.js `startersOf`) is measured in parts of the area (`part`), so one of it is for every size. */
+export function applyTemplate(doc, template, own = null) {
+  const photos = doc.objs.filter((o) => o.p && (o.k === 'frame' || o.k === 'photo')), words = own ? doc.objs.filter((o) => o.k === 'text' && own(o)) : [];
   const k = template.w > 0 && template.h > 0 ? Math.min(doc.w / template.w, doc.h / template.h) : 1;
-  const at = (v) => round((Number(v) || 0) * k);
+  const dx = template.w > 0 ? (doc.w - template.w * k) / 2 : 0, dy = template.h > 0 ? (doc.h - template.h * k) / 2 : 0;
+  const part = template.part === true, kx = part ? doc.w : k, ky = part ? doc.h : k, short = Math.min(doc.w, doc.h);
+  const at = (v, by) => round((Number(v) || 0) * by);
   const fresh = (template.objs || []).map((o) => {
-    const one = { ...o, id: uid(o.k === 'text' ? 't' : 'a'), x: at(o.x), y: at(o.y) };
-    if (Number.isFinite(o.w)) one.w = at(o.w);
-    if (Number.isFinite(o.h)) one.h = at(o.h);
-    if (Number.isFinite(o.z)) one.z = at(o.z);
-    if (Number.isFinite(o.mw)) one.mw = at(o.mw);
+    const { zw, square, ...rest } = o;
+    const one = { ...rest, id: uid(o.k === 'text' ? 't' : 'a'), x: round((Number(o.x) || 0) * kx + dx), y: round((Number(o.y) || 0) * ky + dy) };
+    if (Number.isFinite(o.w)) one.w = at(o.w, square ? short : kx);
+    if (Number.isFinite(o.h)) one.h = at(o.h, square ? short : ky);
+    if (Number.isFinite(o.z)) one.z = round(Math.min(o.z * ky, part && zw ? zw * doc.w : Infinity));
+    if (Number.isFinite(o.mw)) one.mw = at(o.mw, kx);
     if (o.k === 'text') one.t = typeof o.t === 'string' ? o.t : (o.t?.ar ?? '');
     return one;
   });
+  fresh.filter((o) => o.k === 'frame').forEach((o, i) => { if (photos[i]) Object.assign(o, { p: photos[i].p, zm: 1, px: 0.5, py: 0.5 }); });
+  const lines = fresh.filter((o) => o.k === 'text' && o.hold !== 'all');
+  words.forEach((o, i) => { if (lines[i]) lines[i].t = o.t; else { const { hold, ...more } = o; fresh.push(more); } });
   const art = template.art ? [{ id: uid('a'), k: 'art', tpl: template.id, x: round(doc.w / 2), y: round(doc.h / 2), w: round(doc.w), h: round(doc.h) }] : [];
   // the part of the drawing that sits over the customer's photo is its own layer, above the frames and under the words
   if (template.over) {
@@ -48,12 +57,21 @@ export function applyTemplate(doc, template) {
     const firstText = fresh.findIndex((o) => o.k === 'text');
     fresh.splice(firstText < 0 ? fresh.length : firstText, 0, over);
   }
-  doc.objs = [...art, ...fresh, ...keep].slice(-MAX_OBJS);
-  if (template.bg) doc.bg = template.bg;
+  doc.objs = [...art, ...fresh].slice(0, MAX_OBJS);
+  doc.bg = template.bg || null;
+  // the sheet says which template it was made from: many have no drawing of their own to say it for them
+  if (template.id) doc.tpl = template.id; else delete doc.tpl;
   return doc;
 }
 
 export const clone = (doc) => JSON.parse(JSON.stringify(doc));
+/** The same sheet on other proportions: everything keeps its part of the width and of the height, and the words their weight on it. */
+export function scaled(doc, { w, h }) {
+  const kx = w / doc.w, ky = h / doc.h, k = Math.min(kx, ky);
+  return { ...clone(doc), w: round(w), h: round(h), objs: clone(doc).objs.map((o) => ({ ...o, x: round(o.x * kx), y: round(o.y * ky),
+    ...(Number.isFinite(o.w) ? { w: round(o.w * kx) } : {}), ...(Number.isFinite(o.h) ? { h: round(o.h * ky) } : {}),
+    ...(Number.isFinite(o.z) ? { z: round(o.z * k) } : {}), ...(Number.isFinite(o.mw) ? { mw: round(o.mw * kx) } : {}) })) };
+}
 export const isText = (o) => o && o.k === 'text';
 export const isPicture = (o) => o && (o.k === 'photo' || (o.k === 'frame' && o.p));
 
@@ -110,13 +128,14 @@ export function addText(doc, { font, colour = '#2E2A1B', text = '', size = null 
   return o;
 }
 
-/** A photo on the area: an empty frame first, then the customer's picture inside it. */
-export function addFrame(doc, assetId = null, { w = null, h = null } = {}) {
+/** A place for a photo — under the words, never over them. Empty, or with the customer's picture in it. */
+export function addFrame(doc, assetId = null, { w = null, h = null, x = null, y = null, sh = 'rect' } = {}) {
   if (doc.objs.length >= MAX_OBJS) return null;
-  const fw = w ?? round(doc.w * 0.42), fh = h ?? round(doc.h * 0.6);
-  const o = { id: uid('f'), k: 'frame', sh: 'rect', x: round(doc.w / 2), y: round(doc.h / 2), w: round(Math.min(fw, doc.w)), h: round(Math.min(fh, doc.h)), a: 0, zm: 1, px: 0.5, py: 0.5 };
+  const fw = w ?? doc.w * 0.42, fh = h ?? doc.h * 0.6;
+  const o = { id: uid('f'), k: 'frame', sh, x: round(x ?? doc.w / 2), y: round(y ?? doc.h / 2), w: round(Math.min(fw, doc.w)), h: round(Math.min(fh, doc.h)), a: 0, zm: 1, px: 0.5, py: 0.5 };
   if (assetId) o.p = assetId;
-  doc.objs.push(o);
+  const text = doc.objs.findIndex((e) => e.k === 'text');
+  doc.objs.splice(text < 0 ? doc.objs.length : text, 0, o);
   return o;
 }
 
@@ -127,6 +146,18 @@ export function setPhoto(doc, id, assetId) {
   o.p = assetId;
   o.zm = 1; o.px = 0.5; o.py = 0.5;
   return o;
+}
+
+/** Where a picture goes, the way the prototype places it: the place that is picked (`into`), else the first empty one, and only then a
+ *  place of its own in the picture's own proportions (`size`). `fixed`: the places are the product's own — a jigsaw, a memory game —
+ *  so none is added and the first one takes it. */
+export function placePhoto(doc, assetId, { into = null, size = null, fixed = false } = {}) {
+  const places = doc.objs.filter((o) => (o.k === 'frame' || o.k === 'photo') && o.off !== true);
+  const o = places.find((x) => x.id === into) || places.find((x) => x.k === 'frame' && !x.p) || (fixed ? places[0] : null);
+  if (o || fixed) return o ? setPhoto(doc, o.id, assetId) : null;
+  if (!(size?.w > 0 && size?.h > 0)) return addFrame(doc, assetId);
+  const s = Math.min((doc.w * 0.36) / size.w, (doc.h * 0.7) / size.h);
+  return addFrame(doc, assetId, { w: size.w * s, h: size.h * s });
 }
 
 /** Which part of the picture a frame shows: how near it is (zm, 1 = whole), and where its centre sits (px, py, 0..1) — the
@@ -159,7 +190,8 @@ export function setText(doc, id, patch) {
   if (typeof patch.f === 'string') o.f = patch.f;
   if (typeof patch.c === 'string') o.c = patch.c;
   if (typeof patch.al === 'string') o.al = patch.al;
-  if (Number.isFinite(patch.z)) o.z = round(clamp(patch.z, 1, Math.min(doc.w, doc.h) * 0.9));
+  // a size asked for is the size it is: the room the template gave the words would hold them small. `fit`: a name stays in its own place
+  if (Number.isFinite(patch.z)) { o.z = round(clamp(patch.z, 1, Math.min(doc.w, doc.h) * 0.9)); if (patch.fit !== true) delete o.mw; }
   if (Number.isFinite(patch.mw)) o.mw = round(clamp(patch.mw, 1, doc.w));
   return o;
 }
@@ -171,20 +203,24 @@ export function toggleHidden(doc, id) {
   return doc;
 }
 
-/** A copy of one element, a little off its own place so the customer sees there are two. */
+/** A copy of one element, a little off its own place so the customer sees there are two. The copy is the customer's own, whatever the
+ *  template says of the first. */
 export function duplicateObj(doc, id) {
   const o = doc.objs.find((e) => e.id === id);
   if (!o || doc.objs.length >= MAX_OBJS) return null;
-  const copy = { ...JSON.parse(JSON.stringify(o)), id: uid(o.k === 'text' ? 't' : 'a'), x: round(Math.min(doc.w, o.x + 4)), y: round(Math.min(doc.h, o.y + 4)) };
+  const { hold, ...free } = JSON.parse(JSON.stringify(o));
+  const copy = { ...free, id: uid(o.k === 'text' ? 't' : 'a'), x: round(Math.min(doc.w, o.x + 4)), y: round(Math.min(doc.h, o.y + 4)) };
   doc.objs.push(copy);
   return copy;
 }
 
-/** A frame's own size, or a text's size, from a corner being pulled. */
-export function resizeObj(doc, id, w, h) {
+/** A frame's own size, or a text's size, from a corner being pulled. `whole`: a picture that keeps its proportions, and may be bigger than
+ *  the sheet that shows it. */
+export function resizeObj(doc, id, w, h, whole = false) {
   const o = doc.objs.find((e) => e.id === id);
   if (!o) return doc;
-  if (o.k === 'text') { if (Number.isFinite(w)) o.z = round(clamp(w, 1, Math.min(doc.w, doc.h) * 0.9)); return doc; }
+  if (whole) { const r = o.h / o.w; o.w = round(clamp(Math.max(w, h / r), 2, Math.max(doc.w, doc.h) * 4)); o.h = round(o.w * r); return doc; }
+  if (o.k === 'text') { if (Number.isFinite(w)) { o.z = round(clamp(w, 1, Math.min(doc.w, doc.h) * 0.9)); delete o.mw; } return doc; }
   if (Number.isFinite(w)) o.w = round(clamp(w, 2, doc.w));
   if (Number.isFinite(h)) o.h = round(clamp(h, 2, doc.h));
   return doc;
@@ -212,18 +248,22 @@ export function raise(doc, id, dir = 1) {
   return doc;
 }
 
+/** What a template keeps from the customer, as the team set it («العميل يقدر»): `pos` keeps its place, `all` is part of the drawing. */
+export const HOLDS = { text: ['pos', 'all'], frame: ['pos'] };
+
 export const setBg = (doc, colour) => { doc.bg = colour || null; return doc; };
 
 /** What we send to the server: the document exactly as the shared rules keep it. */
 export function toServer(doc) {
   return {
-    v: DOC_VERSION, w: round(doc.w), h: round(doc.h), bg: doc.bg || null,
+    v: DOC_VERSION, w: round(doc.w), h: round(doc.h), bg: doc.bg || null, ...(doc.tpl ? { tpl: doc.tpl } : {}),
     objs: doc.objs.map((o) => {
       const one = { id: o.id, k: o.k, x: round(o.x), y: round(o.y) };
       if (o.k === 'text') Object.assign(one, { t: o.t, f: o.f, c: o.c, z: round(o.z), al: o.al, a: round(o.a || 0), ...(Number.isFinite(o.mw) ? { mw: round(o.mw) } : {}) });
       else if (o.k === 'art') Object.assign(one, { tpl: o.tpl, w: round(o.w), h: round(o.h), ...(o.over ? { over: true } : {}) });
       else Object.assign(one, { w: round(o.w), h: round(o.h), a: round(o.a || 0), ...(o.p ? { p: o.p, zm: round(o.zm || 1), px: round(o.px ?? 0.5), py: round(o.py ?? 0.5) } : {}), ...(o.k === 'frame' ? { sh: o.sh || 'rect' } : {}) });
       if (o.off === true) one.off = true;
+      if (HOLDS[o.k]?.includes(o.hold)) one.hold = o.hold;
       return one;
     }),
   };
@@ -232,5 +272,5 @@ export function toServer(doc) {
 /** The document a save returns (the server's cleaned copy), ready for the page. */
 export function fromServer(doc, area) {
   if (!doc || !Array.isArray(doc.objs)) return null;
-  return { v: DOC_VERSION, w: round(doc.w ?? area.w), h: round(doc.h ?? area.h), bg: doc.bg || null, objs: doc.objs.map((o) => ({ ...o })) };
+  return { v: DOC_VERSION, w: round(doc.w ?? area.w), h: round(doc.h ?? area.h), bg: doc.bg || null, ...(doc.tpl ? { tpl: doc.tpl } : {}), objs: doc.objs.map((o) => ({ ...o })) };
 }

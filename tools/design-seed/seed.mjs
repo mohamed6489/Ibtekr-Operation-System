@@ -52,7 +52,7 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
     await store.upsert('design_templates', part.map((t) => ({
       id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ ?? [], bg: t.bg ?? null, artwork: t.art ?? null,
       elements: t.elements ?? [], w_mm: t.w ?? null, h_mm: t.h ?? null, size_w: t.size?.w ?? null, size_h: t.size?.h ?? null,
-      artwork_over: t.over ?? null, pinned: !!t.pinned, archived: false, used_count: t.used ?? 0, position: pos.get(t.id) ?? 0,
+      artwork_over: t.over ?? null, pinned: !!t.pinned, archived: false, used_count: t.used ?? 0, position: pos.get(t.id) ?? 0, page: !!t.page,
     })), 'id');
     counts.templates += part.length;
   }
@@ -67,18 +67,21 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
       product_id: storeId, shape: row.shape, active: !!row.active, print: row.print || 'print', ink: row.ink ?? null,
       tools: row.tools ?? [], copy: !!row.copy, multi: !!row.multi, gate: row.gate ?? null, pages: row.pages ?? null,
       photos: row.photos ?? null, letters: row.letters ?? null, safe: row.safe ?? null, dpi: row.dpi ?? null, file: FILES[row.file] ?? null,
-      fields: row.fields ?? [], name_buttons: row.it ?? [], mug: !!row.mug, ink_note: row.inkNote ?? null,
+      fields: row.fields ?? [], name_buttons: row.it ?? [], mug: !!row.mug, draw: row.draw ?? null, ink_note: row.inkNote ?? null, note: row.note ?? null, scene: row.scene ?? null, frame: row.frame ?? null,
       opts: row.opts ?? {}, layout: row.layout ?? null, card_mm: row.card ?? null, threads: row.threads ?? null, updated_at: at,
     }], 'product_id');
     const found = await store.select('design_products', 'id, product_id', ['product_id', 'eq', storeId]);
     const dp = found[0];
     if (!dp) throw new Error('seed: ' + key + '’s design product row did not come back');
-    await store.upsert('design_areas', row.areas.map((a, i) => ({
+    // a page that asks a question carries it (0335, and a photo as an answer: 0349)
+    const areas = row.areas.filter((a) => !a.question || ['text', 'choice', 'photo'].includes(a.question.kind));
+    await store.upsert('design_areas', areas.map((a, i) => ({
       design_product_id: dp.id, side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip || 'rect',
-      locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, updated_at: at,
+      locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null,
+      page_key: a.question ? a.page : null, question: a.question ?? null, updated_at: at,
     })), 'design_product_id,side');
     counts.products += 1;
-    counts.areas += row.areas.length;
+    counts.areas += areas.length;
     const mine = seedData.templates.filter((t) => (t.products || []).includes(key));
     await store.upsert('design_product_templates', mine.map((t) => ({ design_product_id: dp.id, template_id: t.id, active: true })), 'design_product_id,template_id');
     counts.links += mine.length;

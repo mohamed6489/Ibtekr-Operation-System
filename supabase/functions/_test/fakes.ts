@@ -49,17 +49,17 @@ const COLUMNS: Record<string, string[]> = {
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files', 'design_id'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245; design_id: 0330
   // 0330: «اعمل تصميمك» (phase 1 — the design's number from the site to the order line)
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
-    'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout', 'card_mm', 'threads', 'draw'], // 0334 (the shapes) + 0336 + 0337 + 0338 + 0342
-  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
+    'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout', 'card_mm', 'threads', 'draw', 'name_box', 'gone_at', 'fresh_at', 'file', 'turn', 'faces', 'note', 'scene', 'frame'], // 0334 (the shapes) + 0336 + 0337 + 0338 + 0342 + 0349
+  designs: ['viewed_at', 'rule', 'told', 'id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
     'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at',
     'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version', 'print_files', 'print_version', 'got_at', 'printed_at', 'wait', 'asked', 'sent', 'sent_at', 'opened_at', 'prev_doc'], // 0331 (the editor) + 0334 + 0339 + 0341 + 0343/0344 (the preview and the print file)
   design_events: ['id', 'design_id', 'at', 'what', 'who'], // 0345
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
-  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question'], // 0331 + 0334 + 0335
-  design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0332: the seed's own order
+  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question', 'off', 'gone_at', 'pic', 'pic_w', 'pic_h', 'pic_dark'], // 0331 + 0334 + 0335 + 0349
+  design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at', 'gone_at', 'art_path', 'page'], // 0332: the seed's own order · 0349
   design_product_templates: ['design_product_id', 'template_id', 'active'],
   design_occasions: ['slug', 'name_ar', 'name_en', 'starts_on', 'ends_on', 'position', 'active', 'created_at'],
-  design_fonts: ['slug', 'name_ar', 'name_en', 'family', 'weight', 'file_path', 'position', 'active', 'is_default', 'created_at'],
+  design_fonts: ['slug', 'name_ar', 'name_en', 'family', 'weight', 'file_path', 'position', 'active', 'is_default', 'created_at', 'gone_at', 'latin', 'source'],
   design_assets: ['id', 'design_id', 'storage_path', 'mime', 'bytes', 'w', 'h', 'kind', 'created_at', 'removed_at'],
   design_rate: ['key', 'action', 'window_at', 'n'],
   woo_webhook_events: ['id', 'received_at', 'delivery_id', 'webhook_id', 'topic', 'resource_id', 'status', 'error', 'payload'],

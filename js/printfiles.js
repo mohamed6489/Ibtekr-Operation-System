@@ -13,7 +13,7 @@
 // and carries the words as a high-resolution picture for the other three; and a PDF's text is a picture rather than an embedded font,
 // because a PDF has no shaper and the fonts that fail here would fail inside it too.
 
-import { inlineArt, loadFonts, paintPlan, rasterBlob } from './raster.js';
+import { inlineArt, loadFonts, paintPlan, pictureSizes, rasterBlob } from './raster.js';
 import { buildPdf, deflateZlib, pngToRgb } from './pdf.js';
 import { renderSvg } from './render.js';
 export { sheetsOf } from './render.js';
@@ -157,7 +157,7 @@ export async function buildFiles({ sheets, product, fonts = [], order, design, s
         arts.set(artKey(o.tpl, o.over), own);
       }
       const art = (tpl, over) => arts.get(artKey(tpl, over)) || '';
-      const svg = renderSvg({ ...face.doc, bg: null }, face, { ...opts, art, photos, fonts, pathsOf: line }).replace(' role="img"', ` ${wmm}`);
+      const svg = renderSvg({ ...face.doc, bg: null }, face, { ...opts, art, photos, sizes: await pictureSizes(photos), fonts, pathsOf: line }).replace(' role="img"', ` ${wmm}`);
       out.push({ kind: 'svg', ext: 'svg', vector: true, name: name(face, 'svg', i), blob: new Blob([svg], { type: 'image/svg+xml' }), width: p.width, height: p.height, dpi: plan.dpi, areas: area });
     } else {
       const { blob } = await rasterBlob({ ...p, bg: '#FFFFFF' }, null, 'image/png', { strict: true });

@@ -127,6 +127,8 @@ img{display:block;max-width:100%}
 .drop{display:grid;gap:8px;justify-items:center;padding:16px 14px;border:2px dashed var(--color-border-default);border-radius:var(--radius-md);text-align:center}
 .drop .btn{width:auto;padding:0 18px}
 .drop small{color:var(--color-text-secondary);font-size:12.5px}
+.artp{display:grid;place-items:center;padding:10px;border-radius:var(--radius-md);background:var(--color-brand-subtle-bg)}
+.artp svg{display:block;max-width:100%;max-height:170px;width:100%}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
 .pi{position:relative;display:block}
 .pi>button:first-child{width:100%;aspect-ratio:1;border-radius:4px;background:var(--color-bg-tint) center/cover}

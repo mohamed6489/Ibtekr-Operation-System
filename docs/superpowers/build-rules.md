@@ -1,6 +1,6 @@
 # قواعد البناء — الكود والـ UI والـ UX
 
-**لإنستينكت ولأي حد بيكتب كود لسيستم ابتكر** · النسخة 1.3 · 28 ديسمبر 2026 · كتبها كلود (المراجعة والدمج)
+**لإنستينكت ولأي حد بيكتب كود لسيستم ابتكر** · النسخة 1.4 · 28 ديسمبر 2026 (D11 · D12 · D13 من مراجعة T1-v1) · كتبها كلود (المراجعة والدمج)
 
 **الهدف:** الباكدج توصل جاهزة للدمج من أول مرة، من غير ما ترجع بسبب حاجة معروفة.
 
@@ -113,9 +113,9 @@ git apply --check changes.diff                                     # 6) نضيف
 | 4 | مفيش رقم أو اسم بيزنس ثابت في الكود (رقم متجر، «إبتكر»، `ibtekr.club`، نسب، حدود). | bundles-1: `IBTEKR = 49` |
 | 5 | عمود جديد بتقراه صفحة = كل طرق قرايته مع بعض. | third-party: `store` اتضاف لـ `orders_v` بس، و`orders_screen` اللي الصفحة بتقرا منه فضل من غيره |
 | 6 | ماتكسرش قرار شكل مكتوب. لو لازم يتكسر: سؤال لصفوت قبل الكود. | third-party: راس كارت الأوردر بقى سطرين على 1280 (قرار 26 ديسمبر: سطر واحد) |
-| 7 | صفحة أو تاب أو كارت أو زرار جديد = سطره في خريطة المعلم بنفس اسمه على الشاشة. | third-party: `teach-map.spec` وقع |
+| 7 | صفحة أو تاب أو كارت أو زرار جديد = سطره في خريطة المعلم بنفس اسمه على الشاشة. | third-party: `teach-map.spec` وقع · وتاني في T1-v1: تابين في الخريطة مش على الشاشة |
 | 8 | جدول بيانات جديد = في قسم موجود من «امسح كل حاجة». | third-party: اتعمل قسم `thirdparty` مش موجود في الشاشة |
-| 9 | RPC أو جدول أو action جديد = في الموك، و`mock.unhandled` فاضية. | third-party |
+| 9 | RPC أو جدول أو action جديد = في الموك، و`mock.unhandled` فاضية. | third-party · وتاني في T1-v1: ولا RPC من `tp_*` في الموك |
 | 10 | مفيش زرار بيوعد بحاجة مش حاصلة. اللي لسه مالوش سيرفر يتقفل بسببه. | third-party: «غيّر الحالة على المنصة» بيحط طلب في طابور محدش بيبعته |
 | 11 | الباكدج مش «جاهزة» من غير e2e المنطقة اللي لمستها. اللي ماتشغّلش يتقال باسمه. | third-party: 3 اختبارات e2e وقعوا عند المراجعة |
 | 12 | على آخر `main`، و`git apply --check` نضيف، ورقم migration فاضي. | — |
@@ -189,6 +189,9 @@ git apply --check changes.diff                                     # 6) نضيف
 - **D8 — اللحظي.** جدول بتعرضه الصفحات وبيتغير يدخل مجموعة الإشارة (`0104`).
 - **D9 — اختبار SQL لكل قاعدة.** `supabase/tests/rls_<الموضوع>.sql`: مين يقرا، مين يكتب، والرفض بكوده.
 - **D10 — أكواد الأخطاء.** `42501` ممنوع · `22023 invalid: <الخانة>` · `P0002` مش موجود · `23505` مكرر. والـ adapter بيترجمهم لكلام.
+- **D11 — عمود جديد في view بـ `security_invoker`.** الـ view بتشيك صلاحية القارئ على كل عمود جواها، فالعمود الجديد = `grant select (<العمود>) on public.<الجدول> to authenticated` (و`select` / `insert` / `update` لـ `service_role` لو السيرفر بيقراه أو بيكتبه). من غيره قراية الـ view كلها بتقع على كل الأعضاء: «permission denied for table orders». واختبارات عدد الأعمدة (`rls_orders` · `rls_orders_screen`) بتتحدّث معاه. *(T1-v1: `orders.sold_on` — كانت هتوقّف صفحة الأوردرات عند الفريق كله.)*
+- **D12 — قيمة جديدة في عمود عليه `check`.** اقرا الـ constraint الحي الأول (`select pg_get_constraintdef(oid) from pg_constraint where conname = '<الاسم>'`)، وضيف القيمة في الـ migration بـ `drop constraint if exists` ثم `add constraint` بالقايمة كلها، وفي الموك (`_test/fakes.ts`) بنفس القايمة. *(T1-v1: قناة `etsy` في `cs_oauth_states`، وطول الـ state.)*
+- **D13 — رقم حساس.** عمولة · هامش · سعر مبتكر · مرتب · حساب بنكي: الجدول بـ `grant` بقايمة أعمدة من غيره (والرقم بيتقري من دالة)، وأي دالة `security definer` بترجّعه بتشيله (`null` / `[]`) لغير `sensitive.<…> = F`، والكتابة اللي بتاخده بتطلب نفس الصلاحية. والشاشة مابتقولش «مش مسجّل» عن رقم مش ظاهر لصاحبه (الخط الأحمر 2). واختبار SQL بعضو عنده عرض الصفحة ومن غير الصلاحية الحساسة. *(T1-v1: «العمليات والشحن» كانت هتشوف عمولة المتاجر وهامش ابتكر.)*
 
 ## §5 السيرفر والربط مع برّه (S)
 
@@ -280,7 +283,9 @@ git apply --check changes.diff                                     # 6) نضيف
 |---|---|---|
 | صفحة في القايمة | `NAV` و`PAGE_PERM` (الكتلة 28) · سطرها في `teach-map-data.js` (الصفحة · التابات · الكروت · `BUTTONS`) · `IBTeacher.GROUPS` · `PAGES` في `files-menu.spec` لو فيها «الملفات» | `teach-map.spec` · `ui-rhythm.spec` · `touch-targets.spec` · `files-menu.spec` |
 | تاب أو كارت أو زرار | سطره في `teach-map-data.js` بنفس اسمه على الشاشة (الزرار في `BUTTONS`)، واللي اتشال سطره يتشال | `teach-map.spec` |
-| عمود بتقراه صفحة الأوردرات | `orders_v` (migration من آخر نسخة) + `orders_screen` (التلات أماكن) + `COLS.order` / `COLS.item` في `adapter/orders.js` + الموك | `orders-view.test` · `orders-screen.spec` · `orders-screen-cols.test` (ناقص — بيتضاف مع الطرف التالت) |
+| عمود بتقراه صفحة الأوردرات | `grant select (<العمود>)` على `orders` لـ `authenticated` و`service_role` (D11) + `orders_v` (migration من آخر نسخة) + `orders_screen` (التلات أماكن) + `COLS.order` / `COLS.item` في `adapter/orders.js` + الموك | `rls_orders` (عدد الأعمدة) · `rls_orders_screen` · `orders-view.test` · `orders-screen.spec` · `orders-screen-cols.test` |
+| قيمة جديدة في عمود عليه `check` | الـ constraint الحي الأول، والقايمة كلها في الـ migration والموك (D12) | `db:test` · Deno |
+| رقم حساس في جدول أو دالة | `grant` بالأعمدة من غيره + الدالة بتشيله لغير `sensitive.<…> = F` + الكتابة بنفس الصلاحية (D13) | `rls_<الموضوع>.sql` بعضو من غير الصلاحية |
 | جدول | RLS + grants + قسم في `data_wipe_map()` + الإشارة اللحظية لو بيظهر + الموك + `rls_<الموضوع>.sql` | `db:test` · `data-page.spec` |
 | bucket | `wipe_file_buckets()` + سياسات القراية | `db:test` |
 | دالة `security definer` | `search_path` + `revoke` / `grant` + `has_perm` | `rls_security_advisor` |

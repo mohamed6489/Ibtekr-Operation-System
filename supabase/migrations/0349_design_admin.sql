@@ -381,7 +381,11 @@ begin
       if coalesce(v_art ->> 'path', '') !~ '^templates/[a-zA-Z0-9._-]{1,120}$' or coalesce(v_art ->> 'w', '') !~ '^\d{1,4}$' or coalesce(v_art ->> 'h', '') !~ '^\d{1,4}$' or (v_art ->> 'w')::int < 1 or (v_art ->> 'h')::int < 1 then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'art'); end if;
       t.art_path := v_art ->> 'path'; t.size_w := (v_art ->> 'w')::int; t.size_h := (v_art ->> 'h')::int; t.artwork_over := null;
       t.artwork := format('<image href="design-lib:%s" x="0" y="0" width="%s" height="%s" preserveAspectRatio="none"/>', t.art_path, t.size_w, t.size_h);
-    elsif v_art is not null then t.artwork := null; t.artwork_over := null; t.size_w := null; t.size_h := null; t.art_path := null; end if; -- {} = no drawing
+    elsif v_art is not null and not v_art ? 'over' then t.artwork := null; t.artwork_over := null; t.size_w := null; t.size_h := null; t.art_path := null; end if; -- {} = no drawing
+    -- a template of one drawing has it under the places for his photos, or over them
+    if jsonb_typeof(v_art -> 'over') = 'boolean' and (t.artwork is null) <> (t.artwork_over is null) then
+      if (v_art ->> 'over')::boolean then t.artwork_over := coalesce(t.artwork_over, t.artwork); t.artwork := null; else t.artwork := coalesce(t.artwork, t.artwork_over); t.artwork_over := null; end if;
+    end if;
   end if;
   if d is not null then
     if jsonb_typeof(d -> 'objs') is distinct from 'array' or jsonb_array_length(d -> 'objs') > 40 or coalesce(d ->> 'w', '') !~ '^\d{1,4}(\.\d+)?$' or coalesce(d ->> 'h', '') !~ '^\d{1,4}(\.\d+)?$' then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'doc'); end if;
@@ -391,6 +395,8 @@ begin
       if exists (select 1 from unnest(array['x', 'y', 'w', 'h', 'a', 'z', 'mw']) k where e ? k and jsonb_typeof(e -> k) <> 'number') then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'doc'); end if;
       select jsonb_object_agg(k, e -> k) into o from unnest(array['x', 'y', 'w', 'h', 'a', 'z', 'mw']) k where e ? k;
       o := coalesce(o, '{}'::jsonb) || jsonb_build_object('k', e ->> 'k');
+      -- «العميل يقدر»: it stays where it is, or it is part of the drawing
+      if e ->> 'hold' = 'pos' or (e ->> 'hold' = 'all' and e ->> 'k' = 'text') then o := o || jsonb_build_object('hold', e ->> 'hold'); end if;
       if e ->> 'k' = 'frame' then o := o || jsonb_build_object('sh', case when e ->> 'sh' in ('circle', 'arch', 'heart') then e ->> 'sh' else 'rect' end);
       else
         if coalesce(e ->> 'c', '') !~ '^#[0-9A-Fa-f]{6}$' or not exists (select 1 from public.design_fonts f where f.slug = e ->> 'f') then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'doc'); end if;

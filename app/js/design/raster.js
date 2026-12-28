@@ -8,7 +8,7 @@
 //
 // The plan is pure — no DOM, no canvas — so a node test can read the numbers. draw() is the only part that needs a canvas.
 
-import { pxOf, safeArt, shapePath, textPlan } from './render.js';
+import { coverBox, pxOf, safeArt, shapePath, textPlan } from './render.js';
 
 const n = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const r2 = (v) => Math.round(n(v) * 100) / 100;
@@ -81,7 +81,6 @@ export async function loadFonts(plan) {
   await Promise.all(plan.ops.filter((o) => o.k === 'text').map((o) => document.fonts.load(`${o.weight} 20px "${o.family}"`, o.lines.join(' ') || 'ا').catch(() => [])));
 }
 
-/** Every picture the plan needs, loaded and ready to draw. The caller may pass what it already has. */
 /** A drawing that holds pictures of its own (a template drawn on a picture): an SVG shown as an image loads nothing from outside, so its
  *  pictures are written into it first. One that does not arrive gives no drawing — never a drawing with a hole in it. */
 const inlined = new Map();
@@ -98,6 +97,7 @@ export async function inlineArt(svg) {
   return svg;
 }
 
+/** Every picture the plan needs, loaded and ready to draw. The caller may pass what it already has. */
 export async function loadPictures(plan, have = {}) {
   const want = new Map();
   for (const o of plan.ops) {
@@ -125,14 +125,26 @@ export async function loadPictures(plan, have = {}) {
   return out;
 }
 
+/** A photo's own size, the way the browser shows it: a phone turns its picture with a note inside the file, and the numbers in the
+ *  file's header do not say so. */
+export const sizeOf = (img) => ({ w: img?.naturalWidth || img?.width || 0, h: img?.naturalHeight || img?.height || 0 });
+
+/** The photos' own sizes, by their id: what render.js needs to put a picture behind its place. One that does not arrive has none. */
+export async function pictureSizes(photos) {
+  const got = await Promise.all(Object.entries(photos || {}).map(([id, src]) => new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => ok([id, sizeOf(img)]);
+    img.onerror = () => ok(null);
+    img.src = src;
+  })));
+  return Object.fromEntries(got.filter((x) => x && x[1].w > 0 && x[1].h > 0));
+}
+
 const paintCover = (ctx, img, w, h, zm, px, py) => {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  if (!iw || !ih) return;
-  const dw = w * zm, dh = h * zm;
-  const s = Math.max(dw / iw, dh / ih);
-  const sw = iw * s, sh = ih * s;
-  // the visible centre of the picture sits on the element's centre: that is what px/py mean in the document
-  ctx.drawImage(img, -sw * px, -sh * py, sw, sh);
+  const size = sizeOf(img);
+  if (!size.w || !size.h) return;
+  const b = coverBox(w, h, size, zm, px, py);
+  ctx.drawImage(img, b.x, b.y, b.w, b.h);
 };
 
 /**
@@ -172,30 +184,20 @@ export function draw(canvas, plan, pictures = new Map()) {
       ctx.fillStyle = o.fill;
       ctx.font = `${o.weight} ${o.size}px "${o.family}"`;
       o.lines.forEach((line, i) => ctx.fillText(line, o.anchorX, o.y0 + i * o.lead));
-    } else if (o.k === 'photo') {
-      ctx.beginPath();
-      ctx.rect(-o.w / 2, -o.h / 2, o.w, o.h);
-      ctx.clip();
+    } else if (o.k === 'photo' || o.k === 'frame') {
+      // the shape is drawn from its own corner and the picture from the middle of its place, as in render.js
+      ctx.translate(-o.w / 2, -o.h / 2);
+      ctx.clip(new Path2D(shapePath(o.k === 'frame' ? o.shape : 'rect', o.w, o.h)));
+      ctx.translate(o.w / 2, o.h / 2);
       const img = o.href ? pictures.get(o.href) : null;
       if (img) paintCover(ctx, img, o.w, o.h, o.zm, o.px, o.py);
       else { ctx.fillStyle = '#DDD5C6'; ctx.fillRect(-o.w / 2, -o.h / 2, o.w, o.h); }
-    } else if (o.k === 'frame') {
-      ctx.beginPath();
-      const p = new Path2D(shapePath(o.shape, o.w, o.h));
-      ctx.save();
-      ctx.translate(-o.w / 2, -o.h / 2);
-      ctx.clip(p);
-      const img = o.href ? pictures.get(o.href) : null;
-      if (img) paintCover(ctx, img, o.w, o.h, o.zm, o.px, o.py);
-      else { ctx.fillStyle = '#DDD5C6'; ctx.fillRect(0, 0, o.w, o.h); }
-      ctx.restore();
     } else if (o.k === 'art') {
       const img = pictures.get(o.svg);
-      if (!img) continue;
       // the drawing keeps its own units and fits the place it takes, the way the SVG's meet does
       const k = Math.min(o.w / o.box.w, o.h / o.box.h);
       const dw = o.box.w * k, dh = o.box.h * k;
-      ctx.drawImage(img, -o.w / 2 + (o.w - dw) / 2, -o.h / 2 + (o.h - dh) / 2, dw, dh);
+      if (img) ctx.drawImage(img, -o.w / 2 + (o.w - dw) / 2, -o.h / 2 + (o.h - dh) / 2, dw, dh);
     }
     ctx.restore();
   }

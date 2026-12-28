@@ -72,7 +72,7 @@
     const c = cl(); if (!c) return refused('network');
     const [d0, p0, a0, f0, ph, ev] = await Promise.all([
       c.from('designs').select('id, no, doc, prev_doc, doc_version, area_id, lang, notes').eq('id', row.id).maybeSingle(),
-      c.from('design_products').select('id, print, file, dpi, threads').eq('id', row.product).maybeSingle(),
+      c.from('design_products').select('id, print, file, dpi, threads, ink').eq('id', row.product).maybeSingle(),
       c.from('design_areas').select('id, side, name_ar, name_en, w_mm, h_mm, clip, img_x, img_y, img_w, img_h, position').eq('design_product_id', row.product),
       c.from('design_fonts').select('slug, name_ar, name_en, family, weight, file_path, source').limit(300),
       c.rpc('design_photos', { p_id: row.id }),
@@ -80,7 +80,7 @@
     ]);
     if (d0.error || p0.error || a0.error || f0.error) return errOf(d0.error || p0.error || a0.error || f0.error);
     if (!d0.data || !p0.data) return refused('design');
-    const { sheetsOf } = await J('render.js');
+    const [{ sheetsOf }, { inkArt }] = await Promise.all([J('render.js'), J('design-doc.js')]), ink = ['engrave', 'cut'].includes(p0.data.print) ? p0.data.ink : null;
     const doc = d0.data.doc, prev = d0.data.prev_doc, areas = (a0.data || []).slice().sort((x, y) => (x.position || 0) - (y.position || 0));
     const sheets = sheetsOf(doc, areas, d0.data.area_id), before = prev ? sheetsOf(prev, areas, d0.data.area_id) : [];
     const ids = [...new Set([...sheets, ...before].flatMap((s) => (s.doc.objs || []).filter((o) => o && o.k === 'art' && o.tpl).map((o) => String(o.tpl))))];
@@ -94,7 +94,7 @@
     await Promise.race([Promise.all(fonts.filter((f) => f.url && words.has(f.id)).map((f) => S.face({ id: f.family, url: f.url, weight: f.weight }))), new Promise((ok) => setTimeout(ok, 8000))]);
     return { ok: true, id: row.id, no: row.no, order: row.order, version: Number(d0.data.doc_version), notes: Array.isArray(d0.data.notes) ? d0.data.notes : [], product: p0.data, areas, sheets, before, fonts, events: ev.data || [],
       templates: [...tpl.values()].map((t) => t.name_ar || t.id),
-      draw: { art: (id, over) => { const t = tpl.get(String(id)); return t ? S.libUrl((over ? t.artwork_over : t.artwork) || '') : ''; }, artBox: (id) => { const t = tpl.get(String(id)); return t && t.size_w && t.size_h ? { w: Number(t.size_w), h: Number(t.size_h) } : null; },
+      draw: { art: (id, over) => { const t = tpl.get(String(id)); return t ? S.libUrl(inkArt((over ? t.artwork_over : t.artwork) || '', ink) || '') : ''; }, artBox: (id) => { const t = tpl.get(String(id)); return t && t.size_w && t.size_h ? { w: Number(t.size_w), h: Number(t.size_h) } : null; },
         photos: Object.fromEntries(files.filter((x) => urls[x.path]).map((x) => [x.id, urls[x.path]])), fonts, dir: d0.data.lang === 'en' ? 'ltr' : 'rtl' } };
   }
   /** One face as a picture for the screen: the print file's own drawing, at a screen's size. */

@@ -8,7 +8,7 @@
 //
 // The plan is pure — no DOM, no canvas — so a node test can read the numbers. draw() is the only part that needs a canvas.
 
-import { coverBox, pxOf, safeArt, shapePath, textPlan } from './render.js';
+import { coverBox, pxOf, safeArt, seamOf, shapePath, textPlan, THREADS, underWord } from './render.js';
 
 const n = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const r2 = (v) => Math.round(n(v) * 100) / 100;
@@ -19,7 +19,8 @@ const isHref = (h) => typeof h === 'string' && /^(https:\/\/|blob:|data:image\/)
  * What the raster will contain, in the area's own millimetres, plus the pixel size it will be drawn at.
  * @param doc    the document (see render.js)
  * @param area   { w, h, shape? } in millimetres
- * @param opts   { dpi, art(tpl, over) → svg, artBox(tpl) → {w,h}, photos: {id: href}, fonts: [{id, family, weight}] }
+ * @param opts   { dpi, art(tpl, over) → svg, artBox(tpl) → {w,h}, photos: {id: href}, fonts: [{id, family, weight}],
+ *                 look: wordsLook(…) for a picture of the product — the print file has none }
  */
 export function paintPlan(doc, area, opts = {}) {
   const w = r2(n(area?.w, n(doc?.w)));
@@ -43,7 +44,7 @@ export function paintPlan(doc, area, opts = {}) {
     const rot = n(o.a, 0);
     if (o.k === 'text') {
       const t = textPlan(o);
-      ops.push({ k: 'text', x: r2(o.x), y: r2(o.y), rot, size: t.size, lead: t.lead, anchor: t.anchor, anchorX: t.anchorX, y0: t.y0, lines: t.lines, family: familyOf(o.f), weight: weightOf(o.f), fill: isColour(o.c), id: o.id });
+      ops.push({ k: 'text', x: r2(o.x), y: r2(o.y), rot, size: t.size, lead: t.lead, anchor: t.anchor, anchorX: t.anchorX, y0: t.y0, lines: t.lines, family: familyOf(o.f), weight: weightOf(o.f), fill: isColour((opts.look && opts.look.ink) || o.c), id: o.id });
     } else if (o.k === 'photo') {
       const pw = n(o.w), ph = n(o.h);
       const href = isHref(photos[o.p]) ? photos[o.p] : null;
@@ -63,6 +64,7 @@ export function paintPlan(doc, area, opts = {}) {
     width: pxOf(w, dpi),
     height: pxOf(h, dpi),
     bg: doc?.bg ? isColour(doc.bg) : null,
+    ...(opts.look ? { look: { ...opts.look, u: Math.max(w, h) / 1000 } } : {}),
     ops,
   };
 }
@@ -147,6 +149,16 @@ const paintCover = (ctx, img, w, h, zm, px, py) => {
   ctx.drawImage(img, b.x, b.y, b.w, b.h);
 };
 
+/** What render.js puts under a word and in it, on the canvas: `s` is its pixels for a millimetre. */
+function dress(ctx, o, look, s) {
+  const e = underWord(look, o.size, look.u);
+  Object.assign(ctx, { shadowColor: e.c + Math.round(e.a * 255).toString(16).padStart(2, '0'), shadowOffsetX: 0, shadowOffsetY: e.dy * s, shadowBlur: e.blur * 2 * s });
+  if (!look.stitch) return;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 24; g.fillStyle = o.fill; g.fillRect(0, 0, 24, 24); g.lineWidth = 2.6;
+  for (const l of THREADS(o.fill)) { g.strokeStyle = l.c; g.beginPath(); for (const x of l.x) { g.moveTo(x, 24); g.lineTo(x + 24, 0); } g.stroke(); }
+  const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix([look.u, 0, 0, look.u, 0, 0])); ctx.fillStyle = p;
+}
+
 /**
  * Draw the plan on a canvas, at its own pixel size. The canvas is resized to plan.width × plan.height, so a 15 × 20 cm area at
  * 300 dpi is exactly 1772 × 2362 pixels (PLAN section 13).
@@ -183,7 +195,10 @@ export function draw(canvas, plan, pictures = new Map()) {
       ctx.textAlign = o.anchor === 'start' ? 'left' : o.anchor === 'end' ? 'right' : 'center'; // the sheet's sides, whatever the language
       ctx.fillStyle = o.fill;
       ctx.font = `${o.weight} ${o.size}px "${o.family}"`;
-      o.lines.forEach((line, i) => ctx.fillText(line, o.anchorX, o.y0 + i * o.lead));
+      const put = (how) => o.lines.forEach((line, i) => ctx[how](line, o.anchorX, o.y0 + i * o.lead));
+      if (plan.look) dress(ctx, o, plan.look, s);
+      put('fillText');
+      if (plan.look && plan.look.stitch) { const k = seamOf(o.fill, plan.look.u); Object.assign(ctx, { shadowColor: 'transparent', strokeStyle: k.c, lineWidth: k.w, lineJoin: 'round' }); put('strokeText'); put('fillText'); }
     } else if (o.k === 'photo' || o.k === 'frame') {
       // the shape is drawn from its own corner and the picture from the middle of its place, as in render.js
       ctx.translate(-o.w / 2, -o.h / 2);

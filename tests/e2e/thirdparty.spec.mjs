@@ -47,10 +47,12 @@ async function report(page, where) {
   if (r.notFoundB.length) out.push(where + ': a button in the map, not on the screen — ' + q(r.notFoundB));
   return out;
 }
+// the side menu at 1440; under 1024 the menu is a sheet, so the page opens by its address (the same route the menu takes)
 async function openPage(page) {
-  await page.locator('.sidebar .nav-item[data-page="thirdparty"]').click();
-  await expect(page.locator('.thp-grid')).toBeVisible();
-  await expect(page.locator('.cards')).toContainText('متاجر متصلة');
+  const side = page.locator('.sidebar .nav-item[data-page="thirdparty"]');
+  if (await side.isVisible()) await side.click(); else await page.evaluate(() => { location.hash = 'thirdparty'; });
+  await expect(page.locator('#pg-thirdparty .thp-grid')).toBeVisible();
+  await expect(page.locator('#pg-thirdparty .cards').first()).toContainText('متاجر متصلة'); // the other pages' rows stay in the DOM
 }
 async function enterAmazon(page) {
   const card = page.locator('.thp-grid .card').filter({ hasText: 'أمازون' }).first();
@@ -85,16 +87,22 @@ test('the commission and the price are the admin\'s — an ops member without se
   await expect(page.locator('h2', { hasText: 'العمولة' })).toBeVisible();
   await expect(page.locator('h2', { hasText: 'حالة الربط' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'السعر', exact: true }).first()).toBeVisible();
-  await expect(page.locator('.dt')).toContainText('20.02');
+  await expect(page.locator('#pg-thirdparty .thp-products')).toContainText('20.02'); // the margin column (the rates' table is a .dt too)
   // the ops member: thirdparty.view, no sensitive.commission — the number is not on the screen at all (not even «مش مسجلة»)
+  // the admin signs out first (the sign-out reloads the page: wait for that load — hr-request-state.spec's switchTo)
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => { window.IBAuth.signOut('local'); })]);
   await signIn(page, 'ops.dev@ibtekr.local');
   await openPage(page);
   await expect(page.locator('.thp-fact', { hasText: 'العمولة' })).toHaveCount(0);
   await enterAmazon(page);
   await expect(page.locator('h2', { hasText: 'حالة الربط' })).toBeVisible();
-  await expect(page.locator('h2', { hasText: 'العمولة' })).toHaveCount(0);
+  // the commission's card stays and says why its numbers are not there (review H1-8) — no number and no «مش مسجلة» anywhere
+  await expect(page.locator('#pg-thirdparty .thp-fact', { hasText: 'العمولة' })).toHaveCount(0);
+  await expect(page.locator('#pg-thirdparty h2', { hasText: 'العمولة' })).toBeVisible();
+  await expect(page.locator('#pg-thirdparty')).not.toContainText('مش مسجلة');
+  await expect(page.locator('#pg-thirdparty')).not.toContainText('15%');
   await expect(page.getByRole('button', { name: 'السعر', exact: true })).toHaveCount(0);
-  await expect(page.locator('.dt')).not.toContainText('20.02');
+  await expect(page.locator('#pg-thirdparty .thp-products')).not.toContainText('20.02');
   await expect(page.locator('text=نسب العمولة بتظهر وتتعدل')).toBeVisible();
   expect(mock.unhandled).toEqual([]);
 });

@@ -48,6 +48,7 @@
 
   // ---------------------------------------------------------------- the list
   function shopCard(c) {
+    const can = T().can(); // «العمولة» is the commission's (review H1-8) — the card asks the same as the shop's own commission card
     const tone = STATE_TONE[c.state] || 'neutral';
     return h('div', { class: 'card sec thp-card', 'data-thp-store': c.key },
       h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, R().soldOnLabel(c.key)),
@@ -78,6 +79,7 @@
 
   // ---------------------------------------------------------------- one shop
   function statusCard() {
+    const can = T().can();
     const c = st.shop || {};
     const rate = (c.rates || [])[0];
     return h('div', { class: 'card sec' },
@@ -127,6 +129,7 @@
     const rows = st.rows || [];
     const can = T().can();
     const chip = (s) => K.Tag(s === 'matched' ? 'success' : s === 'review' ? 'orange' : 'neutral', s === 'matched' ? 'مطابق' : s === 'review' ? 'محتاجة مراجعة' : 'مش متطابق');
+    const METHOD = { sku: 'SKU', barcode: 'باركود', name: 'الاسم', manual: 'يدوي' }; // the match's way in words — never the stored key
     const head = ['منتجنا', 'SKU المتجر', 'ASIN', 'الطريقة', 'الحالة', 'السعر على المتجر'];
     if (can.commission) head.push('الهامش');
     head.push('');
@@ -134,7 +137,7 @@
       : rows.length ? h('div', { class: 'thp-scroll' }, U.Table({ cls: 'dt', headers: head, rows: rows.map((r) => {
         const line = [
           h('button', { type: 'button', class: 'link-btn', onClick: () => { location.hash = 'products-edit-' + r.product_id + '-data'; } }, r.product_name || r.product_sku || ('#' + r.product_id)),
-          r.channel_sku || '—', r.asin || '—', r.method || '—', chip(r.state), r.price == null ? '—' : money(r.price) + ' ج.م'];
+          r.channel_sku || '—', r.asin || '—', METHOD[r.method] || '—', chip(r.state), r.price == null ? '—' : money(r.price) + ' ج.م'];
         if (can.commission) line.push(r.margin_pct == null ? '—' : money(r.margin_pct) + '%');
         line.push(h('span', { class: 'thp-row-acts' },
           can.manage && can.commission ? Button({ type: 'text', label: 'السعر', onClick: () => priceDialog(r) }) : null,
@@ -150,7 +153,7 @@
         Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع مطابقة المنتجات', 'aria-disabled': 'true' } }),
         h('span', { class: 't-small sub' }, 'المزامنة بتشتغل مع مطابقة المنتجات'),
         Button({ type: 'default', label: 'حمّل شيت المتجر', onClick: exportSheet })),
-      K.TableSection({ title: 'المنتجات', sub: R().soldOnLabel(st.key) + ' · ' + (rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف'), body, cls: 'thp-products' }),
+      K.TableSection({ title: 'المنتجات', sub: R().soldOnLabel(st.key) + ' · ' + (rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف'), body, cls: 'thp-products', noun: ['منتج', 'المنتجات'] }),
       h('p', { class: 't-small sub' }, 'المطابقة بالترتيب: SKU ← باركود ← الاسم. الاسم لوحده ما بياكّدش مطابقة، بيروح لمراجعتك. الصور مقاساتها من صفحة كل متجر.'),
     ];
   }
@@ -191,7 +194,7 @@
       statusCard(),
       K.MainTabs({ items: TABS, active: st.tab, onChange: (id) => { st.tab = id; st.rows = null; load(); }, label: 'أقسام المتجر' }),
       st.err ? h('p', { class: 't-small thp-err', role: 'alert' }, st.err) : null,
-      ...(st.tab === 'products' ? rates : []),
+      ...(st.tab === 'products' ? [rates] : []), // an element is not iterable: the card goes in a list of its own
       ...body,
     ];
   }

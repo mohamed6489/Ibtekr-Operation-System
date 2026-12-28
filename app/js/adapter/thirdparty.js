@@ -72,7 +72,8 @@
   }
   /** The product's price on the shop, with the numbers it was computed from — kept in tp_prices (the product's record). */
   async function priceSet(key, productId, p) {
-    if (!can().manage) return no('forbidden', 'تعديل سعر المنصة مش من صلاحياتك.');
+    // the price is computed from the commission: 0329's tp_price_set asks for both (review H1-5), and so does this gate
+    if (!can().commission || !can().manage) return no('forbidden', 'تعديل سعر المنصة مش من صلاحياتك.');
     const x = p || {};
     if (!(Number(x.price) > 0)) return no('invalid', 'السعر لازم يكون أكبر من صفر.');
     return rpc('tp_price_set', { p_store: key, p_product: Number(productId), p_price: Number(x.price),

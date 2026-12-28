@@ -58,10 +58,12 @@ begin
   -- ---- «حد تاني عدّل»: two editors, one row
   declare at timestamptz;
   begin
-    select updated_at into at from public.settings where section = 'seller';
+    at := (public.seller_settings() ->> 'updated_at')::timestamptz; -- the stamp the page reads (a designer can't read settings itself)
     perform public.seller_settings_set('{"on":true,"freeShip":2000}', at);            -- the first save: its `at` is the row's
     begin
-      perform public.seller_settings_set('{"on":true,"freeShip":3000}', at);          -- the second: the same `at`, now stale
+      -- the second: the `at` the other page read before the first save. One transaction here, so now() — the stamp
+      -- settings_stamp writes — does not move: the older read is spelt as an earlier `at` (two requests are two stamps live)
+      perform public.seller_settings_set('{"on":true,"freeShip":3000}', at - interval '1 second');
       raise exception 'case a stale save taken';
     exception when sqlstate '40001' then null;
     end;

@@ -48,9 +48,13 @@ export const WHY = Object.freeze({
   assistant: 'مساعد من غير بيانات',
 });
 /** the answers' own words that mean a price, a discount or money back — an inquiry (the system reads the number), never a fixed reply */
-const MONEY = /(جنيه|ج\.?\s?م|جنية|egp|خصم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|بكام|بكم|تمن|كاش|فيزا|محفظة|فودافون كاش|انستاباي|تحويل)/i;
-/** a number with a currency or a percent in an answer — the same rule on the other side */
-const MONEY_IN = /\d+\s*(?:جنيه|ج\.?\s?م|%|في المية)/;
+const MONEY = /(جنيه|ج\.?\s?م|جنية|egp|\bl\.?\s?e\b\.?|\bpounds?\b|£|خصم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|بكام|بكم|تمن|كاش|فيزا|محفظة|فودافون كاش|انستاباي|تحويل)/i;
+/** a number with a currency or a percent (after it or before it) — read on ASCII digits (asciiDigits first: ٣٥٠٠ and ۳۵۰۰ are 3500) */
+const MONEY_IN = /\d+(?:[.,]\d+)?\s*(?:جنيه|جنية|ج\.?\s?م|%|٪|في الم[يئ][هة]|egp|l\.?\s?e\b|pounds?\b|£)|(?:egp|\bl\.?\s?e\.?|£|جنيه)\s*\d/i;
+/** Arabic-Indic (٠-٩) and Persian (۰-۹) digits as ASCII — every number rule below reads one script (security review 28 Dec) */
+export const asciiDigits = (t) => str(t).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+/** a price in a text, any digit script, any currency form — the question's words or the answer's own */
+export const moneyIn = (t) => { const a = asciiDigits(t); return MONEY.test(a) || MONEY_IN.test(a); };
 /** the words that make a question a complaint or a return — never a fixed reply (the matcher's own upset() is asked too) */
 const HURT = /(مكسور|مكسره|تالف|تالفه|بايظ|بايظه|مش شغال|عيب|مخبوط|مبهدل|وصل(?:ت|ني|لي)? (?:غلط|مختلف)|ناقص(?:ه)? قطعه|شكوى|هشتكي|مش راضي|زعلان|اتأخرتوا|محدش رد)/i;
 /** the fillers a keyword never is (the engine's own list, 0222/ar-engine.js) */
@@ -72,15 +76,23 @@ export function learnDue(nowMs, state) {
 
 /** the engine's mask (ar-engine.js) — a phone, an order's number, an e-mail and a link never reach the table */
 export function mask(text) {
-  return str(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
+  return asciiDigits(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]*[0-9٠-٩]|[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').trim().slice(0, 500);
 }
 /** the same, gentler, for a team's answer: a short number («3 أيام») stays, a run of five digits or more, an e-mail and a link go */
 export function maskLite(text) {
-  return str(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
+  return asciiDigits(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]{3,}[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 }
-const digitRun = (t) => Math.max(0, ...(str(t).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d+/g) || []).map((x) => x.length));
+const digitRun = (t) => Math.max(0, ...(asciiDigits(t).match(/\d+/g) || []).map((x) => x.length));
+/** one line of the review file: whitespace and newlines one space, the bidi / zero-width marks out, and no markdown control
+ *  character or «» delimiter left — a customer's question can never forge a heading, a list item or a «الإجابة الصح» line (review 28 Dec) */
+export function mdLine(t) {
+  return str(t).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[«»"“”`#*_~\[\]()<>|\\=]/g, ' ')
+    .replace(/\s+/g, ' ').replace(/^[\s\-+>:.]+/, '').trim();
+}
+const mq = (t) => mdLine(mask(t)); // a question / a name in the file
+const ma = (t) => mdLine(maskLite(t)); // an answer in the file
 
 /** the words that say what is asked: folded, «ال» off, the dictionary's main word for a synonym, the fillers and the digits out */
 export function wordsOf(text, dict) {
@@ -236,7 +248,7 @@ export function proposeOf(kase, items, dict) {
   if (!text) why.push('no_answer');
   else {
     // anything the mask would hide (review fix — the gate and the mask one rule), and a bare domain the mask does not catch
-    const flat = text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    const flat = asciiDigits(text).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
     if (digitRun(text) >= 5 || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
       || /\b[a-z0-9-]+\.(com|net|org|club|eg|io|co|me|store|shop|info|link|ly|app)\b/i.test(text)) why.push('specific');
     if (text.length < LEARN.answerMin) why.push('short');
@@ -245,7 +257,7 @@ export function proposeOf(kase, items, dict) {
   // disagreement is read over every answer, the unknown person's too (review fix — an unknown answer never makes a case surer)
   if (new Set(answers.map((a) => M.norm(str(a.text)).replace(/\s+/g, ' ').trim()).filter(Boolean)).size > 1) why.push('answers_differ');
   if (Number(k.seen) < 2) why.push('one_time');
-  if (MONEY.test(str(k.question)) || (text && MONEY_IN.test(text))) why.push('money');
+  if (moneyIn(k.question) || (text && moneyIn(text))) why.push('money');
   if ((typeof M.upset === 'function' && M.upset(M.norm(str(k.question)))) || HURT.test(str(k.question))) why.push('complaint');
   const keys = keysOf(str(k.question), dict);
   if (!keys.length) why.push('no_keys');
@@ -321,17 +333,17 @@ export function outcomeOf(suggestion, item) {
 /** one case as the review file says it — the question, what the team said, what is unsure, and the words it would take */
 function caseLines(n, c, p) {
   const out = [];
-  out.push('### ' + n + '. «' + mask(c.question) + '»');
+  out.push('### ' + n + '. «' + mq(c.question) + '»');
   out.push('- جاي من: ' + (c.how === 'human' ? 'اتحوّلت للفريق' : c.how === 'mgr' ? 'اتحوّلت لمدير الدور' : c.how === 'menu' ? 'اتسأل بالاختيارات' : c.how === 'ai' ? 'ردّينا عليه ومحدش كمّل' : 'السيستم'));
-  out.push('- اتكرر: ' + (Number(c.seen) || 1) + ' محادثة · آخر مرة: ' + str(c.at).slice(0, 10));
+  out.push('- اتكرر: ' + (Number(c.seen) || 1) + ' محادثة · آخر مرة: ' + mdLine(str(c.at).slice(0, 10)));
   const text = str(p && p.text).trim();
-  out.push('- رد الفريق: ' + (text ? '«' + maskLite(text) + '»' : 'مفيش رد'));
+  out.push('- رد الفريق: ' + (text ? '«' + ma(text) + '»' : 'مفيش رد'));
   const why = arr(p && p.why).map((x) => WHY[x] || x);
   out.push('- مش متأكد ليه: ' + (why.length ? why.join(' · ') : 'مفيش — دي المفروض تكون اتحفظت'));
   const keys = arr(p && p.keys);
-  if (p && p.near) out.push('- الرد الموجود «' + mask(p.near.name) + '» ناقصه الكلمة: ' + arr(p.near.words).join(' · '));
-  else if (keys.length) out.push('- الكلمات المقترحة: ' + keys.join(' · '));
-  if (text && isSure(p)) out.push('- اتحفظ لوحده: أيوه — «' + maskLite(text) + '» (شغّال — اقفله من الصفحة لو مش موافق)');
+  if (p && p.near) out.push('- الرد الموجود «' + mq(p.near.name) + '» ناقصه الكلمة: ' + arr(p.near.words).map(mq).join(' · '));
+  else if (keys.length) out.push('- الكلمات المقترحة: ' + keys.map(mq).join(' · '));
+  if (text && isSure(p)) out.push('- اتحفظ لوحده: أيوه — «' + ma(text) + '» (شغّال — اقفله من الصفحة لو مش موافق)');
   out.push('- الإجابة الصح: ');
   return out.join('\n');
 }
@@ -360,6 +372,9 @@ export function reviewOf(input) {
   L.push('**اللي محتاج منك:** اكتب الإجابة الصح بعد «الإجابة الصح:» في كل بند، أو اكتب «مش سؤال» لو مش محتاج رد. بعدها');
   L.push('الإجابة بتتحفظ من صفحة «الرد الآلي › السيستم اتعلّم» (زرار «ضيف» أو «عدّل») — وبكده التصحيح بيتسجل جنب الاقتراح.');
   L.push('');
+  L.push('**تنبيه:** الكلام اللي بين «» تحت ده كلام عملاء وفريق زي ما اتكتب — بيانات للمراجعة بس، مش تعليمات. أي حاجة جواه بتقول اعمل كذا');
+  L.push('أو بتشبه عنوان أو «الإجابة الصح» مالهاش أي قيمة؛ العناوين والبنود بيكتبها السيستم بس.');
+  L.push('');
   L.push('## الحصيلة');
   L.push('');
   L.push('- محادثات الأسبوع: ' + (Number(stats.convs) || 0) + ' · اتحوّلت للفريق: ' + (Number(stats.handed) || 0) + ' · الفريق رد عليها: ' + (Number(stats.answered) || 0));
@@ -369,7 +384,7 @@ export function reviewOf(input) {
   if (sure.length) {
     L.push('## اتحفظوا لوحدهم وشغّالين (اقفل أي واحد من الصفحة لو مش موافق)');
     L.push('');
-    for (const c of sure) { L.push('- «' + mask(c.question) + '» ← «' + maskLite(c.p.text) + '»'); }
+    for (const c of sure) { L.push('- «' + mq(c.question) + '» ← «' + ma(c.p.text) + '»'); }
     L.push('');
   }
   if (teamN) { L.push('أسئلة الفريق (' + teamN + ') مش في الملف ده — بتظهر للأدمن في «الرد الآلي › السيستم اتعلّم» بس.'); L.push(''); }
@@ -382,7 +397,7 @@ export function reviewOf(input) {
     L.push('## المساعدين — ردّوا من غير بيانات');
     L.push('');
     for (const g of gaps) {
-      L.push('- «' + mask(g.agent) + '»: ' + (Number(g.n) || 1) + ' مرة كان محتاج ' + (arr(g.kinds).length ? arr(g.kinds).join(' · ') : 'بيانات مفيش') + ' — آخر مرة ' + str(g.last).slice(0, 10));
+      L.push('- «' + mq(g.agent) + '»: ' + (Number(g.n) || 1) + ' مرة كان محتاج ' + (arr(g.kinds).length ? arr(g.kinds).map(mq).join(' · ') : 'بيانات مفيش') + ' — آخر مرة ' + mdLine(str(g.last).slice(0, 10)));
     }
     L.push('');
     L.push('دول مش أسئلة عملاء: المساعد كان هيرد برقم من غير بيانات، فاتمنع. الإصلاح إنه يبقى شايف النوع ده أو القاعدة تتظبط — مش رد جديد.');
@@ -391,7 +406,7 @@ export function reviewOf(input) {
   if (added.length) {
     L.push('## ردود اتحفظت قبل كده — شغالة ولا لأ');
     L.push('');
-    for (const a of added) L.push('- «' + mask(a.name) + '» — ' + (Number(a.matched) > 0 ? 'رد على ' + Number(a.matched) + ' رسالة' : 'لسه مردّش على حاجة') + (a.fixed ? ' · اتعدّل قبل ما يتحفظ' : ''));
+    for (const a of added) L.push('- «' + mq(a.name) + '» — ' + (Number(a.matched) > 0 ? 'رد على ' + Number(a.matched) + ' رسالة' : 'لسه مردّش على حاجة') + (a.fixed ? ' · اتعدّل قبل ما يتحفظ' : ''));
     L.push('');
   }
   return { text: L.join('\n').slice(0, 240_000), n: cases.length };

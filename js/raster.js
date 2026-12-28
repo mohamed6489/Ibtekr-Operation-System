@@ -85,7 +85,7 @@ export async function loadFonts(plan) {
 /** A drawing that holds pictures of its own (a template drawn on a picture): an SVG shown as an image loads nothing from outside, so its
  *  pictures are written into it first. One that does not arrive gives no drawing — never a drawing with a hole in it. */
 const inlined = new Map();
-async function inlineArt(svg) {
+export async function inlineArt(svg) {
   const urls = [...new Set([...svg.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => m[1]))];
   for (const url of urls) {
     if (!inlined.has(url)) {

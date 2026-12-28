@@ -7,7 +7,8 @@ import { renderSvg, shapePath } from './render.js';
 import { paintPlan, rasterBlob } from './raster.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
-import { FIX_TEXT, NOTE_TEXT, fixNote, notesForSheet } from './notes.js';
+import { FIX_TEXT, fixNote, notesForSheet, noteText, safeOf } from './notes.js';
+import { inkBox, onDrawing } from './legible.js';
 
 // Nothing that is not a node ever reaches the screen (REVIEW-P3-fix1 point 3): a `null` from a part that is not there used to be
 // printed as the word «null» beside the words and in the row of versions. Every append and every replaceChildren goes through these.
@@ -486,7 +487,7 @@ export function mount(host, o) {
     const box = designEl ? designEl.getBoundingClientRect() : null;
     const frame = board.getBoundingClientRect();
     if (box) {
-      const safeMm = Math.min(3, Math.min(hist.doc.w, hist.doc.h) * 0.1);
+      const safeMm = safeOf({ w: hist.doc.w, h: hist.doc.h, safe: config.limits && config.limits.safe }); // the product's own margin
       const inset = Math.max(3, Math.round((safeMm / hist.doc.w) * box.width));
       margin.style.left = Math.round(box.left - frame.left + inset) + 'px';
       margin.style.top = Math.round(box.top - frame.top + inset) + 'px';
@@ -2024,6 +2025,27 @@ export function mount(host, o) {
   const preview = el('section', { class: 'pv', hidden: true });
   addKids(root, preview);
 
+  // whether the words lie on the drawing is found by looking at the two together, which takes a moment: the preview is on the screen
+  // meanwhile, and is drawn again when there is something to say. «أضف للسلة» waits for the look when the settings make it a stop
+  const looked = new Map(); // face → { key, ids }
+  let looking = null;
+  const faceKey = (f) => vkey(f.v.id, f.id), docOf = (f) => (histories.get(faceKey(f)) || hist).doc;
+  const lookedAt = (f) => { const one = looked.get(faceKey(f)); return one && one.key === JSON.stringify(docOf(f).objs) ? one.ids : null; };
+  function lookOver(faces) {
+    const over = rules.warn && rules.warn.over, left = over === 'off' || (config.shape && config.shape.single) || steps ? [] : faces.filter((f) => !lookedAt(f));
+    if (!left.length || looking) return;
+    looking = (async () => {
+      let news = false;
+      for (const f of left) {
+        const doc = docOf(f), ids = await onDrawing(doc, { w: f.a.w, h: f.a.h }, tplOf, { art: artOf, artBox, fonts, dir }).catch(() => new Set());
+        if (dead) return;
+        looked.set(faceKey(f), { key: JSON.stringify(doc.objs), ids }); if (ids.size) news = true;
+      }
+      looking = null;
+      if (news && state.step === 'preview') drawPreview();
+    })();
+  }
+
   function drawPreview() {
     preview.hidden = state.step !== 'preview';
     ed.hidden = state.step === 'preview';
@@ -2041,27 +2063,33 @@ export function mount(host, o) {
     const pick = faces[at] || { v: activeVariant(), id: String(area.id), a: area };
     const shown = pick.a;
     const doc = (histories.get(vkey(pick.v.id, shown.id)) || hist).doc;
-    // the five alerts of this sheet (P5): what is wrong on the paper the customer is looking at, and the way to fix it
-    // what the template itself gives, so «untouched» is the same set of objects and not a guess
-    const notesAt = (d0, a0) => { const row = a0.first ? tplOf(a0.first) : null; return notesForSheet({ rules, doc: d0, area: a0, px: Object.fromEntries(sizes),
+    // the alerts (P5, decision 53): what is wrong on the paper, and the way to fix it. What the template itself gives comes along, so
+    // «untouched» is the same set of objects and «الكلام الجاهز» the template's own words, not a guess
+    const inkOf = (o) => inkBox(o, fonts, dir), asked = [T('emptyText')];
+    const notesAt = (d0, a0, sure = null) => { const row = a0.first ? tplOf(a0.first) : null, its = (d0.objs || []).map((o) => o.k === 'art' && tplOf(o.tpl)).filter(Boolean); return notesForSheet({ rules, doc: d0, area: { ...a0, safe: config.limits && config.limits.safe }, px: Object.fromEntries(sizes), ink: inkOf, onart: sure,
+      samples: asked.concat([row, ...its].filter(Boolean).flatMap((x) => (x.objs || []).filter((o) => o.k === 'text').map((o) => (typeof o.t === 'string' ? o.t : (o.t && (o.t[lang] || o.t.ar)) || '')))),
       pristine: row ? D.applyTemplate(D.newDoc({ area: { w: a0.w, h: a0.h } }), row).objs : null,
       shape: { ...(config.shape || {}), first: a0.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } }); };
-    const notes = notesAt(doc, shown);
+    // every face of every version is looked at, not the one on the screen alone: what stops the order stops it from any page, as in
+    // the prototype (decision 53). The team that fixes a design is told and never stopped, as in the prototype
+    const all = (faces.length ? faces : [pick]).flatMap((f) => { const h = histories.get(vkey(f.v.id, f.id)) || (f === pick ? hist : null);
+      return h ? notesAt(h.doc, f.a, lookedAt(f)).map((x) => ({ ...x, level: review === 'team' ? 'warning' : x.level, f })) : []; });
     // what the customer read and went past, on every face: it goes with the confirmation, for the reviewer
-    state.notes = faces.flatMap((f) => { const h = histories.get(vkey(f.v.id, f.id)); return h ? notesAt(h.doc, f.a).map((x) => ({ ...x, area: f.id })) : []; });
+    state.notes = all.map(({ f, ...x }) => ({ ...x, area: f.id }));
     // the version's own name on the step: its choices in the customer's language («أسود · رجالي · L»), as the page's chips do
-    const versionName = () => {
+    const versionName = (one = pick.v) => {
       if (variants.length < 2) return '';
       const parts = [];
       for (const f of fields) {
-        const val = pick.v.opts?.[f.key];
+        const val = one.opts?.[f.key];
         if (val == null || val === '' || val === '1' || val === false) continue;
-        const list = f.choicesBy && f.by ? (f.choicesBy[pick.v.opts[f.by]] || []) : (f.choices || []);
+        const list = f.choicesBy && f.by ? (f.choicesBy[one.opts[f.by]] || []) : (f.choices || []);
         const found = list.find((c) => String(c.value) === String(val));
         parts.push(found ? ((lang === 'en' ? found.en : found.ar) || String(val)) : String(val));
       }
-      return parts.join(' · ') || T('variantN', variants.findIndex((v) => v.id === pick.v.id) + 1);
+      return parts.join(' · ') || T('variantN', variants.findIndex((v) => v.id === one.id) + 1);
     };
+    const faceName = (f) => [(lang === 'en' ? f.a.en : f.a.ar) || T('faceOf'), versionName(f.v)].filter(Boolean).join(' · ');
     const shot = el('div', { class: 'shot' });
     const pvMonth = Number(shown.page);
     const pvLayout = config.shape && config.shape.layout;
@@ -2127,31 +2155,45 @@ export function mount(host, o) {
     box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
     state.confirmed = false;
     const side = el('section', { class: 'pvs' });
-    // «قبل ما تكمّل»: the five alerts of this sheet, each with the way to fix it (P5). An error — something hanging over the edge, or
-    // words that cannot be read — holds the cart back until it is fixed; a warning is the customer's to go past.
+    // «قبل ما تكمّل»: the alerts of the whole design, what stops the order first, each with the way to fix it (P5). One that stops holds
+    // the cart back until it is fixed; a warning is the customer's to go past. «صلّحها» opens the face the alert is about.
+    const goTo = (f) => { if (f.v.id !== state.variant) switchVariant(f.v.id); if (String(f.id) !== String(area.id)) goArea(f.id); };
+    const change = (note, make) => { const h = histories.get(vkey(note.f.v.id, note.f.id)); const next = h && make(h.doc, note.f.a); if (!next) return; h.push(next); state.sel = null; commit(); drawAll(); };
+    const one = (d, id) => { const next = D.clone(d); return [next, (next.objs || []).find((x) => x && x.id === id)]; };
+    const open = (note, tab, sel) => { state.step = 'design'; state.tab = tab; goTo(note.f); if (sel) state.sel = note.id; drawAll(); };
     const fixers = {
-      clamp: (note) => { const next = fixNote(note, doc, shown); if (!next) return false; const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; h.push(next); state.sel = null; commit(); drawAll(); return true; },
-      photos: () => { state.step = 'design'; state.tab = 'photo'; drawAll(); return true; },
-      photo: (note) => { state.step = 'design'; state.tab = 'photo'; if (String(shown.id) !== String(area.id)) goArea(shown.id); state.sel = note.id; drawAll(); return true; },
-      templates: () => { state.step = 'design'; state.tab = 'tpl'; drawAll(); return true; },
-      bigger: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.z = Math.max(Number(o.z) || 0, 2); h.push(next); commit(); drawAll(); return true; },
-      font: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.f = (config.fonts || [])[0]?.id; h.push(next); commit(); drawAll(); return true; },
+      clamp: (note) => change(note, (d, a) => fixNote(note, d, { ...a, safe: config.limits && config.limits.safe }, inkOf)),
+      words: (note) => open(note, 'text', true),
+      photos: (note) => open(note, 'photo'),
+      photo: (note) => open(note, 'photo', true),
+      templates: (note) => open(note, 'tpl'),
+      bigger: (note) => change(note, (d) => { const [next, o] = one(d, note.id); if (!o) return null; o.z = Math.max(Number(o.z) || 0, 2); return next; }),
+      font: (note) => change(note, (d) => { const [next, o] = one(d, note.id); if (!o) return null; o.f = (config.fonts || [])[0]?.id; return next; }),
     };
-    const notesList = notes.length ? el('div', { class: 'notes', role: 'status' },
-      ...notes.map((note) => el('div', { class: 'note ' + (note.level === 'error' ? 'bad' : 'warn') },
-        el('p', { text: (NOTE_TEXT[lang] || NOTE_TEXT.ar)[note.k] || '' }),
+    // several faces: the same alert on many of them is one line that names them, in the prototype's own words
+    const groups = new Map();
+    for (const note of all) { const k = faces.length > 1 ? [note.k, note.level, note.t || ''].join('|') : note; const g = groups.get(k); if (g) { if (!g.at.includes(note.f)) g.at.push(note.f); } else groups.set(k, { ...note, at: [note.f] }); }
+    const lines = [...groups.values()].sort((a, b) => (b.level === 'error') - (a.level === 'error'));
+    const where = (at) => { if (faces.length < 2) return ''; const names = at.map(faceName), sep = lang === 'en' ? ', ' : '، ';
+      return ' (' + (at.length === faces.length && at.length > 2 ? T('allFaces') : names.length > 4 ? names.slice(0, 3).join(sep) + T('andMore', names.length - 3) : names.join(sep)) + ')'; };
+    const notesList = lines.length ? el('div', { class: 'notes', role: 'status' },
+      ...lines.map((note) => el('div', { class: 'note ' + (note.level === 'error' ? 'bad' : 'warn') },
+        el('p', { text: noteText(note, lang, Number(config.shape && config.shape.letters)) + where(note.at) }),
         el('button', { type: 'button', class: 'btn line', text: (FIX_TEXT[lang] || FIX_TEXT.ar)[note.fix] || (lang === 'en' ? 'Fix it' : 'صلّحها'),
           onclick: () => { fixers[note.fix]?.(note); } })))) : null;
-    const blocked = notes.some((note) => note.level === 'error');
-    if (blocked) { go.setAttribute('aria-disabled', 'true'); go.setAttribute('title', (NOTE_TEXT[lang] || NOTE_TEXT.ar).cut); }
+    const blocked = all.some((note) => note.level === 'error');
+    // what a press on the closed button says: one line, however many times it is pressed
+    let told = null;
+    const say = (text) => { if (told) told.remove(); told = el('p', { class: 'err', role: 'alert', text }); addKids(side, told); };
     go.onclick = () => {
       // the preview is the last screen before the cart, so the gate and the questions are asked again here: a design that came back to
       // this screen from an older state does not reach «أضف للسلة» (P5, the design group's point 3). Not by redrawing from inside the
       // preview — that is the page's own recursion, and it left the screen empty.
       if (gateShut()) { state.step = 'design'; drawAll(); return; }
       if (unanswered()) { state.step = 'questions'; drawAll(); return; }
-      if (notes.some((note) => note.level === 'error')) { addKids(side, el('p', { class: 'err', role: 'alert', text: (NOTE_TEXT[lang] || NOTE_TEXT.ar).cut })); return; }
-      if (!state.confirmed) { addKids(side, el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
+      if (blocked) { side.querySelector('.note.bad .btn')?.focus(); return; } // the line above the button says what to do
+      if (!state.confirmed) { say(T('mustConfirm')); return; }
+      if (looking && rules.warn && rules.warn.over === 'stop') { looking.then(() => { if (go.isConnected) goToCart(go, price); }); return; } // still being looked at: drawn again means there is something to read first
       goToCart(go, price);
     };
     const back = el('button', { class: 'btn line', type: 'button', text: T('keepEditing') });
@@ -2159,7 +2201,7 @@ export function mount(host, o) {
     // the face's name, «1 من 13», and the two arrows — a product with one face has none of it
     const pager = faces.length > 1 ? el('div', { class: 'pvf' },
       el('span', { class: 'num', text: T('ofFaces', at + 1, faces.length) }),
-      el('b', { text: [(lang === 'en' ? shown.en : shown.ar) || T('faceOf'), versionName()].filter(Boolean).join(' · ') }),
+      el('b', { text: faceName(pick) }),
       el('button', { type: 'button', class: 'btn line', 'aria-label': T('prev'), text: T('prev'), disabled: at === 0,
         onclick: () => { state.pvAt = Math.max(0, at - 1); drawPreview(); } }),
       el('button', { type: 'button', class: 'btn line', 'aria-label': T('next'), text: T('next'), disabled: at === faces.length - 1,
@@ -2184,12 +2226,14 @@ export function mount(host, o) {
         el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),
         el('span', { class: 'no num', text: 'D-' + (design.no || '') })),
       notesList,
-      el('label', { class: 'check' }, box, el('span', { text: (rules.sure && rules.sure[lang]) || T('confirm') })),
-      el('p', { class: 's', text: T('confirmNote') }),
+      // something stops it: the prototype's own sentence stands where the customer's agreement is asked for
+      ...(blocked ? [el('p', { class: 'mustn', role: 'status', text: T('fixFirst') })]
+        : [el('label', { class: 'check' }, box, el('span', { text: (rules.sure && rules.sure[lang]) || T('confirm') })), el('p', { class: 's', text: T('confirmNote') })]),
       go,
       back,
     );
     setKids(preview, el('div', { class: 'pvwrap' }, shot, side));
+    lookOver(faces);
   }
 
   // The design's own picture, for the cart line, the order and the email (P7). The page draws it with the same file the print file

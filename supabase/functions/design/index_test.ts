@@ -147,8 +147,10 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   assertMatch(taken.priceSig, /^[0-9a-f]{64}$/);
   const { edit: top, priceSig: topSig, ...rest } = taken;
   assertEquals({ ...rest, lines: taken.lines.map(({ edit, priceSig, ...line }: any) => ({ ...line, edit: typeof edit, priceSig: /^[0-9a-f]{64}$/.test(priceSig) })) },
-    { design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {},
-      lines: [{ design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, edit: 'string', priceSig: true }] });
+    // `image`: P7's line picture (the preview the page draws and uploads). This design has none yet, so the line carries null — the field is
+    // in the payload because the cart shows the picture when there is one, and a test that left it out would not notice it going missing
+    { design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, image: null,
+      lines: [{ design: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, image: null, edit: 'string', priceSig: true }] });
   assertEquals(db.row('designs', d.id).status, 'in_cart');
   assertEquals((await store({ action: 'cart_take', token: n })).body, { error: 'link' }, 'once');
   // the customer goes back and adds again: a new number, the old state stays

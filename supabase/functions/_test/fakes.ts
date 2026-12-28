@@ -51,7 +51,8 @@ const COLUMNS: Record<string, string[]> = {
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at',
     'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout', 'card_mm', 'threads', 'draw'], // 0904 (the shapes) + 0906 + 0907 + 0908 + 0912
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
-    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at'], // 0900 (the editor) + 0904 + 0909 + 0911
+    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at',
+    'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version'], // 0900 (the editor) + 0904 + 0909 + 0911 + 0913/0914 (the preview and the print file)
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question'], // 0900 + 0904 + 0905
   design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0901: the seed's own order

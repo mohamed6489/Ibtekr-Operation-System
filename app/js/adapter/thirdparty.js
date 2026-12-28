@@ -79,16 +79,6 @@
       p_commission: x.commission == null ? null : Number(x.commission), p_margin: x.margin == null ? null : Number(x.margin),
       p_maker: x.maker == null ? null : Number(x.maker) });
   }
-  /** The prices of the shop's linked products, by product id — what the export and the product's record show. */
-  async function prices(key) {
-    const c = cl(); if (!c) return no('network', 'مش متصل.');
-    const { data, error } = await c.from('tp_products')
-      .select('product_id, price, margin_pct, commission_pct, price_at, state, method, channel_sku, asin, barcode, tp_stores!inner(key)')
-      .eq('tp_stores.key', key).limit(1000);
-    if (error) return refusal(error);
-    const out = new Map(); (data || []).forEach((r) => out.set(String(r.product_id), r));
-    return { ok: true, rows: out };
-  }
   /** «غيّر الحالة على المنصة»: the request is queued for the server (tp_status_push) — the shop answers, and until it does the order
    *  stays open here. Nothing is written to a shop from this browser. */
   async function pushStatus(key, orderId, status) {
@@ -115,7 +105,7 @@
   }
   const urlOf = (orderId) => (urls && urls.get(String(orderId)) ? urls.get(String(orderId)).url || '' : '');
 
-  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, priceSet, prices, pushStatus, orderRefs, urlOf };
+  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, priceSet, pushStatus, orderRefs, urlOf };
   // the line (0104 «sync», topic 'thirdparty' from 0329's triggers): a change by anyone redraws the page — IBLive drops a topic nobody
   // registered, so the page's own event is raised here (this file loads before live.js: the hook waits for the page to be parsed)
   let hooked = false;

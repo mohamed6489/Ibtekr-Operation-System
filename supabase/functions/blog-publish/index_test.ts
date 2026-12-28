@@ -73,6 +73,21 @@ Deno.test('blog-publish: a test campaign never publishes, and a piece nobody app
   assertEquals((await s.json()).reason, 'not_approved');
 });
 
+Deno.test('blog-publish: no bridge on the site → its own message, and nothing is uploaded or posted', async () => {
+  const fetched: string[] = [];
+  const d = deps(fakeDb(camp()), { publish: true }, ON, fetched);
+  d.fetch = ((u: string) => { fetched.push(String(u)); return Promise.resolve(new Response(String(u).includes('/ibtekr/v1/') ? '{"code":"rest_no_route"}' : '[]', { status: String(u).includes('/ibtekr/v1/') ? 404 : 200 })); }) as unknown as typeof fetch;
+  // deno-lint-ignore no-explicit-any
+  const g = globalThis as any; const was = g.IBBlog; g.IBBlog = { ...was, pairCheck: () => ({ ready: true, blocks: 0, missing: [], ar: { blocks: 0 }, en: { blocks: 0 } }) };
+  try {
+    const r = await handler(req({ action: 'post', campaign_id: 'c-1', piece_id: 'B1' }), d);
+    assertEquals(r.status, 200);
+    const b = await r.json();
+    assertEquals([b.result, b.reason], ['error', 'bridge_missing']);
+    assertEquals(fetched.some((u) => u.includes('/wp/v2/media') || u.endsWith('/post')), false);
+  } finally { g.IBBlog = was; }
+});
+
 Deno.test('blog-publish: a cover outside the campaign’s own folder is refused, not uploaded', async () => {
   const far = { ...piece, langs: { ...piece.langs, ar: { ...piece.langs.ar, cover: { path: 'other-campaign/cover.jpg', alt: '' } },
                                                     en: { ...piece.langs.en, cover: { path: 'other-campaign/cover.jpg', alt: '' } } } };

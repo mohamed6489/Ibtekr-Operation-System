@@ -118,6 +118,14 @@ export async function walk(page, id, o) {
   }
   await page.evaluate(() => window.IBTour.stop()); return 'too many steps';
 }
+export const REPORT_RULE = 'e0000000-0000-4000-8000-000000000102';
+// … and that report in the bell, unread («report.read»)
+export function seedReport(mock) {
+  mock.alerts.push({ id: 802, at: new Date().toISOString(), kind: 'rule:report', title: 'تقرير الأسبوع — 2', body: 'أوردرين متأخرين الأسبوع ده', role_id: null, user_id: ADMIN_UID, entity: 'report', entity_id: 'report:' + REPORT_RULE,
+    read_at: null, rule_id: REPORT_RULE, section_id: 'e0000000-0000-4000-8000-000000000002', hide_at: null,
+    meta: { report: true, n: 2, items: [{ p: 'الأوردرات', t: 'أوردر متأخر — IB-180686', b: 'متأخر 3 أيام', g: '', e: 'orders/180686' }, { p: 'الأوردرات', t: 'أوردر متأخر — IB-180685', b: 'متأخر يوم', g: '', e: 'orders/180685' }] } });
+  return mock;
+}
 export async function setup(page, more) {
   // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
@@ -138,7 +146,9 @@ export async function setup(page, more) {
     // (and the auto-reply enabled for the three tabs — a tab it isn't enabled for has its switches shut, and «ar.toggle» walks one)
     autoreply: { settings: { ...AR_SEED.settings, liveFor: ['customers', 'makers', 'team'] }, learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
-      rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
+      rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] },
+        // 0320: the weekly report the «report.*» tours open, stop and share — the tree marks its row «تقرير»
+        { id: REPORT_RULE, section_id: 'e0000000-0000-4000-8000-000000000002', name: 'تقرير الأسبوع', element: 'orders', type: 'delay', state: 'late', at: '10:00', repeat: 'weekly', show: 'until_state', hours: 0, roles: ['admin'], mode: 'report', conds: [], channels: ['bell'], users: [], scope: 'own' }] } });
   // the campaigns' tours (22 Dec — 2026-12-22-campaign-safety.md): their own number and the sending on, a segment with somebody to get one
   // (he waits for no order), and a campaign that is running
   const K0 = mock.cs.campaigns[0]; mock.cs.segments[0].add_ids = mock.cs.customers.filter((c) => c.name === 'أوردر قديم').map((c) => c.id);

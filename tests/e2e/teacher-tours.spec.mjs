@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { LIVE, signIn, walk, setup, MORE_2B, seed2b } from './tour-walk.mjs';
+import { LIVE, signIn, walk, setup, MORE_2B, seed2b, seedReport } from './tour-walk.mjs';
 
 // «المعلم الذكي» (docs/superpowers/plans/2026-11-28-teacher.md, and to the very end — 2026-11-30-teacher-to-the-end.md): every tour walks
 // from the dashboard to its real end on the admin's system — each step's thing is on the screen and doing it brings the next (the test
@@ -10,7 +10,7 @@ test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
-  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\./],
+  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\./, seedReport],
   ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
   ['«تخيّل» (2026-12-23-imagine.md decisions 35–36: a new design in its four steps, the buttons, the shoppers\' pictures, the page on / off)', /^imagine\./],
   // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
@@ -29,9 +29,9 @@ const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|
     return mock;
   }],
   // 0325 review #10: the blog's two tours (write and publish an article · add a category) join a group of their own
-  ['the blog (27 Dec — 2026-12-27-blog.md: an article in two versions, its SEO review and publishing, and the categories)', /^blog\.(write|cats)$/],
+  ['the blog (27 Dec — 2026-12-27-blog.md: an article in two versions, its SEO review and publishing, and the categories)', /^blog\.(write|cats|bridge)$/],
   ['the customers\' segments and the WhatsApp campaigns (22 Dec — 2026-12-22-campaign-safety.md: a segment, a campaign to its confirmation, its stop, the sending\'s switch, its number, «إعدادات منع الحظر»)', /^(seg|camp)\./],
-  ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\./],
+  ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\.|^content\.gsc$/],
   ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
   ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];
 test('every tour belongs to one of the walks below', async ({ page }) => {

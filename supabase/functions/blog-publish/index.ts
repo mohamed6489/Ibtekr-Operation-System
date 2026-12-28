@@ -77,6 +77,7 @@ async function wp(deps: Deps, site: Site, path: string, init: RequestInit = {}) 
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 300) }; }
   return { status: res.status, ok: res.ok, body };
 }
+const NO_BRIDGE = 'الجسر مش مركّب على الموقع — محتاج ملف ibtekr-blog-bridge.php في mu-plugins';
 const bridge = (deps: Deps, site: Site, path: string, init: RequestInit = {}) => wp(deps, site, '/ibtekr/v1' + path, init);
 const why = (r: { status: number; body: unknown }) => str(isObj(r.body) ? (r.body.message ?? r.body.code) : '', 200) || `(${r.status})`;
 
@@ -179,6 +180,8 @@ async function postArticle(deps: Deps, who: Who, args: Json) {
   (rows ?? []).forEach((r: Json) => { was[String(r.lang)] = r; });
 
   const chk = await bridge(deps, site, '/check', { method: 'GET' });
+  // no bridge on the site (its own route answers 404): said now, before a cover is uploaded for a post that has nowhere to go
+  if (chk.status === 404) return json(200, { result: 'error', reason: 'bridge_missing', message: NO_BRIDGE });
   const defaultLang = chk.ok && isObj(chk.body) && str(chk.body.default, 4) === 'ar' ? 'ar' : 'en';
   const order = [defaultLang, defaultLang === 'ar' ? 'en' : 'ar'];
   const cache = new Map<string, number>();
@@ -271,7 +274,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       return json(200, {
         result: 'error',
         reason: plain.ok ? 'bridge_missing' : plain.status === 401 || plain.status === 403 ? 'auth' : 'wp',
-        message: plain.ok ? 'الجسر مش مركّب على الموقع — محتاج ملف ibtekr-blog-bridge.php في mu-plugins' : 'الموقع رفض القراية بالبيانات دي ' + why(plain),
+        message: plain.ok ? NO_BRIDGE : 'الموقع رفض القراية بالبيانات دي ' + why(plain),
         push: site.push,
       });
     }

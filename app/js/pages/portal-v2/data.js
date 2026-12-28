@@ -97,6 +97,12 @@
     const reqs = ((requests && requests.requests) || []).map((r) => ({ id: 'REQ-' + r.id, rid: r.id, type: r.kind, at: day(r.at), status: r.status, details: r.summary, reply: r.reply || '',
       amount: r.details && r.details.amount != null ? Number(r.details.amount) : undefined }));
 
+    // P8 (the owner, 28 Dec): «جاهز للشحن» as a state computed from the order — every line of it that carries a design has been printed,
+    // and there is at least one. Nothing is written to the order: the office moves it by hand. The same rule is the server's readyToShip.
+    const byOrder = new Map();
+    for (const o of ords) { const k = String(o.no); const x = byOrder.get(k) || []; x.push(o); byOrder.set(k, x); }
+    for (const o of ords) { const g = byOrder.get(String(o.no)) || []; const dsn = g.filter((x) => x.design); o.ready = dsn.length > 0 && dsn.every((x) => String(x.design.status) === 'printed'); }
+
     return { products: prods, extra: [...byId.values()].filter((p) => p.gone), orders: ords, ledger: led, withdrawals, reqs, maker, lastPayout, net: account && account.ledger ? Number(account.ledger.net) : null,
       dokan: ledger ? ledger.dokan : 'down', opening: ledger ? ledger.opening : null };
   }

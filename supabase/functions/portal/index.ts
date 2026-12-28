@@ -19,7 +19,7 @@ import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
-import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, canPrint, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, canPrint, canUndo, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -443,12 +443,16 @@ async function designPrinted(deps: Deps, who: Who, args: Json) {
   if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
   const { data: o } = await deps.db.from('orders').select('id, number, status, confirm, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
   if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
-  if (!canPrint(d, o)) return json(409, { error: 'not_ready', reason: !DESIGN_SEEN.includes(String(d.status ?? '')) ? 'design' : String(o.confirm ?? '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
-  const { data: upd, error } = await deps.db.from('designs').update({ status: 'printed' }).eq('id', id).eq('status', d.status).select('id');
+  // «رجّعه» (the owner, 28 Dec): a printed design goes back to «جاهز للطباعة» — the maker's own undo, so a wrong press is not a mug the
+  // office thinks was printed. The same two things must hold as for printing it, and the row has to be printed in the first place.
+  const undo = args.undo === true;
+  if (undo ? !canUndo(d, o) : !canPrint(d, o)) return json(409, { error: 'not_ready', reason: !DESIGN_SEEN.includes(String(d.status ?? '')) ? 'design' : String(o.confirm ?? '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
+  const to = undo ? 'approved' : 'printed';
+  const { data: upd, error } = await deps.db.from('designs').update({ status: to }).eq('id', id).eq('status', d.status).select('id');
   if (error) return json(500, { error: 'failed' });
   if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
-  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.design.printed', entity: 'designs', entity_id: id, new_value: { from: d.status, to: 'printed', order: o.number ?? null } }); } catch { /* never blocks */ }
-  return json(200, { ok: true, id, status: 'printed' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: undo ? 'portal.design.print_undo' : 'portal.design.printed', entity: 'designs', entity_id: id, new_value: { from: d.status, to, order: o.number ?? null } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, id, status: to });
 }
 
 // P8: the maker's designs — his own lines' only, approved and the deposit in, of an order that still runs (makerDesigns holds the rule).

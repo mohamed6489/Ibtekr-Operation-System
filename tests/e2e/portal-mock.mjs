@@ -12,7 +12,7 @@
 // his moves; mock.portal.dokan = 'down' for a Dokan that does not answer) and the line status (decision 11) on mock.orderItems.
 import { cairoAt } from './cairo.mjs';
 import { isConfirmed } from '../../supabase/functions/_shared/delay.js';
-import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, canPrint, ordersFrom, ledgerView, lineStatusOk, makerDesigns, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
+import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, canPrint, canUndo, ordersFrom, ledgerView, lineStatusOk, makerDesigns, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 
 export function portalState() {
   return { calls: [], mails: [], resets: [], resend: true, nextTicket: 9000, requests: [], nextReq: 1, mp: {}, statement: [], dokan: 'ok' };
@@ -160,8 +160,9 @@ export function portalRoute(c) {
     const it = mock.orderItems.find((i) => i.id === d.order_item_id && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');
     const ord = mock.orders.find((o) => o.id === it.order_id);
     if (!ord || ord.deleted_at || ord.archived_at || DONE_STATUSES.includes(String(ord.status || ''))) return fail(409, 'closed');
-    if (!canPrint(d, ord)) return fail(409, 'not_ready', { reason: !DESIGN_SEEN.includes(String(d.status || '')) ? 'design' : String(ord.confirm || '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
-    d.status = 'printed'; return json(200, { ok: true, id: d.id, status: 'printed' });
+    const undo = b.undo === true;
+    if (undo ? !canUndo(d, ord) : !canPrint(d, ord)) return fail(409, 'not_ready', { reason: !DESIGN_SEEN.includes(String(d.status || '')) ? 'design' : String(ord.confirm || '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
+    d.status = undo ? 'approved' : 'printed'; return json(200, { ok: true, id: d.id, status: d.status });
   }
   if (action === 'line_status') {
     const it = mock.orderItems.find((i) => i.id === Number(b.id) && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');

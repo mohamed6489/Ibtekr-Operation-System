@@ -40,7 +40,7 @@
     requestCancel: (id) => call('request_cancel', { id }),
     lineStatus: (id, status) => call('line_status', { id, status }),
     // P8: the maker's designs (approved and paid only — the server's rule) and «اتطبع»
-    designs: () => call('designs'), designPrinted: (id) => call('design_printed', { id }),
+    designs: () => call('designs'), designPrinted: (id, undo) => call('design_printed', undo ? { id, undo: true } : { id }),
     token,
   };
   window.IBPortalAPI = API;

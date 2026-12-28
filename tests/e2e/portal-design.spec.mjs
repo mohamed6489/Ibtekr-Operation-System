@@ -55,6 +55,20 @@ test('the design is in the line: its number, its word, the print file, and «ا�
   await expect(page.locator('.toast', { hasText: 'اتطبع' })).toBeVisible();
   expect(mock.portal.calls.map((c) => c.action)).toContain('design_printed');
   expect(mock.designs.find((d) => d.id === DSN).status).toBe('printed');
+  // the owner, 28 Dec: «اتطبع» مابيغيّرش حالة الأوردر — it records the line only, and the order is the office's to move
+  expect(mock.orders.find((o) => o.id === 181668).status).toBe('جاري التنفيذ');
+  // and the order shows «جاهز للشحن» as a state computed from its own design lines — in the table and in the line's popup
+  await expect(page.locator('#portal .ord-table tr', { hasText: 'Macrame Curtain' }).first()).toContainText('جاهز للشحن');
+  await openLine(page);
+  const after = page.locator('.modal [data-pt-design]');
+  await expect(after).toContainText('اتطبع');
+  await expect(after).toContainText('جاهز للشحن');
+  await page.screenshot({ path: 'test-results/shots/portal-design-printed-1440.png', fullPage: false });
+  // a wrong press is not final: «رجّعه» in the same row takes it back to «جاهز للطباعة»
+  await after.locator('[data-pt-undo]').click();
+  await expect(page.locator('.toast', { hasText: 'رجّعنا' })).toBeVisible();
+  expect(mock.designs.find((d) => d.id === DSN).status).toBe('approved');
+  expect(mock.orders.find((o) => o.id === 181668).status).toBe('جاري التنفيذ');
 });
 
 test('a phone: the same design block, readable at 390', async ({ page }) => {

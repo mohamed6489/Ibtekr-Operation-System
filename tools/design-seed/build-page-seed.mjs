@@ -208,7 +208,7 @@ for (const [key, p] of Object.entries(P)) {
   const limits = LIMITS.get(key) || {};
   const steps = STEPS[key] || [];
   if (steps.length) {
-    // their pages are drawn square (the box's own size is the owner's to say before it opens: the team's file has 20 × 14 cm)
+    // their pages are drawn square (the chocolate box is 20 × 20 cm: the owner, 28 December; the 20 × 14 in limits.json is the prototype's old figure)
     // the book and the chocolate box print a file as well: their page size, their dpi and their file come from the team's row
     const one = { w: limits.mm?.[0]?.[0] || 210, h: limits.mm?.[0]?.[1] || 210 };
     products.push({

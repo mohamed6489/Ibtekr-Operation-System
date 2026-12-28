@@ -3,11 +3,11 @@
 // words in both languages, its toolbar (undo, redo, zoom, duplicate, forward, back, delete), the safety margin, the mug's handles, a
 // «+» on an empty photo frame, and the resize and rotate handles it draws round whatever is selected.
 // The drawing is render.js and the document is doc.js; this file is only the screen.
-import { renderSvg, shapePath } from './render.js';
-import { paintPlan, rasterBlob } from './raster.js';
+import { coverBox, renderSvg, shapePath } from './render.js';
+import { paintPlan, pictureSizes, rasterBlob } from './raster.js';
 import * as D from './doc.js';
 import { getToken } from './turnstile.js';
-import { FIX_TEXT, fixNote, notesForSheet, noteText, safeOf } from './notes.js';
+import { FIX_TEXT, fixNote, notesForSheet, noteText, safeOf, words } from './notes.js';
 import { inkBox, onDrawing } from './legible.js';
 
 // Nothing that is not a node ever reaches the screen (REVIEW-P3-fix1 point 3): a `null` from a part that is not there used to be
@@ -382,8 +382,7 @@ export function mount(host, o) {
   // a face that opens with a choice is in the design only while the choice says so — at the first draw too (the back of a t-shirt)
   if (areas.some((a) => a.opt)) syncAreas();
   let qi = 0;
-  let lastPhotoEdit = null; // the objects one photo delete emptied, so «تراجع» puts the picture back on all of them
-  const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
+  const sizes = {}; // asset id → {w, h} of the photo as this browser shows it: where it sits behind its place, and «small for this size»
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
 
   const T = (k, ...a) => { const v = t[k]; return typeof v === 'function' ? v(...a) : v; };
@@ -394,7 +393,20 @@ export function mount(host, o) {
   // the drawing of a template, and the part of it that sits over the photo; a template's own units come with it
   const artOf = (id, over) => { const one = tplOf(id); return one ? (over ? (one.over || '') : (one.art || '')) : ''; };
   const artBox = (id) => { const one = tplOf(id); return one && one.size ? one.size : null; };
-  const drawOpts = (prefix) => ({ art: artOf, artBox, photos, fonts, dir, prefix });
+  const drawOpts = (prefix) => ({ art: artOf, artBox, photos, sizes, fonts, dir, prefix });
+  // «صورة بس»: the place is the product's own, and the hand moves the picture behind it. «اسم بس» has its name and nothing else. Neither
+  // is copied, ordered or taken off — the prototype's `lock`
+  const onlyPhoto = !!(config.shape && config.shape.name === 'photo'), locked = onlyPhoto || !!(config.shape && config.shape.single);
+  // «العميل يقدر»: what the template keeps from the customer. The team building one is held by nothing
+  const heldAs = (o) => (build || !o ? null : o.hold || null);
+  // a template's own drawing is not carried; the picture the team is putting on one is, until it is saved into it
+  const loose = (o) => !!build && !!o && o.k === 'art' && build.carries(o);
+  const stays = (o) => !!heldAs(o) || (onlyPhoto && !!o && o.k === 'frame') || (!!build && !!o && o.k === 'art' && !loose(o));
+  /** What of a picture is left outside its place, in millimetres: how far it can walk behind it. */
+  const roomOf = (o) => { const b = coverBox(o.w, o.h, sizes[o.p], o.zm); return { x: b.w - o.w, y: b.h - o.h }; };
+  // the words the customer wrote himself, not the ones a template (or «ضيف كلام») brought
+  const brought = new Set([T('emptyText'), ...(config.templates || []).flatMap((x) => (x.objs || []).filter((o) => o.k === 'text').map((o) => (typeof o.t === 'string' ? o.t : (o.t && (o.t[lang] || o.t.ar)) || '')))].map(words));
+  const isOwn = (o) => !!words(o.t) && !brought.has(words(o.t));
 
   // ---------------------------------------------------------------- the shell
   const root = el('div', { class: 'shell' });
@@ -549,6 +561,15 @@ export function mount(host, o) {
   }
   const pointOf = (e) => { const r = designEl.getBoundingClientRect(); return { x: (e.clientX - r.left) * (hist.doc.w / r.width), y: (e.clientY - r.top) * (hist.doc.h / r.height) }; };
 
+  /** Where a thing is on the screen. A picture is bigger than the place that shows it and the browser measures all of it, so a place is
+   *  measured by its own numbers. */
+  function placeOf(o, g) {
+    if (o.k !== 'frame' && o.k !== 'photo') return g.getBoundingClientRect();
+    const r = designEl.getBoundingClientRect(), kx = r.width / hist.doc.w, ky = r.height / hist.doc.h, a = (o.a || 0) * Math.PI / 180;
+    const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = (o.w * c + o.h * s) * kx, h = (o.w * s + o.h * c) * ky;
+    return new DOMRect(r.left + o.x * kx - w / 2, r.top + o.y * ky - h / 2, w, h);
+  }
+
   function drawSel() {
     const id = state.sel;
     const g = id && holder.querySelector(`[data-obj="${id}"]`);
@@ -556,18 +577,17 @@ export function mount(host, o) {
     if (!g || !obj || obj.off === true) { selBox.hidden = true; return; }
     // where the element really is on the screen: getBoundingClientRect carries the element's own transform, and the box is placed
     // from the board's own left/top in pixels — no inline-start arithmetic with numbers taken from the left (REVIEW item 2)
-    const r = g.getBoundingClientRect();
+    const r = placeOf(obj, g);
     const b = board.getBoundingClientRect();
     selBox.style.left = Math.round(r.left - b.left) + 'px';
     selBox.style.top = Math.round(r.top - b.top) + 'px';
     selBox.style.width = Math.max(12, Math.round(r.width)) + 'px';
     selBox.style.height = Math.max(12, Math.round(r.height)) + 'px';
-    selBox.hidden = false;
+    // a place that stays where it is has nothing to pull it by, and a picture that is the whole product needs no box round it
+    selBox.hidden = onlyPhoto && variantFrames() < 2;
     selBox.dataset.for = id;
-    setKids(selBox, 
-      ...['nw', 'ne', 'sw', 'se'].map((c) => el('i', { class: 'h ' + c, 'data-handle': c })),
-      el('i', { class: 'h rot', 'data-handle': 'rot', 'aria-hidden': 'true' }),
-    );
+    setKids(selBox, ...(stays(obj) ? [] : [...['nw', 'ne', 'sw', 'se'].map((c) => el('i', { class: 'h ' + c, 'data-handle': c })),
+      obj.k === 'art' ? null : el('i', { class: 'h rot', 'data-handle': 'rot', 'aria-hidden': 'true' })].filter(Boolean)));
   }
 
   // picking something on the board opens the tab that changes it — words to «كلام», a picture to «صور» — the way the prototype
@@ -575,7 +595,7 @@ export function mount(host, o) {
   const select = (id, open = true) => {
     state.sel = id;
     const o = id && hist.doc.objs.find((x) => x.id === id);
-    const want = o ? (o.k === 'text' ? 'text' : o.k === 'frame' || o.k === 'photo' ? 'photo' : null) : null;
+    const want = !o ? null : o.k === 'text' ? 'text' : build ? o.k : o.k === 'frame' || o.k === 'photo' ? 'photo' : null;
     if (open && want && state.tab !== want) { state.tab = want; drawTabs(); }
     // the toolbar says what can be done with what is picked: «امسح» and «كرّر» stayed faded after a pick because the toolbar was
     // drawn before the pick and never again (REVIEW 3)
@@ -601,18 +621,19 @@ export function mount(host, o) {
     // letter inside a line, a picture inside a frame and a shape's own path all pick their own element
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const near = under && under.closest ? under.closest('[data-obj]') : null;
-    const kindOf = (id) => hist.doc.objs.find((x) => x.id === id)?.k;
+    const objs = hist.doc.objs, of = (id) => objs.find((x) => x.id === id);
     // the template's own drawing is not something the customer picks on the board: in the prototype it is reached from «الطبقات»
-    // alone, and a tap on a balloon dragged the whole drawing with it (REVIEW item 9)
+    // alone, and a tap on a balloon dragged the whole drawing with it (REVIEW item 9). Words the team fixed are part of that drawing
+    const drawn = (o) => !o || (o.k === 'art' && !loose(o)) || heldAs(o) === 'all';
     let hit = near ? near.getAttribute('data-obj') : null;
-    if (hit && kindOf(hit) === 'art') hit = null;
+    if (hit && drawn(of(hit))) hit = null;
     if (!hit) {
       // the middle of a line of words is mostly the space between letters, and a shape's middle is its own empty inside: when
       // nothing named is under the finger, the topmost element whose own box holds the point is the one that was touched
       for (const g of [...holder.querySelectorAll('[data-obj]')].reverse()) {
         const id = g.getAttribute('data-obj');
-        if (kindOf(id) === 'art') continue;
-        const r = g.getBoundingClientRect();
+        if (drawn(of(id))) continue;
+        const r = placeOf(of(id), g);
         if (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2) { hit = id; break; }
       }
     }
@@ -623,9 +644,15 @@ export function mount(host, o) {
       if (state.zoom > 1) { drag = { kind: 'pan', x: e.clientX, y: e.clientY, left: holder.scrollLeft, top: holder.scrollTop, moved: false }; e.preventDefault(); }
       return;
     }
-    const obj = hist.doc.objs.find((x) => x.id === hit);
+    const obj = of(hit);
     if (!obj) return;
     select(hit);
+    // what stays in its place is picked and not carried: on «صورة بس» the hand carries the picture behind it
+    if (stays(obj)) {
+      if (onlyPhoto && obj.p) { drag = { kind: 'slide', id: hit, moved: false, x: e.clientX, y: e.clientY, px: obj.px ?? 0.5, py: obj.py ?? 0.5 }; hist.end(); }
+      e.preventDefault();
+      return;
+    }
     // free is where the hand has taken it with nothing taken off it: every step of the move adds to it from the pick, and the
     // catching is decided from it (REVIEW try8 item 1)
     drag = { kind: 'move', id: hit, before: D.clone(hist.doc), moved: false, at: p, last: { x: e.clientX, y: e.clientY }, start: { x: obj.x, y: obj.y }, free: { x: obj.x, y: obj.y } };
@@ -640,6 +667,15 @@ export function mount(host, o) {
     const doc = D.clone(hist.doc);
     const obj = doc.objs.find((x) => x.id === drag.id);
     if (!obj) return;
+    if (drag.kind === 'slide') {
+      const r = designEl.getBoundingClientRect(), room = roomOf(obj), by = (d, side, now) => (side > 0.2 ? now - d / side : now);
+      const dx = (e.clientX - drag.x) * (doc.w / r.width), dy = (e.clientY - drag.y) * (doc.h / r.height);
+      if (!drag.moved && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) return;
+      drag.moved = true;
+      D.setPhotoView(doc, drag.id, { px: by(dx, room.x, drag.px), py: by(dy, room.y, drag.py) });
+      hist.edit(doc); drawStage();
+      return;
+    }
     if (drag.kind === 'move') {
       // the hand's own movement, step by step: a redraw under the finger never moves the ruler the move is measured with
       const r = designEl.getBoundingClientRect();
@@ -666,7 +702,7 @@ export function mount(host, o) {
       drag.moved = true;
       const w = Math.abs(p.x - obj.x) * 2, h = Math.abs(p.y - obj.y) * 2;
       if (obj.k === 'text') D.resizeObj(doc, drag.id, h, h);
-      else D.resizeObj(doc, drag.id, w, h);
+      else D.resizeObj(doc, drag.id, w, h, loose(obj));
     }
     hist.edit(doc);
     drawStage();
@@ -712,6 +748,50 @@ export function mount(host, o) {
     if (!disabled) b.onclick = on;
     return b;
   };
+  // one way back and one way forward, for the toolbar and for the keyboard
+  function undo() {
+    // one history for the whole design: the last step comes off the face it was taken on, and the page goes there so the
+    // customer sees what changed (REVIEW point 20)
+    const last = undoSteps[stepAt - 1];
+    if (last && last.multi) {
+      // a copy left its own step on every face it reached: taking it back is stepping that face back, so the step before it is
+      // still there for the next press (review of 09f046c2, point 2 — «تراجع» pressed three times did nothing twice)
+      for (const { h, before, after } of last.multi) {
+        // a copy pushed its own step on every face it reached; a swap traded the steps that were already there, so only the copy
+        // steps back and the swap is put back as it was
+        if (last.kind === 'copy' && after && JSON.stringify(h.doc) === JSON.stringify(after) && h.canUndo) h.undo();
+        else h.replace(before);
+      }
+      stepAt = Math.max(0, stepAt - 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
+    }
+    if (last && last.key !== vkey(state.variant, area.id)) goStep(last);
+    if (!hist.canUndo) return; hist.undo(); stepAt = Math.max(0, stepAt - 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+  }
+  function redo() {
+    const multi = undoSteps[stepAt];
+    if (multi && multi.multi) {
+      for (const { h, before, after } of multi.multi) {
+        if (multi.kind === 'copy' && before && JSON.stringify(h.doc) === JSON.stringify(before) && h.canRedo) h.redo();
+        else h.replace(after);
+      }
+      stepAt = Math.min(undoSteps.length, stepAt + 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
+    }
+    const next = undoSteps[stepAt];
+    if (next && next.key !== vkey(state.variant, area.id)) goStep(next);
+    if (!hist.canRedo) return; hist.redo(); stepAt = Math.min(undoSteps.length, stepAt + 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+  }
+  /** One press that reaches several faces is one step of «تراجع»: `made` is each face's own history with what it becomes. */
+  function together(made) {
+    const multi = [];
+    quiet++;
+    try { for (const { h, doc } of made) { const before = h.doc; h.end(); if (h.push(doc)) multi.push({ h, before, after: h.doc }); } } finally { quiet--; }
+    if (!multi.length) return 0;
+    undoSteps.length = stepAt;
+    undoSteps.push({ key: vkey(state.variant, area.id), variant: state.variant, area: String(area.id), multi, kind: 'copy' });
+    stepAt = undoSteps.length;
+    return multi.length;
+  }
+
   function drawTools() {
     const out = el('span', { class: 'num', text: Math.round(state.zoom * 100) + '%' });
     const has = Boolean(state.sel);
@@ -724,51 +804,17 @@ export function mount(host, o) {
     const at = picked ? doc.objs.indexOf(picked) : -1;
     const top = at === doc.objs.length - 1, bottom = at === 0, art = Boolean(picked && picked.k === 'art');
     setKids(tools, 
-      ibtn('undo', ICON.undo, () => {
-        // a delete that reached several faces or variants comes back on all of them at once
-        if (lastPhotoEdit) {
-          for (const { h, before } of lastPhotoEdit.gone) h.replace(before);
-          lastPhotoEdit = null; state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
-        }
-        // one history for the whole design: the last step comes off the face it was taken on, and the page goes there so the
-        // customer sees what changed (REVIEW point 20)
-        const last = undoSteps[stepAt - 1];
-        if (last && last.multi) {
-          // a copy left its own step on every face it reached: taking it back is stepping that face back, so the step before it is
-          // still there for the next press (review of 09f046c2, point 2 — «تراجع» pressed three times did nothing twice)
-          for (const { h, before, after } of last.multi) {
-            // a copy pushed its own step on every face it reached; a swap traded the steps that were already there, so only the copy
-            // steps back and the swap is put back as it was
-            if (last.kind === 'copy' && after && JSON.stringify(h.doc) === JSON.stringify(after) && h.canUndo) h.undo();
-            else h.replace(before);
-          }
-          stepAt = Math.max(0, stepAt - 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
-        }
-        if (last && last.key !== vkey(state.variant, area.id)) goStep(last);
-        if (!hist.canUndo) return; hist.undo(); stepAt = Math.max(0, stepAt - 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
-      }, stepAt === 0 && !lastPhotoEdit),
-      ibtn('redo', ICON.redo, () => {
-        const multi = undoSteps[stepAt];
-        if (multi && multi.multi) {
-          for (const { h, before, after } of multi.multi) {
-            if (multi.kind === 'copy' && before && JSON.stringify(h.doc) === JSON.stringify(before) && h.canRedo) h.redo();
-            else h.replace(after);
-          }
-          stepAt = Math.min(undoSteps.length, stepAt + 1); state.sel = null; drawAll(); revivePhotos().then(() => commit(false)); return;
-        }
-        const next = undoSteps[stepAt];
-        if (next && next.key !== vkey(state.variant, area.id)) goStep(next);
-        if (!hist.canRedo) return; hist.redo(); stepAt = Math.min(undoSteps.length, stepAt + 1); hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
-      }, stepAt >= undoSteps.length),
+      ibtn('undo', ICON.undo, undo, stepAt === 0),
+      ibtn('redo', ICON.redo, redo, stepAt >= undoSteps.length),
       el('i', { class: 'sep' }),
       ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(1, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }, state.zoom <= 1),
       out,
       ibtn('zoomIn', ICON.plus, () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawStage(); drawTools(); }),
-      el('i', { class: 'sep' }),
+      ...(locked ? [] : [el('i', { class: 'sep' }),
       ibtn('duplicate', ICON.copy, () => { const d = D.clone(hist.doc); const copy = D.duplicateObj(d, state.sel); if (!copy) return; state.sel = copy.id; hist.push(d); commit(); }, !has || art),
       ibtn('forward', ICON.up, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, 1); hist.push(d); commit(); }, !has || top),
       ibtn('backward', ICON.down, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, -1); hist.push(d); commit(); }, !has || bottom),
-      ibtn('remove', ICON.trash, () => removeSelected(), !has),
+      ibtn('remove', ICON.trash, () => removeSelected(), !has)]),
     );
   }
 
@@ -828,59 +874,54 @@ export function mount(host, o) {
       const name = tpl[lang] || tpl.id;
       const b = el('button', { class: 'tp', type: 'button', 'aria-label': name, title: name, 'aria-pressed': String(on) });
       const thumb = el('span', { class: 'th' });
-      const one = D.newDoc({ area });
-      D.applyTemplate(one, tpl);
+      // each one is shown with the customer's own photos and words in it, which is what a press on it gives (the prototype's `carry`)
+      const one = D.clone(hist.doc);
+      D.applyTemplate(one, tpl, isOwn);
       thumb.innerHTML = renderSvg(one, { w: area.w, h: area.h, shape: area.shape || 'rect' }, drawOpts('tpl-' + tpl.id));
       addKids(b, thumb.firstElementChild, el('span', { text: name }));
-      b.onclick = () => { const d = D.clone(hist.doc); D.applyTemplate(d, tpl); hist.end(); hist.push(d); state.sel = null; commit(); };
+      b.onclick = () => {
+        const d = D.clone(hist.doc), had = d.objs.filter((o) => o.p).length;
+        D.applyTemplate(d, tpl, isOwn); hist.end(); hist.push(d); state.sel = null; commit();
+        if (d.objs.filter((o) => o.p).length < had) photoSay(T('photosLeft'));
+      };
       addKids(grid, b);
     }
     addKids(body, list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
   }
 
-  /** «رتّب الألبوم» (P3-fix1, point 1): every picture the customer uploaded goes into an empty place, page by page in the order the
-   *  pages are in — the prototype's own `spread`/`layout`. A page that is already full is left as the customer arranged it. */
-  function spreadPhotos() {
-    const list = [...livePhotos];
-    if (!list.length) return;
-    let at = 0;
+  /** Pictures onto the empty places, page by page in the order the pages are in — the prototype's own `spread`. A page that is full is left
+   *  as the customer arranged it, and the whole of it is one step of «تراجع». Returns how many found a place. */
+  function spreadPhotos(ids) {
+    const list = [...ids], made = [];
     for (const id of state.order) {
-      const h = histories.get(vkey(state.variant, id));
-      if (!h) continue;
-      const d = D.clone(h.doc);
-      let touched = false;
-      for (const o of d.objs) {
-        if (at >= list.length) break;
-        if (o.k !== 'frame' || o.p) continue;
-        o.p = list[at++]; o.zm = 1; o.px = 0.5; o.py = 0.5; touched = true;
-      }
-      // a page whose template has no place of its own still takes one: the album's pages are for the pictures
-      if (!touched && at < list.length && !d.objs.some((o) => o.k === 'frame')) {
-        const f = D.addFrame(d, list[at++]);
-        if (f) touched = true;
-      }
-      if (touched) { h.end(); h.push(d); }
-      if (at >= list.length) break;
+      const h = histories.get(vkey(state.variant, String(id)));
+      if (!h || !list.length) continue;
+      const doc = h.doc, was = list.length;
+      for (const o of doc.objs.filter((x) => x.k === 'frame' && !x.p && x.off !== true)) if (list.length) D.setPhoto(doc, o.id, list.shift());
+      // a page of the album whose template has no place of its own still takes one: its pages are for the pictures
+      if (gateNeed() && list.length && !doc.objs.some((o) => o.k === 'frame')) D.placePhoto(doc, list[0], { size: sizes[list[0]] }) && list.shift();
+      if (list.length < was) made.push({ h, doc });
     }
-    drawAll();
-    commit();
+    together(made);
+    return ids.length - list.length;
   }
+  /** The photos that are not on this variant yet: «رتّب الألبوم» lays these out, and never the same picture twice. */
+  function waiting() {
+    const on = new Set(state.order.flatMap((id) => (histories.get(vkey(state.variant, String(id)))?.doc.objs || []).map((o) => o.p)));
+    return [...livePhotos].filter((id) => !on.has(id));
+  }
+  const spreadAlbum = () => { const ids = waiting(), n = spreadPhotos(ids); state.sel = null; drawAll(); commit(); if (ids.length > n) photoSay(T('framesFull')); };
 
   function panelPhotos(body) {
-    // several pictures in one go (review of p3-fix1, point 10): the field took one file, and the memory game and the album are made
-    // of twelve and forty
-    const input = el('input', { type: 'file', accept, multiple: true, hidden: true });
     const sel = hist.doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
-    // a product whose sheet has more than one place for a picture: «ارفع صورك كلها مرة واحدة», the prototype's own button
-    const many = variantFrames() > 1;
-    const up = el('button', { class: 'btn green' + (many ? ' big' : ''), type: 'button' }, icon(ICON.photo), el('span', { text: many ? T('uploadAll') : sel && sel.p ? T('replacePhoto') : T('upload') }));
-    up.onclick = () => input.click();
-    input.onchange = async () => {
-      const files = [...(input.files || [])];
-      for (const f of files) await addPhoto(f, up, files.length === 1 && sel ? sel.id : null);
-      input.value = '';
-      if (files.length > 1) { drawPanel(); commit({ rebuild: false }); }
-    };
+    // a product whose sheets have more than one place for a picture: «ارفع صورك كلها مرة واحدة», the prototype's own button. With one of
+    // them picked, the button is that place's
+    const many = variantFrames() > 1 && !(sel && sel.p);
+    // several pictures in one go (review of p3-fix1, point 10): the memory game and the album are made of twelve and forty
+    const input = el('input', { type: 'file', accept, multiple: true, hidden: true });
+    const up = el('button', { class: 'btn green' + (many ? ' big' : ''), type: 'button', ...(state.uploading ? { 'aria-disabled': 'true' } : {}) }, icon(ICON.photo), el('span', { text: state.uploading ? T('uploading') : many ? T('uploadAll') : sel && sel.p ? T('replacePhoto') : T('upload') }));
+    up.onclick = () => { if (!state.uploading) input.click(); };
+    input.onchange = () => { const files = [...(input.files || [])]; input.value = ''; addPhotos(files, { into: sel ? sel.id : null, spread: many }); };
     // a picture picked on the board brings its own tools: zoom, the two moves, the frame's shape, and the button that swaps it
     // (REVIEW item 11) — the prototype's own set, in its own order
     if (sel) addKids(body, photoTools(sel));
@@ -888,10 +929,10 @@ export function mount(host, o) {
     // a photo the customer deleted leaves «صوري» at once: it is out of the design, so it is not one of the pictures they may put
     // back, and a photo put on the design after that was one the server had already thrown away (REVIEW item 2)
     const mine = Object.keys(photos).filter((id) => livePhotos.has(id));
-    if (!mine.length) { addKids(body, el('p', { class: 's', text: T('noPhotos') })); return; }
+    if (!mine.length) { addKids(body, el('p', { class: 's', text: T('noPhotos') }), photoSaid()); return; }
     const grid = el('div', { class: 'pics' });
     for (const id of mine) {
-      const small = sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700;
+      const small = isSmall(id);
       const one = el('span', { class: 'pi' });
       const pick = el('button', { type: 'button', class: small ? 'bad' : '', 'aria-label': T('photoLayer'), title: T('addPhoto') });
       pick.style.backgroundImage = `url("${photos[id]}")`;
@@ -901,11 +942,10 @@ export function mount(host, o) {
       addKids(one, pick, x);
       addKids(grid, one);
     }
-    // several pages or cards: one button lays every picture the customer uploaded onto the empty places, page by page
     // several pages or cards: one button lays every picture the customer uploaded onto the pages, in their order
-    const spread = state.order.length > 1 && mine.length > 1 ? el('button', { class: 'btn line wide', type: 'button', text: T('spreadAlbum'), onclick: spreadPhotos }) : null;
+    const spread = state.order.length > 1 && mine.length > 1 ? el('button', { class: 'btn line wide', type: 'button', text: T('spreadAlbum'), onclick: spreadAlbum }) : null;
     if (spread) addKids(body, spread);
-    addKids(body, el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
+    addKids(body, el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine), photoSaid());
   }
 
   /** How many places for a picture this variant's sheets have, from the product's own templates (review of p3-fix1, point 10). */
@@ -918,7 +958,8 @@ export function mount(host, o) {
     return n;
   }
 
-  const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
+  const isSmall = (id) => !!sizes[id] && Math.min(sizes[id].w, sizes[id].h) < 700;
+  const smallNote = (ids) => { const bad = ids.filter(isSmall); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
 
   // the tools of the picture that is picked, word for word from the prototype: «قرّب الصورة»، «حرّكها يمين وشمال»، «حرّكها فوق
   // وتحت»، «شكل الإطار» بأربع أشكال، و«بدّل الصورة» في زر الرفع تحتهم (REVIEW item 11)
@@ -926,30 +967,30 @@ export function mount(host, o) {
     const box = el('div', { class: 'f' });
     const live = (patch) => { const d = D.clone(hist.doc); D.setPhotoView(d, sel.id, patch); hist.edit(d); drawStage(); };
     const done = () => { hist.end(); commit({ rebuild: false }); };
-    const slider = (label, min, max, value, key) => {
+    const slider = (label, min, max, value, set) => {
       const inp = el('input', { type: 'range', min, max, step: '0.01', value: String(value), 'aria-label': label, dir: 'ltr' });
-      inp.oninput = () => live({ [key]: Number(inp.value) });
+      inp.oninput = () => set(Number(inp.value));
       inp.onchange = done;
-      return el('label', { class: 'f range' }, el('span', { text: label }), inp);
+      addKids(box, el('label', { class: 'f range' }, el('span', { text: label }), inp));
+      return inp;
     };
     if (sel.p) {
-      addKids(box, 
-        slider(T('zoomPhoto'), 1, 3, Number(sel.zm ?? 1), 'zm'),
-        slider(T('moveX'), 0, 1, Number(sel.px ?? 0.5), 'px'),
-        slider(T('moveY'), 0, 1, Number(sel.py ?? 0.5), 'py'),
-      );
+      if (onlyPhoto) addKids(box, el('p', { class: 's', text: T('dragPhoto') }));
+      slider(T('zoomPhoto'), 1, 3, Number(sel.zm ?? 1), (v) => { live({ zm: v }); free(); });
+      // the picture goes the way the slider goes, so what it shows is the other side of the number the document keeps; a side with
+      // nothing left outside the place has nowhere to go
+      const x = slider(T('moveX'), 0, 1, 1 - Number(sel.px ?? 0.5), (v) => live({ px: 1 - v })), y = slider(T('moveY'), 0, 1, 1 - Number(sel.py ?? 0.5), (v) => live({ py: 1 - v }));
+      const free = () => { const o = hist.doc.objs.find((q) => q.id === sel.id), room = o ? roomOf(o) : { x: 0, y: 0 }; x.disabled = room.x <= 0.2; y.disabled = room.y <= 0.2; };
+      free();
     }
-    if (sel.k === 'frame') {
-      const shapes = [['rect', T('rect')], ['circle', T('circle')], ['arch', T('arch')], ['heart', T('heart')]];
-      const row = el('div', { class: 'seg wide' }, ...shapes.map(([k, label]) => {
-        const b = el('button', { type: 'button', 'aria-label': label, title: label, 'data-shape': k, 'aria-pressed': String((sel.sh || 'rect') === k) }, shapeIcon(k));
-        b.onclick = () => { const d = D.clone(hist.doc); D.setFrameShape(d, sel.id, k); hist.end(); hist.push(d); commit(); };
-        return b;
-      }));
-      addKids(box, el('div', { class: 'f' }, el('span', { text: T('frameShape') }), row));
-    }
+    if (sel.k === 'frame' && !stays(sel)) addKids(box, el('div', { class: 'f' }, el('span', { text: T('frameShape') }), shapeRow((k) => { const d = D.clone(hist.doc); D.setFrameShape(d, sel.id, k); hist.end(); hist.push(d); commit(); }, sel.sh || 'rect')));
     return box;
   }
+  const shapeRow = (press, on = null) => el('div', { class: 'seg wide' }, ...D.SHAPES.map((k) => {
+    const b = el('button', { type: 'button', 'aria-label': T(k), title: T(k), [on ? 'data-shape' : 'data-place']: k, ...(on ? { 'aria-pressed': String(on === k) } : {}) }, shapeIcon(k));
+    b.onclick = () => press(k);
+    return b;
+  }));
 
   // the four shapes of a frame, drawn from the same path the design itself is drawn with
   function shapeIcon(k) {
@@ -991,8 +1032,12 @@ export function mount(host, o) {
             }
             // the board the choice opens is the board on the screen (review of 09f046c2, point 3): picking «عرضي» shows the landscape
             // canvas at once, not a row of three
+            const from = area, old = hist.doc;
             syncAreas();
-            if (!state.order.map(String).includes(String(area.id))) goArea(state.order[0]);
+            if (!state.order.map(String).includes(String(area.id))) {
+              if (state.order.length === 1) refit(old, from, areas.find((a) => String(a.id) === String(state.order[0])));
+              goArea(state.order[0]);
+            }
             drawPanel(); drawVariants(); commit();
           };
           return b;
@@ -1028,18 +1073,18 @@ export function mount(host, o) {
     if (add) add.onclick = () => {
       const d = D.clone(hist.doc);
       const def = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'cairo' };
-      const one = D.addText(d, { font: def.id, text: T('emptyText') });
+      const one = D.addText(d, { font: def.id, text: T('emptyText'), colour: (config.shape && (config.shape.ink || (single && config.shape.threads?.[0]))) || undefined });
       if (one) {
         state.sel = one.id;
         // «اسم بس»: the place the settings gave the name, in hundredths of the print area
         const nb = single && config.shape.nameBox;
-        if (nb) { one.x = round2(d.w * (nb[0] + nb[2] / 2) / 100); one.y = round2(d.h * (nb[1] + nb[3] / 2) / 100); one.mw = round2(d.w * nb[2] / 100); one.z = round2(Math.max(2, d.h * nb[3] / 100 * 0.8)); }
+        if (nb) { one.x = round2(d.w * (nb[0] + nb[2] / 2) / 100); one.y = round2(d.h * (nb[1] + nb[3] / 2) / 100); one.mw = round2(d.w * nb[2] / 100); one.z = round2(Math.max(2, d.h * nb[3] / 100 * 0.74)); }
       }
       hist.end(); hist.push(d); commit();
     };
     if (!sel) {
       // the words tab opens on the words that are on the design, the way the prototype does: a list of them, and «ضيف كلام»
-      const list = doc.objs.filter((x) => x.k === 'text' && x.off !== true);
+      const list = doc.objs.filter((x) => x.k === 'text' && x.off !== true && heldAs(x) !== 'all');
       addKids(body, el('h3', { text: T('wordsOnDesign') }));
       if (list.length) {
         addKids(body, el('div', { class: 'words' }, ...list.map((x) => {
@@ -1081,13 +1126,13 @@ export function mount(host, o) {
       drawStage(); drawTools(); drawBar(); scheduleSave();
     };
     ta.onblur = () => hist.end();
-    addKids(body, el('label', { class: 'f' }, el('span', { text: T('yourWords') }), ta, count));
+    addKids(body, el('label', { class: 'f' }, el('span', { text: build ? build.words : T('yourWords') }), ta, count));
     // a template is drawn once and read in both languages: the English words beside the Arabic ones
     if (build) {
       const en = el('textarea', { rows: 2, dir: 'ltr', 'aria-label': build.english, value: sel.en || '' });
       en.oninput = () => { const d = D.clone(hist.doc), x = d.objs.find((q) => q.id === sel.id); if (x) x.en = en.value; hist.edit(d); };
       en.onblur = () => hist.end();
-      addKids(body, el('label', { class: 'f' }, el('span', { text: build.english }), en));
+      addKids(body, el('label', { class: 'f' }, el('span', { text: build.english }), en), build.holds(buildCtx(), sel));
     }
     const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...offered(config.fonts).map((f) => {
       const b = el('button', { type: 'button', 'aria-label': f[lang] || f.id, title: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id), text: lang === 'en' ? 'Abc' : 'ابتكر' });
@@ -1210,7 +1255,7 @@ export function mount(host, o) {
     };
     addKids(body, el('h3', { text: T('layers') }), el('p', { class: 's', text: T('layersNote') }));
     const list = el('ul', { class: 'lay' });
-    for (const x of [...doc.objs].reverse()) {
+    for (const x of doc.objs.filter((o) => heldAs(o) !== 'all').reverse()) {
       const row = el('li', { 'data-id': x.id, class: (state.sel === x.id ? 'on ' : '') + (x.off ? 'off' : '') });
       // the dots are the handle that orders the layers: they say what they do, they can be dragged, and the same thing is done
       // from the keyboard with the arrows (REVIEW item 7)
@@ -1220,12 +1265,10 @@ export function mount(host, o) {
         const step = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
         if (!step) return;
         e.preventDefault(); e.stopPropagation();
-        const d = D.clone(hist.doc);
-        const before = d.objs.findIndex((o) => o.id === x.id);
-        D.raise(d, x.id, step);
-        if (d.objs.findIndex((o) => o.id === x.id) === before) return; // the end of the list: nothing to move
-        hist.end(); hist.push(d); commit();
-        panel.querySelector(`[data-grip="${x.id}"]`)?.focus();
+        const ids = [...list.children].map((r) => r.getAttribute('data-id')), at = ids.indexOf(x.id), to = at - step;
+        if (to < 0 || to >= ids.length) return; // the end of the list: nothing to move
+        [ids[at], ids[to]] = [ids[to], ids[at]];
+        layerOrder(ids, x.id);
       };
       const nm = el('button', { class: 'lm', type: 'button', 'aria-pressed': String(state.sel === x.id) }, pic(x), el('span', { class: 'cut', text: name(x) }));
       nm.onclick = () => select(x.id);
@@ -1291,11 +1334,15 @@ export function mount(host, o) {
     const i = orderAt(e);
     order = null;
     if (i === at) { drawPanel(); return; }
-    const d = D.clone(hist.doc);
-    const from = d.objs.findIndex((o) => o.id === id);
-    if (from < 0) return;
-    const [one] = d.objs.splice(from, 1);
-    d.objs.splice(Math.max(0, Math.min(d.objs.length, d.objs.length - i)), 0, one);
+    const ids = rows.map((r) => r.getAttribute('data-id'));
+    ids.splice(i, 0, ids.splice(at, 1)[0]);
+    layerOrder(ids, id);
+  }
+  /** The layers as the list has them now, the top one first. What the template keeps is not in the list, and stays where it was. */
+  function layerOrder(ids, id) {
+    const d = D.clone(hist.doc), now = [...ids].reverse().map((x) => d.objs.find((o) => o.id === x)).filter(Boolean);
+    let n = 0;
+    d.objs = d.objs.map((o) => (heldAs(o) === 'all' ? o : now[n++] || o));
     hist.end(); hist.push(d); commit();
     panel.querySelector(`[data-grip="${id}"]`)?.focus();
   }
@@ -1310,6 +1357,11 @@ export function mount(host, o) {
     state.order = activeVariant().order;
   }
 
+  /** What a panel of the team's own (js/studio.js) is given: the page's pieces, the design as it is, and one way to change it. */
+  const buildCtx = () => ({ el, addKids, icon, ICON, shapeRow, doc: hist.doc, area, sel: hist.doc.objs.find((x) => x.id === state.sel) || null, remove: removeSelected,
+    draw: (o) => { const s = el('span', { class: 'artp' }); s.innerHTML = renderSvg({ v: 1, w: area.w, h: area.h, bg: null, objs: [o] }, { w: area.w, h: area.h, shape: 'rect' }, drawOpts('artp')); return s; },
+    change: (fn) => { const d = D.clone(hist.doc), keep = fn(d); if (keep !== undefined) state.sel = keep; hist.end(); hist.push(d); commit(); } });
+
   function drawPanel() {
     const body = el('div', { class: 'body' });
     if (state.conflict) {
@@ -1317,8 +1369,7 @@ export function mount(host, o) {
       open.onclick = () => openLatest();
       addKids(body, el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
     }
-    if (build && build.panels[state.tab]) build.panels[state.tab](body, { el, addKids, icon, ICON, photoTools, doc: hist.doc, area, sel: hist.doc.objs.find((x) => x.id === state.sel) || null, select, redraw: drawAll,
-      change: (fn) => { const d = D.clone(hist.doc), keep = fn(d); if (keep !== undefined) state.sel = keep; hist.end(); hist.push(d); commit(); } });
+    if (build && build.panels[state.tab]) build.panels[state.tab](body, buildCtx());
     else if (state.tab === 'item') panelItem(body);
     else if (state.tab === 'tpl') panelTemplates(body);
     else if (state.tab === 'photo') panelPhotos(body);
@@ -1443,14 +1494,9 @@ export function mount(host, o) {
     tools.hidden = shut;
     if (!shut) { setKids(gateEl, ); return; }
     const pick = el('input', { type: 'file', accept, multiple: true, hidden: true });
-    const add = el('button', { class: 'btn green big', type: 'button', text: have ? T('gateMore') : T('gatePick') });
-    add.onclick = () => pick.click();
-    pick.onchange = async () => {
-      const files = [...(pick.files || [])];
-      for (const f of files) await addPhoto(f, add);
-      pick.value = '';
-      drawGate();
-    };
+    const add = el('button', { class: 'btn green big', type: 'button', text: state.uploading ? T('uploading') : have ? T('gateMore') : T('gatePick'), ...(state.uploading ? { 'aria-disabled': 'true' } : {}) });
+    add.onclick = () => { if (!state.uploading) pick.click(); };
+    pick.onchange = () => { const files = [...(pick.files || [])]; pick.value = ''; addPhotos(files); };
     // the photos are on the gate's own screen, and «رتّب الألبوم» is there with them: it is closed until the number is in, and one
     // press lays them out over the pages and opens the design (REVIEW-P3-fix1 point 9)
     const thumbs = el('div', { class: 'gth' });
@@ -1459,12 +1505,13 @@ export function mount(host, o) {
       if (url) addKids(thumbs, el('img', { src: url, alt: '', loading: 'lazy' }));
     }
     const lay = el('button', { class: 'btn gold big', type: 'button', text: T('spreadAlbum'), disabled: have < need });
-    lay.onclick = () => { spreadPhotos(); state.gateOpen = true; scheduleSave(); drawAll(); };
+    lay.onclick = () => { spreadPhotos(waiting()); state.gateOpen = true; scheduleSave(); drawAll(); };
     setKids(gateEl,
       el('h2', { text: T('gateTitle') }),
       el('p', { class: 'lead', text: T('gateText', need) }),
       el('p', { class: 'prog', text: T('gateCount', have, need) }),
       el('div', { class: 'acts' }, add, lay, pick),
+      photoSaid(),
       thumbs,
     );
   }
@@ -1511,13 +1558,29 @@ export function mount(host, o) {
     return doc;
   }
 
-  /** Go to the face (and the variant) a step in the customer's history belongs to. */
+  /** Go to the face (and the variant) a step in the customer's history belongs to. A face a choice has closed since opens again. */
   function goStep(step) {
     if (step.variant !== state.variant && variants.some((v) => v.id === step.variant)) {
       state.variant = step.variant;
       state.order = activeVariant().order;
     }
+    const to = areas.find((a) => String(a.id) === String(step.area));
+    if (to && to.opt && String(optsOf()[to.opt] ?? '') !== String(to.optValue ?? '')) { optsOf()[to.opt] = String(to.optValue ?? ''); syncAreas(); }
     goArea(step.area);
+  }
+
+  /** The same design on the product's other proportions — a canvas turned on its side: its template is the one drawn for that side, with
+   *  the customer's photos and words in it, and everything else is measured again for the new sheet (the prototype's `refit`). */
+  function refit(old, from, to) {
+    const h = to && histories.get(vkey(state.variant, String(to.id)));
+    if (!h) return;
+    const doc = D.scaled(old, to), was = (old.objs.find((o) => o.k === 'art' && !o.over) || {}).tpl;
+    if (was) {
+      const base = from.optValue && was.endsWith('-' + from.optValue) ? was.slice(0, -String(from.optValue).length - 1) : was;
+      const twin = tplOf(base + '-' + to.optValue) || tplOf(base) || tplOf(was);
+      if (twin) D.applyTemplate(doc, twin, isOwn);
+    }
+    h.end(); h.replace(doc);
   }
 
   function goArea(id) {
@@ -1794,34 +1857,13 @@ export function mount(host, o) {
   /** «انسخه على الباقي» (REVIEW point 17): the design on the open face goes onto every other face of this variant. It is one step
    *  of undo for all of them, and a face that already carries the same design is left alone. */
   function copyToRest() {
-    const from = hist.doc;
-    const mine = state.order.map((id) => String(id)).filter((id) => id !== String(area.id));
-    const done = [];
-    quiet++;
-    try {
-    for (const id of mine) {
-      const h = histories.get(vkey(state.variant, id));
-      if (!h) continue;
-      if (JSON.stringify(D.toServer(h.doc).objs) === JSON.stringify(D.toServer(from).objs)) continue;
-      h.end();
-      const before = D.clone(h.doc);
-      const next = D.clone(from);
-      next.w = h.doc.w;
-      next.h = h.doc.h;
-      h.push(next);
-      done.push({ h, before, after: D.clone(h.doc) });
-    }
-    } finally { quiet--; }
+    const from = hist.doc, same = JSON.stringify(D.toServer(from).objs);
+    const rest = state.order.map(String).filter((id) => id !== String(area.id)).map((id) => histories.get(vkey(state.variant, id))).filter((h) => h && JSON.stringify(D.toServer(h.doc).objs) !== same);
     // the whole copy is one step of the customer's history (REVIEW-P3-fix1 point 15): «تراجع» puts every piece back at once, not one
     // piece per press. It is the last step, so it is what the next undo takes off.
-    if (done.length) {
-      undoSteps.length = stepAt;
-      undoSteps.push({ key: vkey(state.variant, area.id), variant: state.variant, area: String(area.id), multi: done, kind: 'copy' });
-      stepAt = undoSteps.length;
-      drawAreas();
-      commit({ paint: false });
-    }
-    return done.length;
+    const done = together(rest.map((h) => ({ h, doc: { ...D.clone(from), w: h.doc.w, h: h.doc.h } })));
+    if (done) { drawAreas(); commit({ paint: false }); }
+    return done;
   }
 
   function drawAreas() {
@@ -1860,34 +1902,30 @@ export function mount(host, o) {
   const livePhotos = new Set(Object.keys(photos));
   // how many photos this product takes: the product's own number, never a number written into the page
   const capOf = () => Number(config.limits && config.limits.photos) || 8;
-  const photoFull = () => { addKids(panel, el('p', { class: 'err', text: T('photoFull', capOf()) })); };
-  const photoBusy = () => { addKids(panel, el('p', { class: 'err', text: T('photoBusy') })); };
-  function placePhoto(assetId) {
-    const doc = D.clone(hist.doc);
-    const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
-    if (sel) D.setPhoto(doc, sel.id, assetId);
-    else { const f = D.addFrame(doc, assetId); if (f) state.sel = f.id; }
+  // what the page has to say about a photo stays in the panel until the next one is picked: the panel is drawn again at once, and a line
+  // that was only added to it went with it
+  const photoSaid = () => (state.said ? el('p', { class: 's', role: 'status', text: state.said }) : el('span'));
+  const photoSay = (text, bad = false) => { state.said = text; if (state.tab !== 'photo' && !gateShut()) { state.tab = 'photo'; drawTabs(); } drawPanel(); drawGate(); if (bad) panel.querySelector('[role=status]')?.classList.add('err'); };
+  const photoFull = () => photoSay(T('photoFull', capOf()), true);
+  /** One picture into the design: the place that is picked, else the first empty one, else a place of its own (doc.js says the rule). */
+  function placePhoto(assetId, into = state.sel) {
+    const doc = D.clone(hist.doc), o = D.placePhoto(doc, assetId, { into, size: sizes[assetId], fixed: onlyPhoto });
+    if (!o) return;
+    state.sel = o.id; state.said = null;
     hist.end(); hist.push(doc); commit();
   }
 
   function deletePhoto(assetId) {
-    // a picture can be on more than one face, and now on more than one variant: it leaves every sheet of every variant in one edit,
-    // so «تراجع» brings it back on all of them together (P3-fix1, point 6)
-    let used = false;
-    // exactly which objects lost the picture, so «تراجع» can put it back on every one of them (several faces, several variants)
-    const gone = [];
+    // a picture can be on more than one face, and on more than one variant: it leaves every sheet of every variant in one step, so
+    // «تراجع» brings it back on all of them together (P3-fix1, point 6)
+    const made = [];
     for (const v of variants) for (const aid of v.order) {
-      const h = histories.get(vkey(v.id, aid));
-      if (!h) continue;
-      const before = D.clone(h.doc);
-      const doc = D.clone(h.doc);
-      const ids = [];
-      for (const x of doc.objs) if (x.p === assetId) { x.p = undefined; ids.push(x.id); }
-      if (!ids.length) continue;
-      h.end(); h.push(doc); used = true;
-      gone.push({ h, before });
+      const h = histories.get(vkey(v.id, aid)), doc = h && h.doc;
+      if (!doc || !doc.objs.some((x) => x.p === assetId)) continue;
+      for (const x of doc.objs) if (x.p === assetId) delete x.p;
+      made.push({ h, doc });
     }
-    lastPhotoEdit = gone.length > 1 ? { asset: assetId, gone } : null;
+    const used = together(made);
     // the picture stays in this browser (so «تراجع» brings it back at once) and is marked gone on the server: it stops counting
     // against the eight and does not come back after a reload; its file goes with the copy that gets printed
     livePhotos.delete(assetId);
@@ -1923,22 +1961,18 @@ export function mount(host, o) {
     photoFull();
   }
 
-  async function addPhoto(file, btn, into = null) {
-    if (!accept.split(',').includes(file.type)) { addKids(panel, el('p', { class: 'err', text: photoHint() })); return; }
+  /** One file up to the server and into «صوري». Returns its id, or what stopped it. */
+  async function addPhoto(file) {
+    if (!accept.split(',').includes(file.type)) return { why: photoHint() };
     const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
-    if (file.size > limit) { addKids(panel, el('p', { class: 'err', text: photoHint() })); return; }
-    btn.setAttribute('aria-disabled', 'true');
+    if (file.size > limit) return { why: photoHint() };
+    // the cap is full: the server says which, and the page says the number and what to do. The design's rows full, not its photos: the
+    // customer waits a moment instead of deleting a picture they may not have
+    const full = (r) => (r.status === 409 && r.data && r.data.error === 'photos' ? { why: T('photoFull', capOf()), stop: true } : r.status === 409 && r.data && r.data.error === 'rows' ? { why: T('photoBusy'), stop: true } : null);
     const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
-    if (!start.ok) {
-      btn.removeAttribute('aria-disabled');
-      // the cap is full: the server says which, and the page says the number and what to do
-      if (start.status === 409 && start.data && start.data.error === 'photos') return photoFull();
-      if (start.status === 409 && start.data && start.data.error === 'rows') return photoBusy();
-      addKids(panel, el('p', { class: 'err', text: start.status === 429 ? T('busyNow') : T('saveFailed') }));
-      return;
-    }
+    if (!start.ok) return full(start) || { why: start.status === 429 ? T('busyNow') : T('saveFailed'), stop: start.status === 429 };
     const put = await uploadFile(start.data.url, file, start.data.headers || {});
-    if (!put.ok) { btn.removeAttribute('aria-disabled'); addKids(panel, el('p', { class: 'err', text: T('failed') })); return; }
+    if (!put.ok) return { why: T('failed') };
     // the file is in the bucket already: a storage that blinked, or a connection that dropped, is retried on the SAME path before
     // the customer is told it failed — a new attempt would take a new row and the picture would be uploaded twice (his review of
     // P2-fix2, point 1)
@@ -1947,25 +1981,43 @@ export function mount(host, o) {
       await new Promise((ok) => setTimeout(ok, 700 * (tries + 1)));
       done = await photoDone({ path: start.data.path });
     }
-    btn.removeAttribute('aria-disabled');
-    if (!done.ok) {
-      if (done.status === 409 && done.data && done.data.error === 'photos') return photoFull();
-      // the design's rows are full, not its photos: the customer waits a moment instead of deleting a picture they may not have
-      if (done.status === 409 && done.data && done.data.error === 'rows') return photoBusy();
-      addKids(panel, el('p', { class: 'err', text: T('failed') }));
-      return;
+    if (!done.ok) return full(done) || { why: T('failed') };
+    const id = done.data.id;
+    photos[id] = done.data.url;
+    // measured from the file in the customer's hand: a phone's picture stands on its side in the numbers of its header
+    const here = URL.createObjectURL(file);
+    sizes[id] = (await pictureSizes({ own: here })).own || { w: done.data.w, h: done.data.h };
+    URL.revokeObjectURL(here);
+    livePhotos.add(id);
+    return { id };
+  }
+
+  /** The files the customer picked, one after another: each shows in «صوري» as it arrives, and they go on the design together when the last
+   *  one is in — several places and none of them picked: over the empty places in their order; otherwise the first to the place that was
+   *  picked and the rest find their own. While the album's gate is shut they only gather there. */
+  async function addPhotos(files, { into = null, spread = false } = {}) {
+    if (!files.length || state.uploading) return;
+    state.uploading = true; state.said = null;
+    const ids = [], show = () => { drawGate(); if (state.tab === 'photo') drawPanel(); };
+    let why = null;
+    show();
+    for (const f of files) {
+      if (dead) return;
+      const r = await addPhoto(f);
+      if (r.id) ids.push(r.id); else why = r.why;
+      if (r.stop) break;
+      if (files.length > 1) show();
     }
-    photos[done.data.id] = done.data.url;
-    sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
-    livePhotos.add(done.data.id);
-    drawGate();
-    // «بدّل الصورة»: the new picture goes into the place that was picked, instead of a second frame beside it
-    if (into) {
-      const d = D.clone(hist.doc);
-      if (D.setPhoto(d, into, done.data.id)) { state.sel = into; hist.end(); hist.push(d); commit(); }
-      return;
-    }
-    placePhoto(done.data.id);
+    state.uploading = false;
+    if (dead) return;
+    if (gateShut()) { drawGate(); if (why) photoSay(why, true); return; }
+    if (ids.length && spread && !into) {
+      const n = spreadPhotos(ids);
+      state.sel = null; drawAll(); commit();
+      if (n < ids.length) why = why || T('framesFull');
+    } else ids.forEach((id, i) => placePhoto(id, i ? null : into));
+    if (!ids.length) drawPanel();
+    if (why) photoSay(why, ids.length === 0);
   }
 
   // ---------------------------------------------------------------- saving
@@ -2066,7 +2118,7 @@ export function mount(host, o) {
     // the alerts (P5, decision 53): what is wrong on the paper, and the way to fix it. What the template itself gives comes along, so
     // «untouched» is the same set of objects and «الكلام الجاهز» the template's own words, not a guess
     const inkOf = (o) => inkBox(o, fonts, dir), asked = [T('emptyText')];
-    const notesAt = (d0, a0, sure = null) => { const row = a0.first ? tplOf(a0.first) : null, its = (d0.objs || []).map((o) => o.k === 'art' && tplOf(o.tpl)).filter(Boolean); return notesForSheet({ rules, doc: d0, area: { ...a0, safe: config.limits && config.limits.safe }, px: Object.fromEntries(sizes), ink: inkOf, onart: sure,
+    const notesAt = (d0, a0, sure = null) => { const row = a0.first ? tplOf(a0.first) : null, its = (d0.objs || []).map((o) => o.k === 'art' && tplOf(o.tpl)).filter(Boolean); return notesForSheet({ rules, doc: d0, area: { ...a0, safe: config.limits && config.limits.safe }, px: sizes, ink: inkOf, onart: sure,
       samples: asked.concat([row, ...its].filter(Boolean).flatMap((x) => (x.objs || []).filter((o) => o.k === 'text').map((o) => (typeof o.t === 'string' ? o.t : (o.t && (o.t[lang] || o.t.ar)) || '')))),
       pristine: row ? D.applyTemplate(D.newDoc({ area: { w: a0.w, h: a0.h } }), row).objs : null,
       shape: { ...(config.shape || {}), first: a0.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } }); };
@@ -2296,15 +2348,14 @@ export function mount(host, o) {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
-      if (e.shiftKey) { if (hist.canRedo) hist.redo(); } else if (hist.canUndo) hist.undo();
-      hist.end(); state.sel = null; drawAll(); revivePhotos().then(() => commit(false));
+      if (state.step === 'design' && !design.locked) { if (e.shiftKey) redo(); else undo(); }
       return;
     }
     if (e.key === 'Escape' && state.sel) { e.preventDefault(); select(null); return; } // Escape closes the selection, not the popup around us
     if (state.sel && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && state.step === 'design') {
       e.preventDefault();
       const d = D.clone(hist.doc), obj = d.objs.find((x) => x.id === state.sel);
-      if (!obj) return;
+      if (!obj || stays(obj)) return;
       const step = e.shiftKey ? 5 : 1;
       // each press is its own step, so «تراجع» walks the moves back one at a time (REVIEW item 4)
       D.moveObj(d, obj.id, obj.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0), obj.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0));
@@ -2315,6 +2366,13 @@ export function mount(host, o) {
   // ---------------------------------------------------------------- start
   drawAll();
   if (empty) scheduleSave();
+  if (Object.keys(photos).length) pictureSizes(photos).then((l) => {
+    if (dead) return;
+    Object.assign(sizes, l);
+    drawStage(); drawAreas();
+    // a box the customer is already typing in stays where it is
+    if (state.step === 'preview') drawPreview(); else if (!panel.contains(document.activeElement)) drawPanel();
+  });
   addEventListener('resize', () => { if (!dead) drawStage(); });
   return {
     drawAll, state, commit, select,

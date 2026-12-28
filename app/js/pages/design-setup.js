@@ -479,7 +479,8 @@
   // what came back, as a template: its drawing is the new picture, none, or the one it started from
   let built = 0;
   async function builtOf(q, from) {
-    const d = q.doc, a = q.art && q.art.kind === 'same' && from && from.x ? from.x.art : q.art || { kind: 'none' }, pic = a.kind === 'new' ? { art: `<image href="${String(a.data).replace(/[^a-zA-Z0-9:;,/+=._-]/g, '')}" x="0" y="0" width="${Number(a.w)}" height="${Number(a.h)}" preserveAspectRatio="none"/>`, over: '' } : a.kind === 'same' && from ? (await S.drawings([from])).get(from.id) || { art: '', over: '' } : { art: '', over: '' };
+    const d = q.doc, moved = q.art && typeof q.art.over === 'boolean' ? { over: q.art.over } : {}, a = q.art && q.art.kind === 'same' && from && from.x ? { ...from.x.art, ...moved } : q.art || { kind: 'none' }; let pic = a.kind === 'new' ? { art: `<image href="${String(a.data).replace(/[^a-zA-Z0-9:;,/+=._-]/g, '')}" x="0" y="0" width="${Number(a.w)}" height="${Number(a.h)}" preserveAspectRatio="none"/>`, over: '' } : a.kind === 'same' && from ? (await S.drawings([from])).get(from.id) || { art: '', over: '' } : { art: '', over: '' };
+    if (typeof a.over === 'boolean' && !pic.art !== !pic.over) pic = a.over ? { art: '', over: pic.over || pic.art } : { art: pic.art || pic.over, over: '' };
     return { x: { doc: d, art: a }, w: d.w, h: d.h, bg: d.bg, els: d.objs, size: a.kind === 'new' ? { w: Number(a.w), h: Number(a.h) } : a.kind === 'same' && from ? from.size : null, art: !!pic.art, over: !!pic.over, own: { ...pic, v: 'b' + ++built } };
   }
   // the product it is drawn on: one it already shows on, or the closest in proportions

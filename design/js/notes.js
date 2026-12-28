@@ -27,7 +27,7 @@ const SLACK = { easy: 0.3, normal: 0.5, strict: 1 };
 export const MIN_READABLE_MM = 2;
 const n = (v, d = NaN) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : d);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const words = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+export const words = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 /** The safe line round the design: as far in as the product's own settings say (`area.safe`), three millimetres where they say nothing —
  *  and never so far that a small face has no room left. */
 export const safeOf = (area) => { const small = Math.min(n(area?.w, 0), n(area?.h, 0)), own = n(area?.safe, 3); return own === 3 ? Math.min(3, small * 0.1) : Math.min(Math.max(0, own), small * 0.25); };
@@ -129,12 +129,13 @@ function sheetNotes({ doc, area, shape = {}, px = {}, pristine = null, samples =
     } else if (o.k === 'text') {
       if (!words(o.t)) { add('blank', o, 'words'); return; }
       const box = typeof ink === 'function' ? ink(o) : null;
-      if (sample.has(words(o.t))) add('sample', o, 'words', 'warning', { t: words(o.t) });
-      if (isCut(o, area, box)) add('edge', o, 'clamp');
+      const held = o.hold === 'all'; // words that are part of the template's drawing are the team's: nothing the customer can put right
+      if (!held && sample.has(words(o.t))) add('sample', o, 'words', 'warning', { t: words(o.t) });
+      if (!held && isCut(o, area, box)) add('edge', o, 'clamp');
       const small = n(o.z, 0) < Math.max(MIN_READABLE_MM, n(shape.minText, 0));
       if (small || (fonts && o.f && !fonts.includes(String(o.f)))) add('unreadable', o, small ? 'bigger' : 'font');
       if (isHidden(o, objs.slice(i + 1), box)) add('hidden', o, 'words');
-      else if (onart && onart.has(o.id)) add('onart', o, 'words');
+      else if (!held && onart && onart.has(o.id)) add('onart', o, 'words');
     }
   });
   return out;

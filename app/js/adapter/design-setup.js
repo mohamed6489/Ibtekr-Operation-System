@@ -163,7 +163,8 @@
   async function saveTemplate(x) {
     const p = { ...(x.id ? { id: x.id } : {}), name_ar: x.name, name_en: x.en || '', occasions: x.occ, products: x.products, on: !!x.on, pinned: !!x.pin };
     if (x.doc) p.doc = x.doc;
-    if (x.art && x.art.kind === 'new') { const path = await up('templates', x.art.data); if (!path) return no('upload'); p.art = { path, w: x.art.w, h: x.art.h }; } else if (x.art && x.art.kind === 'none') p.art = {}; else if (x.base && x.base !== x.id) p.art = { from: x.base };
+    const over = x.art && typeof x.art.over === 'boolean' ? { over: x.art.over } : {}; // above the places for his photos, or under them
+    if (x.art && x.art.kind === 'new') { const path = await up('templates', x.art.data); if (!path) return no('upload'); p.art = { path, w: x.art.w, h: x.art.h, ...over }; } else if (x.art && x.art.kind === 'none') p.art = {}; else if (x.base && x.base !== x.id) p.art = { from: x.base, ...over }; else if ('over' in over) p.art = over;
     return rpc('design_template_save', { p }).then(then);
   }
   const setTemplate = (id, what) => rpc('design_template_set', { p_id: id, p_what: what }).then(then);

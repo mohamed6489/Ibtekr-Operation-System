@@ -7,6 +7,7 @@ import { loadFonts } from './fonts.js';
 import { TEXT } from './text.js';
 import { mount } from './editor.js';
 import { renderSvg, sheetsOf } from './render.js';
+import { pictureSizes } from './raster.js';
 import { getToken } from './turnstile.js';
 
 const STORE = 'https://ibtekr.club/';
@@ -88,8 +89,8 @@ async function openApprove() {
   if (!sheets.length) return stop(t.noView, t.noViewText, link(t.shop, STORE, 'main'));
   const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
   const tpl = (id) => (config.templates || []).find((x) => x.id === id);
-  await loadFonts(config.fonts);
-  const draw = { fonts: config.fonts || [], photos, dir: lang === 'en' ? 'ltr' : 'rtl', art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
+  const [sizes] = await Promise.all([pictureSizes(photos), loadFonts(config.fonts)]);
+  const draw = { fonts: config.fonts || [], photos, sizes, dir: lang === 'en' ? 'ltr' : 'rtl', art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
   // every face of it, one under another: he agrees to the whole design, not to the first page of it
   const face = el('div', { className: 'apwrap' }, ...sheets.map((x, i) => {
     const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i });

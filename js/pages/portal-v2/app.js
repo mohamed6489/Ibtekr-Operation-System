@@ -540,7 +540,7 @@ function designBlock(o) {
   const done = String(d.status) === 'printed';
   return h('div', { class: 'od-extra dsn-blk', 'data-pt-design': '' },
     h('b', null, 'التصميم '), h('span', { class: 'dsn-no', dir: 'ltr' }, d.no), h('span', null, ' — ' + d.word),
-    d.url ? h('a', { class: 'dsn-file', href: d.url, target: '_blank', rel: 'noopener', 'data-pt-print': '' }, 'ملف الطباعة') : h('span', { class: 'help' }, 'ملف الطباعة لسه مااتعملش'),
+    d.url ? (d.files && d.files.length ? d.files : [{ url: d.url }]).map((f, i, l) => h('a', { class: 'dsn-file', href: f.url, target: '_blank', rel: 'noopener', 'data-pt-print': '', title: f.name || null, onClick: () => { if (API.designGot) API.designGot(d.id); } }, 'ملف الطباعة' + (l.length > 1 ? ' ' + (i + 1) : ''))) : h('span', { class: 'help' }, 'ملف الطباعة لسه مااتعملش'),
     done
       ? Button({ label: 'رجّعه', icon: 'refresh', attrs: { class: 'btn dsn-done', 'data-pt-undo': d.no, title: 'رجّع التصميم لـ«جاهز للطباعة» — لو دُست «اتطبع» بالغلط' }, onClick: () => printDesign(o, true) })
       : Button({ label: 'اتطبع', icon: 'check', attrs: { class: 'btn dsn-done', 'data-pt-printed': d.no }, onClick: () => printDesign(o, false) }));

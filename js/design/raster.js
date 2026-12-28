@@ -50,7 +50,7 @@ export function paintPlan(doc, area, opts = {}) {
       ops.push({ k: 'photo', x: r2(o.x), y: r2(o.y), rot, w: r2(pw), h: r2(ph), zm: n(o.zm, 1), px: n(o.px, 0.5), py: n(o.py, 0.5), href, id: o.id });
     } else if (o.k === 'frame') {
       const fw = n(o.w), fh = n(o.h);
-      ops.push({ k: 'frame', x: r2(o.x), y: r2(o.y), rot, w: r2(fw), h: r2(fh), shape: o.sh || 'rect', zm: n(o.zm, 1), px: n(o.px, 0.5), py: n(o.py, 0.5), href: o.p && isHref(photos[o.p]) ? photos[o.p] : null, id: o.id });
+      ops.push({ k: 'frame', x: r2(o.x), y: r2(o.y), rot, w: r2(fw), h: r2(fh), shape: o.sh || 'rect', zm: n(o.zm, 1), px: n(o.px, 0.5), py: n(o.py, 0.5), href: o.p && isHref(photos[o.p]) ? photos[o.p] : null, asked: !!o.p, id: o.id });
     } else if (o.k === 'art') {
       const aw = n(o.w), ah = n(o.h);
       const svg = safeArt(typeof opts.art === 'function' ? opts.art(o.tpl, o.over === true) : '');
@@ -59,7 +59,7 @@ export function paintPlan(doc, area, opts = {}) {
     }
   }
   return {
-    w, h, dpi, shape, pxPerMm: dpi / 25.4,
+    w, h, dpi, shape, dir: opts.dir === 'ltr' ? 'ltr' : 'rtl', pxPerMm: dpi / 25.4,
     width: pxOf(w, dpi),
     height: pxOf(h, dpi),
     bg: doc?.bg ? isColour(doc.bg) : null,
@@ -67,25 +67,41 @@ export function paintPlan(doc, area, opts = {}) {
   };
 }
 
+// the drawing's pixels on the file: the browser turns an SVG into pixels once, at this size, so a small one would print soft
+const artPx = (o, plan) => { const k = Math.min(o.w / o.box.w, o.h / o.box.h) * plan.pxPerMm; const top = Math.min(1, 8000 / Math.max(1, o.box.w * k, o.box.h * k)); return { w: Math.max(1, Math.round(o.box.w * k * top)), h: Math.max(1, Math.round(o.box.h * k * top)) }; };
+
+/** The pictures of a plan that did not arrive: a photo the document names with no address, or one that would not load. */
+export function missingPictures(plan, pictures) {
+  return plan.ops.filter((o) => ((o.k === 'photo' || (o.k === 'frame' && o.asked)) && !(o.href && pictures.get(o.href))) || (o.k === 'art' && !pictures.get(o.svg))).map((o) => o.id);
+}
+
+/** The words' fonts, really loaded: a canvas does not wait for a font, it draws with another one. */
+export async function loadFonts(plan) {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  await Promise.all(plan.ops.filter((o) => o.k === 'text').map((o) => document.fonts.load(`${o.weight} 20px "${o.family}"`, o.lines.join(' ') || 'ا').catch(() => [])));
+}
+
 /** Every picture the plan needs, loaded and ready to draw. The caller may pass what it already has. */
 export async function loadPictures(plan, have = {}) {
-  const want = new Set();
+  const want = new Map();
   for (const o of plan.ops) {
-    if (o.href) want.add(o.href);
-    if (o.k === 'art') want.add(o.svg);
+    if (o.href) want.set(o.href, o.href);
+    // a template's drawing arrives as a fragment in its own units: on its own it is no picture, so it gets the sheet it was drawn on
+    if (o.k === 'art') want.set(o.svg, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artPx(o, plan).w}" height="${artPx(o, plan).h}" viewBox="0 0 ${o.box.w} ${o.box.h}">${o.svg}</svg>`)}`);
   }
   const out = new Map(Object.entries(have));
   const load = (src) => new Promise((resolve) => {
     const img = new Image();
+    // a picture from the store's bucket: without this the canvas may be drawn but never read back, and there is no file
+    if (/^https:/.test(src)) img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = /^data:/.test(src) ? src : src;
+    img.src = src;
   });
   const jobs = [];
-  for (const src of want) {
+  for (const [src, data] of want) {
     if (out.has(src)) continue;
     if (typeof Image === 'undefined') continue;
-    const data = /^<svg/.test(src) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(src)}` : src;
     jobs.push(load(data).then((img) => { if (img) out.set(src, img); }));
   }
   await Promise.all(jobs);
@@ -133,9 +149,9 @@ export function draw(canvas, plan, pictures = new Map()) {
     ctx.translate(o.x, o.y);
     if (o.rot) ctx.rotate((o.rot * Math.PI) / 180);
     if (o.k === 'text') {
-      ctx.direction = 'rtl';
+      ctx.direction = plan.dir || 'rtl';
       ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = o.anchor === 'start' ? 'start' : o.anchor === 'end' ? 'end' : 'center';
+      ctx.textAlign = o.anchor === 'start' ? 'left' : o.anchor === 'end' ? 'right' : 'center'; // the sheet's sides, whatever the language
       ctx.fillStyle = o.fill;
       ctx.font = `${o.weight} ${o.size}px "${o.family}"`;
       o.lines.forEach((line, i) => ctx.fillText(line, o.anchorX, o.y0 + i * o.lead));
@@ -170,8 +186,15 @@ export function draw(canvas, plan, pictures = new Map()) {
   return canvas;
 }
 
-/** The plan drawn, as a PNG blob — what the print file and the design's own picture are made of. */
-export async function rasterBlob(plan, pictures = new Map(), type = 'image/png') {
+/** The plan drawn, as a PNG blob — what the print file and the design's own picture are made of. With no pictures handed in it brings
+ *  them itself; with `strict` a picture that did not arrive stops the file (a grey block is not something to print). */
+export async function rasterBlob(plan, pictures = null, type = 'image/png', { strict = false } = {}) {
+  await loadFonts(plan);
+  if (!pictures) pictures = await loadPictures(plan);
+  if (strict) {
+    const gone = missingPictures(plan, pictures);
+    if (gone.length) { const err = new Error('picture'); err.code = 'picture'; err.ids = gone; throw err; }
+  }
   const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (!canvas) throw new Error('no canvas');
   draw(canvas, plan, pictures);

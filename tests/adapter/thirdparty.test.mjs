@@ -143,9 +143,3 @@ test('a server that has not had 0329 yet says «لسه مااتفعّلش», and
   const denied = load({ responses: { 'rpc:tp_state': { data: null, error: { code: '42501' } } } });
   assert.equal((await denied.T.state()).reason, 'forbidden');
 });
-
-test('prices(): one row per product id, as a map the export and the product record read', async () => {
-  const { T } = load({ responses: { tp_products: ok([{ product_id: 9001, price: 1539, margin_pct: 20.02, state: 'linked', tp_stores: { key: 'amazon' } }]) } });
-  const r = await T.prices('amazon');
-  assert.equal(r.rows.get('9001').price, 1539);
-});

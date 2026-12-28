@@ -55,7 +55,7 @@
       h('div', { class: 'sec-b' },
         h('div', { class: 'thp-facts' },
           fact('المنتجات', K.n0(c.products || 0)), fact('محتاجة مراجعة', K.n0(c.review || 0)),
-          fact('الأوردرات', K.n0(c.orders || 0)), fact('العمولة', c.rate == null ? 'مش مسجلة' : money(c.rate) + '%')),
+          fact('الأوردرات', K.n0(c.orders || 0)), can.commission ? fact('العمولة', c.rate == null ? 'مش مسجلة' : money(c.rate) + '%') : null),
         c.last_error ? h('p', { class: 't-small thp-err', role: 'alert' }, Icon('alert', 'sm'), c.last_error) : null,
         h('div', { class: 'thp-acts' }, Button({ type: c.state === 'connected' ? 'default' : 'primary', label: 'ادخل المتجر', onClick: () => go(c.key) }))));
   }
@@ -71,7 +71,7 @@
         K.Stat('منتجات مربوطة', K.n0(k.products || 0), ''),
         K.Stat('محتاجة مراجعة', K.n0(k.review || 0), k.faults ? K.n0(k.faults) + ' عطل' : '')),
       st.err ? h('p', { class: 't-small thp-err', role: 'alert' }, st.err) : null,
-      h('div', { class: 'thp-grid' }, cards.map(shopCard)),
+      h('div', { class: 'thp-grid', 'data-teach-skip': '' }, cards.map(shopCard)), // the four shop cards are data — one «كارت المتجر» in the map
       h('p', { class: 't-small sub' }, 'مفاتيح المتاجر بتتحفظ في «الإعدادات › الربط بالمنصات»، ومفيش نسخة منها هنا.'),
     ];
   }
@@ -84,7 +84,7 @@
       h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'حالة الربط'), h('div', { class: 'acts' }, K.Tag(STATE_TONE[c.state] || 'neutral', R().tpStateLabel(c.state)))),
       h('div', { class: 'sec-b' },
         h('div', { class: 'thp-facts' }, fact('آخر مزامنة', c.last_sync_at ? when(c.last_sync_at) : 'لسه ما اتزامنتش'),
-          fact('العمولة', rate ? money(rate.pct) + '%' : 'مش مسجلة')),
+          can.commission ? fact('العمولة', rate ? money(rate.pct) + '%' : 'مش مسجلة') : null),
         c.last_error ? h('p', { class: 't-small thp-err', role: 'alert' }, Icon('alert', 'sm'), c.last_error) : null,
         h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'الربط من الإعدادات', onClick: openSettings })),
         h('p', { class: 't-small sub' }, 'مفاتيح ' + R().soldOnLabel(st.key) + ' مكانها في «الإعدادات › الربط بالمنصات» وبس. الصفحة دي بتقول الحالة وبتقرا اللي جاي من المتجر.')));
@@ -150,7 +150,7 @@
         Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع مطابقة المنتجات', 'aria-disabled': 'true' } }),
         h('span', { class: 't-small sub' }, 'المزامنة بتشتغل مع مطابقة المنتجات'),
         Button({ type: 'default', label: 'حمّل شيت المتجر', onClick: exportSheet })),
-      K.TableSection({ title: 'منتجات ' + R().soldOnLabel(st.key), sub: rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف', body, cls: 'thp-products' }),
+      K.TableSection({ title: 'المنتجات', sub: R().soldOnLabel(st.key) + ' · ' + (rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف'), body, cls: 'thp-products' }),
       h('p', { class: 't-small sub' }, 'المطابقة بالترتيب: SKU ← باركود ← الاسم. الاسم لوحده ما بياكّدش مطابقة، بيروح لمراجعتك. الصور مقاساتها من صفحة كل متجر.'),
     ];
   }
@@ -166,13 +166,13 @@
     say('الشيت اتحمّل — ' + K.n0(rows.length) + ' صف');
   }
   function ordersTab() {
-    return [K.TableSection({ title: 'أوردرات ' + R().soldOnLabel(st.key), sub: 'الأوردرات اللي جاية من المتجر بتدخل السيستم بأوردر كامل، وعمود «المتجر» هو اللي بيفرّقها.',
+    return [K.TableSection({ title: 'الأوردرات', sub: R().soldOnLabel(st.key) + ' · الأوردرات اللي جاية من المتجر بتدخل السيستم بأوردر كامل، وعمود «المتجر» هو اللي بيفرّقها.',
       body: h('p', { class: 't-small sub' }, 'لسه ما اتسحبتش أوردرات من المتجر ده — السحب بيتفعّل لما سحب الأوردرات يشتغل بعد الربط.') }),
       h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'اسحب الأوردرات', disabled: true, attrs: { title: 'بيشتغل مع سحب الأوردرات', 'aria-disabled': 'true' } }),
         h('span', { class: 't-small sub' }, 'السحب بيشتغل مع سحب الأوردرات من المنصة'))];
   }
   function reportTab() {
-    return [K.TableSection({ title: 'تقرير ' + R().soldOnLabel(st.key), sub: 'المبيعات والصافي بعد عمولة المتجر', body: h('p', { class: 't-small sub' }, 'التقرير بيتفتح بعد أول سحب أوردرات — الأرقام من أوردرات المتجر نفسها، مش تقدير.') })];
+    return [K.TableSection({ title: 'التقرير', sub: R().soldOnLabel(st.key) + ' · المبيعات والصافي بعد عمولة المتجر', body: h('p', { class: 't-small sub' }, 'التقرير بيتفتح بعد أول سحب أوردرات — الأرقام من أوردرات المتجر نفسها، مش تقدير.') })];
   }
   function shopView() {
     const c = st.shop || {};

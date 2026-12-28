@@ -208,7 +208,10 @@ alter table public.tp_products enable row level security;
 drop policy if exists tp_products_select on public.tp_products;
 create policy tp_products_select on public.tp_products for select to authenticated using ((select public.has_perm('thirdparty.view')) <> 'N');
 revoke all on public.tp_products from anon, authenticated;
-grant select on public.tp_products to authenticated;
+-- the four numbers that are money never reach a member without sensitive.commission (review H1, rule D13): the table's grant is a
+-- column list, and the commission and the margin are read from the functions only — and those hide them too
+grant select (id, store_id, product_id, channel_sku, asin, barcode, channel_name, method, state, price, price_at, created_at, updated_at)
+  on public.tp_products to authenticated;
 grant select, insert, update, delete on public.tp_products to service_role;
 
 create table if not exists public.tp_prices (
@@ -282,7 +285,8 @@ begin
         'last_error', c.last_error, 'products', (select count(*) from public.tp_products p where p.store_id = c.id),
         'review', (select count(*) from public.tp_products p where p.store_id = c.id and p.state <> 'matched'),
         'orders', (select count(*) from public.tp_orders o where o.store_id = c.id),
-        'rate', (select r.pct from public.tp_rates r where r.store_id = c.id and r.category_id is null order by r.since desc limit 1)) order by c.key)
+        'rate', case when coalesce(public.has_perm('sensitive.commission'), 'N') = 'F'
+          then (select r.pct from public.tp_rates r where r.store_id = c.id and r.category_id is null order by r.since desc limit 1) else null end) order by c.key)
       from public.tp_stores c), '[]'::jsonb),
     'kpis', jsonb_build_object(
       'stores_connected', (select count(*) from public.tp_stores where state = 'connected'),
@@ -303,8 +307,9 @@ begin
   if p_store not in ('amazon', 'noon', 'jumia', 'etsy') then raise exception 'invalid: store' using errcode = '22023'; end if;
   select jsonb_build_object('key', c.key, 'state', c.state, 'paused', c.paused, 'last_sync_at', c.last_sync_at, 'last_error', c.last_error,
     'settings', case when coalesce(public.has_perm('sensitive.commission'), 'N') = 'F' then c.settings else '{}'::jsonb end,
-    'rates', coalesce((select jsonb_agg(jsonb_build_object('category_id', r.category_id, 'pct', r.pct, 'since', r.since) order by r.since desc)
-      from public.tp_rates r where r.store_id = c.id), '[]'::jsonb),
+    'rates', case when coalesce(public.has_perm('sensitive.commission'), 'N') = 'F'
+      then coalesce((select jsonb_agg(jsonb_build_object('category_id', r.category_id, 'pct', r.pct, 'since', r.since) order by r.since desc)
+        from public.tp_rates r where r.store_id = c.id), '[]'::jsonb) else '[]'::jsonb end,
     'counts', jsonb_build_object('products', (select count(*) from public.tp_products p where p.store_id = c.id),
       'review', (select count(*) from public.tp_products p where p.store_id = c.id and p.state <> 'matched'),
       'orders', (select count(*) from public.tp_orders o where o.store_id = c.id),
@@ -324,7 +329,7 @@ begin
   select coalesce(jsonb_agg(x order by x ->> 'product_name'), '[]'::jsonb) into v from (
     select jsonb_build_object('channel_sku', cp.channel_sku, 'asin', cp.asin, 'barcode', cp.barcode, 'channel_name', cp.channel_name,
         'state', cp.state, 'method', cp.method, 'product_id', cp.product_id, 'product_sku', pr.sku, 'product_name', pr.name,
-        'product_image', pr.image_url, 'price', cp.price, 'margin_pct', cp.margin_pct, 'at', cp.updated_at) x
+        'product_image', pr.image_url, 'price', cp.price, 'margin_pct', case when coalesce(public.has_perm('sensitive.commission'), 'N') = 'F' then cp.margin_pct else null end, 'at', cp.updated_at) x
       from public.tp_products cp
       join public.tp_stores s on s.id = cp.store_id
       join public.products pr on pr.id = cp.product_id
@@ -383,6 +388,7 @@ create or replace function public.tp_product_unlink(p_store text, p_product bigi
 declare n int; sid bigint;
 begin
   if coalesce(public.has_perm('thirdparty.manage'), 'N') <> 'F' then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_store not in ('amazon', 'noon', 'jumia', 'etsy') then raise exception 'invalid: store' using errcode = '22023'; end if;
   select id into sid from public.tp_stores where key = p_store;
   delete from public.tp_products where store_id = sid and product_id = p_product;
   get diagnostics n = row_count;
@@ -399,6 +405,8 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare v jsonb; sid bigint;
 begin
   if coalesce(public.has_perm('thirdparty.manage'), 'N') <> 'F' then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- the price on the shop is computed from the commission: without it there is nothing to compute with (review H1-5)
+  if coalesce(public.has_perm('sensitive.commission'), 'N') <> 'F' then raise exception 'forbidden: commission' using errcode = '42501'; end if;
   if p_price is null or p_price <= 0 then raise exception 'invalid: price' using errcode = '22023'; end if;
   if p_commission is not null and (p_commission < 0 or p_commission >= 100) then raise exception 'invalid: commission' using errcode = '22023'; end if;
   select id into sid from public.tp_stores where key = p_store;

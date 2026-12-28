@@ -41,7 +41,9 @@ test('each tour ends on a screen the member fills (no tour presses or saves for 
 // docs/superpowers/plans/2026-11-30-teacher-to-the-end.md)
 const kinds = (id) => TS.get(id).steps.map((s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.look ? 'look' : s.end ? 'end' : 'press'));
 test('to the very end: a popup is walked to its button (a form step), not left at «كمّل من هنا» — only two screens with nothing to walk stay so', () => {
-  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['ar.learn', 'ar.try', 'edit.teammate', 'report']); // a member's ⋮ menu is his to pick from; the AI's sources are walked card by card now; the auto-reply's chat to try and what it learned (each suggestion his decision) are his to use
+  // a member's ⋮ menu is his to pick from; the AI's sources are walked card by card now; the auto-reply's chat to try and what it
+  // learned (each suggestion his decision) are his to use; «ضيف منتجات بالكلام» ends at the sheet he sends in the chat (0323 review)
+  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['ai.products.add', 'ar.learn', 'ar.try', 'edit.teammate', 'report']);
   for (const id of ['add.product', 'add.maker', 'add.money', 'add.member', 'delete.product', 'add.category', 'add.hr']) assert.ok(kinds(id).includes('form'), id + ' walks its popup');
   // the products: the studio to «ارفع على الموقع» (the photos, then the sheet — drafts on the site)
   const up = TS.textsOf('add.product').join(' | ');
@@ -86,7 +88,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 46); assert.equal(new Set(all).size, 46); // 46: «إزاي أجهّز صور المنتجات عشان نعرف المنتج من صورته» (23 Dec) · 45: «إزاي أحدد رقم التنبيه الافتراضي» (Safwat 22 Dec) · 44: «إزاي أظبط أدوات صور الكامبين» (phase ي2) · 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
+  assert.equal(all.length, 51); assert.equal(new Set(all).size, 51); // 51: «التقرير الأسبوعي» الأربعة (0320 — 28 Dec: بناء · مين يوصله · أوقفه · واتساب) · 47: «إزاي أربط Search Console» (0324 — مساعد المحتوى والـSEO، 27 Dec) · 46: «إزاي أجهّز صور المنتجات عشان نعرف المنتج من صورته» (23 Dec) · 45: «إزاي أحدد رقم التنبيه الافتراضي» (Safwat 22 Dec) · 44: «إزاي أظبط أدوات صور الكامبين» (phase ي2) · 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -199,4 +201,33 @@ test('«إزاي أعرف منتج من صورته» and «إزاي أجهّز �
   const cases = { 'إزاي أعرف المنتج من صورته': 'photo.find', 'ازاي ادور بالصورة': 'photo.find', 'إزاي ألاقي منتج من سكرين شوت بالصورة': 'photo.find', 'إزاي أجهّز صور المنتجات': 'set.photos', 'ازاي اجهز صور المنتجات للبحث': 'set.photos', 'إزاي أغير صورة المنتج': 'edit.product', 'إزاي أضيف صور للمنتج': 'add.product', 'إزاي أولد صورة لمنتج': 'add.product', 'إزاي أعمل صور للكامبين': 'add.design' };
   for (const [t, id] of Object.entries(cases)) assert.equal(TS.detect(t), id, t);
   assert.equal(TS.needOf('photo.find'), ''); assert.equal(TS.needOf('set.photos'), 'admin'); for (const id of ['photo.find', 'set.photos']) { assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.get(id).done, id); }
+});
+
+// 0320's Part D and 0322's tour (28 Dec — both were written in the notes and never coded): the weekly report's five walks, and the legal
+// assistant's one. The words are the notes' own; the anchors are the hooks those two packages added, so a screen that loses one fails here.
+test('the weekly report (0320 Part D) and the legal assistant (0322): their tours exist, find their own words, and only the admin\'s are the settings\'', () => {
+  const cases = { 'إزاي أعمل تقرير أسبوعي من التنبيهات': 'report.build', 'ازاي اعمل تقرير كل اسبوع': 'report.build',
+    'إزاي أختار مين يوصله التقرير': 'report.who', 'ازاي احدد مين يوصله التقرير': 'report.who',
+    'إزاي أوصّل التقرير على واتساب': 'report.whatsapp', 'ازاي اقرا التقرير اللي وصل': 'report.read', 'إزاي أوقف التقرير': 'report.off', 'ازاي اغير ميعاد التقرير': 'report.off',
+    'إزاي أسأل المساعد القانوني': 'legal.ask', 'ازاي اسأل الشؤون القانونية عن مصدر': 'legal.ask',
+    // and the ones that stay theirs
+    'إزاي أطلع تقرير': 'report', 'ازاي اعمل تقرير مخصص': 'report.custom', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أضيف تنبيه': 'add.alert' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  // the five: the report's own ids, each with a title and its steps
+  for (const id of ['report.build', 'report.who', 'report.whatsapp', 'report.read', 'report.off', 'legal.ask']) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= 3, id); }
+  // four of them are the settings' (the admin's) in their own sections, and reading it is the member's
+  assert.equal(TS.needOf('report.read'), ''); assert.equal(TS.needOf('legal.ask'), '');
+  for (const id of ['report.build', 'report.who', 'report.whatsapp', 'report.off']) assert.equal(TS.needOf(id), 'admin', id);
+  const map = TS.settingsMap().flatMap((g) => g.sections);
+  assert.deepEqual(map.find((s) => s.id === 'notifications').tours.filter((id) => id.startsWith('report.')), ['report.build', 'report.who', 'report.off']);
+  assert.deepEqual(map.find((s) => s.id === 'integrations').tours.filter((id) => id.startsWith('report.')), ['report.whatsapp']);
+  // the notes' own words, step by step — a changed hook shows up as a changed sentence here
+  const said = (id) => TS.textsOf(id).join(' | ');
+  assert.match(said('report.build'), /اختار «تقرير» — مش «فردي»/); assert.match(said('report.build'), /«مرات التكرار» اختار «أسبوعيًا»/);
+  assert.match(said('report.who'), /أعضاء بعينهم/); assert.match(said('report.who'), /«كل واحد يشوف شغله»/);
+  assert.match(said('report.whatsapp'), /«الرقم ده لمين؟» = «الفريق»/); assert.match(said('report.off'), /مفتاح «شغّال»/);
+  assert.match(said('report.read'), /تقرير الأسبوع/); assert.match(said('legal.ask'), /مكتبة|مصدر|سؤالك/);
+  // every one of them ends on the member's own press or look — the teacher never saves for him
+  for (const id of ['report.build', 'report.who', 'report.whatsapp', 'report.off']) assert.ok(kinds(id).includes('form'), id + ': ' + kinds(id).join(','));
+  assert.equal(kinds('report.read').every((k) => k === 'press' || k === 'look'), true);
 });

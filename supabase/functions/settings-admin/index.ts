@@ -15,8 +15,10 @@
 // activity_log: settings.integration.* with the name and the field names only; settings.member.* by the RPC. No value, no URL
 // with a key, no token in any answer or log.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { secretOf, secretSet } from '../_shared/secrets.js';
+import { secretOf, secretSet, withVault } from '../_shared/secrets.js';
+import { sendFix } from '../_shared/seo-apply.js';
 import { CARDS, MG_LOW, SECRET_NAMES, fieldsOf, nameOk, parseSecret, probeCode, probesOf, secretPublic } from '../_shared/settings-link.js';
+import { tokenOf } from '../_shared/gsc.js';
 import { McpError, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
 import { PLATFORMS as AD_PLATFORMS, LINK_FIELDS as AD_FIELDS, linkReady as adReady } from '../_shared/mkt-ads-link.js';
 
@@ -31,7 +33,7 @@ export type Deps = {
   mcp?: (url: string, token: string | null) => McpClient; // decision 4: an MCP server's probe = initialize + tools/list
 };
 
-const ACTIONS = ['status', 'secret_set', 'woo_set', 'secret_test', 'secret_unlink', 'member_status', 'map'];
+const ACTIONS = ['status', 'secret_set', 'woo_set', 'secret_test', 'secret_unlink', 'member_status', 'map', 'proposal_apply'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -117,8 +119,11 @@ type Probe = { ok: boolean; at: string; latency_ms: number; account?: string; er
 async function callerEmail(deps: Deps, id: string): Promise<string | null> {
   try { const { data } = await deps.db.from('profiles').select('email').eq('id', id).maybeSingle(); return typeof data?.email === 'string' ? data.email : null; } catch { return null; }
 }
-async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: string | null } = {}): Promise<Probe | null> {
+async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: string | null; gscToken?: string } = {}): Promise<Probe | null> {
   if (name.startsWith('mcp_')) return await mcpProbe(deps, link);
+  // Search Console's key is a service account: its token is minted here (the one probe whose credential is signed, not sent), and a
+  // key that cannot be signed is answered as a wrong key — never as a pass (_shared/gsc.js).
+  if (name === 'gsc') { const t = await tokenOf(link?.sa_json, deps.fetch, Date.now()); if (t.ok) ctx = { ...ctx, gscToken: t.token }; }
   // a probe marked `opt` (video tools ز2 decision 47 — fal.ai's balance) never fails the test: its `fail` line is said instead; `models`
   // (Gemini's Veo models) are kept with the test
   const probes = probesOf(name, link, ctx) as Array<{ id: string; method: string; url: string; headers: Record<string, string>; body?: unknown; opt?: boolean; fail?: string; ok: (s: number, b: unknown) => { account: string; models?: string[] } | null }> | null;
@@ -309,6 +314,31 @@ async function memberStatus(deps: Deps, who: { id: string; jwt: string }, args: 
   return json(200, { ok: true, status: st, auth: banErr ? 'not_applied' : 'applied' });
 }
 
+/** 0324 review (the blocker): the approved change is written to the site HERE, by the member's press — never by the cron round.
+ *  The keys are the Vault's (app_secret_env, 0056/0099 — a paused or unlinked card leaves none), and the site's own «السماح بالكتابة»
+ *  (WOO_PUSH_ENABLED) and the pause are read before anything is sent. A refusal is kept as the site said it. */
+async function proposalApply(deps: Deps, who: { id: string; jwt: string }, args: Json): Promise<Response> {
+  const id = typeof args.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args.id) ? args.id : '';
+  if (!id) return json(400, { error: 'invalid', field: 'id' });
+  // the writer: the admin, or a member whose «النشر على الموقع» is full (F) — the same permission mkt-publish asks
+  const { data: isAdmin } = await deps.userDb!(who.jwt).rpc('is_admin');
+  if (isAdmin !== true) {
+    const { data: lvl, error } = await deps.userDb!(who.jwt).rpc('has_perm', { key: 'marketing.publish' });
+    if (error || String(lvl ?? 'N') !== 'F') return json(403, { error: 'unauthorized' });
+  }
+  const env = deps.env; // withVault's: the Vault's keys, and a paused or unlinked card leaves none of them
+  if (String(env.WOO_PUSH_ENABLED ?? '') !== '1') return json(409, { error: 'push_off' });
+  const site = String(env.WOO_URL ?? '').replace(/\/+$/, '');
+  if (!site || !String(env.WOO_CK ?? '') || !String(env.WOO_CS ?? '')) return json(409, { error: 'not_linked' }); // paused / unlinked = no keys
+  const { data: row, error: rErr } = await deps.db.from('ai_proposals').select('id, kind, entity_type, entity_id, change, status').eq('id', id).maybeSingle();
+  if (rErr || !isObj(row)) return json(404, { error: 'not_found' });
+  if (String(row.status ?? '') !== 'approved') return json(409, { error: 'not_approved' });
+  const fix = { kind: String(row.kind ?? ''), entity_type: String(row.entity_type ?? 'page'), entity_id: String(row.entity_id ?? ''), change: isObj(row.change) ? row.change : {} };
+  const got = await sendFix(fix, { site, fetch: deps.fetch, auth: { wp_user: String(env.WOO_WP_USER ?? env.WOO_USER ?? ''), wp_app_password: String(env.WOO_WP_APP_PASSWORD ?? env.WOO_APP_PASSWORD ?? ''), ck: String(env.WOO_CK ?? ''), cs: String(env.WOO_CS ?? '') } });
+  try { await deps.db.rpc('ai_proposal_applied', { p_id: id, p_ok: got.ok, p_note: got.ok ? 'applied' : String(got.error || got.status) }); } catch { /* before 0324 */ }
+  return json(200, { ok: got.ok, status: got.status ?? null, error: got.error || null });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -316,7 +346,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try { args = await req.json(); } catch { return json(400, { error: 'bad_json' }); }
   if (!isObj(args)) return json(400, { error: 'bad_json' });
   const action = String(args.action ?? '');
-  const who = action === 'member_status' || action === 'map' ? await memberOf(req, deps) : await adminOf(req, deps);
+  // 0324: proposal_apply is the member's own door (the admin, or a full «marketing.publish») — the rest is the admin's
+  const who = action === 'member_status' || action === 'map' || action === 'proposal_apply' ? await memberOf(req, deps) : await adminOf(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
@@ -326,6 +357,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'woo_set') return await wooSet(deps, who.id, args);
     if (action === 'secret_test') return await secretTest(deps, who.id, args);
     if (action === 'secret_unlink') return await secretUnlink(deps, who.id, args);
+    if (action === 'proposal_apply') return await proposalApply(deps, who, args);
     return await memberStatus(deps, who, args);
   } catch (e) {
     console.error('settings-admin ' + action + ': ' + errText(e));
@@ -347,4 +379,4 @@ function realDeps(): Deps {
   };
 }
 
-if (import.meta.main || 'EdgeRuntime' in globalThis) Deno.serve((req) => handler(req, realDeps()));
+if (import.meta.main || 'EdgeRuntime' in globalThis) Deno.serve(async (req) => handler(req, await withVault(realDeps()))); // the site's keys and Search Console's live in Vault (app_woo / app_gsc), never in a settings row

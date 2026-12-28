@@ -104,6 +104,20 @@
       S('بتفتح على خطوتها — عدّل القطع واحفظ، والمنشور ليه «سجل النشر».', IMG('edit.design', 2))] },
     'delete.design': { title: 'إزاي أمسح تصميم', steps: [
       S('في «آخر الشغل» اضغط «⋮» على الكامبين واختار «احذف الكامبين».', IMG('delete.design', 1))] },
+    'blog.write': { title: 'إزاي أكتب مقال بلوج وأنشره', steps: [
+      S('«التسويق» › تاب «إنشاء» › «ابدأ كامبين»، واختار في «الميديا» تاب «بلوج».'),
+      S('العنوان والوصف القصير والكلمة المفتاحية والنص — بالعربي وبالإنجليزي في تابين، وصورة الغلاف.'),
+      S('«المراجعة» فيها مراجعة SEO لكل نسخة: الأحمر لازم يتظبط، والأصفر مسموح. وبعدها «انشر النسختين على الموقع».')] },
+    // 0325 review #11: تركيب جسر المدونة على الموقع — الخطوات لصفوت، مرة واحدة
+    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', steps: [
+      S('من الحزمة، خد الملف `tools/wordpress/ibtekr-blog-bridge.php`.'),
+      S('ارفعه على الموقع في `wp-content/mu-plugins/` — اعمل الفولدر لو مش موجود. الإضافة بتحمّل لوحدها من غير تفعيل.'),
+      S('من «الإعدادات › الربط بالمنصات» › كارت الموقع: مستخدم ووردبريس لازم يكون «محرر» أو أعلى، وباسورد التطبيق متسجّل، و«السماح بالكتابة على الموقع» مفتوح.'),
+      S('اضغط «اختبر» في نفس الكارت — لو الجسر مركّب، الرد بيقول اللغتين (ar / en) واللغة الافتراضية.'),
+      S('أول تجربة: مسودة واحدة بنسختين من تاب «بلوج» — مش نشر، لحد ما تشوف الشكل على الموقع.')] },
+    'blog.cats': { title: 'إزاي أضيف قسم للمدونة', steps: [
+      S('في تاب «بلوج» جوه «الميديا»: «إدارة الأقسام».'),
+      S('«+ قسم جديد»: اكتب الاسم بالعربي والإنجليزي — القسم بيتعمل في اللغتين مترابط.')] },
     // «إجراءات ذكية» (2026-11-28-smart-actions.md — «ونضيف كل العناصر»): the customer, the HR request, the hub's piece and the brand
     'add.customer': { title: 'إزاي أضيف عميل', steps: [
       S('افتح «خدمة العملاء» › تاب «العملاء» واضغط «+ إضافة عميل».', IMG('add.customer', 1)),
@@ -239,6 +253,10 @@
     const t = norm(text); const p = pad(t); if (!t || !HOW.test(p)) return '';
     if (/احاسب|حساب(ات)? (ال)?مبتكر|تسويه|اقفل حساب|تقفيل/.test(t) && /مبتكر|maker|vendor/.test(t)) return 'settle.maker';
     const el = (EL.find(([, re]) => re.test(t)) || [])[0]; const vb = (VERB.find(([, re]) => re.test(p)) || [])[0];
+    // البلوج (2026-12-27-blog.md): «إزاي أضيف قسم للمدونة» is its own guide, before the general «قسم»
+    if (/بلوج|مدونه|blog/.test(t) && /جسر|bridge|تركيب|تركب|install|بلجن|اضافه/.test(t)) return 'blog.bridge';
+    if (/بلوج|مدونه|مقال|blog|article/.test(t) && /قسم|اقسام|category/.test(t)) return 'blog.cats';
+    if (/بلوج|مدونه|مقال|blog|article/.test(t) && /اكتب|انشر|ضيف|اعمل|انشئ|add|write/.test(p)) return 'blog.write';
     if (el === 'design' && (!vb || vb === 'add')) return 'add.design';
     if (el === 'customer' && /دمج/.test(t)) return 'delete.customer'; // a customer is merged, not deleted
     if (el && vb && GUIDES[vb + '.' + el]) return vb + '.' + el;
@@ -267,7 +285,7 @@
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']], ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker']],
     ['الأرقام المالية', ['add.money', 'edit.money', 'delete.money']], ['الأقسام', ['add.category', 'edit.category', 'delete.category']],
     ['الموظفين', ['add.member', 'edit.member', 'delete.member']], ['الأوردرات', ['add.order', 'edit.order', 'delete.order']],
-    ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']], ['التصميم', ['add.design', 'edit.design', 'delete.design']],
+    ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']], ['التصميم', ['add.design', 'edit.design', 'delete.design']], ['البلوج', ['blog.write', 'blog.cats', 'blog.bridge']],
     ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']],
     ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']],
     ['الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']], ['الأدوار والصلاحيات', ['add.role', 'edit.role', 'delete.role']], ['التنبيهات', ['add.alert', 'edit.alert', 'delete.alert']],

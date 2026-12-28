@@ -91,7 +91,11 @@ export async function walk(page, id, o) {
       const box = await page.evaluateHandle(() => { const el = window.IBTour._test.el(); const search = !el || el.type === 'search' || el.id === 'gq' || !!el.closest('[data-tq-row]') || el.hasAttribute('data-cat-q');
         return el && el.matches && el.matches('input, textarea') && !search && !String(el.value || '').replace(/^0$/, '').trim() ? el : null; }); // a count at 0 = nothing yet
       if (box.asElement()) { const num = await box.asElement().evaluate((e) => /numeric|decimal/.test(e.getAttribute('inputmode') || '') || e.type === 'number');
-        await box.asElement().fill(num ? '1' : 'كولكشن جديد للشتا'); await box.asElement().press('Tab'); await page.waitForTimeout(250); continue; }
+        // 0323 review: the assistant's chat box (#mk-ask) is sent, not just left — the tour's own example sentence («…») is what the
+        // member would type there, so a walk types that, not the generic campaign words (which are not product talk)
+        const quoted = await page.evaluate(() => { const tip = document.querySelector('[data-tour-text]'); const m = (tip ? tip.textContent : '').match(/«([^»]{6,160})»/); return m ? m[1] : ''; });
+        const isAsk = await box.asElement().evaluate((e) => e.id === 'mk-ask');
+        await box.asElement().fill(num ? '1' : isAsk && quoted ? quoted : 'كولكشن جديد للشتا'); await box.asElement().press('Tab'); await page.waitForTimeout(250); continue; }
       await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(250); continue;
     }
     if (st.kind === 'pick') {

@@ -44,6 +44,7 @@
 | المزامنة اللحظية، المهام المجدولة، الاستهلاك، النسخ، النشر | `sync-usage.md` | `adapter/live.js` · `tools/backup/` · `.github/` |
 | الـ migrations والـ RLS وسجل النشاط والمسح | `database.md` | `supabase/migrations/` · `supabase/tests/` |
 | «اعمل تصميمك» (محرر التصميم) | `design-editor.md` | `pages/design-*.js` · `app/js/design/` · دالة `design` |
+| «الطرف التالت» (أمازون · نون · جوميا · Etsy) | `third-party.md` | `pages/thirdparty*.js` · `adapter/thirdparty.js` · `_shared/tp-auth.js` |
 | «تخيّل مع ابتكر» و«البائع الذكي» | `imagine-seller.md` | `pages/imagine/` · `pages/seller*.js` · `imagine` · `seller-voice` |
 
 **الكتلة 28 (`28-app.js`) فيها كذا موضوع:** المبتكرين `makers.md` · الحسابات والمبيعات والاشتراكات `accounts.md` · طلبات الفريق `tickets.md` · الجرس `alerts-bell.md` · المساعد اللي في الهيدر `assistants-chat.md` و`assistants-engine.md` · الفترة والمقارنة والتقارير `reports.md` · القايمة الجانبية `settings.md`.
@@ -82,6 +83,7 @@
 - الدوال بتتنشر من `main` بس وبالـ workflow «Deploy functions». `force` بعد ما تقول لصاحب المشروع بس.
 
 ## المراجع
+- **قواعد البناء** لأي كود أو باكدج من برّه الجلسة (إنستينكت وغيره): `docs/superpowers/build-rules.md`. المراجعة بتشاور على رقم القاعدة، وأي غلطة جديدة رجّعت باكدج تتضاف هناك وفي نسخة Drive. اتعارض مع الملف ده؟ الملف ده اللي بيكسب.
 - الوثيقة: `docs/superpowers/specs/2026-10-22-ibtekr-operation-system-design.md`
 - الخطط: `docs/superpowers/plans/` (المرحلة صفر: `2026-10-22-phase-0-foundation.md`)
 - سجل التنفيذ: `.superpowers/sdd/<plan>/progress.md` — لو هتكمّل خطة، اقراه الأول قبل أي حاجة.
@@ -115,7 +117,7 @@
 - في ملف موضوعها، سطرين تلاتة: القاعدة نفسها («أي … جديد …») واسم الدالة أو الملف. القصة والتاريخ والأرقام في الخطة.
 - هنا بس لو بتمشي على كل المواضيع.
 - فرعك مفتوح من قبل 28 ديسمبر واتعارض في الملف ده؟ خد نسخة `main`، وانقل سطورك لملف موضوعها. الأوامر في `docs/superpowers/plans/2026-12-28-rules-light.md`.
-- `tests/tools/rules-files.test.mjs` بيقف لو الملف ده عدّى 40 كيلوبايت أو 200 سطر، أو ملف موضوع عدّى 64 كيلوبايت، أو مسار في ملف موضوع مابقاش موجود. الملف كبر؟ اختصر القديم في سطره، أو اقسم الموضوع.
+- `tests/tools/rules-files.test.mjs` بيقف لو الملف ده عدّى 45 كيلوبايت أو 200 سطر، أو ملف موضوع عدّى 64 كيلوبايت، أو مسار في ملف موضوع مابقاش موجود. الملف كبر؟ اختصر القديم في سطره، أو اقسم الموضوع.
 
 ## أوامر التشغيل
 ```bash

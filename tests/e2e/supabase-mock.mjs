@@ -123,7 +123,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   orders: ['id', 'status_custom'], // 0095: the column grants a member reads on orders itself (the rest through orders_v)
   // 0310: the team reads the design of an order (grant: id, no, design_product_id, variation_id, lang, status, order_id, order_item_id,
   // copied_from, locked_at, created_at, updated_at); 0914 adds the approval's columns to the same row
-  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at', 'status_at', 'doc_version', 'confirmed_version', 'preview_path', 'print_path', 'approved_at', 'doc', 'area_id'],
+  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at', 'status_at', 'doc_version', 'confirmed_version', 'preview_path', 'print_path', 'approved_at', 'doc', 'area_id', 'notes'], // notes: 0919
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'position'],
   design_fonts: ['id', 'family', 'weight', 'active'],
   woo_states: ['code', 'name', 'updated_at'],

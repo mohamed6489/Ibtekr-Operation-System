@@ -2,6 +2,7 @@
 // styles (not a harness). Mocked Supabase only.
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { NOTE_TEXT } from '../../design/js/notes.js';
 
 const ADMIN = 'admin.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
@@ -12,13 +13,17 @@ test.beforeEach(async ({ page }) => {
   const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const order = mock.orders[0];
   // P9: the design itself — a document the same render.js draws, its print place, and the font it names
-  mock.designAreas = [{ id: 'a0000000-0000-4000-8000-0000000000a1', design_product_id: 'b0000000-0000-4000-8000-000000000001', side: 'front', name_ar: 'الوش', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', position: 0 }];
+  // P9 §5: a product with two faces, so «كل أوجه المنتج» has something to be: the design sits on the front one
+  mock.designAreas = [
+    { id: 'a0000000-0000-4000-8000-0000000000a1', design_product_id: 'b0000000-0000-4000-8000-000000000001', side: 'front', name_ar: 'الوش', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', position: 0 },
+    { id: 'a0000000-0000-4000-8000-0000000000a2', design_product_id: 'b0000000-0000-4000-8000-000000000001', side: 'back', name_ar: 'الضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', position: 1 },
+  ];
   mock.designFonts = [{ id: 'f1', family: 'Cairo', weight: 700, active: true }];
   const DOC = { w: 205, h: 90, bg: '#FFFFFF', objs: [{ k: 'text', x: 30, y: 55, w: 145, z: 8, t: 'كركديه ساقع', font: 'f1', color: '#2E2A1B' }] };
   mock.designs = [
-    { id: 'd0000000-0000-4000-8000-000000000001', no: 1052, design_product_id: 'b0000000-0000-4000-8000-000000000001', doc: DOC, area_id: 'a0000000-0000-4000-8000-0000000000a1', variation_id: null, lang: 'ar', status: 'pending_review', order_id: order.id, order_item_id: 1, copied_from: null, locked_at: null, created_at: at(40), updated_at: at(30), status_at: at(30), doc_version: 4, confirmed_version: 4, preview_path: null, print_path: null, approved_at: null },
-    { id: 'd0000000-0000-4000-8000-000000000002', no: 1053, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'needs_changes', order_id: order.id, order_item_id: 2, copied_from: null, locked_at: null, created_at: at(10), updated_at: at(3), status_at: at(3), doc_version: 2, confirmed_version: 2, preview_path: null, print_path: null, approved_at: null },
-    { id: 'd0000000-0000-4000-8000-000000000003', no: 1050, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'approved', order_id: order.id, order_item_id: 3, copied_from: null, locked_at: null, created_at: at(20), updated_at: at(6), status_at: at(6), doc_version: 3, confirmed_version: 3, preview_path: null, print_path: 'x/y.pdf', approved_at: at(6) },
+    { id: 'd0000000-0000-4000-8000-000000000001', no: 1052, design_product_id: 'b0000000-0000-4000-8000-000000000001', doc: DOC, area_id: 'a0000000-0000-4000-8000-0000000000a1', variation_id: null, lang: 'ar', status: 'pending_review', order_id: order.id, order_item_id: 5001, notes: [{ k: 'cut', id: 'o1', level: 'error', fix: 'clamp', area: 'a0000000-0000-4000-8000-0000000000a1' }, { k: 'weak', id: 'o2', level: 'warning', fix: 'photos', area: 'a0000000-0000-4000-8000-0000000000a1' }], copied_from: null, locked_at: null, created_at: at(40), updated_at: at(30), status_at: at(30), doc_version: 4, confirmed_version: 4, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000002', no: 1053, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'needs_changes', order_id: order.id, order_item_id: 5002, notes: [], copied_from: null, locked_at: null, created_at: at(10), updated_at: at(3), status_at: at(3), doc_version: 2, confirmed_version: 2, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000003', no: 1050, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'approved', order_id: order.id, order_item_id: 5003, notes: [], copied_from: null, locked_at: null, created_at: at(20), updated_at: at(6), status_at: at(6), doc_version: 3, confirmed_version: 3, preview_path: null, print_path: 'x/y.pdf', approved_at: at(6) },
   ];
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
@@ -67,6 +72,27 @@ test('the design popup opens from its row, with the six actions its status allow
   await expect(draw.locator('svg')).toHaveCount(1);
   await expect(draw).toContainText('كركديه ساقع');
   await expect(pop.locator('.dr-view-cap')).toContainText('205×90 سم');
+  // P9 §5: the order, the customer and the maker, each labelled — the maker is the line's own vendor (5001 → Art Craft)
+  await expect(pop.locator('[data-fact="order"]')).toContainText('#181668');
+  await expect(pop.locator('[data-fact="customer"]')).toContainText('سلوى زيتوني');
+  await expect(pop.locator('[data-fact="maker"]')).toContainText('Art Craft');
+  // §5 «كل أوجه المنتج»: both faces, at their own shape, and the design's own one says so and carries the drawing
+  const faces = pop.locator('[data-face]');
+  await expect(faces).toHaveCount(2);
+  const own = pop.locator('[data-face][data-own="1"]');
+  await expect(own).toHaveAttribute('data-face', 'a0000000-0000-4000-8000-0000000000a1');
+  await expect(own).toContainText('التصميم هنا');
+  await expect(own.locator('svg')).toHaveCount(1);
+  const other = pop.locator('[data-face][data-own="0"]');
+  await expect(other).toContainText('الضهر');
+  await expect(other.locator('svg')).toHaveCount(0);
+  // §5 «الملاحظات اللي العميل شافها وكمّل»: the customer's own sentences, with what stopped him and what only warned him
+  const notes = pop.locator('[data-note]');
+  await expect(notes).toHaveCount(2);
+  await expect(pop.locator('[data-note="cut"]')).toContainText(NOTE_TEXT.ar.cut);
+  await expect(pop.locator('[data-note="cut"]')).toHaveAttribute('data-lv', 'error');
+  await expect(pop.locator('[data-note="weak"]')).toContainText(NOTE_TEXT.ar.weak);
+  await expect(pop.locator('[data-note="weak"]')).toHaveAttribute('data-lv', 'warning');
   // the drawing is the area's own millimetres: the viewBox is 0 0 205 90 exactly, and the element keeps that ratio (no stretch — the root
   // svg carries no preserveAspectRatio, so it is the default xMidYMid meet)
   const vb = await draw.locator('svg').getAttribute('viewBox');
@@ -77,6 +103,26 @@ test('the design popup opens from its row, with the six actions its status allow
   await page.screenshot({ path: 'test-results/shots/design-review-popup-1440.png', fullPage: false });
   await pop.getByRole('button', { name: 'إغلاق' }).click();
   await expect(page.locator('#pg-design-review .dr-pop')).toHaveCount(0);
+});
+
+// P9 §5 at the two widths the owner judges by: the popup's faces and notes are read on a tablet and on a phone, and the card never
+// pushes sideways out of the screen
+test('the design popup at 820 and on a phone: the faces, the notes and the drawing stay inside the card', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await signIn(page); await openReview(page);
+  await page.locator('#pg-design-review [data-list="review"] [data-act]').click();
+  const pop = page.locator('#pg-design-review .dr-pop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('[data-face]')).toHaveCount(2);
+  await expect(pop.locator('[data-note]')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/shots/design-review-popup-820.png', fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(pop.locator('[data-face]')).toHaveCount(2);
+  await expect(pop.locator('[data-note]')).toHaveCount(2);
+  await expect(pop.locator('[data-fact="maker"]')).toContainText('Art Craft');
+  const over = await pop.locator('.dr-card').evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(over).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: 'test-results/shots/design-review-popup-390.png', fullPage: false });
 });
 
 test('a phone: the lists stack and stay readable', async ({ page }) => {

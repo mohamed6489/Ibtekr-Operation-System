@@ -32,6 +32,8 @@ test('the two copies are the same file, byte for byte', () => {
   assert.equal(read('design/js/render.js').compare(read('app/js/design/render.js')), 0);
   // the raster the print file is made of is copied the same way: it is the same painter in the reviewer's browser
   assert.equal(read('design/js/raster.js').compare(read('app/js/design/raster.js')), 0, 'design/js/raster.js and app/js/design/raster.js are one file');
+  // P9: the popup says the customer's notes in the customer's own sentences, so the page reads the same notes.js the customer's page did
+  assert.equal(read('design/js/notes.js').compare(read('app/js/design/notes.js')), 0, 'design/js/notes.js and app/js/design/notes.js are one file');
 });
 
 test('it imports nothing: the print file in P7 needs the drawing and nothing of the screen', () => {

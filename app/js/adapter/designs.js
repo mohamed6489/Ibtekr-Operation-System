@@ -7,7 +7,8 @@
   'use strict';
   const COLS = 'id, no, status, order_id, order_item_id, locked_at, updated_at';
   // P9: the review draws the design it approves — the drawing and its place (0918 grants these to the team), and nothing of the customer
-  const REVIEW_COLS = COLS + ', doc, doc_version, area_id, design_product_id, lang';
+  // but the notes he read and went past (0919 grants that column): §5 asks the reviewer to see what the customer saw.
+  const REVIEW_COLS = COLS + ', doc, doc_version, area_id, design_product_id, lang, notes';
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const ok = (r) => !r.error;
 
@@ -46,7 +47,32 @@
       const o = await cl.from('orders_v').select('id, customer_name, customer_phone').in('id', ids);
       if (!o.error) orders = Object.fromEntries((o.data || []).map((x) => [String(x.id), x]));
     }
-    return rows.map((x) => ({ ...x, order_no: x.order_id, customer: (orders[String(x.order_id)] || {}).customer_name || '', phone: (orders[String(x.order_id)] || {}).customer_phone || '' }));
+    // the maker of the line (§5's «المبتكر»): the line's own vendor, and the sub-order's when the line carries none — the same rule the
+    // orders page uses for a line's maker. Read by the ids the rows name, so a big order's lines are never pulled for one design.
+    const itemIds = [...new Set(rows.map((x) => String(x.order_item_id || '')).filter((x) => /^\d+$/.test(x)))];
+    let items = {};
+    if (itemIds.length) {
+      const it = await cl.from('order_items').select('id, sub_order_id, vendor_id').in('id', itemIds);
+      if (!it.error) items = Object.fromEntries((it.data || []).map((x) => [String(x.id), x]));
+    }
+    const subIds = [...new Set(Object.values(items).filter((x) => !x.vendor_id && x.sub_order_id).map((x) => String(x.sub_order_id)))];
+    let subs = {};
+    if (subIds.length) {
+      const so = await cl.from('sub_orders').select('id, vendor_id').in('id', subIds);
+      if (!so.error) subs = Object.fromEntries((so.data || []).map((x) => [String(x.id), x]));
+    }
+    const vendorIds = [...new Set(Object.values(items).map((x) => x.vendor_id || (subs[String(x.sub_order_id)] || {}).vendor_id).filter(Boolean).map(String))];
+    let makers = {};
+    if (vendorIds.length) {
+      const v = await cl.from('vendors').select('id, name').in('id', vendorIds);
+      if (!v.error) makers = Object.fromEntries((v.data || []).map((x) => [String(x.id), x.name || '']));
+    }
+    const makerOf = (x) => {
+      const it = items[String(x.order_item_id || '')] || {};
+      const vid = it.vendor_id || (subs[String(it.sub_order_id || '')] || {}).vendor_id;
+      return vid ? makers[String(vid)] || '' : '';
+    };
+    return rows.map((x) => ({ ...x, order_no: x.order_id, customer: (orders[String(x.order_id)] || {}).customer_name || '', phone: (orders[String(x.order_id)] || {}).customer_phone || '', maker: makerOf(x) }));
   }
 
   /** The places the designs print in, by product — what the popup draws the design inside (its own millimetres and shape). */

@@ -54,6 +54,25 @@
     + '#pg-design-review .dr-view{width:100%;max-height:46vh;overflow:auto;background:#fff;border:1px solid var(--color-border-subtle);border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center}'
     + '#pg-design-review .dr-view svg{width:100%;height:auto;max-height:42vh;aspect-ratio:var(--dr-ar,auto);display:block}'
     + '#pg-design-review .dr-view-cap{font-size:11px;color:var(--color-text-secondary);margin-block-start:4px}'
+    + '#pg-design-review .dr-faces{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;margin:0 0 10px}'
+    + '#pg-design-review .dr-face{flex:0 0 auto;width:108px;border:1px solid var(--color-border-subtle);border-radius:8px;padding:6px;background:#fff}'
+    + '#pg-design-review .dr-face[data-own="1"]{border-color:#8e6b2f;box-shadow:0 0 0 1px #8e6b2f inset}'
+    + '#pg-design-review .dr-face-box{width:100%;border:1px dashed var(--color-border-subtle);border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--bg-layout,#faf8f4);min-height:40px}'
+    + '#pg-design-review .dr-face-box svg{width:100%;height:100%;display:block}'
+    + '#pg-design-review .dr-face-name{font-size:10px;color:var(--color-text-secondary);padding:4px}'
+    + '#pg-design-review .dr-face-cap{font-size:11px;line-height:1.45;margin-block-start:4px;color:var(--tx2,#6b6558)}'
+    + '#pg-design-review .dr-face-cap b{font-weight:600;color:inherit}'
+    + '#pg-design-review .dr-face-tag{display:inline-block;font-size:10px;background:#f3e7cf;color:#6b4e12;border-radius:5px;padding:0 5px;margin-inline-start:4px}'
+    + '#pg-design-review .dr-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 12px;margin:0 0 12px;font-size:13px}'
+    + '#pg-design-review .dr-facts div{min-width:0}'
+    + '#pg-design-review .dr-facts span{display:block;font-size:11px;color:var(--color-text-secondary)}'
+    + '#pg-design-review .dr-facts b{font-weight:600;overflow-wrap:anywhere}'
+    + '#pg-design-review .dr-notes{margin:0 0 4px}'
+    + '#pg-design-review .dr-notes h3{font-size:13px;margin:0 0 6px}'
+    + '#pg-design-review .dr-note{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:1.55;margin-block-end:4px}'
+    + '#pg-design-review .dr-note .lv{flex:0 0 auto;border-radius:5px;padding:0 6px;font-size:10px;margin-block-start:2px}'
+    + '#pg-design-review .dr-note[data-lv="error"] .lv{background:var(--err-bg,#ffeae6);color:var(--err-text,#8e0a07)}'
+    + '#pg-design-review .dr-note[data-lv="warning"] .lv{background:#fff3d6;color:#7a5200}'
     + "@font-face{font-family:Cairo;font-style:normal;font-display:swap;font-weight:200 1000;src:url('../fonts/cairo-arabic.woff2') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}"
     + "@font-face{font-family:Cairo;font-style:normal;font-display:swap;font-weight:200 1000;src:url('../fonts/cairo-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}"
     + "@font-face{font-family:Lalezar;font-style:normal;font-display:swap;font-weight:400;src:url('../fonts/lalezar-arabic.woff2') format('woff2')}"
@@ -107,23 +126,83 @@
   // is design/js/render.js, the same file the customer's page and the print file use, loaded here when the popup first opens.
   let RENDER = null;
   async function renderer() { if (!RENDER) RENDER = await import('../design/render.js'); return RENDER; }
+  // the notes' own sentences are design/js/notes.js — the same file the customer's page used — copied byte for byte into app/js/design
+  let NOTES = null;
+  async function notesModule() { if (!NOTES) NOTES = await import('../design/notes.js'); return NOTES; }
+  const areaOf = (d, id) => ((st.byProduct && st.byProduct.get(String(d.design_product_id))) || []).find((a) => String(a.id) === String(id)) || null;
+
+  /** Draw the document into `box` at one place's own millimetres. `prefix` keeps two drawings' clip ids apart in one document. */
+  function svgInto(box, d, area, prefix) {
+    if (!d.doc) { box.appendChild(h('p', { class: 'help' }, 'التصميم لسه مااتحفظش — مفيش رسمة تتعرض.')); return; }
+    const aw = Number(area && area.w_mm) || 0, ah = Number(area && area.h_mm) || 0;
+    renderer().then(({ renderSvg }) => {
+      try {
+        box.innerHTML = renderSvg(d.doc, aw > 0 && ah > 0 ? { w: aw, h: ah, shape: (area && area.clip) || 'rect' } : {}, { fonts: st.fonts, dir: d.lang === 'en' ? 'ltr' : 'rtl', prefix });
+      } catch (e) { box.innerHTML = '<p class="help">الرسمة ماقدرتش تتعرض — التصميم محفوظ زي ما هو.</p>'; }
+    });
+  }
+
+  /** «اللي هيتطبع»: the design itself, at the print's own aspect. */
   function drawing(d) {
     const box = document.createElement('div');
     box.className = 'dr-view';
     box.setAttribute('data-pt-draw', '1');
-    const area = d.area_id && st.byProduct ? (st.byProduct.get(String(d.design_product_id)) || []).find((a) => String(a.id) === String(d.area_id)) : null;
+    const area = d.area_id ? areaOf(d, d.area_id) : null;
     const aw = Number(area && area.w_mm) || 0, ah = Number(area && area.h_mm) || 0; // the print's own millimetres (not `h`: that is the element helper)
     if (aw > 0 && ah > 0) box.style.setProperty('--dr-ar', aw + ' / ' + ah);
-    if (!d.doc) { box.appendChild(h('p', { class: 'help' }, 'التصميم لسه مااتحفظش — مفيش رسمة تتعرض.')); return box; }
+    svgInto(box, d, area, 'dr' + (d.no || ''));
     const note = h('div', { class: 'dr-view-cap' }, aw > 0 ? 'زي ما هيتطبع · ' + aw + '×' + ah + ' سم' : 'زي ما هيتطبع');
-    renderer().then(({ renderSvg }) => {
-      try {
-        const svg = renderSvg(d.doc, area ? { w: aw, h: ah, shape: area.clip || 'rect' } : {}, { fonts: st.fonts, dir: d.lang === 'en' ? 'ltr' : 'rtl', prefix: 'dr' + (d.no || '') });
-        box.innerHTML = svg;
-      } catch (e) { box.innerHTML = '<p class="help">الرسمة ماقدرتش تتعرض — التصميم محفوظ زي ما هو.</p>'; }
+    return h('div', { class: 'dr-view-wrap' }, box, note);
+  }
+
+  /**
+   * §5's «كل أوجه المنتج» (the owner, 28 Dec): every place the product prints on, at its own shape and size, and the one this design sits
+   * on carries the design itself and a tag — so a reviewer knows which side he is looking at before he approves it.
+   */
+  function faces(d) {
+    const list = (st.byProduct && st.byProduct.get(String(d.design_product_id))) || [];
+    if (!list.length) return null;
+    const own = String(d.area_id || '');
+    const cards = list.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0)).map((a) => {
+      const aw = Number(a.w_mm) || 0, ah = Number(a.h_mm) || 0;
+      const isOwn = !!own && String(a.id) === own;
+      const box = h('div', { class: 'dr-face-box', 'data-face-box': String(a.id) });
+      if (aw > 0 && ah > 0) box.style.setProperty('aspect-ratio', aw + ' / ' + ah);
+      if (isOwn) svgInto(box, d, a, 'df' + (d.no || ''));
+      else box.appendChild(h('span', { class: 'dr-face-name' }, a.name_ar || a.name_en || a.side || ''));
+      const name = a.name_ar || a.name_en || a.side || 'الوش';
+      const cap = h('div', { class: 'dr-face-cap' }, h('b', {}, name), aw > 0 && ah > 0 ? ' · ' + aw + '×' + ah + ' سم' : '', isOwn ? h('span', { class: 'dr-face-tag' }, 'التصميم هنا') : null);
+      return h('div', { class: 'dr-face', 'data-face': String(a.id), 'data-own': isOwn ? '1' : '0' }, box, cap);
     });
-    const wrap = h('div', { class: 'dr-view-wrap' }, box, note);
+    return h('div', { class: 'dr-faces', 'data-faces': String(cards.length) }, ...cards);
+  }
+
+  /** §5's «الملاحظات اللي العميل شافها وكمّل»: the sentences the customer read and went past, in the design's own language. */
+  function notesBox(d) {
+    const list = Array.isArray(d.notes) ? d.notes : [];
+    const lang = d.lang === 'en' ? 'en' : 'ar';
+    const wrap = h('div', { class: 'dr-notes', 'data-notes': String(list.length) }, h('h3', {}, 'الملاحظات اللي العميل شافها وكمّل'));
+    if (!list.length) { wrap.appendChild(h('p', { class: 'help' }, 'مفيش ملاحظات — العميل كمّل من غير تحذيرات.')); return wrap; }
+    const rows = list.map((n) => {
+      const k = n && n.k ? String(n.k) : 'note';
+      const lv = n && n.level === 'error' ? 'error' : 'warning';
+      return h('div', { class: 'dr-note', 'data-note': k, 'data-lv': lv },
+        h('span', { class: 'lv' }, lv === 'error' ? 'لازم يتصلح' : 'تحذير'),
+        h('span', { class: 'txt' }, ''));
+    });
+    rows.forEach((r) => wrap.appendChild(r));
+    notesModule().then(({ NOTE_TEXT }) => {
+      const table = NOTE_TEXT[lang] || NOTE_TEXT.ar || {};
+      rows.forEach((r) => { const t = table[r.getAttribute('data-note')] || ''; const span = r.querySelector('.txt'); if (span) span.textContent = t; });
+    });
     return wrap;
+  }
+
+  /** §5's «الأوردر والعميل والمبتكر», labelled — the rules are design-review.js's factsOf. */
+  function facts(d) {
+    const f = R() && R().factsOf ? R().factsOf(d) : [];
+    if (!f.length) return null;
+    return h('div', { class: 'dr-facts' }, ...f.map((x) => h('div', { 'data-fact': x.key }, h('span', {}, x.label), h('b', {}, x.value))));
   }
 
   function popup() {
@@ -133,8 +212,11 @@
     const list = R() ? R().LISTS.filter((l) => l.status === d.status)[0] : null;
     const card = h('div', { class: 'dr-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'تصميم D-' + (d.no || '') },
       h('h2', {}, 'D-' + (d.no || '') + (d.product ? ' · ' + d.product : '')),
-      h('div', { class: 'meta' }, ['#' + (d.order_no || ''), d.customer, list ? list.ar : d.status].filter(Boolean).join(' · ')),
+      facts(d),
+      h('div', { class: 'meta' }, [list ? list.ar : d.status].filter(Boolean).join(' · ')),
+      faces(d),
       drawing(d),
+      notesBox(d),
       h('div', { class: 'dr-acts' },
         ...acts.map((a) => h('button', { type: 'button', class: 'btn s', 'data-do': a.key, onClick: () => act(a.key, d) }, a.ar)),
         h('button', { type: 'button', class: 'btn dr-close', onClick: () => { st.open = null; window.IBPages.render('design-review'); } }, 'إغلاق')));

@@ -86,11 +86,9 @@ test('no shipments: an empty state that says what shows here', async ({ page }) 
 test('the order card shows its shipment from «التتبع»; the tab names every cell on a tablet', async ({ page }) => {
   await start(page, { shippingCompanies: [{ id: 'cuber', name: 'أوبر', kind: 'manual', logo: null, track_url: null, account: 'محفظة إلكترونية', active: true, builtin: false, sort: 1 }],
     tracking: [...TRACK().filter((r) => r.order_id !== 180656), { order_id: 180656, company: 'cuber', tracking: null, stage: 'picked', carrier_state: null, stage_at: now(), started_at: now() }] });
-  const open = async (id) => { const b = page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); };
-  await open('181668'); await open('180656');
-  const bosta = page.locator('#orders .card[data-o="181668"] .arow [data-trk]');
+  const bosta = page.locator('#orders .card[data-o="181668"] .oc-meta [data-trk]');
   await expect(bosta).toContainText('بوسطة'); await expect(bosta).toContainText('70123456'); await expect(bosta).toContainText('مستني المندوب'); // our stage, not the plugin's word
-  const hand = page.locator('#orders .card[data-o="180656"] .arow [data-trk]');
+  const hand = page.locator('#orders .card[data-o="180656"] .oc-meta [data-trk]');
   await expect(hand).toContainText('أوبر'); await expect(hand).toHaveAttribute('data-trk-ship', 'picked');
 
   await page.setViewportSize({ width: 820, height: 1180 });

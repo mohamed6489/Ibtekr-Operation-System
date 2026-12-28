@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { openDrawer } from './orders-ui.mjs';
 
 // «دودة اللوجو» (the owner 15 Nov — docs/superpowers/plans/2026-11-15-preloader.md): «عايزك تعملي preloader لاي loading يحصل في السيستم و
 // اي اكشن يف السيستم يتعمله loading و عايز احول اللوجو … لدودة راسها النقطة الخضراء المنفصلة تلف كانيميشن حول اللوجو». Mock only.
@@ -71,10 +72,10 @@ test('any action: a slow sign-in, a slow save and a slow read the member started
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(page.locator('#orders #list .card')).toHaveCount(3);
   await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0, { timeout: 8000 });
-  for (let i = 0; i < 3; i++) { const tg = page.locator('#orders #list .card').nth(i).locator('[data-tg]').first(); if ((await tg.getAttribute('aria-label')) === 'فتح') await tg.click(); }
   await slow(page, '**/rest/v1/orders?*', 'PATCH', 1100);
-  const note = page.locator('#orders textarea[data-ne="181668"]').first();
-  await note.fill('تعليق أول'); await page.locator('#orders [data-ns="181668"]').first().click();
+  // the comment is the drawer's: written and saved with it
+  const saveNote = async (text) => { const d = await openDrawer(page, '181668'); await d.locator('textarea[data-f="note"]').fill(text); await d.locator('[data-eok]').click(); };
+  await saveNote('تعليق أول');
   await expect(pill(page, 'بنحفظ…')).toBeVisible();
   await expect(pill(page, 'بنحفظ…').locator('svg.ib-worm')).toBeVisible();
   await expect.poll(() => mock.orders.find((o) => o.id === 181668).note).toBe('تعليق أول');
@@ -82,7 +83,7 @@ test('any action: a slow sign-in, a slow save and a slow read the member started
   // a quick save (the same field, not held this time): no pill at all
   await page.unroute('**/rest/v1/orders?*');
   const shown = () => page.evaluate(() => document.querySelectorAll('.busy-stack .busy-pill').length);
-  await note.fill('تعليق تاني'); await page.locator('#orders [data-ns="181668"]').first().click();
+  await saveNote('تعليق تاني');
   await expect.poll(() => mock.orders.find((o) => o.id === 181668).note).toBe('تعليق تاني');
   await page.waitForTimeout(700); expect(await shown()).toBe(0);
 

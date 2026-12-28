@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, USERS } from './supabase-mock.mjs';
 import { cairoStamp, cairoDay } from './cairo.mjs';
+import { openDrawer, closeDrawer, drawerLine, orderDrawer } from './orders-ui.mjs';
 
 // The inventory hub «المخزن» on real data (phase 7, docs/superpowers/plans/2026-11-04-phase-7-inventory.md): the v2 page (block 16)
 // on IBInventory (0044) — the quantities from the moves, receiving writes a lot + its first move, a status change patches the lot,
@@ -151,16 +152,6 @@ async function openOrders(page) {
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(page.locator('#orders .card[data-o="181668"]')).toBeVisible();
-  await unfoldAll(page);
-}
-// decision 48: the orders start closed — open each one the way a member does (its fold button)
-async function unfoldAll(page) {
-  await expect(page.locator('#orders #list .card').first()).toBeVisible();
-  for (const id of await page.locator('#orders #list .card').evaluateAll((cs) => cs.map((c) => c.dataset.o))) {
-    const b = page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first();
-    if ((await b.getAttribute('aria-label')) === 'فتح') await b.click();
-    await expect(page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first()).toHaveAttribute('aria-label', 'طي');
-  }
 }
 test('«تجميع في المخزن» from the orders page writes the consolidation of the picked lines (order_items ids)', async ({ page }) => {
   await openOrders(page);
@@ -170,7 +161,8 @@ test('«تجميع في المخزن» from the orders page writes the consolida
   await expect.poll(() => mock.inv.inv_consolidation_items.map((x) => x.item_id).sort()).toEqual([5001, 5002]);
   expect(mock.inv.inv_consolidations).toHaveLength(1);
   expect(mock.inv.inv_consolidations[0]).toMatchObject({ order_id: 181668, zone: 'T', status: 'open' });
-  await expect(page.locator('#orders .card[data-o="181668"] .consbar')).toContainText('0 من 2 وصلوا');
+  await openDrawer(page, '181668');
+  await expect(orderDrawer(page).locator('.consbar')).toContainText('0 من 2 وصلوا');
 });
 
 test('«وصل المخزن» on a line inside a consolidation: the lot of that line (item_id, order) + its in-move of the line\'s quantity', async ({ page }) => {
@@ -179,6 +171,7 @@ test('«وصل المخزن» on a line inside a consolidation: the lot of that 
   await page.locator('#orders #mpop [data-ma="cons"]').click();
   await modal(page, 'تجميع في المخزن — IB-181668').getByRole('button', { name: 'ابدأ التجميع' }).click();
   await expect.poll(() => mock.inv.inv_consolidation_items.length).toBe(2);
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption('وصل المخزن');
   const m = modal(page, 'وصل المخزن — فرعي #181669');
   await expect(m.getByRole('radio', { name: /^تجميع أوردر/ })).toHaveAttribute('aria-checked', 'true');
@@ -192,6 +185,7 @@ test('«وصل المخزن» on a line inside a consolidation: the lot of that 
 
 test('«مرتجع للمخزن» on a line: a «مرتجع — بانتظار الفحص» lot with the line and the reason, in the returns place', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5002"]').selectOption('مرتجع للمخزن');
   const m = modal(page, 'مرتجع للمخزن — فرعي #181670');
   await m.locator('#reason').click(); await page.getByRole('option').first().click();
@@ -200,6 +194,7 @@ test('«مرتجع للمخزن» on a line: a «مرتجع — بانتظار �
   await expect.poll(lot).toMatchObject({ reason: 'مرتجع', status: 'بانتظار الفحص', order_id: 181668, loc: 'R', ref: '#181670' });
   expect(lot().note).toBeTruthy();
   await expect.poll(() => mock.inv.inv_moves.filter((x) => x.lot_id === lot().id)).toEqual([expect.objectContaining({ type: 'in', qty: 1, reason: 'مرتجع' })]);
+  await closeDrawer(page);
   await page.evaluate(() => { location.hash = 'inventory-returns'; });
   await expect(page.locator('#pg-inventory')).toContainText('Macrame Curtain');
 });
@@ -373,8 +368,8 @@ test('a line whose SKU is «متاح للبيع» in the hub shows «في الم
   mock.inv.inv_moves.push({ id: 99, lot_id: LH, type: 'in', qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: null, note: null, by: null, at: '2026-11-01T10:00:00Z' });
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'orders'; });
-  await unfoldAll(page);
-  const row = (n) => page.locator('#orders .row', { has: page.locator(`[data-ss="${n}"]`) });
+  await openDrawer(page, '181668');
+  const row = (n) => drawerLine(page, n);
   await expect(row(5001).locator('[data-hub-has]').first()).toBeVisible();
   await expect(row(5002).locator('[data-hub-has]')).toHaveCount(0);
   await page.locator('#orders [data-more="s:5002"]').first().click();

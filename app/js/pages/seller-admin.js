@@ -27,11 +27,24 @@
     if (st.loading || !L()) return; st.loading = true; st.err = ''; R();
     const x = await L().settings(); st.loading = false;
     if (!x.ok) { st.err = x.message; st.raw = null; R(); return; }
-    st.raw = x.data || {}; st.at = x.at || null; st.may = x.canEdit; st.draft = clone(SAY().clean(st.raw)); R();
+    st.raw = x.data || {}; st.at = x.at || null; st.may = x.canEdit; st.draft = clone(editOf(st.raw)); R();
     // the files' counts are asked for only when they matter (an editor, the paid voice on) — never a function call with every visit
     if (!st.voiceAsked && st.may && SAY().clean(st.raw).azure === true) { st.voiceAsked = true; voiceStats(); }
   }
-  const saved = () => SAY().clean(st.raw || {});
+  // the page edits the row, not what the store gets: clean() leaves out a greeting, an offer or an occasion switched off (the store says
+  // nothing of them), so a draft made from it dropped them from the screen after a save — and the next save deleted them. The editor
+  // keeps every item with its switch; the states and the rest are clean()'s (every state is there, on or off).
+  function editOf(raw) {
+    const c = SAY().clean(raw || {}); const s = raw && typeof raw === 'object' ? raw : {};
+    const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x); const str = (v) => (typeof v === 'string' ? v : '');
+    const day = (v) => (/^(\d{4}-)?\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+    if (Array.isArray(s.greetings)) c.greetings = s.greetings.filter(obj).map((g) => ({ ar: str(g.ar), en: str(g.en), on: g.on !== false })).slice(0, SAY().GREETINGS_MAX);
+    const offers = Array.isArray(s.offers) ? s.offers : obj(s.offer) ? [s.offer] : null;
+    if (offers) c.offers = offers.filter(obj).map((x) => ({ ar: str(x.ar), en: str(x.en), from: day(x.from), to: day(x.to || x.until), on: x.on !== false })).slice(0, SAY().OFFERS_MAX);
+    if (Array.isArray(s.occasions)) c.occasions = s.occasions.filter(obj).map((x) => ({ name: str(x.name), from: day(x.from || x.day), to: day(x.to || x.from || x.day), ar: str(x.ar), en: str(x.en), on: x.on !== false })).slice(0, 20);
+    return c;
+  }
+  const saved = () => editOf(st.raw || {});
   const pick = (o, keys) => keys.reduce((a, k) => { a[k] = o[k]; return a; }, {});
   const dirtyOf = (keys) => !!st.draft && JSON.stringify(pick(st.draft, keys)) !== JSON.stringify(pick(saved(), keys));
   const dirty = () => dirtyOf(RUN_KEYS) || dirtyOf(['states']) || dirtyOf(['greetings', 'offers', 'occasions']);
@@ -59,7 +72,8 @@
     }
     return row;
   }
-  async function write(row, said) {
+  // `keys`: what this save changed — the row goes whole (the function writes the row whole), but only these keys take the server's answer
+  async function write(row, said, keys) {
     st.busy = 'save'; R();
     const x = await L().settingsSet(row, st.at); st.busy = '';
     if (!x.ok) {
@@ -67,9 +81,10 @@
       if (x.reason === 'stale') { st.raw = null; st.draft = null; setTimeout(load, 0); } // somebody else saved first: read the row again
       return false;
     }
-    const draft = st.draft; st.raw = x.data || {}; st.at = x.at || st.at; const fresh = clone(SAY().clean(st.raw));
-    // keep what is still being typed on the other tab: only the keys written take the server's answer
-    st.draft = draft ? Object.assign(draft, pick(fresh, Object.keys(row).concat('on'))) : fresh;
+    const draft = st.draft; st.raw = x.data || {}; st.at = x.at || st.at; const fresh = clone(editOf(st.raw));
+    // keep what is still being typed: only the keys this save changed take the server's answer (the row carries every key, so
+    // Object.keys(row) would put the saved words back over a greeting still being typed — the switch on «التشغيل» did that)
+    st.draft = draft ? Object.assign(draft, pick(fresh, keys)) : fresh;
     K.toast(said, 'success'); R();
     if (!st.voiceAsked && st.may && fresh.azure === true) { st.voiceAsked = true; voiceStats(); } // the paid voice just turned on: its counts once
     return true;
@@ -101,13 +116,13 @@
       else if (String(sl.now.ar || '').trim() !== String((sl.was && sl.was.ar) || '').trim()) sl.now.en = '';
     }
     const ok = await write(rowWith(WORD_KEYS), failed || (items.length && got.size < items.length)
-      ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.');
+      ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.', WORD_KEYS);
     return ok;
   }
-  const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.');
-  const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.');
+  const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.', RUN_KEYS);
+  const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.', ['states']);
   const turn = (v) => {
-    const go = () => { const row = clone(st.raw || {}); row.on = v; write(row, v ? 'البائع الذكي اشتغل على صفحات المنتجات.' : 'البائع الذكي اتقفل — مش هيبان على الموقع.'); };
+    const go = () => { const row = clone(st.raw || {}); row.on = v; write(row, v ? 'البائع الذكي اشتغل على صفحات المنتجات.' : 'البائع الذكي اتقفل — مش هيبان على الموقع.', ['on']); };
     if (!v) { go(); return; }
     K.confirm({ title: 'تشغّل البائع الذكي على الموقع؟', text: 'الأيقونة هتبان على صفحات المنتجات للزوار (في الصفحات اللي فيها سطر السكريبت) — ومفيش حاجة بتفتح أو بتتكلم لوحدها.', okLabel: 'شغّله', onOk: go });
   };
@@ -381,8 +396,8 @@
       K.Switch({ id: 'sel-of-on-' + i, label: 'شغّال', checked: o.on !== false, disabled: !st.may, onChange: (v) => { o.on = v; R(); } }),
       area('sel-of-ar-' + i, 'العرض ' + (i + 1), o.ar, (v) => { o.ar = v; syncBar(); }),
       sayEn(o),
-      st.may ? two(U.DateField({ id: 'sel-of-from-' + i, label: 'من يوم (اختياري)', value: o.from || '', today, onChange: (v) => { o.from = v || ''; R(); } }),
-        U.DateField({ id: 'sel-of-to-' + i, label: 'لحد يوم (اختياري)', value: o.to || '', today, help: 'آخر يوم الزائر بيسمع «آخر يوم:» — وبعده العرض مابيتقالش.', onChange: (v) => { o.to = v || ''; R(); } })) : null,
+      st.may ? two(U.DateField({ id: 'sel-of-from-' + i, label: 'من يوم (اختياري)', value: o.from || '', today, onChange: (v) => { o.from = v || ''; syncBar(); } }),
+        U.DateField({ id: 'sel-of-to-' + i, label: 'لحد يوم (اختياري)', value: o.to || '', today, help: 'آخر يوم الزائر بيسمع «آخر يوم:» — وبعده العرض مابيتقالش.', onChange: (v) => { o.to = v || ''; syncBar(); } })) : null,
       st.may ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'امسح', attrs: { 'data-sel-offer-del': String(i) }, onClick: () => { d.offers.splice(i, 1); R(); } }) : null));
     const offerCard = K.Section('العروض', [U.InlineNote({ children: 'كل عرض بتاريخه — البائع بيقول العرض اللي النهارده في يومه، ومع الترحيب أو الزائر الراجع مرة في اليوم. ومن غير وعد خصم مش موجود.' })]
       .concat(offerRows, st.may ? [Button({ size: 'sm', icon: 'plus', label: 'ضيف عرض', disabled: ol.length >= SAY().OFFERS_MAX, attrs: { 'data-sel-offer-add': '' }, onClick: () => { d.offers = ol.concat([{ ar: '', en: '', from: '', to: '', on: true }]); R(); } })] : []), null, { th: false, cols: false });
@@ -409,25 +424,27 @@
   const FIXED = [{ name: 'رأس السنة', from: '01-01', to: '01-01', ar: 'كل سنة وانت طيب — سنة حلوة عليك وعلى بيتك.', en: 'Happy New Year — a lovely year to you and your home.' },
     { name: 'عيد الحب', from: '02-14', to: '02-14', ar: 'هدية بإيد مصرية تفرّح اللي بتحبه.', en: 'A handmade gift for someone you love.' },
     { name: 'عيد الأم', from: '03-14', to: '03-21', ar: 'عيد الأم قرّب — هدية بإيدين مصرية تفرّحها.', en: "Mother's Day is near — a handmade gift to make her smile." }];
-  const writeOcc = (list, said) => { const row = clone(st.raw || {}); row.occasions = list; st.draft.occasions = clone(list); return write(row, said); };
   const plusDays = (iso, n) => { const d2 = new Date(iso + 'T00:00:00Z'); d2.setUTCDate(d2.getUTCDate() + n); return d2.toISOString().slice(0, 10); };
   // one occasion: its name, its switch, its day(s) and its words. Two rows never share a day (§1-6): the picker's entry is locked with
   // its reason and the form refuses a day another row already has — «عدّلها من ⋮» rather than a second row saying the same thing twice.
+  // The form works on the tab's draft like the rest of «الكلام» (the fixed ones, ⋮ اقفلها / حذف): it is written with the words' «حفظ»,
+  // with its English from the translation then — a form that wrote on its own dropped the draft's other occasions and its unsaved words.
   function occForm(i) {
-    const list = clone(saved().occasions); const o = i == null ? { name: '', from: '', to: '', ar: '', en: '', on: true } : list[i];
+    const list = clone(st.draft.occasions || []); const o = i == null ? { name: '', from: '', to: '', ar: '', en: '', on: true } : list[i];
     const yearly = !/^\d{4}-/.test(o.from || ''); const iso = (x, y) => (!x ? '' : /^\d{4}-/.test(x) ? x : y + '-' + x);
     const y = new Date().getFullYear(); const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
     const others = list.filter((_, k) => k !== i).map((x) => x.from);
     K.form({ title: i == null ? 'مناسبة جديدة' : 'تعديل المناسبة', values: { name: o.name, on: o.on !== false, kind: yearly ? 'yearly' : 'once', onDate: '', from: iso(o.from, y), to: iso(o.to || o.from, y), ar: o.ar, en: o.en || '', touched: false },
       fields: (f, errs, set) => [
-        K.field.text('name', 'اسم المناسبة', f, errs, set, { maxlength: 60, help: 'للفريق بس — مابيتقالش للزائر.' }),
+        // the three the form refuses without carry the kit's «*» (S1-v3 review: unmarked, the member — and the teacher — met them only as errors)
+        K.field.text('name', 'اسم المناسبة', f, errs, set, { required: true, maxlength: 60, help: 'للفريق بس — مابيتقالش للزائر.' }),
         K.Switch({ id: 'sel-occ-on', label: 'المناسبة شغّالة', checked: f.on !== false, onChange: (v) => set('on', v) }),
         K.field.select('kind', 'بتتكرر', [{ value: 'yearly', label: 'كل سنة في نفس اليوم' }, { value: 'once', label: 'السنة دي بس (زي رمضان والعيد)' }], f, errs, set),
         // a general occasion with one day: the day fills the two ends by itself (±3 days) until the member touches them (review §1-8)
         K.field.date('onDate', 'يوم المناسبة (يملّي البداية والنهاية)', f, errs, set, { help: 'اختياري — لو اخترته بيتملّوا لوحدهم ±3 أيام، وتقدر تعدّلهم بعدها.', onChange: (v) => occDayFill(f, set, v) }),
-        K.two(K.field.date('from', 'من يوم', f, errs, set, { onChange: (v) => { set('touched', true, true); set('from', v, true); } }),
+        K.two(K.field.date('from', 'من يوم', f, errs, set, { required: true, onChange: (v) => { set('touched', true, true); set('from', v, true); } }),
           K.field.date('to', 'لحد يوم', f, errs, set, { onChange: (v) => { set('touched', true, true); set('to', v, true); } })),
-        K.field.area('ar', 'الكلام بالعربي', f, errs, set, { maxlength: 300, rows: 2, help: 'الإنجليزي بيتترجم لوحده وقت الحفظ.' })],
+        K.field.area('ar', 'الكلام بالعربي', f, errs, set, { required: true, maxlength: 300, rows: 2, help: 'الإنجليزي بيتترجم لوحده وقت الحفظ.' })],
       validate: (f) => {
         const e = K.req(f, ['name', 'from', 'ar'], { from: 'اختار أول يوم' });
         const day = f.kind === 'yearly' && f.from ? f.from.slice(5) : f.from;
@@ -438,14 +455,14 @@
       submit: (f) => {
         const md = (x) => (x ? x.slice(5) : ''); const one = { name: f.name.trim(), on: f.on !== false, from: f.kind === 'yearly' ? md(f.from) : f.from, to: f.to ? (f.kind === 'yearly' ? md(f.to) : f.to) : '', ar: f.ar.trim(), en: (f.en || '').trim() };
         if (i == null) { if (list.length >= 20) { K.toast('20 مناسبة بالكتير', 'error'); return false; } list.push(one); } else list[i] = one;
-        writeOcc(list, i == null ? 'المناسبة اتضافت' : 'المناسبة اتعدّلت');
+        st.draft.occasions = list; R(); K.toast((i == null ? 'المناسبة اتضافت' : 'المناسبة اتعدّلت') + ' — لسه ماتحفظتش', 'success');
       } });
   }
   // the day field fills the two ends: ±3 days around it, as long as the member has not typed them himself
   function occDayFill(f, set, v) {
     if (!v) return;
-    set('onDate', v);
     if (!f.touched) { set('from', plusDays(v, -3)); set('to', plusDays(v, 3)); }
+    set('onDate', v, true); // one draw for the three: without it the two ends were filled in the form's state but stayed empty on the screen
   }
   function occSection() {
     const list = st.draft.occasions || [];

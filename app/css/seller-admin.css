@@ -1,5 +1,7 @@
 /* «البائع الذكي» — the team's page (docs/superpowers/plans/2026-12-26-smart-seller.md task 3). The system's tokens only; mobile first. */
 #pg-seller .sel-panel { display: flex; flex-direction: column; gap: 16px; }
+/* the states' cards in «الكلام» sit in one block (data-teach-skip — the map keeps one line for them): the panel's own gap between them */
+#pg-seller .sel-states { display: flex; flex-direction: column; gap: 16px; }
 #pg-seller .sel-ro { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #pg-seller .sel-code { display: block; padding: 8px 12px; border: 1px solid var(--color-border-default); border-radius: 8px; background: var(--color-bg-container);
   font-size: 12px; line-height: 1.6; text-align: left; overflow-wrap: anywhere; user-select: all; }

@@ -40,13 +40,14 @@ function memoryStore() {
 }
 
 // P3-fix1: the seed is built from the customer's page (page/products.js and page/range.js), not from src/data.js — so its numbers
-// are the page's own: 197 templates across 33 products (the calendar's months are the product's own sheet, drawn by the page, not
+// are the page's own: 203 templates, on 33 products (the calendar's months are the product's own sheet, drawn by the page, not
 // templates — review of p3-fix1, point 2), and the mug's print area is the wrap the page draws (1230 × 540 at 6 units a
 // millimetre = 205 × 90).
-test('the page’s library is in the seed: 197 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
-  // 197: the page's own 176, plus one copy of every canvas template for each of its three directions and of every hood template for
-  // its back face — the faces are different papers, so each is drawn at its own size (his review of bdc1276a, design point 1)
-  assert.equal(seedFiles.templates.length, 197);
+test('the page’s library is in the seed: 203 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  // 203: the page's own 176, plus one copy of every canvas template for each of its three directions and of every hood template for
+  // its back face — the faces are different papers, so each is drawn at its own size (his review of bdc1276a, design point 1) — and the
+  // six the library keeps for a product twice as tall as it is wide, on no product yet
+  assert.equal(seedFiles.templates.length, 203);
   assert.equal(seedFiles.occasions.length, 8);
   assert.equal(seedFiles.fonts.length, 6);
   const mug = seedFiles.products.find((p) => p.key === 'mug');
@@ -63,6 +64,16 @@ test('the page’s library is in the seed: 197 templates, 8 occasions, 6 fonts, 
   assert.equal(seedFiles.fonts.filter((f) => f.def).length, 1, 'one default font');
 });
 
+test('a template is under its own occasions — the team’s list, as the prototype’s page reads it — and only under ones that exist', () => {
+  // every mug template once carried every occasion the product offers, with the page's «all» and «blank» chips among them: each chip showed
+  // all of them, and the team could not save one of them again (design_template_save refuses an occasion that is not there)
+  const real = new Set(seedFiles.occasions.map((o) => o.id)), by = new Map(seedFiles.templates.map((t) => [t.id, t]));
+  for (const t of seedFiles.templates) for (const o of t.occ) assert.ok(real.has(o), t.id + ' · ' + o);
+  assert.deepEqual(['mug-party', 'mug-coffee', 'white-weave', 'canvas-cv-arch-l', 'mug-full', 'mug-blank'].map((id) => by.get(id).occ), [['birthday'], ['love', 'work'], ['work', 'home'], ['love', 'photo'], [], []]);
+  assert.deepEqual([by.get('tote-tt-bloom').ar, by.get('cap-cp-word').ar, by.get('white-weave').en], ['رايحة السوق', 'كابتن', 'Your name in kilim'], 'and its name in that list');
+  for (const o of real) { const n = seedFiles.templates.filter((t) => t.occ.includes(o)).length; assert.ok(n > 0 && n < 80, o + ' ' + n); }
+});
+
 test('the seed runs twice and writes no second copy of anything', async () => {
   const store = memoryStore();
   const first = await seed(store, seedFiles, { storeProductId: 16 });
@@ -70,7 +81,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
   const second = await seed(store, seedFiles, { storeProductId: 16 });
   assert.deepEqual(second, first, 'the same run, the same counts');
   assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
-  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 197, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 203, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
   assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
   const mug = store.tables.design_products[0];
   assert.equal(mug.product_id, 16);
@@ -80,7 +91,7 @@ test('the seed runs twice and writes no second copy of anything', async () => {
 test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
   const store = memoryStore();
   const counts = await seed(store, seedFiles, {});
-  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [197, 8, 6, 0]);
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [203, 8, 6, 0]);
   assert.equal(store.tables.design_products, undefined);
 });
 
@@ -141,6 +152,14 @@ test('two products seed as two rows, each with its own areas — and nothing in 
   for (const key of ['mug', 'coast', 'tee', 'wood', 'album', 'puz', 'cal']) {
     assert.doesNotMatch(code, new RegExp(`['"\`]${key}['"\`]`), `no if on «${key}» anywhere in the page or the function`);
   }
+});
+
+test('a product that asks questions is seeded with them: a page per question the row knows (text or choices), and none that would never open', async () => {
+  const store = memoryStore(); await seed(store, seedFiles, { productIds: { book: 7003, cal: 7004 } });
+  const [book, cal] = store.tables.design_products, of = (p) => store.tables.design_areas.filter((a) => a.design_product_id === p.id);
+  assert.deepEqual(of(book).map((a) => [a.side, a.page_key, a.question.kind]), [['cover', 'cover', 'text'], ['city', 'city', 'text'], ['friend', 'friend', 'text'], ['gift', 'gift', 'text']]);
+  for (const a of of(book)) { assert.match(a.page_key, /^[a-z][a-z0-9_]{0,19}$/); assert.ok(['text', 'choice'].includes(a.question.kind)); } // the row's own checks (0335)
+  assert.ok(of(cal).every((a) => a.page_key === null && a.question === null), 'a calendar’s month is a page, not a question');
 });
 
 // P3, «اختيارات المنتج»: the choices a product is made in are its own rows, taken from the page itself (P3-fix1)

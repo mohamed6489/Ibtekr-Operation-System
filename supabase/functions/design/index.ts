@@ -374,7 +374,9 @@ async function fontGoogle({ db, fetchImpl }: Deps, args: Json): Promise<Answer> 
   if (!/^[A-Za-z0-9][A-Za-z0-9 ]{0,60}$/.test(family)) return [400, { error: 'font' }];
   const get = fetchImpl ?? fetch, opts = () => ({ headers: { 'User-Agent': 'Mozilla/4.0' }, redirect: 'error' as const, signal: AbortSignal.timeout(15_000) });
   try {
-    const css = await get('https://fonts.googleapis.com/css?family=' + encodeURIComponent(family).replace(/%20/g, '+'), opts());
+    // the bold file where the family has one (what the popup showed), else its plain one
+    const ask = (w: string) => get('https://fonts.googleapis.com/css?family=' + encodeURIComponent(family).replace(/%20/g, '+') + w, opts());
+    const bold = await ask(':700'), css = bold.ok ? bold : await ask('');
     if (!css.ok) return [404, { error: 'font' }];
     const text = await css.text(), url = /src:\s*url\((https:\/\/fonts\.gstatic\.com\/[^)\s'"]+)\)/.exec(text)?.[1];
     if (!url) return [404, { error: 'font' }];

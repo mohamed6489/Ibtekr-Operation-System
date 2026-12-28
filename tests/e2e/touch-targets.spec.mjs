@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LIVE, signIn, setup, MORE_2B, seed2b } from './tour-walk.mjs';
 import { openPage, lists, clickTab } from './ui-audit.mjs';
+import { seedDesign } from './design-site.mjs';
 
 // A 44px touch target for everything you press on a touch screen under 1024 (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md,
 // css/mobile.css §51): on a phone (390) and an upright tablet (820) the admin opens every page of the side menu and «ملفي» and every tab,
@@ -48,14 +49,14 @@ function probe() {
   return out;
 }
 
-const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller']];
+const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller']];
 for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 } }]) {
   test.describe(S.name, () => {
     test.use({ viewport: S.viewport, hasTouch: true, isMobile: true });
     for (const G of PAGES) {
       test('everything pressed answers a 44px finger — ' + G.join(' · '), async ({ page }) => {
         test.setTimeout(300000);
-        const mock = await setup(page, MORE_2B); seed2b(mock); await signIn(page);
+        const mock = await setup(page, MORE_2B); seed2b(mock); if (G.includes('design')) await seedDesign(page, mock); await signIn(page);
         const res = [];
         const take = async (where) => { await page.waitForTimeout(400); (await page.evaluate(probe)).forEach((f) => res.push(where + ' · ' + f)); };
         for (const pid of G) {

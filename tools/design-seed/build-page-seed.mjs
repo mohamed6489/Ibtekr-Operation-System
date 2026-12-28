@@ -69,6 +69,19 @@ const P = win.PRODUCTS;
 const SHAPES = win.SHAPES;
 if (!P || !SHAPES) throw new Error('the page’s tables did not load');
 
+// what a template is called and the occasions it is for are the team's own list (src/data.js `T`), and the prototype's page takes both
+// from it (page/lib.js `add`: `occs: x.occ`, `ar: x.name`). The two mugs share one list; a product's other faces are the same template at
+// their own size. One that is not in the list (a whole photo, an empty board, the pages of a calendar) keeps the page's name and has no
+// occasion: it is there under «الكل».
+const TEAM = new Map((limitsWin.DASIGN?.T || []).map((t) => [t.id, t]));
+if (TEAM.size < 100) throw new Error('the team’s list of templates was not found in src/data.js');
+const plain = (v) => String(v || '').replace(/['’]/g, "'");
+const namedAs = (id, t) => {
+  const x = TEAM.get(id.replace(/^white-/, 'mug-'));
+  if (!x) return { ar: t.ar, en: t.en, occ: [] };
+  return { ar: x.name || t.ar, en: x.en && plain(x.en) !== plain(t.en) ? x.en : t.en, occ: [...x.occ] };
+};
+
 // the nine groups the page itself sorts its products into, in its own order
 const SHAPE = ['full', 'pieces', 'engrave', 'options', 'name', 'steps', 'pages', 'photo', 'album'];
 const groupOf = new Map();
@@ -219,13 +232,10 @@ for (const [key, p] of Object.entries(P)) {
     const units = face ? { w: Math.round(face.w * uMm * 100) / 100, h: Math.round(face.h * uMm * 100) / 100 } : { w: (p.areas?.[0]?.w ?? 600), h: (p.areas?.[0]?.h ?? 600) };
     const made = typeof t.make === 'function' ? t.make(units) : { bg: t.bg ?? null, objs: t.objs || [], art: t.art ?? null, over: t.over ?? null };
     mine.push({
-      id: face && face !== first ? `${key}-${t.id}-${face.side}` : `${key}-${t.id}`, ar: t.ar, en: t.en, products: [key],
+      id: face && face !== first ? `${key}-${t.id}-${face.side}` : `${key}-${t.id}`, ...namedAs(`${key}-${t.id}`, t), products: [key],
       // `size` is the box the artwork was drawn in (the product's own units, 1230 × 540 for the mug), and the elements are in
       // millimetres: the page renders the drawing with this viewBox and places the elements in the area's millimetres
       size: units,
-      // the occasions the product offers, on every template it has: the page's chips are the occasions a template behind them exists for
-      // the page writes an occasion as `['birthday', 'عيد ميلاد', 'Birthday']` (page/art.js), a bare id, or `{ id }`
-      occ: (Array.isArray(p.occ) ? p.occ : []).map((o) => (Array.isArray(o) ? String(o[0]) : (typeof o === 'string' ? o : o && o.id))).filter(Boolean),
       // the millimetres this template is drawn for, the same units as its elements (REVIEW-P3-fix1 point 1): the area's own
       // millimetres, and the elements divided by the same units-per-millimetre the drawing box uses
       w: face ? face.w : (areas[0]?.w ?? Math.round(((p.areas?.[0]?.w ?? 600) / u) * 100) / 100),
@@ -288,6 +298,15 @@ for (const [key, p] of Object.entries(P)) {
     fields: fieldsOf(p), opts: p.opts || {}, steps: [],
     areas, templates: mine.map((t) => t.id),
   });
+}
+// The library's designs for a product twice as tall as it is wide (page/lib.js `TALL`): on no product yet, so they wait in the list for one
+// of their size. Drawn at 8 units a millimetre, the size of a phone's back (75 × 158 mm).
+win.DRAW = { photos: {}, load: async () => null };
+new Function('window', 'document', 'Path2D', 'with(window){' + readFileSync(join(PAGE, 'lib.js'), 'utf8') + '\n}')(win, doc, class { constructor() {} });
+for (const [id, x] of win.LIB?.all || []) {
+  if (!id.startsWith('tall-')) continue;
+  const made = typeof x.t.make === 'function' ? x.t.make({ w: x.w, h: x.h }) : x.t;
+  templates.push({ id, ...namedAs(id, x.t), products: [], size: { w: x.w, h: x.h }, w: x.w / 8, h: x.h / 8, bg: made.bg ?? null, art: made.art ?? null, over: made.over ?? null, elements: elementsOf(made.objs, 8) });
 }
 // The files the seed will read once the switch is complete (products.json and templates.json are still the old pair until the
 // questions of the two products without a board are ported here too — `products.page.json` carries no questions yet).

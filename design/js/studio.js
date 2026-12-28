@@ -23,6 +23,8 @@ export function studio(host) {
     if (my !== turn) return; // a newer one arrived while the fonts were coming
     document.documentElement.lang = lang; document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
     mounted?.destroy?.();
+    if (q.mode === 'build' && typeof q.art === 'string') await started(q); // a new template begins on the team's own picture
+    if (my !== turn) return;
     mounted = mount(host, q.mode === 'build' ? building(q) : trying(q, lang));
     answer('ibtekr-design-shown');
   });
@@ -55,15 +57,23 @@ async function drawn(src, area, whole) {
   return { data: c.toDataURL('image/webp', 0.9), w, h };
 }
 
+const oneArt = (a) => ({ id: 'draft', art: `<image href="${a.data}" x="0" y="0" width="${a.w}" height="${a.h}"/>`, over: null, size: { w: a.w, h: a.h }, objs: [], bg: null });
+/** The picture the team chose before this page opened: it is on the print area when the page shows. A picture that does not open = an empty one. */
+async function started(q) {
+  if (!/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(q.art)) { q.art = null; return; }
+  q.made = await drawn(q.art, q.config.areas[0], false).catch(() => null);
+  if (q.made) { q.config.templates = [oneArt(q.made)]; q.config.areas[0].first = 'draft'; }
+}
+
 function building(q) {
   const area = q.config.areas[0], cut = !!(q.config.shape && q.config.shape.ink), base = (q.config.templates || [])[0] || null;
   // the words of both languages ride with the element while it is being built
   if (base) base.objs = (base.objs || []).map((o) => (o.k === 'text' && o.t && typeof o.t === 'object' ? { ...o, t: o.t.ar || '', en: o.t.en || '' } : o));
   const config = { ...q.config, areas: [area], templates: base ? [base] : [], shape: { ...q.config.shape, tools: ['photo', 'text', 'bg'], steps: false, single: false, multi: false, copy: false, fields: [], gate: null, mug: q.config.shape && q.config.shape.mug } };
-  let art = base && (base.art || base.over) ? { kind: 'same' } : { kind: 'none' }, raw = null, whole = false;
+  let art = q.made ? { kind: 'new', ...q.made } : base && (base.art || base.over) ? { kind: 'same' } : { kind: 'none' }, raw = q.made ? q.art : null, whole = false;
   const put = async (ctx, note) => {
     try { art = { kind: 'new', ...(await drawn(raw, area, whole)) }; } catch { note(UI.bad); return; }
-    config.templates = [{ id: 'draft', art: `<image href="${art.data}" x="0" y="0" width="${art.w}" height="${art.h}"/>`, over: null, size: { w: art.w, h: art.h }, objs: [], bg: null }];
+    config.templates = [oneArt(art)];
     ctx.change((d) => { d.objs = [{ id: uid('a'), k: 'art', tpl: 'draft', x: d.w / 2, y: d.h / 2, w: d.w, h: d.h }, ...d.objs.filter((o) => o.k !== 'art')]; return null; });
   };
   const panels = {

@@ -99,6 +99,16 @@
     return out;
   }
 
+  // «اعمل تصميمك» (2026-12-23-design-editor.md decision 50): one short suggestion for a field the customer reads → { ok, text } or
+  // { ok: false, message }. x: { field, lang, context, avoid } — words of the screen only, never a customer's
+  async function designWrite(x) {
+    const r = await invoke({ action: 'design_words', field: x.field, lang: x.lang === 'en' ? 'en' : 'ar', context: x.context || {}, avoid: (x.avoid || []).slice(-12) });
+    if (!r.ok) return { ok: false, reason: r.reason, message: { not_configured: 'الذكاء الاصطناعي لسه مش مربوط. الأدمن بيربطه من «الإعدادات › الربط بالمنصات».', ai_cap: 'سقف الذكاء الاصطناعي للشهر ده خلص.', busy: 'فيه طلبات كتير دلوقتي. جرّب بعد شوية.', forbidden: 'ده مش من صلاحياتك.' }[r.reason] || 'مقدرناش نكتب اقتراح دلوقتي. جرّب تاني.' };
+    const text = typeof r.body.text === 'string' ? r.body.text.replace(/[<>]/g, '').trim() : '';
+    log('product.ai.design', String(x.field) + (text ? '' : ' · empty'), 'design_products', null);
+    return text ? { ok: true, text } : { ok: false, reason: 'empty', message: 'مفيش اقتراح مناسب. جرّب تاني.' };
+  }
+
   // phase 12 T1 (decision 8): the header's assistant — one turn: { mode: 'chat' | 'filter', turns: [{ role, text }] (the last one the
   // member's), context: { page, tab, period, vendors, statuses }, signal? } → { ok, result: 'ok' | 'refused', text, actions: [{ name,
   // input }] (the page executes them with its own functions — a money entry is a confirm card there), tools (the data kinds read),
@@ -282,5 +292,5 @@
     return text ? Object.assign(answer(r.body), { text, needs }) : { ok: false, reason: 'empty' };
   }
 
-  window.IBAI = { extract, can, write, studio, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
+  window.IBAI = { designWrite, extract, can, write, studio, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
 })();

@@ -53,7 +53,7 @@ language sql immutable set search_path = public as $$
   select jsonb_build_object(
     'on', true, 'en', true, 'btn_ar', 'ابدأ التصميم', 'btn_en', 'Start designing',
     'types', '["JPG","PNG","WebP"]'::jsonb, 'mb', 20, 'sharp', 'normal',
-    'warn', '{"weak":"tell","hole":"stop","same":"tell","out":"stop","over":"stop"}'::jsonb,
+    'warn', '{"weak":"tell","hole":"stop","same":"tell","out":"tell","over":"tell"}'::jsonb,
     'sure_ar', 'راجعت التصميم، والكلام مكتوب صح', 'sure_en', 'I’ve checked my design, and the words are spelled right',
     'review', 'all', 'late_h', 24, 'edits', 'both', 'agree', true, 'link_days', 7, 'nudge_days', 3, 'giveup_days', 5,
     'after', 'deposit', 'dep', 50, 'file_min', 60, 'drafts_days', 30, 'originals_days', 90,

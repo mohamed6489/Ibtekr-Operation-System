@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, lateOrder, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, lateOrder, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, windowSince, writePlan } from '../_shared/notif-engine.js';
 import '../_shared/campaign-safety.js'; // 0285: why a campaign stopped by itself (globalThis.IBCampSafety.STOP_WHY — one file with the page's)
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
@@ -209,6 +209,24 @@ async function logSince(db: Db, actions: string[], since: string): Promise<Json[
   return rows(await db.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', actions).gte('at', since).order('at', { ascending: true }).limit(500));
 }
 const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+// the last two reports of one rule, per member — the ids of what each held (package report-01, brief §2.5): a state that was
+// here last week says «من الأسبوع اللي فات», one that left and came back says «رجع». One read, ids only, a month back at most.
+async function reportBefore(db: Db, ruleId: string, now: string): Promise<Map<string, { last: Set<string>; older: Set<string> }>> {
+  const out = new Map<string, { last: Set<string>; older: Set<string> }>();
+  const from = new Date(Date.parse(now) - 30 * 86400_000).toISOString();
+  const list = rows(await db.from('alerts').select('user_id, meta, at').eq('rule_id', ruleId).eq('kind', 'rule:report').gte('at', from).order('at', { ascending: false }).limit(2000));
+  const seen = new Map<string, number>();
+  for (const a of list) {
+    const uid = String(a.user_id ?? ''); if (!uid) continue;
+    const n = seen.get(uid) ?? 0; seen.set(uid, n + 1);
+    const ids = new Set<string>((isObj(a.meta) && Array.isArray(a.meta.items) ? a.meta.items : []).map((x: Json) => String((x && (x.id || x.e || x.t)) || '')).filter(Boolean));
+    const cur = out.get(uid) || { last: new Set<string>(), older: new Set<string>() };
+    if (n === 0) cur.last = ids; else for (const id of ids) cur.older.add(id);
+    out.set(uid, cur);
+  }
+  return out;
+}
+
 // the orders' own status log since a time (order_events — a row per changed column, written by the tables' triggers alone: no page and
 // no member writes it, so an alert may be decided on it — unlike the activity log)
 // — read once a tick for every rule that ran from the same time (usage plan decision 22: the orders' and the makers' rules each asked it
@@ -1251,7 +1269,7 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null; base?: Base | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number').limit(500); // 0283: the number the alert goes out from
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number, users, scope, wa_tpl, empty').limit(500); // 0283: the number the alert goes out from; 0320: the report's recipients, scope, template and quiet week
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers').limit(500); // before 0283; 0263 / 0277: «أوردر جديد»'s value tiers and their messages
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0263; 0217: the customer's message
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
@@ -1298,7 +1316,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
     try {
       const mine = shown.filter((a) => a.rule_id === rule.id);
       const due = runsNow(rule, ctx.cairo, ctx.nowMs);
-      const since = rule.last_run ?? new Date(Math.max(Date.parse(rule.updated_at ?? ctx.now), ctx.nowMs - 20 * 60_000)).toISOString();
+      // a «تقرير» rule that has not run yet reports its repeat's own length, not the engine's twenty minutes (0320 — windowSince)
+      const since = rule.last_run ?? windowSince(rule, ctx.nowMs, rule.updated_at ?? ctx.now);
       const parts: Json[] = CAT.partsOf(rule); // the rule's own element + its extra ones (0162 — Safwat 24 Nov)
       const lineOf = (p: Json) => (p.element === 'daily' ? (e: Ent, m: Json) => dailyLine(e, m, w) : undefined);
       let allDue = true; let found = false; // every part a «due» one, and whether one of them found something due
@@ -1306,7 +1325,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
         // «تقرير»: one alert per member and run with all the parts' things; the run renews it (the old one leaves the bell)
         if (due && rule.active !== false) {
           const got = []; for (const p of parts) got.push({ rule: p, ents: await entities(db, w, ctx, p, since), lineFor: lineOf(p) });
-          inserts.push(...reportPlan({ rule, parts: got, members: w.members, roles: w.roles, now: ctx.now, lists: {} }));
+          const before = await reportBefore(db, rule.id, ctx.now); // the last two reports' ids — the message's «من الأسبوع اللي فات» / «رجع»
+          inserts.push(...reportPlan({ rule, parts: got, members: w.members, roles: w.roles, now: ctx.now, lists: {}, scope: rule.scope, from: since, to: ctx.cairo.day, previous: before }));
           const old = mine.filter((a) => !a.hide_at).map((a) => a.id); retired.push(...old); ranIds.push(rule.id); sum.ran++; sum.replaced += old.length;
         }
         hides.push(...hidePlan({ rule, alerts: mine.filter((a) => !retired.includes(a.id)), inState: null, reads, now: ctx.now }));
@@ -1358,8 +1378,10 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   let waited: Json[] = [];
   const outIds = rules.filter((r) => r.active !== false && (Array.isArray(r.channels) ? r.channels : []).some((c: string) => c === 'email' || c === 'whatsapp')).map((r) => r.id);
   if (!opts.quiet && opts.heldSince && outIds.length) {
-    waited = rows(await db.from('alerts').select('rule_id, user_id, title, body, at, hide_at').in('rule_id', outIds).gte('at', opts.heldSince).order('at', { ascending: true }).limit(5000)) // this tick's own rows are not written yet
-      .filter((a) => !a.hide_at || String(a.hide_at) > ctx.now);
+    waited = rows(await db.from('alerts').select('rule_id, user_id, title, body, at, hide_at, meta').in('rule_id', outIds).gte('at', opts.heldSince).order('at', { ascending: true }).limit(5000)) // this tick's own rows are not written yet
+      // a report written in the quiet hours goes out as the report itself, not its one-line summary (its items live in `meta`), and a
+      // quiet week's row is hidden the moment it is written (`hide_at = now`) — it still goes out, as «مفيش جديد»
+      .filter((a) => (!a.hide_at || String(a.hide_at) > ctx.now) || (isObj(a.meta) && a.meta.empty === true));
   }
   const planned = outboundPlan({ rules, inserts: waited.concat(inserts), gates: opts.gates || {} });
   const outbound = opts.quiet ? [] : planned; const held = opts.quiet ? planned.length : 0;

@@ -179,7 +179,12 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
   }
   for (const x of was) {
     const m = people.get(String(x.member)); if (!m || !links) { counts.no_contact++; continue; }
-    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null }).catch(() => ({ status: 'failed', channel: null }));
+    // «تقرير» (package report-01): the report goes out as itself — the long shape on a free text, the short one inside a template —
+    // never cut to the 900 characters of an alert's line
+    const text = x.report === true ? String(x.body || '') : waText(String(x.title), String(x.body ?? ''));
+    // «قالب واتساب للتقرير» (notif_rules.wa_tpl): the report's own approved template when it names one, else the system's alert template
+    const tpl = typeof x.tpl === 'string' && x.tpl ? x.tpl : template;
+    const r = await teamSend(deps, links, m, text, String(x.rule), tpl, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null, ...(typeof x.short === 'string' ? { short: x.short } : {}) }).catch(() => ({ status: 'failed', channel: null }));
     if ((r.status === 'sent' || r.status === 'queued') && r.channel) used.set(r.channel, (used.get(r.channel) ?? 0) + 1);
     if (r.status === 'sent' || r.status === 'queued') { counts.whatsapp++; if (r.status === 'queued') counts.queued++; } else counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
@@ -795,8 +800,16 @@ async function mediaExpire(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | nu
 // the admin's status: the last tick's counts and the rules' catalogue (the channels: the bell only for now — Safwat 24 Nov)
 async function status(deps: Deps): Promise<Response> {
   const last = await deps.db.from('sync_state').select('value, updated_at').eq('key', 'notify').maybeSingle();
-  const g = gatesOf((await context(deps)).notif);
-  return json(200, { result: 'ok', last: isObj(last?.data) ? last.data.value ?? null : null, channels: ['bell'].concat(g.email ? ['email'] : [], g.whatsapp ? ['whatsapp'] : []) });
+  const ctx = await context(deps); const g = gatesOf(ctx.notif);
+  // the WhatsApp readiness (package report-01): the team's linked numbers, the template in force, and the recipients with no mobile
+  // — ids, a name and a count, never a number and never an address. It is the answer to «ليه الرسالة ماجاتش؟» without a guess.
+  let wa: Json | null = null;
+  if (g.whatsapp) {
+    const team = rows(await deps.db.from('cs_channels').select('id, name, audience, status, uses').limit(100))
+      .filter((r) => audienceOf(r) === 'team' && r.status === 'connected' && doesUse(r, 'alerts')).map((r) => ({ id: String(r.id), name: String(r.name ?? r.id) }));
+    wa = { team, template: waTemplateOf(ctx.notif), no_phone: ctx.members.filter((m) => !String(m.phone ?? '').trim()).length };
+  }
+  return json(200, { result: 'ok', last: isObj(last?.data) ? last.data.value ?? null : null, channels: ['bell'].concat(g.email ? ['email'] : [], g.whatsapp ? ['whatsapp'] : []), ...(wa ? { wa } : {}) });
 }
 
 // ---------------------------------------------------------------- auth + handler

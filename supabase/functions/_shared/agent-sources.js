@@ -88,6 +88,15 @@ export const SHIPPED = {
     {"name":"Paymob Developers","url":"https://developers.paymob.com/","note":"المدفوعات الإلكترونية وتسوياتها"},
     {"name":"Bosta API Docs","url":"https://docs.bosta.co/","note":"الشحنات والبيك أب والتحصيل"},
   ],
+  legal: [
+    {"name":"مصلحة الضرائب المصرية","url":"https://eta.gov.eg/ar/home","note":"الفاتورة الإلكترونية والقيمة المضافة وحد التسجيل"},
+    {"name":"بوابة تأسيس الشركات — هيئة الاستثمار","url":"https://portal.gafi.gov.eg/","note":"أشكال الشركات وإجراءات التأسيس"},
+    {"name":"السجل التجاري — جهاز تنمية التجارة الداخلية","url":"https://itda.gov.eg/registry.aspx","note":"المستخرج والشهادات وتجديد السجل"},
+    {"name":"جهاز حماية المستهلك","url":"https://cpa.gov.eg/ar-eg/","note":"الشكاوى وقانون حماية المستهلك"},
+    {"name":"مركز حماية البيانات الشخصية","url":"https://pdpc.gov.eg/guidelines","note":"قانون حماية البيانات ولائحته وأدلة الموافقة"},
+    {"name":"وزارة العمل — القوانين والتشريعات","url":"https://www.labour.gov.eg/ar/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D9%86%D9%8A%D9%86-%D9%88%D8%A7%D9%84%D8%AA%D8%B4%D8%B1%D9%8A%D8%B9%D8%A7%D8%AA/","note":"قانون العمل ١٤ لسنة ٢٠٢٥ والتأمينات والإجازات"},
+    {"name":"البوابة القانونية للتشريعات المصرية","url":"https://elpai.idsc.gov.eg/GeneralSearch/LegalDatabases?tab=legislation","note":"البحث في التشريعات وتأكيد رقم القانون"},
+  ],
   hr: [
     {"name":"وزارة العمل","url":"https://www.manpower.gov.eg/","note":"قانون العمل والإجازات الرسمية"},
     {"name":"الهيئة القومية للتأمين الاجتماعي","url":"https://www.nosi.gov.eg/","note":"التأمينات الاجتماعية"},

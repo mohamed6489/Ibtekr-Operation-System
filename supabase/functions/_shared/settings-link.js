@@ -242,7 +242,7 @@ export function probesOf(name, link, ctx) {
       const tok = String(C.etsyToken ?? ''), user = String(C.etsyUser ?? L.user_id ?? ''), key = String(L.keystring ?? '') + ':' + String(L.shared_secret ?? '');
       if (!tok || !user) return [{ id: 'me', method: 'GET', url: 'https://openapi.etsy.com/v3/application/users/me', headers: { 'x-api-key': key }, ok: () => null }];
       return [{ id: 'me', method: 'GET', url: 'https://openapi.etsy.com/v3/application/users/me',
-        headers: { 'x-api-key': key, Authorization: 'Bearer ' + user + '.' + tok },
+        headers: { 'x-api-key': key, Authorization: 'Bearer ' + tok }, // the token is already «user_id.token» (Etsy's own shape)
         ok: (status, b) => (status >= 200 && status < 300 ? { account: 'المحل: ' + (b?.shop?.shop_name || b?.login_name || ('#' + user)) } : null) }];
     }
     case 'gsc': return [{ id: 'sites', method: 'GET', url: 'https://searchconsole.googleapis.com/webmasters/v3/sites',

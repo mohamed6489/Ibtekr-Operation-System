@@ -272,3 +272,24 @@ Deno.test('Magnific\'s test: 404 = a working key; 401 = refused; its credits spe
   assertEquals((await run(402)).account, 'المفتاح شغّال — بس رصيده خلص');
   const bad = await run(401); assertEquals([bad.ok, bad.error], [false, 'unauthorized']);
 });
+
+Deno.test('Etsy (T1 review): the redirect is the app\'s own page, the state is not a piece of the PKCE verifier, and the tokens stay in Vault', async () => {
+  const KS = 'abcdefgh12', SS = 'secret1234', ACCESS = '12345678.accesspart', REFRESH = '12345678.refreshpart';
+  const own = 'https://operation-system.ibtekr.club/thirdparty-callback.html';
+  const { db, deps, vault } = setup({ vault: { etsy: JSON.stringify({ keystring: KS, shared_secret: SS }) },
+    routes: { 'https://api.etsy.com/v3/public/oauth/token': { status: 200, body: { access_token: ACCESS, refresh_token: REFRESH, token_type: 'Bearer' } } } });
+  assertEquals((await call(deps, { action: 'etsy_start', redirect: 'https://evil.example/cb' })).res.status, 400);
+  const start = await call(deps, { action: 'etsy_start', redirect: own });
+  assertEquals(start.res.status, 200, JSON.stringify(start.body));
+  const url = new URL(start.body.url);
+  const state = url.searchParams.get('state') ?? ''; const row = db.rows('cs_oauth_states')[0] as any;
+  assertEquals(url.searchParams.get('redirect_uri'), own); assertEquals(row.state, state);
+  assertFalse(String(row.verifier).startsWith(state.slice(0, 8)), 'the state tells nothing of the verifier');
+  assertEquals((await call(deps, { action: 'etsy_callback', code: 'c0de', state, redirect: 'https://evil.example/cb' })).res.status, 400);
+  const back = await call(deps, { action: 'etsy_callback', code: 'c0de', state, redirect: own });
+  assertEquals(back.res.status, 200, JSON.stringify(back.body));
+  assertEquals(JSON.parse(vault.etsy).access_token, ACCESS); assertEquals(JSON.parse(vault.etsy).refresh_token, REFRESH);
+  const txt = JSON.stringify(back.body) + JSON.stringify(db.rows('settings')) + JSON.stringify(db.rows('activity_log'));
+  for (const s of [KS, SS, ACCESS, REFRESH]) assert(!txt.includes(s), 'nothing of the link outside Vault: ' + s);
+  assertEquals((await call(deps, { action: 'etsy_callback', code: 'c0de', state, redirect: own })).res.status, 400); // a state is spent once
+});

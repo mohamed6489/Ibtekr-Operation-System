@@ -137,17 +137,18 @@
           r.channel_sku || '—', r.asin || '—', r.method || '—', chip(r.state), r.price == null ? '—' : money(r.price) + ' ج.م'];
         if (can.commission) line.push(r.margin_pct == null ? '—' : money(r.margin_pct) + '%');
         line.push(h('span', { class: 'thp-row-acts' },
-          can.manage ? Button({ type: 'text', label: 'السعر', onClick: () => priceDialog(r) }) : null,
+          can.manage && can.commission ? Button({ type: 'text', label: 'السعر', onClick: () => priceDialog(r) }) : null,
           can.manage ? Button({ type: 'text', label: 'فك', onClick: () => unlinkAsk(r) }) : null));
         return line;
       }) }))
-      : h('p', { class: 't-small sub' }, 'لسه مفيش منتجات اتسحبت من ' + R().soldOnLabel(st.key) + ' — بتوصل بعد حزمة المطابقة (T2) بعد ما الحساب يتربط.');
+      : h('p', { class: 't-small sub' }, 'لسه مفيش منتجات اتسحبت من ' + R().soldOnLabel(st.key) + ' — بتوصل لما مطابقة المنتجات تشتغل بعد ما الحساب يتربط.');
     return [
       h('div', { class: 'thp-bar with-bar' },
         K.SubTabs({ items: [{ id: 'all', label: 'الكل' }, { id: 'matched', label: 'مطابق' }, { id: 'review', label: 'مراجعة' }, { id: 'unmatched', label: 'مش متطابق' }], active: st.filter, onChange: (id) => { st.filter = id; st.rows = null; load(); }, label: 'حالة المطابقة' }),
         h('input', { class: 'input thp-q', type: 'search', placeholder: 'ابحث بـ SKU أو الاسم', value: st.q,
           onInput: (e) => { st.q = e.target.value; clearTimeout(st.qT); st.qT = setTimeout(() => { st.rows = null; load(); }, 350); } }),
-        Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'مستني دالة السحب (T2)', 'aria-disabled': 'true' } }),
+        Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع مطابقة المنتجات', 'aria-disabled': 'true' } }),
+        h('span', { class: 't-small sub' }, 'المزامنة بتشتغل مع مطابقة المنتجات'),
         Button({ type: 'default', label: 'حمّل شيت المتجر', onClick: exportSheet })),
       K.TableSection({ title: 'منتجات ' + R().soldOnLabel(st.key), sub: rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف', body, cls: 'thp-products' }),
       h('p', { class: 't-small sub' }, 'المطابقة بالترتيب: SKU ← باركود ← الاسم. الاسم لوحده ما بياكّدش مطابقة، بيروح لمراجعتك. الصور مقاساتها من صفحة كل متجر.'),
@@ -166,8 +167,9 @@
   }
   function ordersTab() {
     return [K.TableSection({ title: 'أوردرات ' + R().soldOnLabel(st.key), sub: 'الأوردرات اللي جاية من المتجر بتدخل السيستم بأوردر كامل، وعمود «المتجر» هو اللي بيفرّقها.',
-      body: h('p', { class: 't-small sub' }, 'لسه ما اتسحبتش أوردرات من المتجر ده — السحب بيتفعّل بعد الربط (T3).') }),
-      h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'اسحب الأوردرات', disabled: true, attrs: { title: 'مستني دالة السحب (T3)', 'aria-disabled': 'true' } }))];
+      body: h('p', { class: 't-small sub' }, 'لسه ما اتسحبتش أوردرات من المتجر ده — السحب بيتفعّل لما سحب الأوردرات يشتغل بعد الربط.') }),
+      h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'اسحب الأوردرات', disabled: true, attrs: { title: 'بيشتغل مع سحب الأوردرات', 'aria-disabled': 'true' } }),
+        h('span', { class: 't-small sub' }, 'السحب بيشتغل مع سحب الأوردرات من المنصة'))];
   }
   function reportTab() {
     return [K.TableSection({ title: 'تقرير ' + R().soldOnLabel(st.key), sub: 'المبيعات والصافي بعد عمولة المتجر', body: h('p', { class: 't-small sub' }, 'التقرير بيتفتح بعد أول سحب أوردرات — الأرقام من أوردرات المتجر نفسها، مش تقدير.') })];

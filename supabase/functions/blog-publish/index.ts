@@ -94,12 +94,18 @@ async function coverOf(deps: Deps, site: Site, path: string, cache: Map<string, 
   if (had) return { id: had };
   const { data: blob, error } = await deps.db.storage.from(BUCKET).download(key);
   if (error || !blob) return { error: 'مش قادر أقرا صورة الغلاف من التخزين' };
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes((blob as Blob).type)) return { error: 'صورة الغلاف لازم تكون PNG أو JPEG أو WebP' };
-  const name = (key.split('/').pop() || 'cover.jpg').replace(/"/g, '');
+  // security review 28 Dec: the type comes from the bytes (PNG · JPEG · WebP), and the name sent to WordPress is built from it —
+  // the stored file name never reaches the site
   const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
+  const at = (i: number, ...v: number[]) => v.every((b, k) => bytes[i + k] === b);
+  const kind = at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ? { ext: 'png', mime: 'image/png' }
+    : at(0, 0xff, 0xd8, 0xff) ? { ext: 'jpg', mime: 'image/jpeg' }
+    : at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50) ? { ext: 'webp', mime: 'image/webp' } : null;
+  if (!kind || !/\.(png|jpe?g|webp)$/i.test(key)) return { error: 'صورة الغلاف لازم تكون PNG أو JPEG أو WebP' };
+  const name = 'cover-' + campaignId.replace(/[^a-z0-9-]/gi, '').slice(0, 40) + '.' + kind.ext;
   const up = await wp(deps, site, '/wp/v2/media', {
     method: 'POST',
-    headers: { 'content-type': (blob as Blob).type || 'image/jpeg', 'content-disposition': `attachment; filename="${name}"` },
+    headers: { 'content-type': kind.mime, 'content-disposition': `attachment; filename="${name}"` },
     body: bytes,
   });
   if (!up.ok || !isObj(up.body) || !Number(up.body.id)) return { error: 'الموقع رفض صورة الغلاف: ' + why(up) };

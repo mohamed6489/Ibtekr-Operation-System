@@ -82,12 +82,29 @@ export async function loadFonts(plan) {
 }
 
 /** Every picture the plan needs, loaded and ready to draw. The caller may pass what it already has. */
+/** A drawing that holds pictures of its own (a template drawn on a picture): an SVG shown as an image loads nothing from outside, so its
+ *  pictures are written into it first. One that does not arrive gives no drawing — never a drawing with a hole in it. */
+const inlined = new Map();
+async function inlineArt(svg) {
+  const urls = [...new Set([...svg.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => m[1]))];
+  for (const url of urls) {
+    if (!inlined.has(url)) {
+      const got = await fetch(url.replace(/&amp;/g, '&'), { credentials: 'omit', referrerPolicy: 'no-referrer' }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+      if (!got || !/^image\//.test(got.type)) return null;
+      inlined.set(url, await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = no; f.readAsDataURL(got); }));
+    }
+    svg = svg.split(`href="${url}"`).join(`href="${inlined.get(url)}"`);
+  }
+  return svg;
+}
+
 export async function loadPictures(plan, have = {}) {
   const want = new Map();
   for (const o of plan.ops) {
     if (o.href) want.set(o.href, o.href);
     // a template's drawing arrives as a fragment in its own units: on its own it is no picture, so it gets the sheet it was drawn on
-    if (o.k === 'art') want.set(o.svg, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artPx(o, plan).w}" height="${artPx(o, plan).h}" viewBox="0 0 ${o.box.w} ${o.box.h}">${o.svg}</svg>`)}`);
+    const own = o.k === 'art' ? (typeof Image === 'undefined' ? o.svg : await inlineArt(o.svg)) : null;
+    if (own) want.set(o.svg, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artPx(o, plan).w}" height="${artPx(o, plan).h}" viewBox="0 0 ${o.box.w} ${o.box.h}">${own}</svg>`)}`);
   }
   const out = new Map(Object.entries(have));
   const load = (src) => new Promise((resolve) => {

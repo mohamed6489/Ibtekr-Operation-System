@@ -7,15 +7,25 @@ grant select (doc, doc_version, doc_at, area_id, preview_path, notes, confirmed_
   got_at, printed_at, wait, asked, sent, sent_at, opened_at, prev_doc) on public.designs to authenticated;
 grant select (file, draw, name_buttons, mug, layout) on public.design_products to authenticated;
 grant select (artwork_over, elements, w_mm, h_mm, size_w, size_h) on public.design_templates to authenticated;
+-- What a reviewer may open beside the design itself: a photo or a file sits under the design it was made on, and an order's design may be a
+-- copy (or one of a group), so the folder is asked for its orders. A draft nobody ordered is the customer's own: no member reads it.
+create or replace function public.design_reviewable(p_design text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.design_can('review') and exists (select 1 from public.designs g
+    join public.designs d on d.id = g.id or d.copied_from = g.id or (g.variant_group is not null and d.variant_group = g.variant_group)
+    where g.id::text = p_design and d.order_id is not null)
+$$;
+revoke execute on function public.design_reviewable(text) from public, anon;
+grant execute on function public.design_reviewable(text) to authenticated, service_role;
 drop policy if exists design_assets_select on public.design_assets;
 create policy design_assets_select on public.design_assets for select to authenticated
-  using ((select public.design_can('review')) or ((select public.has_perm('orders.view')) <> 'N'
+  using (public.design_reviewable(design_id::text) or ((select public.has_perm('orders.view')) <> 'N'
          and exists (select 1 from public.designs d where d.id = design_assets.design_id and d.order_id is not null)));
 revoke all on public.design_events from anon, authenticated;
 grant select on public.design_events to authenticated;
 grant all on public.design_events to service_role;
 drop policy if exists design_events_select on public.design_events;
-create policy design_events_select on public.design_events for select to authenticated using ((select public.design_can('review')));
+create policy design_events_select on public.design_events for select to authenticated using (public.design_reviewable(design_id::text));
 do $$
 declare t text;
 begin
@@ -41,10 +51,10 @@ begin
   update storage.buckets set allowed_mime_types = array['application/pdf', 'image/png', 'image/svg+xml'], file_size_limit = 52428800 where id = 'design-print';
   execute $s$drop policy if exists designs_files_select on storage.objects$s$;
   execute $s$create policy designs_files_select on storage.objects for select to authenticated
-             using (bucket_id in ('designs', 'design-print') and (select public.design_can('review')))$s$;
+             using (bucket_id in ('designs', 'design-print') and public.design_reviewable(split_part(name, '/', 1)))$s$;
   execute $s$drop policy if exists design_print_insert on storage.objects$s$;
   execute $s$create policy design_print_insert on storage.objects for insert to authenticated
-             with check (bucket_id = 'design-print' and (select public.design_can('review')) and name ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,120}$')$s$;
+             with check (bucket_id = 'design-print' and public.design_reviewable(split_part(name, '/', 1)) and name ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,120}$')$s$;
 end $$;
 
 -- «تصميمات العملاء» in one read: each design of an order with what its card says — the order's own state, whose it is, who makes it, and

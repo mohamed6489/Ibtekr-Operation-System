@@ -34,6 +34,20 @@ do $$ declare v uuid := (select id from public.designs where order_item_id = 992
 end $$;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000d5c03","role":"authenticated"}';
 do $$ begin perform pg_temp.ok(public.design_can('library') and (select doc from public.designs where order_item_id = 9920021) is not null, 'the design team reviews without the orders page'); end $$;
+-- a draft nobody ordered is the customer's own: its photos, its history and its folder are closed to the reviewer
+savepoint draft; reset role;
+insert into public.designs (id, design_product_id, token_hash) values ('00000000-0000-4000-8000-0000000de0ff','00000000-0000-4000-8000-0000000dd021', repeat('f',64));
+insert into public.design_assets (design_id, storage_path, mime, bytes, w, h) values ('00000000-0000-4000-8000-0000000de0ff','00000000-0000-4000-8000-0000000de0ff/a.jpg','image/jpeg',10,1,1), ('00000000-0000-4000-8000-0000000de021','00000000-0000-4000-8000-0000000de021/a.jpg','image/jpeg',10,1,1);
+insert into public.design_events (design_id, what) values ('00000000-0000-4000-8000-0000000de0ff','confirmed');
+set local role authenticated;
+do $$ begin
+  perform pg_temp.ok(not public.design_reviewable('00000000-0000-4000-8000-0000000de0ff') and not public.design_reviewable('') and not public.design_reviewable('x'), 'a draft is not opened');
+  perform pg_temp.ok(public.design_reviewable('00000000-0000-4000-8000-0000000de021') and public.design_reviewable((select id::text from public.designs where order_item_id = 9920021)), 'the ordered one is, and the one it was made from');
+  perform pg_temp.ok((select array_agg(design_id::text) from public.design_assets) = array['00000000-0000-4000-8000-0000000de021'] and not exists (select 1 from public.design_events where design_id = '00000000-0000-4000-8000-0000000de0ff'), 'the photos and the history: the ordered design''s only');
+end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000d5c02","role":"authenticated"}';
+do $$ begin perform pg_temp.ok(not public.design_reviewable('00000000-0000-4000-8000-0000000de021'), 'and only for who reviews'); end $$;
+rollback to savepoint draft;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000d5c01","role":"authenticated"}';
 do $$ declare v uuid := (select id from public.designs where order_item_id = 9920021); f jsonb; r jsonb; ver int := (select doc_version from public.designs where order_item_id = 9920021); begin
   perform pg_temp.ok(public.design_can('review') and not public.design_can('library'), 'cs reviews, and does not make templates');

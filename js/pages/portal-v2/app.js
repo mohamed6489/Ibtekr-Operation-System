@@ -543,8 +543,7 @@ function designBlock(o) {
     d.url ? h('a', { class: 'dsn-file', href: d.url, target: '_blank', rel: 'noopener', 'data-pt-print': '' }, 'ملف الطباعة') : h('span', { class: 'help' }, 'ملف الطباعة لسه مااتعملش'),
     done
       ? Button({ label: 'رجّعه', icon: 'refresh', attrs: { class: 'btn dsn-done', 'data-pt-undo': d.no, title: 'رجّع التصميم لـ«جاهز للطباعة» — لو دُست «اتطبع» بالغلط' }, onClick: () => printDesign(o, true) })
-      : Button({ label: 'اتطبع', icon: 'check', attrs: { class: 'btn dsn-done', 'data-pt-printed': d.no }, onClick: () => printDesign(o, false) }),
-    o.ready ? Tag('gold', 'جاهز للشحن') : null);
+      : Button({ label: 'اتطبع', icon: 'check', attrs: { class: 'btn dsn-done', 'data-pt-printed': d.no }, onClick: () => printDesign(o, false) }));
 }
 const Pics = (list, what) => (list && list.length ? h('div', { class: 'od-pics' }, list.map((u, i) => h('a', { href: u, target: '_blank', rel: 'noopener', class: 'od-pic', 'aria-label': what + ' ' + (i + 1) }, h('img', { src: u, alt: what + ' ' + (i + 1), loading: 'lazy' })))) : null);
 function openOrder(o) {
@@ -557,7 +556,7 @@ function openOrder(o) {
     o.trip ? kv('مواصلات الاستلام', egp(o.trip)) : null, o.handover ? kv('سلّمت للشحن', ltr(dShort(o.handover))) : null, o.delivered ? kv('وصل للعميل', ltr(dShort(o.delivered))) : null,
     o.status === 'ملغي' && o.reason ? kv('سبب الإلغاء', o.reason) : null, o.returnedAt ? kv('سبب المرتجع', o.reason) : null, o.exchangedAt ? kv('سبب الاستبدال', o.reason) : null,
   ].filter(Boolean);
-  Modal({ title: h('span', null, 'أوردر ', ltr('#' + o.id)), wide: true,
+  Modal({ title: h('span', null, 'أوردر ', ltr('#' + o.id), o.ready ? h('span', { class: 'dsn-state', 'data-pt-ready': '', title: 'كل سطور الأوردر اللي عليها تصميم اتطبعوا — فريق إبتكر بيحرّك الأوردر بنفسه' }, 'جاهز للشحن') : null), wide: true,
     body: [h('div', { class: 'od-top' }, ProdCell(p, { lg: true }), h('div', { class: 'od-st' }, canRoute(o) ? StatusMenu(o) : StatusTag(o.status), d ? DeliveryCounter(d) : null)),
       designBlock(o),
       o.special || o.specialPics.length ? h('div', { class: 'od-extra', 'data-pt-special': '' }, h('b', null, 'طلب خاص'), o.special ? h('span', null, ' — ', o.special) : null, Pics(o.specialPics, 'صورة الطلب الخاص')) : null,

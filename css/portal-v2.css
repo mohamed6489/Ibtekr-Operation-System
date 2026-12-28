@@ -1252,6 +1252,8 @@ body .np-h .icon-btn:focus-visible{outline:2px solid var(--color-bg-base);outlin
 .dsn-blk .dsn-file{color:var(--color-link-default,var(--color-brand-default));text-decoration:underline;font-weight:600}
 .dsn-blk .dsn-file:hover{text-decoration:none}
 .dsn-blk .dsn-done{margin-inline-start:auto;white-space:nowrap}
+/* P8: «جاهز للشحن» is a state the order is in, not a control — a small label in the popup's own header, never beside a button */
+.dsn-state{display:inline-block;margin-inline-start:8px;padding:1px 8px;border-radius:999px;background:var(--color-warning-bg,#fbf3da);color:var(--color-warning-text,#8a5e00);font-size:11px;font-weight:600;vertical-align:middle}
 @media (max-width:767px){.dsn-blk .dsn-done{margin-inline-start:0;width:100%}}
 .od-pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .od-pic{display:block;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--color-border-subtle)}

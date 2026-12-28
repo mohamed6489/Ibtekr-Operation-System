@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { SITE, isTracker, matrix } from './pages.mjs';
+import { SITE, gridOf, isTracker, matrix } from './pages.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
 const out = arg('out'), only = (arg('only', '') || '').split(',').filter(Boolean), base = arg('base', SITE);
@@ -87,5 +87,7 @@ const list = join(out, 'shots.json'), before = existsSync(list) ? JSON.parse(rea
 const key = (r) => `${r.screen}-${r.lang}-${r.width}`, all = new Map([...before, ...rows.map(({ name, height, needs, file, ...r }) => r)].map((r) => [key(r), r]));
 const wanted = matrix().map((m) => key({ screen: m.screen, lang: m.lang, width: m.width }));
 const shots = wanted.map((k) => all.get(k)).filter((r) => r && !r.missing);
-writeFileSync(list, JSON.stringify({ taken: new Date().toISOString().slice(0, 10), site: base, wanted: wanted.length, have: shots.length, missing: wanted.filter((k) => !all.get(k) || all.get(k).missing), shots }, null, 1) + '\n');
+const missing = wanted.filter((k) => !shots.some((r) => key(r) === k));
+writeFileSync(list, JSON.stringify({ taken: new Date().toISOString().slice(0, 10), site: base, wanted: wanted.length, have: shots.length, missing, shots }, null, 1) + '\n');
+writeFileSync(join(out, 'README.md'), gridOf(shots, { base, day: new Date().toISOString().slice(0, 10), missing: missing.length }));
 console.log(`${shots.length} / ${wanted.length} screens`);

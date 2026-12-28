@@ -31,6 +31,9 @@ export function kindOf(path, sitemap = '') {
 /** 8 digits or more in a row (Latin, Arabic or Persian): a phone, not a name. Such a link is counted but never written. */
 export const looksPhone = (path) => { let t = path; try { t = decodeURIComponent(path); } catch { /* as it is */ } return /[0-9٠-٩۰-۹]{8,}/.test(t); };
 
+/** A shop whose name is a web address was opened by a bot, not a maker: counted by its id, its words never written. */
+export const looksSpam = (path) => /^(\/ar)?\/store\/https?[^/]/i.test(path);
+
 // What WordPress says a page is. A page built now carries it in the Link header (HEAD is enough); a page served from the
 // site's page cache does not, and there the classes of <body> say the same.
 const REST = { product: 'product', product_cat: 'category', pages: 'page', posts: 'post', 'project-cat': 'project', 'portfolio-cat': 'project', project: 'project' };

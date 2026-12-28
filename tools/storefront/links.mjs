@@ -23,7 +23,7 @@ async function ask(url, method = 'GET') {
   const r = await fetch(url, { method, redirect: 'manual', headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(45000) });
   const body = method === 'HEAD' ? '' : await r.text();
   if (r.headers.get('cf-mitigated')) throw Object.assign(new Error('Cloudflare asked for a challenge'), { stop: true });
-  return { status: r.status, to: r.headers.get('location'), by: r.headers.get('x-redirect-by'), link: r.headers.get('link'), total: Number(r.headers.get('x-wp-totalpages')) || null, body, ms: Date.now() - at };
+  return { status: r.status, to: r.headers.get('location'), by: r.headers.get('x-redirect-by'), link: r.headers.get('link'), total: Number(r.headers.get('x-wp-totalpages')) || null, count: Number(r.headers.get('x-wp-total') ?? NaN) || null, body, ms: Date.now() - at };
 }
 
 /** A public REST list, page by page: { id, link } of every published row. */
@@ -43,6 +43,7 @@ async function snapshot(dir) {
   const lists = [['product', 'wp/v2/product'], ['category', 'wp/v2/product_cat'], ['page', 'wp/v2/pages'], ['post', 'wp/v2/posts']];
   await Promise.all(['', '&lang=ar'].map(async (lang) => { for (const [kind, route] of lists) ids[kind + (lang ? ' ar' : ' en')] = (await list(route, lang)).map((x) => ({ id: x.id, path: L.pathOf(x.link) })); }));
   const stores = (await list('dokan/v1/stores', '', '')).map((x) => ({ id: x.id, path: L.pathOf(x.shop_url) }));
+  for (const s of stores) { s.products = (await ask(`${L.HOST}/wp-json/dokan/v1/stores/${s.id}/products?per_page=1&_fields=id`)).count ?? 0; await wait(150); }
   writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ taken: new Date().toISOString(), rows, ids, stores }));
   console.log(`sitemap rows ${rows.length} · different links ${new Set(rows.map((r) => r.loc)).size} · ` + Object.entries(ids).map(([k, v]) => `${k} ${v.length}`).join(' · ') + ` · stores ${stores.length}`);
 }
@@ -55,7 +56,7 @@ export function linksOf(snap) {
   const add = (path, from, sitemap = '') => { if (!out.has(path)) out.set(path, { path, lang: L.langOf(path), kind: L.kindOf(path, sitemap), id: known.get(path)?.id ?? null, from }); };
   for (const r of snap.rows) add(L.pathOf(r.loc), 's', r.map);
   for (const [k, list] of Object.entries(snap.ids)) if (k.startsWith('product ')) for (const x of list) add(x.path, 'p');
-  for (const s of snap.stores) for (const p of [s.path, '/ar' + s.path]) { add(p, 'v'); out.get(p).id = s.id; }
+  for (const s of snap.stores) for (const p of [s.path, '/ar' + s.path]) { add(p, s.products ? 'v' : 'e'); out.get(p).id = s.id; }
   return [...out.values()];
 }
 
@@ -98,14 +99,20 @@ function write(dir) {
   const { snap, rows } = answersOf(dir), date = arg('date', snap.taken.slice(0, 10)), month = date.slice(0, 7);
   const not = rows.filter((r) => !r.answer || ['error', 'unsure'].includes(r.answer.verdict));
   if (not.length) { console.error(`${not.length} links have no clear answer yet, e.g. ${not.slice(0, 3).map((r) => r.path).join(' ')}`); process.exitCode = 1; return; }
-  const phone = rows.filter((r) => L.looksPhone(r.path)), rest = rows.filter((r) => !L.looksPhone(r.path));
-  const live = rest.filter((r) => ['ok', 'moved'].includes(r.answer.verdict)).map((r) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.answer.id ?? r.id, from: r.from, path: r.path, to: r.answer.to ?? null }));
-  const dead = rest.filter((r) => ['dead', 'wrong'].includes(r.answer.verdict)).map((r) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.id, from: r.from, path: r.path, to: r.answer.got ? `opens ${r.answer.got.type} ${r.answer.got.id ?? ''}`.trim() : null }));
-  const head = [`The public links of ibtekr.club, one snapshot (package storefront-0, output 1), taken ${date}. Written by tools/storefront/links.mjs — never by hand.`,
-    'from: s = in the live sitemap · p = a published product the sitemap leaves out · v = a maker\'s page. id = the WordPress id the link opens.'];
-  writeFileSync(join(FIXTURES, `urls-${month}.txt`), L.writeFile(live, [...head, ...(phone.length ? [`left out: ${phone.length} links of maker ${[...new Set(phone.map((r) => r.id))].join(', ')} — the address itself is a phone number, and no phone goes in the repository`] : [])]));
-  writeFileSync(join(FIXTURES, `urls-${month}-dead.txt`), L.writeFile(dead, [`Links the live site itself lists or links to that do not open their page today (package storefront-0), taken ${date}. They are not in urls-${month}.txt: each needs a 301 or a 410 on the new site.`]));
-  console.log(`links ${live.length} (${JSON.stringify(L.countsOf(live))}) · 301 ${live.filter((r) => r.status !== 200).length} · dead ${dead.length} · left out ${phone.length}`);
+  const left = rows.filter((r) => L.looksPhone(r.path) || L.looksSpam(r.path)), rest = rows.filter((r) => !left.includes(r));
+  const isOut = (r) => ['dead', 'wrong'].includes(r.answer.verdict) || r.from === 'e';
+  const row = (r, to) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.answer.id ?? r.id, from: r.from, path: r.path, to });
+  const live = rest.filter((r) => !isOut(r)).map((r) => row(r, r.answer.to ?? null));
+  const out = rest.filter(isOut).map((r) => row(r, r.answer.got ? `opens ${r.answer.got.type} ${r.answer.got.id ?? ''}`.trim() : r.from === 'e' ? 'nothing published' : 'does not open'));
+  const ids = (f) => [...new Set(left.filter((r) => f(r.path)).map((r) => r.id))].sort((a, b) => a - b).join(' ');
+  const by = 'Written by tools/storefront/links.mjs — never by hand.';
+  writeFileSync(join(FIXTURES, `urls-${month}.txt`), L.writeFile(live, [`The public links of ibtekr.club that the new site must open (package storefront-0, output 1), one snapshot taken ${date}. ${by}`,
+    'from: s = in the live sitemap · p = a published product the sitemap leaves out · v = the page of a maker who has published products. id = the WordPress id the link opens.',
+    'status 302 = the site sends a visitor without a cart or an account elsewhere.']));
+  writeFileSync(join(FIXTURES, `urls-${month}-out.txt`), L.writeFile(out, [`Links of ibtekr.club that are not carried over as they are (package storefront-0), taken ${date}: the last column says why. ${by}`,
+    'from: s = the live sitemap lists it · e = the page of a maker who has nothing published.',
+    `not written: ${left.length} links — makers ${ids(L.looksSpam)} are shops opened by bots (a web address as the name), and the address of maker ${ids(L.looksPhone)} is a phone number.`]));
+  console.log(`links ${live.length} (${JSON.stringify(L.countsOf(live))}) · not 200: ${live.filter((r) => r.status !== 200).length} · out ${out.length} · not written ${left.length}`);
 }
 
 /** The same links on another address: the new site before the move, or the live domain right after it. */

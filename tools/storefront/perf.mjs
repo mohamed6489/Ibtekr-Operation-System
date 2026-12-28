@@ -22,6 +22,10 @@ export const TAPS = {
   product: ['.wd-close-side', '.woocommerce-product-gallery .wd-btn-arrow.wd-next', '.variations .wd-swatch:not(.wd-active)', '.wd-accordion-title.tab-title-reviews'],
 };
 
+/** The five pages the budget is written for; the ones not measured are named in the file, never left out silently. */
+export const FIVE = ['home', 'category', 'product', 'cart', 'checkout'];
+export const missingOf = (rows) => FIVE.flatMap((s) => LANGS.map((l) => `${s} ${l}`)).filter((k) => !rows.some((r) => `${r.screen} ${r.lang}` === k));
+
 /** One Lighthouse result → the numbers the budget is written in. */
 export function numbersOf(lhr) {
   const a = lhr.audits, ms = (k) => round(a[k]?.numericValue), kb = (v) => round(v / 1024);
@@ -82,7 +86,7 @@ async function main() {
         const row = { screen: s.key, lang, url, empty_cart: s.key === 'cart' || undefined, runs: got.length, ...middle(got), inp_ms: round(span['interaction-to-next-paint']?.numericValue), inp_taps: taps, all_lcp_ms: got.map((g) => g.lcp_ms) };
         rows.push(row);
         console.log(`${s.key} ${lang}: ${row.weight_kb} KB · ${row.requests} req · LCP ${row.lcp_ms} · CLS ${row.cls} · INP ${row.inp_ms} (${taps} taps) · perf ${row.scores.performance}`);
-        writeFileSync(out, JSON.stringify({ taken: new Date().toISOString(), lighthouse: version, network: 'Slow 4G (simulated: 150 ms RTT, 1.6 Mbps, CPU ×4)', site: base, rows }, null, 2) + '\n');
+        writeFileSync(out, JSON.stringify({ taken: new Date().toISOString(), lighthouse: version, network: 'Slow 4G (simulated: 150 ms RTT, 1.6 Mbps, CPU ×4)', site: base, missing: missingOf(rows), rows }, null, 2) + '\n');
       }
     }
   } finally { await browser.close(); }

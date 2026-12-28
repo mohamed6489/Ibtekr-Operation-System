@@ -32,3 +32,12 @@ export function matrix(screens = SCREENS) {
     screen: s.key, name: s.name, lang, width, height: HEIGHTS[width], needs: s.needs, url: SITE + s[lang], file: `${s.key}-${lang}-${width}.webp`,
   }))));
 }
+
+/** The pictures on one page (the folder's README): a row a screen, a column a language and width; pressing one opens the whole page. */
+export function gridOf(shots, { base, day, missing }) {
+  const show = { 390: 120, 820: 170, 1440: 260 }, at = new Map(shots.map((s) => [`${s.screen}-${s.lang}-${s.width}`, s]));
+  const head = LANGS.flatMap((l) => WIDTHS.map((w) => `${l === 'ar' ? 'عربي' : 'إنجليزي'} ${w}`));
+  const cell = (s, l, w) => { const r = at.get(`${s.key}-${l}-${w}`); return r ? `<a href="${r.files[1].file}"><img src="${r.files[0].file}" width="${show[w]}" alt="${s.name} — ${l} ${w}"></a>` : '—'; };
+  const rows = SCREENS.map((s) => { const empty = shots.some((r) => r.screen === s.key && r.empty_cart); return `| **${s.name}${empty ? ' (فاضية)' : ''}** | ${LANGS.flatMap((l) => WIDTHS.map((w) => cell(s, l, w))).join(' | ')} |`; });
+  return `# شكل ${base.replace(/^https?:\/\//, '')} — ${day}\n\nالصورة = اللي بيفتح الأول، والضغطة عليها = الصفحة كلها. الموقع الجديد بيتصوّر بنفس الأمر (\`node tools/storefront/shots.mjs --base …\`) وبنفس الأسامي، فكل صورة بتتقارن باللي اسمها زيها. \`shots.json\` فيه البصمات والناقص.\n\n| الشاشة | ${head.join(' | ')} |\n|${' --- |'.repeat(head.length + 1)}\n${rows.join('\n')}\n${missing ? `\n**ناقص ${missing} شاشة** — محتاجين سلة فيها منتج أو أوردر، والاتنين كتابة على ووكومرس بموافقة.\n` : ''}`;
+}

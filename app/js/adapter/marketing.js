@@ -2036,7 +2036,7 @@
     if (!can().publish) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden }; // 0325 review #9: the server asks marketing.publish for a category write
     const term = x || {};
     const op = term.op === 'delete' ? 'delete' : 'save';
-    const r = await invoke('blog-publish', { action: 'term', op, term: { key: clean(term.key, 80), name_ar: clean(term.name_ar, 80), name_en: clean(term.name_en, 80) } });
+    const r = await invoke('blog-publish', { action: 'term', op, term: { key: clean(term.key, 200), name_ar: clean(term.name_ar, 80), name_en: clean(term.name_en, 80) } });
     if (!r.ok) return { ok: false, reason: r.reason, message: r.reason === 'forbidden' ? MESSAGES.forbidden : 'مش قادر أوصل للموقع — جرّب تاني' };
     const b = r.body || {};
     if (b.result !== 'ok') return { ok: false, reason: b.reason || 'failed', message: clean(b.message, 200) || 'مش قادر' };

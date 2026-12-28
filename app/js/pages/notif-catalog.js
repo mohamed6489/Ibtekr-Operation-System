@@ -23,7 +23,7 @@
   const S = (id, label, extra) => Object.assign({ id, label }, extra || {});
   // the built-in assistants that write to their team (ai_agents — 0120 / 0128); the three marketing ones keep their own types
   const AGENTS = [['manager', 'المدير العام'], ['stock', 'التشغيل الذكي'], ['cs', 'خدمة العملاء الذكية'], ['makers', 'خدمة المبتكرين الذكية'], ['accountant', 'المحاسب الذكي'],
-    ['hr', 'الموارد البشرية الذكية'], ['content', 'المحتوى الذكي']];
+    ['hr', 'الموارد البشرية الذكية'], ['content', 'مساعد المحتوى والـSEO']];
   // the team requests' kinds as «طلب جديد» names them (block 28 REQ_TYPES) and the overtime's request — a request's kind (reqKindOf)
   const REQ_KINDS = [['customer', 'مشكلة عميل'], ['vendor', 'مشكلة مبتكر'], ['leave', 'طلب إجازة'], ['advance', 'طلب سلفة'], ['rest', 'طلب فترة راحة'], ['ot', 'طلب وقت إضافي'], ['special', 'طلب خاص']];
   // «طلبات الفريق › النوع» — his drawing's order: a new request of each kind (the HR ones and the overtime — the problems are in «تحديث»)

@@ -13,7 +13,7 @@
 // and carries the words as a high-resolution picture for the other three; and a PDF's text is a picture rather than an embedded font,
 // because a PDF has no shaper and the fonts that fail here would fail inside it too.
 
-import { loadFonts, paintPlan, rasterBlob } from './raster.js';
+import { inlineArt, loadFonts, paintPlan, rasterBlob } from './raster.js';
 import { buildPdf, deflateZlib, pngToRgb } from './pdf.js';
 import { renderSvg } from './render.js';
 export { sheetsOf } from './render.js';
@@ -148,7 +148,16 @@ export async function buildFiles({ sheets, product, fonts = [], order, design, s
       const photos = await inlined(opts.photos);
       const gone = (face.doc.objs || []).filter((o) => o && o.off !== true && o.p && !photos[o.p]);
       if (gone.length) { const err = new Error('picture'); err.code = 'picture'; err.ids = gone.map((o) => o.id); throw err; }
-      const svg = renderSvg({ ...face.doc, bg: null }, face, { ...opts, photos, fonts, pathsOf: line }).replace(' role="img"', ` ${wmm}`);
+      // a template drawn on a picture: the picture goes inside the file too, never the link it came from
+      const arts = new Map(), artKey = (tpl, over) => `${tpl}|${over === true}`;
+      for (const o of face.doc.objs || []) {
+        if (!o || o.k !== 'art' || o.off === true || arts.has(artKey(o.tpl, o.over)) || typeof opts.art !== 'function') continue;
+        const own = await inlineArt(String(opts.art(o.tpl, o.over === true) || ''));
+        if (own === null) { const err = new Error('picture'); err.code = 'picture'; err.ids = [o.id]; throw err; }
+        arts.set(artKey(o.tpl, o.over), own);
+      }
+      const art = (tpl, over) => arts.get(artKey(tpl, over)) || '';
+      const svg = renderSvg({ ...face.doc, bg: null }, face, { ...opts, art, photos, fonts, pathsOf: line }).replace(' role="img"', ` ${wmm}`);
       out.push({ kind: 'svg', ext: 'svg', vector: true, name: name(face, 'svg', i), blob: new Blob([svg], { type: 'image/svg+xml' }), width: p.width, height: p.height, dpi: plan.dpi, areas: area });
     } else {
       const { blob } = await rasterBlob({ ...p, bg: '#FFFFFF' }, null, 'image/png', { strict: true });

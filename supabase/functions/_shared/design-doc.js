@@ -258,7 +258,7 @@ export function cleanDoc(input, ctx = {}) {
 }
 
 /** The alert notes the customer read and went past (PLAN section 4): a known kind and a known choice, nothing else. */
-export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole'];
+export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole', 'edge', 'sample', 'blank', 'name', 'hidden', 'onart'];
 export function cleanNotes(input) {
   if (!Array.isArray(input)) return [];
   return input.slice(0, 20).flatMap((n) => {
@@ -291,6 +291,8 @@ export function configOf(parts) {
     shape: {
       name: shape?.shape || 'full',
       print: shape?.print || 'print',
+      // the print file's own resolution: a photo is weak next to it, not next to a number written into the page (decision 53)
+      dpi: Number(shape?.dpi) || null,
       ink: shape?.ink || null,
       tools: Array.isArray(shape?.tools) && shape.tools.length ? shape.tools : ['tpl', 'photo', 'text', 'bg'],
       // what the product calls itself on the buttons («عاين المج» / «عاين الكوسترات»), whether the hand beside the design is the mug's,

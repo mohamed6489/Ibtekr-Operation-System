@@ -74,7 +74,7 @@
       c.from('designs').select('id, no, doc, prev_doc, doc_version, area_id, lang, notes').eq('id', row.id).maybeSingle(),
       c.from('design_products').select('id, print, file, dpi, threads').eq('id', row.product).maybeSingle(),
       c.from('design_areas').select('id, side, name_ar, name_en, w_mm, h_mm, clip, img_x, img_y, img_w, img_h, position').eq('design_product_id', row.product),
-      c.from('design_fonts').select('slug, name_ar, name_en, family, weight').limit(100),
+      c.from('design_fonts').select('slug, name_ar, name_en, family, weight, file_path, source').limit(300),
       c.rpc('design_photos', { p_id: row.id }),
       c.from('design_events').select('at, what').eq('design_id', row.id).order('at', { ascending: true }).limit(200),
     ]);
@@ -88,10 +88,13 @@
     if (t0.error) return errOf(t0.error);
     const tpl = new Map((t0.data || []).map((t) => [String(t.id), t]));
     const files = Array.isArray(ph.data) ? ph.data : [], urls = await sign('designs', files.map((x) => x.path));
-    const fonts = (f0.data || []).map((f) => ({ id: f.slug, family: f.family, weight: f.weight || 400, ar: f.name_ar || f.name_en || f.family }));
+    // what the team added is a file of ours (design-lib): the font of a word is really here before it is drawn, and a drawing's own picture has its address
+    const S = window.IBDesignSetup, words = new Set([...sheets, ...before].flatMap((s) => (s.doc.objs || []).filter((o) => o && o.k === 'text').map((o) => o.f)));
+    const fonts = (f0.data || []).map((f) => ({ id: f.slug, family: f.family, weight: f.weight || 400, ar: f.name_ar || f.name_en || f.family, url: S.fontUrl(f) }));
+    await Promise.race([Promise.all(fonts.filter((f) => f.url && words.has(f.id)).map((f) => S.face({ id: f.family, url: f.url, weight: f.weight }))), new Promise((ok) => setTimeout(ok, 8000))]);
     return { ok: true, id: row.id, no: row.no, order: row.order, version: Number(d0.data.doc_version), notes: Array.isArray(d0.data.notes) ? d0.data.notes : [], product: p0.data, areas, sheets, before, fonts, events: ev.data || [],
       templates: [...tpl.values()].map((t) => t.name_ar || t.id),
-      draw: { art: (id, over) => { const t = tpl.get(String(id)); return t ? (over ? t.artwork_over : t.artwork) || '' : ''; }, artBox: (id) => { const t = tpl.get(String(id)); return t && t.size_w && t.size_h ? { w: Number(t.size_w), h: Number(t.size_h) } : null; },
+      draw: { art: (id, over) => { const t = tpl.get(String(id)); return t ? S.libUrl((over ? t.artwork_over : t.artwork) || '') : ''; }, artBox: (id) => { const t = tpl.get(String(id)); return t && t.size_w && t.size_h ? { w: Number(t.size_w), h: Number(t.size_h) } : null; },
         photos: Object.fromEntries(files.filter((x) => urls[x.path]).map((x) => [x.id, urls[x.path]])), fonts, dir: d0.data.lang === 'en' ? 'ltr' : 'rtl' } };
   }
   /** One face as a picture for the screen: the print file's own drawing, at a screen's size. */
@@ -181,5 +184,5 @@
   document.addEventListener('ib:directory', () => { const me = window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me(); if (me) access().then(() => { if (may('review')) load(); }); else { cfg = null; rows = []; mode = 'idle'; } });
   if (window.IBLive && window.IBLive.on) window.IBLive.on('designs', () => (may('review') ? load({ live: true }) : null));
 
-  window.IBDesigns = { access, may, settings, load, list: () => rows, state: () => mode, can: () => (cfg ? may('review') : null), forOrder, previews, detail, picture, approve, files, act, ways, open, send, SAY, DESIGN_ORIGIN };
+  window.IBDesigns = { access, may, settings, load, list: () => rows, state: () => mode, can: () => (cfg ? may('review') || may('products') || may('library') : null), forOrder, previews, detail, picture, approve, files, act, ways, open, send, SAY, DESIGN_ORIGIN };
 })();

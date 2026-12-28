@@ -3,6 +3,9 @@
   "id": "mug-party",
   "ar": "بلالين",
   "en": "Balloons",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "mug"
   ],
@@ -10,17 +13,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -59,7 +51,10 @@
  {
   "id": "mug-number",
   "ar": "رقم السنة",
-  "en": "Big number",
+  "en": "Birthday number",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "mug"
   ],
@@ -67,17 +62,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#D9683A",
@@ -123,6 +107,9 @@
   "id": "mug-arches",
   "ar": "قوسين وقلب",
   "en": "Two arches",
+  "occ": [
+   "love"
+  ],
   "products": [
    "mug"
   ],
@@ -130,17 +117,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#F3D9CF",
@@ -189,6 +165,10 @@
   "id": "mug-coffee",
   "ar": "أكتر من القهوة",
   "en": "More than coffee",
+  "occ": [
+   "love",
+   "work"
+  ],
   "products": [
    "mug"
   ],
@@ -196,17 +176,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#6E1526",
@@ -237,6 +206,9 @@
   "id": "mug-bloom",
   "ar": "ورد لماما",
   "en": "Flowers for mum",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "mug"
   ],
@@ -244,17 +216,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FBEFE3",
@@ -294,6 +255,9 @@
   "id": "mug-lantern",
   "ar": "فوانيس",
   "en": "Lanterns",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "mug"
   ],
@@ -301,17 +265,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#0E3B4A",
@@ -357,6 +310,9 @@
   "id": "mug-eid",
   "ar": "نجوم العيد",
   "en": "Eid stars",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "mug"
   ],
@@ -364,17 +320,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#005642",
@@ -405,6 +350,9 @@
   "id": "mug-grad",
   "ar": "يوم التخرّج",
   "en": "Graduation day",
+  "occ": [
+   "grad"
+  ],
   "products": [
    "mug"
   ],
@@ -412,17 +360,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#1F2A44",
@@ -462,6 +399,9 @@
   "id": "mug-first",
   "ar": "القهوة الأول",
   "en": "Coffee first",
+  "occ": [
+   "work"
+  ],
   "products": [
    "mug"
   ],
@@ -469,17 +409,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#E6BA65",
@@ -524,7 +453,11 @@
  {
   "id": "mug-weave",
   "ar": "اسمك بالكليم",
-  "en": "Kilim name",
+  "en": "Your name in kilim",
+  "occ": [
+   "work",
+   "home"
+  ],
   "products": [
    "mug"
   ],
@@ -532,17 +465,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -573,6 +495,9 @@
   "id": "mug-album",
   "ar": "ألبوم",
   "en": "Album",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "mug"
   ],
@@ -580,17 +505,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -675,6 +589,9 @@
   "id": "mug-booth",
   "ar": "شريط صور",
   "en": "Photo strip",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "mug"
   ],
@@ -682,17 +599,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#2E2A1B",
@@ -759,6 +665,7 @@
   "id": "mug-full",
   "ar": "صورة واحدة",
   "en": "One photo",
+  "occ": [],
   "products": [
    "mug"
   ],
@@ -766,17 +673,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFFFFF",
@@ -801,6 +697,7 @@
   "id": "mug-blank",
   "ar": "فاضي",
   "en": "Blank",
+  "occ": [],
   "products": [
    "mug"
   ],
@@ -808,17 +705,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFFFFF",
@@ -833,6 +719,7 @@
   "id": "coast-c-photo",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "coast"
   ],
@@ -840,7 +727,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#FFF7EF",
@@ -865,6 +751,10 @@
   "id": "coast-c-band",
   "ar": "صورة واسم",
   "en": "Photo and name",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "coast"
   ],
@@ -872,7 +762,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#FFF7EF",
@@ -912,6 +801,10 @@
   "id": "coast-c-star",
   "ar": "نجوم",
   "en": "Stars",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "coast"
   ],
@@ -919,7 +812,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#005642",
@@ -950,6 +842,9 @@
   "id": "coast-c-kilim",
   "ar": "كليم",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "coast"
   ],
@@ -957,7 +852,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#FFF7EF",
@@ -988,6 +882,9 @@
   "id": "coast-c-sun",
   "ar": "صباح الفل",
   "en": "Good morning",
+  "occ": [
+   "work"
+  ],
   "products": [
    "coast"
   ],
@@ -995,7 +892,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#E6BA65",
@@ -1024,8 +920,12 @@
  },
  {
   "id": "coast-c-tea",
-  "ar": "شاي بنعناع",
+  "ar": "معاد الشاي",
   "en": "Mint tea",
+  "occ": [
+   "work",
+   "home"
+  ],
   "products": [
    "coast"
   ],
@@ -1033,7 +933,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#F3D9CF",
@@ -1064,6 +963,7 @@
   "id": "coast-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "coast"
   ],
@@ -1071,7 +971,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 100,
   "h": 100,
   "bg": "#FFFFFF",
@@ -1086,6 +985,9 @@
   "id": "wood-w-family",
   "ar": "بيت العيلة",
   "en": "Family home",
+  "occ": [
+   "home"
+  ],
   "products": [
    "wood"
   ],
@@ -1093,7 +995,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1154,6 +1055,10 @@
   "id": "wood-w-mama",
   "ar": "مطبخ ماما",
   "en": "Mum’s kitchen",
+  "occ": [
+   "mum",
+   "home"
+  ],
   "products": [
    "wood"
   ],
@@ -1161,7 +1066,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1205,8 +1109,12 @@
  },
  {
   "id": "wood-w-hana",
-  "ar": "بالهنا والشفا",
+  "ar": "سفرة الهنا",
   "en": "Bon appétit",
+  "occ": [
+   "home",
+   "mum"
+  ],
   "products": [
    "wood"
   ],
@@ -1214,7 +1122,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1245,6 +1152,9 @@
   "id": "wood-w-two",
   "ar": "اسمين وقلب",
   "en": "Two names",
+  "occ": [
+   "love"
+  ],
   "products": [
    "wood"
   ],
@@ -1252,7 +1162,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1298,6 +1207,9 @@
   "id": "wood-w-kilim",
   "ar": "كليم محفور",
   "en": "Carved kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "wood"
   ],
@@ -1305,7 +1217,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1336,6 +1247,9 @@
   "id": "wood-w-chef",
   "ar": "الشيف",
   "en": "The chef",
+  "occ": [
+   "home"
+  ],
   "products": [
    "wood"
   ],
@@ -1343,7 +1257,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1389,6 +1302,7 @@
   "id": "wood-blank",
   "ar": "كلام بس",
   "en": "Words only",
+  "occ": [],
   "products": [
    "wood"
   ],
@@ -1396,7 +1310,6 @@
    "w": 1200,
    "h": 750
   },
-  "occ": [],
   "w": 300,
   "h": 188,
   "bg": null,
@@ -1427,6 +1340,10 @@
   "id": "tee-t-photo",
   "ar": "صورة وكلمة",
   "en": "Photo and words",
+  "occ": [
+   "photo",
+   "birthday"
+  ],
   "products": [
    "tee"
   ],
@@ -1434,7 +1351,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1474,6 +1390,9 @@
   "id": "tee-t-number",
   "ar": "اسم ورقم",
   "en": "Name and number",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "tee"
   ],
@@ -1481,7 +1400,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1527,6 +1445,9 @@
   "id": "tee-t-nile",
   "ar": "على النيل",
   "en": "On the Nile",
+  "occ": [
+   "home"
+  ],
   "products": [
    "tee"
   ],
@@ -1534,7 +1455,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1565,6 +1485,10 @@
   "id": "tee-t-two",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "tee"
   ],
@@ -1572,7 +1496,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1621,6 +1544,9 @@
   "id": "tee-t-moon",
   "ar": "هلال ونجوم",
   "en": "Moon and stars",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "tee"
   ],
@@ -1628,7 +1554,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1659,6 +1584,9 @@
   "id": "tee-t-dad",
   "ar": "أحسن أب",
   "en": "Best dad",
+  "occ": [
+   "home"
+  ],
   "products": [
    "tee"
   ],
@@ -1666,7 +1594,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1710,8 +1637,11 @@
  },
  {
   "id": "tee-t-word",
-  "ar": "كلمة كبيرة",
+  "ar": "ماشي الحال",
   "en": "One big word",
+  "occ": [
+   "work"
+  ],
   "products": [
    "tee"
   ],
@@ -1719,7 +1649,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1750,6 +1679,7 @@
   "id": "tee-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "tee"
   ],
@@ -1757,7 +1687,6 @@
    "w": 900,
    "h": 1150
   },
-  "occ": [],
   "w": 280,
   "h": 360,
   "bg": null,
@@ -1772,6 +1701,7 @@
   "id": "cush-name",
   "ar": "اسم",
   "en": "Name",
+  "occ": [],
   "products": [
    "cush"
   ],
@@ -1779,7 +1709,6 @@
    "w": 900,
    "h": 380
   },
-  "occ": [],
   "w": 300,
   "h": 127,
   "bg": null,
@@ -1810,6 +1739,7 @@
   "id": "cal-k-full",
   "ar": "صورة كبيرة",
   "en": "One big photo",
+  "occ": [],
   "products": [
    "cal"
   ],
@@ -1817,7 +1747,6 @@
    "w": 630,
    "h": 600
   },
-  "occ": [],
   "w": 210,
   "h": 200,
   "bg": null,
@@ -1842,6 +1771,7 @@
   "id": "cal-k-arch",
   "ar": "قوس",
   "en": "Arch",
+  "occ": [],
   "products": [
    "cal"
   ],
@@ -1849,7 +1779,6 @@
    "w": 630,
    "h": 600
   },
-  "occ": [],
   "w": 210,
   "h": 200,
   "bg": null,
@@ -1874,6 +1803,7 @@
   "id": "cal-k-two",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [],
   "products": [
    "cal"
   ],
@@ -1881,7 +1811,6 @@
    "w": 630,
    "h": 600
   },
-  "occ": [],
   "w": 210,
   "h": 200,
   "bg": null,
@@ -1915,6 +1844,7 @@
   "id": "cal-k-three",
   "ar": "3 صور",
   "en": "Three photos",
+  "occ": [],
   "products": [
    "cal"
   ],
@@ -1922,7 +1852,6 @@
    "w": 630,
    "h": 600
   },
-  "occ": [],
   "w": 210,
   "h": 200,
   "bg": null,
@@ -1965,6 +1894,7 @@
   "id": "cal-k-round",
   "ar": "دايرة",
   "en": "Circle",
+  "occ": [],
   "products": [
    "cal"
   ],
@@ -1972,7 +1902,6 @@
    "w": 630,
    "h": 600
   },
-  "occ": [],
   "w": 210,
   "h": 200,
   "bg": null,
@@ -1997,6 +1926,7 @@
   "id": "puz-photo",
   "ar": "صورة",
   "en": "Photo",
+  "occ": [],
   "products": [
    "puz"
   ],
@@ -2004,7 +1934,6 @@
    "w": 1160,
    "h": 800
   },
-  "occ": [],
   "w": 290,
   "h": 200,
   "bg": "#FFFFFF",
@@ -2029,6 +1958,9 @@
   "id": "white-party",
   "ar": "بلالين",
   "en": "Balloons",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "white"
   ],
@@ -2036,17 +1968,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -2085,7 +2006,10 @@
  {
   "id": "white-number",
   "ar": "رقم السنة",
-  "en": "Big number",
+  "en": "Birthday number",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "white"
   ],
@@ -2093,17 +2017,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#D9683A",
@@ -2149,6 +2062,9 @@
   "id": "white-arches",
   "ar": "قوسين وقلب",
   "en": "Two arches",
+  "occ": [
+   "love"
+  ],
   "products": [
    "white"
   ],
@@ -2156,17 +2072,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#F3D9CF",
@@ -2215,6 +2120,10 @@
   "id": "white-coffee",
   "ar": "أكتر من القهوة",
   "en": "More than coffee",
+  "occ": [
+   "love",
+   "work"
+  ],
   "products": [
    "white"
   ],
@@ -2222,17 +2131,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#6E1526",
@@ -2263,6 +2161,9 @@
   "id": "white-bloom",
   "ar": "ورد لماما",
   "en": "Flowers for mum",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "white"
   ],
@@ -2270,17 +2171,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FBEFE3",
@@ -2320,6 +2210,9 @@
   "id": "white-lantern",
   "ar": "فوانيس",
   "en": "Lanterns",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "white"
   ],
@@ -2327,17 +2220,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#0E3B4A",
@@ -2383,6 +2265,9 @@
   "id": "white-eid",
   "ar": "نجوم العيد",
   "en": "Eid stars",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "white"
   ],
@@ -2390,17 +2275,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#005642",
@@ -2431,6 +2305,9 @@
   "id": "white-grad",
   "ar": "يوم التخرّج",
   "en": "Graduation day",
+  "occ": [
+   "grad"
+  ],
   "products": [
    "white"
   ],
@@ -2438,17 +2315,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#1F2A44",
@@ -2488,6 +2354,9 @@
   "id": "white-first",
   "ar": "القهوة الأول",
   "en": "Coffee first",
+  "occ": [
+   "work"
+  ],
   "products": [
    "white"
   ],
@@ -2495,17 +2364,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#E6BA65",
@@ -2550,7 +2408,11 @@
  {
   "id": "white-weave",
   "ar": "اسمك بالكليم",
-  "en": "Kilim name",
+  "en": "Your name in kilim",
+  "occ": [
+   "work",
+   "home"
+  ],
   "products": [
    "white"
   ],
@@ -2558,17 +2420,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -2599,6 +2450,9 @@
   "id": "white-album",
   "ar": "ألبوم",
   "en": "Album",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "white"
   ],
@@ -2606,17 +2460,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFF7EF",
@@ -2701,6 +2544,9 @@
   "id": "white-booth",
   "ar": "شريط صور",
   "en": "Photo strip",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "white"
   ],
@@ -2708,17 +2554,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#2E2A1B",
@@ -2785,6 +2620,7 @@
   "id": "white-full",
   "ar": "صورة واحدة",
   "en": "One photo",
+  "occ": [],
   "products": [
    "white"
   ],
@@ -2792,17 +2628,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFFFFF",
@@ -2827,6 +2652,7 @@
   "id": "white-blank",
   "ar": "فاضي",
   "en": "Blank",
+  "occ": [],
   "products": [
    "white"
   ],
@@ -2834,17 +2660,6 @@
    "w": 1230,
    "h": 540
   },
-  "occ": [
-   "all",
-   "birthday",
-   "love",
-   "mum",
-   "ramadan",
-   "grad",
-   "work",
-   "photo",
-   "blank"
-  ],
   "w": 205,
   "h": 90,
   "bg": "#FFFFFF",
@@ -2859,6 +2674,7 @@
   "id": "clock-ck-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "clock"
   ],
@@ -2866,7 +2682,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#FFFFFF",
@@ -2891,6 +2706,10 @@
   "id": "clock-ck-ring",
   "ar": "صورة في النص",
   "en": "Photo in the middle",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "clock"
   ],
@@ -2898,7 +2717,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#005642",
@@ -2921,8 +2739,11 @@
  },
  {
   "id": "clock-ck-name",
-  "ar": "اسم العيلة",
+  "ar": "عيلة منصور",
   "en": "Family name",
+  "occ": [
+   "home"
+  ],
   "products": [
    "clock"
   ],
@@ -2930,7 +2751,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#FFF7EF",
@@ -2959,8 +2779,11 @@
  },
  {
   "id": "clock-ck-sun",
-  "ar": "صباح الفل",
+  "ar": "شمس وكلمة",
   "en": "Good morning",
+  "occ": [
+   "work"
+  ],
   "products": [
    "clock"
   ],
@@ -2968,7 +2791,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#E6BA65",
@@ -2997,8 +2819,11 @@
  },
  {
   "id": "clock-ck-night",
-  "ar": "ليل",
+  "ar": "ليل ونجوم",
   "en": "Night",
+  "occ": [
+   "home"
+  ],
   "products": [
    "clock"
   ],
@@ -3006,7 +2831,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#0E3B4A",
@@ -3037,6 +2861,7 @@
   "id": "clock-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "clock"
   ],
@@ -3044,7 +2869,6 @@
    "w": 600,
    "h": 600
   },
-  "occ": [],
   "w": 300,
   "h": 300,
   "bg": "#FFFFFF",
@@ -3057,8 +2881,11 @@
  },
  {
   "id": "hex-hx-zel",
-  "ar": "زليج",
+  "ar": "بيت منصور",
   "en": "Zellige",
+  "occ": [
+   "home"
+  ],
   "products": [
    "hex"
   ],
@@ -3066,7 +2893,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#005642",
@@ -3097,6 +2923,7 @@
   "id": "hex-hx-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "hex"
   ],
@@ -3104,7 +2931,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#FFFFFF",
@@ -3127,8 +2953,12 @@
  },
  {
   "id": "hex-hx-arch",
-  "ar": "صورة في قوس",
+  "ar": "قوس وورق شجر",
   "en": "Arched photo",
+  "occ": [
+   "photo",
+   "love"
+  ],
   "products": [
    "hex"
   ],
@@ -3136,7 +2966,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#F3D9CF",
@@ -3174,8 +3003,11 @@
  },
  {
   "id": "hex-hx-sun",
-  "ar": "شمس",
+  "ar": "شمس الصبح",
   "en": "Sun",
+  "occ": [
+   "work"
+  ],
   "products": [
    "hex"
   ],
@@ -3183,7 +3015,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#E6BA65",
@@ -3212,8 +3043,11 @@
  },
  {
   "id": "hex-hx-kil",
-  "ar": "كليم",
+  "ar": "كليم ملوّن",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "hex"
   ],
@@ -3221,7 +3055,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#FFF7EF",
@@ -3252,6 +3085,7 @@
   "id": "hex-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "hex"
   ],
@@ -3259,7 +3093,6 @@
    "w": 640,
    "h": 554
   },
-  "occ": [],
   "w": 200,
   "h": 173,
   "bg": "#FFFFFF",
@@ -3274,6 +3107,9 @@
   "id": "pillow-pl-kil",
   "ar": "كليم",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "pillow"
   ],
@@ -3281,7 +3117,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#FFF7EF",
@@ -3312,6 +3147,7 @@
   "id": "pillow-pl-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "pillow"
   ],
@@ -3319,7 +3155,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#FFFFFF",
@@ -3344,6 +3179,10 @@
   "id": "pillow-pl-grid",
   "ar": "4 صور",
   "en": "Four photos",
+  "occ": [
+   "photo",
+   "love"
+  ],
   "products": [
    "pillow"
   ],
@@ -3351,7 +3190,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#FFF7EF",
@@ -3418,6 +3256,9 @@
   "id": "pillow-pl-bloom",
   "ar": "ورد",
   "en": "Flowers",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "pillow"
   ],
@@ -3425,7 +3266,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#FBEFE3",
@@ -3456,6 +3296,9 @@
   "id": "pillow-pl-zel",
   "ar": "زليج",
   "en": "Zellige",
+  "occ": [
+   "home"
+  ],
   "products": [
    "pillow"
   ],
@@ -3463,7 +3306,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#0E3B4A",
@@ -3494,6 +3336,9 @@
   "id": "pillow-pl-heart",
   "ar": "قلب",
   "en": "Heart",
+  "occ": [
+   "love"
+  ],
   "products": [
    "pillow"
   ],
@@ -3501,7 +3346,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#F3D9CF",
@@ -3540,7 +3384,10 @@
  {
   "id": "pillow-pl-moon",
   "ar": "هلال",
-  "en": "Moon",
+  "en": "Crescent",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "pillow"
   ],
@@ -3548,7 +3395,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#1F2A44",
@@ -3579,6 +3425,7 @@
   "id": "pillow-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "pillow"
   ],
@@ -3586,7 +3433,6 @@
    "w": 1000,
    "h": 946
   },
-  "occ": [],
   "w": 450,
   "h": 430,
   "bg": "#FFFFFF",
@@ -3599,8 +3445,12 @@
  },
  {
   "id": "tray-tr-zel",
-  "ar": "زليج",
+  "ar": "نوّرتونا",
   "en": "Zellige",
+  "occ": [
+   "home",
+   "ramadan"
+  ],
   "products": [
    "tray"
   ],
@@ -3608,7 +3458,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#0E3B4A",
@@ -3637,8 +3486,11 @@
  },
  {
   "id": "tray-tr-kil",
-  "ar": "كليم",
+  "ar": "شاي العصاري",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "tray"
   ],
@@ -3646,7 +3498,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#FFF7EF",
@@ -3675,8 +3526,12 @@
  },
  {
   "id": "tray-tr-arch",
-  "ar": "صورة في قوس",
+  "ar": "لمّتنا الحلوة",
   "en": "Arched photo",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "tray"
   ],
@@ -3684,7 +3539,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#F3D9CF",
@@ -3722,8 +3576,11 @@
  },
  {
   "id": "tray-tr-sun",
-  "ar": "شمس",
+  "ar": "فطار الصبح",
   "en": "Sun",
+  "occ": [
+   "work"
+  ],
   "products": [
    "tray"
   ],
@@ -3731,7 +3588,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#E6BA65",
@@ -3760,8 +3616,12 @@
  },
  {
   "id": "tray-tr-bloom",
-  "ar": "ورد",
+  "ar": "بالهنا والشفا",
   "en": "Flowers",
+  "occ": [
+   "mum",
+   "home"
+  ],
   "products": [
    "tray"
   ],
@@ -3769,7 +3629,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#FBEFE3",
@@ -3800,6 +3659,7 @@
   "id": "tray-tr-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "tray"
   ],
@@ -3807,7 +3667,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#FFFFFF",
@@ -3832,6 +3691,7 @@
   "id": "tray-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "tray"
   ],
@@ -3839,7 +3699,6 @@
    "w": 1160,
    "h": 700
   },
-  "occ": [],
   "w": 387,
   "h": 233,
   "bg": "#FFFFFF",
@@ -3852,8 +3711,11 @@
  },
  {
   "id": "apron-ap-chef",
-  "ar": "الشيف",
+  "ar": "الأكل عليّا",
   "en": "The chef",
+  "occ": [
+   "home"
+  ],
   "products": [
    "apron"
   ],
@@ -3861,7 +3723,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -3905,8 +3766,12 @@
  },
  {
   "id": "apron-ap-two",
-  "ar": "صورتين",
+  "ar": "مطبخ العيلة",
   "en": "Two photos",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "apron"
   ],
@@ -3914,7 +3779,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -3961,8 +3825,12 @@
  },
  {
   "id": "apron-ap-heart",
-  "ar": "قلب",
+  "ar": "أحلى أكل",
   "en": "Heart",
+  "occ": [
+   "home",
+   "photo"
+  ],
   "products": [
    "apron"
   ],
@@ -3970,7 +3838,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -4008,8 +3875,12 @@
  },
  {
   "id": "apron-ap-bloom",
-  "ar": "ورد",
+  "ar": "ورد المطبخ",
   "en": "Flowers",
+  "occ": [
+   "mum",
+   "home"
+  ],
   "products": [
    "apron"
   ],
@@ -4017,7 +3888,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -4046,8 +3916,11 @@
  },
  {
   "id": "apron-ap-word",
-  "ar": "كلمة كبيرة",
+  "ar": "جعان؟",
   "en": "One big word",
+  "occ": [
+   "home"
+  ],
   "products": [
    "apron"
   ],
@@ -4055,7 +3928,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -4086,6 +3958,7 @@
   "id": "apron-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "apron"
   ],
@@ -4093,7 +3966,6 @@
    "w": 900,
    "h": 660
   },
-  "occ": [],
   "w": 300,
   "h": 220,
   "bg": null,
@@ -4106,8 +3978,12 @@
  },
  {
   "id": "glass-gl-sprig",
-  "ar": "غصنين",
+  "ar": "كركديه ساقع",
   "en": "Two sprigs",
+  "occ": [
+   "home",
+   "work"
+  ],
   "products": [
    "glass"
   ],
@@ -4115,7 +3991,6 @@
    "w": 880,
    "h": 640
   },
-  "occ": [],
   "w": 110,
   "h": 80,
   "bg": null,
@@ -4161,6 +4036,7 @@
   "id": "glass-gl-frame",
   "ar": "برواز",
   "en": "Framed",
+  "occ": [],
   "products": [
    "glass"
   ],
@@ -4168,7 +4044,6 @@
    "w": 880,
    "h": 640
   },
-  "occ": [],
   "w": 110,
   "h": 80,
   "bg": null,
@@ -4212,8 +4087,11 @@
  },
  {
   "id": "glass-gl-heart",
-  "ar": "اسمين وقلب",
+  "ar": "منى وكريم",
   "en": "Two names",
+  "occ": [
+   "love"
+  ],
   "products": [
    "glass"
   ],
@@ -4221,7 +4099,6 @@
    "w": 880,
    "h": 640
   },
-  "occ": [],
   "w": 110,
   "h": 80,
   "bg": null,
@@ -4265,8 +4142,11 @@
  },
  {
   "id": "glass-gl-kilim",
-  "ar": "كليم",
+  "ar": "كليم بخط رفيع",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "glass"
   ],
@@ -4274,7 +4154,6 @@
    "w": 880,
    "h": 640
   },
-  "occ": [],
   "w": 110,
   "h": 80,
   "bg": null,
@@ -4305,6 +4184,7 @@
   "id": "glass-gl-word",
   "ar": "كلام بس",
   "en": "Words only",
+  "occ": [],
   "products": [
    "glass"
   ],
@@ -4312,7 +4192,6 @@
    "w": 880,
    "h": 640
   },
-  "occ": [],
   "w": 110,
   "h": 80,
   "bg": null,
@@ -4341,8 +4220,12 @@
  },
  {
   "id": "card-cd-bloom",
-  "ar": "ورد",
+  "ar": "ورد المعايدة",
   "en": "Flowers",
+  "occ": [
+   "birthday",
+   "mum"
+  ],
   "products": [
    "card"
   ],
@@ -4350,7 +4233,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FBEFE3",
@@ -4379,8 +4261,12 @@
  },
  {
   "id": "card-cd-arch",
-  "ar": "صورة في قوس",
+  "ar": "أحلى أم",
   "en": "Arched photo",
+  "occ": [
+   "mum",
+   "photo"
+  ],
   "products": [
    "card"
   ],
@@ -4388,7 +4274,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#F3D9CF",
@@ -4426,8 +4311,11 @@
  },
  {
   "id": "card-cd-moon",
-  "ar": "هلال",
+  "ar": "رمضان كريم",
   "en": "Moon",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "card"
   ],
@@ -4435,7 +4323,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#0E3B4A",
@@ -4464,8 +4351,12 @@
  },
  {
   "id": "card-cd-heart",
-  "ar": "قلب",
+  "ar": "بحبك",
   "en": "Heart",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "card"
   ],
@@ -4473,7 +4364,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FFF7EF",
@@ -4511,8 +4401,12 @@
  },
  {
   "id": "card-cd-word",
-  "ar": "كلمة كبيرة",
+  "ar": "مبروك",
   "en": "One big word",
+  "occ": [
+   "grad",
+   "love"
+  ],
   "products": [
    "card"
   ],
@@ -4520,7 +4414,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#E6BA65",
@@ -4551,6 +4444,10 @@
   "id": "card-cd-msg",
   "ar": "رسالة",
   "en": "Letter",
+  "occ": [
+   "birthday",
+   "love"
+  ],
   "products": [
    "card"
   ],
@@ -4558,7 +4455,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FFFDF9",
@@ -4602,8 +4498,12 @@
  },
  {
   "id": "card-cd-pic",
-  "ar": "صورة وكلمة",
+  "ar": "فاكرة اليوم ده؟",
   "en": "Photo and words",
+  "occ": [
+   "photo",
+   "love"
+  ],
   "products": [
    "card"
   ],
@@ -4611,7 +4511,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FFFDF9",
@@ -4649,8 +4548,11 @@
  },
  {
   "id": "card-cd-from",
-  "ar": "من مين",
+  "ar": "من ماما وبابا",
   "en": "From",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "card"
   ],
@@ -4658,7 +4560,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FFF7EF",
@@ -4689,6 +4590,7 @@
   "id": "card-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "card"
   ],
@@ -4696,7 +4598,6 @@
    "w": 600,
    "h": 840
   },
-  "occ": [],
   "w": 120,
   "h": 168,
   "bg": "#FFFDF9",
@@ -4711,6 +4612,7 @@
   "id": "key-ky-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "key"
   ],
@@ -4718,7 +4620,6 @@
    "w": 600,
    "h": 360
   },
-  "occ": [],
   "w": 50,
   "h": 30,
   "bg": "#FFFFFF",
@@ -4741,8 +4642,12 @@
  },
  {
   "id": "key-ky-name",
-  "ar": "اسم",
+  "ar": "اسم صغير",
   "en": "Name",
+  "occ": [
+   "work",
+   "birthday"
+  ],
   "products": [
    "key"
   ],
@@ -4750,7 +4655,6 @@
    "w": 600,
    "h": 360
   },
-  "occ": [],
   "w": 50,
   "h": 30,
   "bg": "#005642",
@@ -4779,8 +4683,11 @@
  },
  {
   "id": "key-ky-zel",
-  "ar": "زليج",
+  "ar": "سوق على مهلك",
   "en": "Zellige",
+  "occ": [
+   "home"
+  ],
   "products": [
    "key"
   ],
@@ -4788,7 +4695,6 @@
    "w": 600,
    "h": 360
   },
-  "occ": [],
   "w": 50,
   "h": 30,
   "bg": "#6E1526",
@@ -4817,8 +4723,12 @@
  },
  {
   "id": "key-ky-heart",
-  "ar": "قلب",
+  "ar": "قلب بيتنا",
   "en": "Heart",
+  "occ": [
+   "love",
+   "home"
+  ],
   "products": [
    "key"
   ],
@@ -4826,7 +4736,6 @@
    "w": 600,
    "h": 360
   },
-  "occ": [],
   "w": 50,
   "h": 30,
   "bg": "#FFF7EF",
@@ -4866,6 +4775,7 @@
   "id": "key-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "key"
   ],
@@ -4873,7 +4783,6 @@
    "w": 600,
    "h": 360
   },
-  "occ": [],
   "w": 50,
   "h": 30,
   "bg": "#FFFFFF",
@@ -4886,8 +4795,11 @@
  },
  {
   "id": "box-bx-kil",
-  "ar": "كليم",
+  "ar": "هدية ليك",
   "en": "Kilim",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "box"
   ],
@@ -4895,7 +4807,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#FFF7EF",
@@ -4924,8 +4835,11 @@
  },
  {
   "id": "box-bx-zel",
-  "ar": "زليج",
+  "ar": "عيد سعيد",
   "en": "Zellige",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "box"
   ],
@@ -4933,7 +4847,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#005642",
@@ -4962,8 +4875,11 @@
  },
  {
   "id": "box-bx-bloom",
-  "ar": "ورد",
+  "ar": "لأحلى ماما",
   "en": "Flowers",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "box"
   ],
@@ -4971,7 +4887,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#F3D9CF",
@@ -5000,8 +4915,12 @@
  },
  {
   "id": "box-bx-two",
-  "ar": "صورتين",
+  "ar": "فاكر؟",
   "en": "Two photos",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "box"
   ],
@@ -5009,7 +4928,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#E6BA65",
@@ -5058,6 +4976,7 @@
   "id": "box-bx-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "box"
   ],
@@ -5065,7 +4984,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#FFFFFF",
@@ -5088,8 +5006,11 @@
  },
  {
   "id": "box-bx-msg",
-  "ar": "رسالة",
+  "ar": "افتحها وابتسم",
   "en": "Message",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "box"
   ],
@@ -5097,7 +5018,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#FFFDF9",
@@ -5143,6 +5063,7 @@
   "id": "box-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "box"
   ],
@@ -5150,7 +5071,6 @@
    "w": 1000,
    "h": 700
   },
-  "occ": [],
   "w": 250,
   "h": 175,
   "bg": "#FFFFFF",
@@ -5163,8 +5083,12 @@
  },
  {
   "id": "nb-nb-sprig",
-  "ar": "غصنين",
+  "ar": "أفكار نور",
   "en": "Two sprigs",
+  "occ": [
+   "work",
+   "grad"
+  ],
   "products": [
    "nb"
   ],
@@ -5172,7 +5096,6 @@
    "w": 480,
    "h": 720
   },
-  "occ": [],
   "w": 141,
   "h": 212,
   "bg": null,
@@ -5216,8 +5139,11 @@
  },
  {
   "id": "nb-nb-frame",
-  "ar": "برواز",
+  "ar": "برواز بخط رفيع",
   "en": "Framed",
+  "occ": [
+   "work"
+  ],
   "products": [
    "nb"
   ],
@@ -5225,7 +5151,6 @@
    "w": 480,
    "h": 720
   },
-  "occ": [],
   "w": 141,
   "h": 212,
   "bg": null,
@@ -5269,8 +5194,11 @@
  },
  {
   "id": "nb-nb-heart",
-  "ar": "اسمين وقلب",
+  "ar": "نور وعمر",
   "en": "Two names",
+  "occ": [
+   "love"
+  ],
   "products": [
    "nb"
   ],
@@ -5278,7 +5206,6 @@
    "w": 480,
    "h": 720
   },
-  "occ": [],
   "w": 141,
   "h": 212,
   "bg": null,
@@ -5322,8 +5249,12 @@
  },
  {
   "id": "nb-nb-kilim",
-  "ar": "كليم",
+  "ar": "كليم مختوم",
   "en": "Kilim",
+  "occ": [
+   "work",
+   "home"
+  ],
   "products": [
    "nb"
   ],
@@ -5331,7 +5262,6 @@
    "w": 480,
    "h": 720
   },
-  "occ": [],
   "w": 141,
   "h": 212,
   "bg": null,
@@ -5362,6 +5292,7 @@
   "id": "nb-nb-word",
   "ar": "كلام بس",
   "en": "Words only",
+  "occ": [],
   "products": [
    "nb"
   ],
@@ -5369,7 +5300,6 @@
    "w": 480,
    "h": 720
   },
-  "occ": [],
   "w": 141,
   "h": 212,
   "bg": null,
@@ -5398,8 +5328,11 @@
  },
  {
   "id": "pen-pn-name",
-  "ar": "اسم",
+  "ar": "اسم في سطر",
   "en": "Name",
+  "occ": [
+   "work"
+  ],
   "products": [
    "pen"
   ],
@@ -5407,7 +5340,6 @@
    "w": 1520,
    "h": 128
   },
-  "occ": [],
   "w": 61,
   "h": 5,
   "bg": null,
@@ -5438,6 +5370,10 @@
   "id": "pen-pn-star",
   "ar": "اسم ونجمتين",
   "en": "Name and stars",
+  "occ": [
+   "work",
+   "grad"
+  ],
   "products": [
    "pen"
   ],
@@ -5445,7 +5381,6 @@
    "w": 1520,
    "h": 128
   },
-  "occ": [],
   "w": 61,
   "h": 5,
   "bg": null,
@@ -5476,6 +5411,7 @@
   "id": "pen-pn-heart",
   "ar": "اسمين وقلب",
   "en": "Two names",
+  "occ": [],
   "products": [
    "pen"
   ],
@@ -5483,7 +5419,6 @@
    "w": 1520,
    "h": 128
   },
-  "occ": [],
   "w": 61,
   "h": 5,
   "bg": null,
@@ -5527,8 +5462,11 @@
  },
  {
   "id": "pen-pn-grad",
-  "ar": "مبروك",
+  "ar": "مبروك التخرّج",
   "en": "Well done",
+  "occ": [
+   "grad"
+  ],
   "products": [
    "pen"
   ],
@@ -5536,7 +5474,6 @@
    "w": 1520,
    "h": 128
   },
-  "occ": [],
   "w": 61,
   "h": 5,
   "bg": null,
@@ -5565,8 +5502,11 @@
  },
  {
   "id": "hood-hd-arch",
-  "ar": "صورة في قوس",
+  "ar": "أحلى صحبة",
   "en": "Arched photo",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "hood"
   ],
@@ -5574,7 +5514,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -5612,8 +5551,11 @@
  },
  {
   "id": "hood-hd-arch-back",
-  "ar": "صورة في قوس",
+  "ar": "أحلى صحبة",
   "en": "Arched photo",
+  "occ": [
+   "photo"
+  ],
   "products": [
    "hood"
   ],
@@ -5621,7 +5563,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -5659,8 +5600,11 @@
  },
  {
   "id": "hood-hd-word",
-  "ar": "كلمة كبيرة",
+  "ar": "ساقعة أوي",
   "en": "One big word",
+  "occ": [
+   "work"
+  ],
   "products": [
    "hood"
   ],
@@ -5668,7 +5612,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -5697,8 +5640,11 @@
  },
  {
   "id": "hood-hd-word-back",
-  "ar": "كلمة كبيرة",
+  "ar": "ساقعة أوي",
   "en": "One big word",
+  "occ": [
+   "work"
+  ],
   "products": [
    "hood"
   ],
@@ -5706,7 +5652,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -5735,8 +5680,11 @@
  },
  {
   "id": "hood-hd-moon",
-  "ar": "هلال",
+  "ar": "روّق",
   "en": "Moon",
+  "occ": [
+   "work"
+  ],
   "products": [
    "hood"
   ],
@@ -5744,7 +5692,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -5773,8 +5720,11 @@
  },
  {
   "id": "hood-hd-moon-back",
-  "ar": "هلال",
+  "ar": "روّق",
   "en": "Moon",
+  "occ": [
+   "work"
+  ],
   "products": [
    "hood"
   ],
@@ -5782,7 +5732,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -5813,6 +5762,7 @@
   "id": "hood-hd-two",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [],
   "products": [
    "hood"
   ],
@@ -5820,7 +5770,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -5869,6 +5818,7 @@
   "id": "hood-hd-two-back",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [],
   "products": [
    "hood"
   ],
@@ -5876,7 +5826,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -5923,8 +5872,11 @@
  },
  {
   "id": "hood-hd-num",
-  "ar": "اسم ورقم",
+  "ar": "كابتن 7",
   "en": "Name and number",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "hood"
   ],
@@ -5932,7 +5884,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -5976,8 +5927,11 @@
  },
  {
   "id": "hood-hd-num-back",
-  "ar": "اسم ورقم",
+  "ar": "كابتن 7",
   "en": "Name and number",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "hood"
   ],
@@ -5985,7 +5939,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -6029,8 +5982,12 @@
  },
  {
   "id": "hood-hd-heart",
-  "ar": "قلب",
+  "ar": "عيلتي",
   "en": "Heart",
+  "occ": [
+   "home",
+   "photo"
+  ],
   "products": [
    "hood"
   ],
@@ -6038,7 +5995,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -6076,8 +6032,12 @@
  },
  {
   "id": "hood-hd-heart-back",
-  "ar": "قلب",
+  "ar": "عيلتي",
   "en": "Heart",
+  "occ": [
+   "home",
+   "photo"
+  ],
   "products": [
    "hood"
   ],
@@ -6085,7 +6045,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -6125,6 +6084,7 @@
   "id": "hood-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "hood"
   ],
@@ -6132,7 +6092,6 @@
    "w": 900,
    "h": 642.86
   },
-  "occ": [],
   "w": 280,
   "h": 200,
   "bg": null,
@@ -6147,6 +6106,7 @@
   "id": "hood-blank-back",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "hood"
   ],
@@ -6154,7 +6114,6 @@
    "w": 904.02,
    "h": 984.38
   },
-  "occ": [],
   "w": 281.25,
   "h": 306.25,
   "bg": null,
@@ -6167,8 +6126,11 @@
  },
  {
   "id": "cap-cp-word",
-  "ar": "كلمة كبيرة",
+  "ar": "كابتن",
   "en": "One big word",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "cap"
   ],
@@ -6176,7 +6138,6 @@
    "w": 1000,
    "h": 520
   },
-  "occ": [],
   "w": 125,
   "h": 65,
   "bg": null,
@@ -6205,8 +6166,11 @@
  },
  {
   "id": "cap-cp-moon",
-  "ar": "هلال",
+  "ar": "سهران",
   "en": "Moon",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "cap"
   ],
@@ -6214,7 +6178,6 @@
    "w": 1000,
    "h": 520
   },
-  "occ": [],
   "w": 125,
   "h": 65,
   "bg": null,
@@ -6243,8 +6206,11 @@
  },
  {
   "id": "cap-cp-kil",
-  "ar": "كليم",
+  "ar": "الصعيدي",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "cap"
   ],
@@ -6252,7 +6218,6 @@
    "w": 1000,
    "h": 520
   },
-  "occ": [],
   "w": 125,
   "h": 65,
   "bg": null,
@@ -6281,8 +6246,12 @@
  },
  {
   "id": "cap-cp-heart",
-  "ar": "قلب",
+  "ar": "بابا",
   "en": "Heart",
+  "occ": [
+   "home",
+   "photo"
+  ],
   "products": [
    "cap"
   ],
@@ -6290,7 +6259,6 @@
    "w": 1000,
    "h": 520
   },
-  "occ": [],
   "w": 125,
   "h": 65,
   "bg": null,
@@ -6330,6 +6298,7 @@
   "id": "cap-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "cap"
   ],
@@ -6337,7 +6306,6 @@
    "w": 1000,
    "h": 520
   },
-  "occ": [],
   "w": 125,
   "h": 65,
   "bg": null,
@@ -6350,8 +6318,11 @@
  },
  {
   "id": "tote-tt-bloom",
-  "ar": "ورد",
+  "ar": "رايحة السوق",
   "en": "Flowers",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "tote"
   ],
@@ -6359,7 +6330,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6388,8 +6358,11 @@
  },
  {
   "id": "tote-tt-word",
-  "ar": "كلمة كبيرة",
+  "ar": "شيلي يا شنطة",
   "en": "One big word",
+  "occ": [
+   "work"
+  ],
   "products": [
    "tote"
   ],
@@ -6397,7 +6370,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6426,8 +6398,11 @@
  },
  {
   "id": "tote-tt-kil",
-  "ar": "كليم",
+  "ar": "كليم نادية",
   "en": "Kilim",
+  "occ": [
+   "home"
+  ],
   "products": [
    "tote"
   ],
@@ -6435,7 +6410,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6464,8 +6438,12 @@
  },
  {
   "id": "tote-tt-arch",
-  "ar": "صورة في قوس",
+  "ar": "أنا وانتي",
   "en": "Arched photo",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "tote"
   ],
@@ -6473,7 +6451,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6511,8 +6488,11 @@
  },
  {
   "id": "tote-tt-moon",
-  "ar": "هلال",
+  "ar": "على مهلك",
   "en": "Moon",
+  "occ": [
+   "ramadan"
+  ],
   "products": [
    "tote"
   ],
@@ -6520,7 +6500,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6549,8 +6528,12 @@
  },
  {
   "id": "tote-tt-two",
-  "ar": "صورتين",
+  "ar": "فاكرة؟",
   "en": "Two photos",
+  "occ": [
+   "photo",
+   "love"
+  ],
   "products": [
    "tote"
   ],
@@ -6558,7 +6541,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6607,6 +6589,7 @@
   "id": "tote-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "tote"
   ],
@@ -6614,7 +6597,6 @@
    "w": 1000,
    "h": 1000
   },
-  "occ": [],
   "w": 333,
   "h": 333,
   "bg": null,
@@ -6627,8 +6609,11 @@
  },
  {
   "id": "baby-bb-rain",
-  "ar": "قوس قزح",
+  "ar": "أنا جيت",
   "en": "Rainbow",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "baby"
   ],
@@ -6636,7 +6621,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6665,8 +6649,11 @@
  },
  {
   "id": "baby-bb-moon",
-  "ar": "هلال",
+  "ar": "نونو ماما",
   "en": "Moon",
+  "occ": [
+   "mum"
+  ],
   "products": [
    "baby"
   ],
@@ -6674,7 +6661,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6703,8 +6689,12 @@
  },
  {
   "id": "baby-bb-heart",
-  "ar": "قلب",
+  "ar": "قلب بابا",
   "en": "Heart",
+  "occ": [
+   "home",
+   "photo"
+  ],
   "products": [
    "baby"
   ],
@@ -6712,7 +6702,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6750,8 +6739,11 @@
  },
  {
   "id": "baby-bb-word",
-  "ar": "كلمة كبيرة",
+  "ar": "صغنّن",
   "en": "One big word",
+  "occ": [
+   "birthday"
+  ],
   "products": [
    "baby"
   ],
@@ -6759,7 +6751,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6790,6 +6781,7 @@
   "id": "baby-bb-arch",
   "ar": "صورة في قوس",
   "en": "Arched photo",
+  "occ": [],
   "products": [
    "baby"
   ],
@@ -6797,7 +6789,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6837,6 +6828,7 @@
   "id": "baby-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "baby"
   ],
@@ -6844,7 +6836,6 @@
    "w": 800,
    "h": 740
   },
-  "occ": [],
   "w": 200,
   "h": 185,
   "bg": null,
@@ -6859,6 +6850,7 @@
   "id": "canvas-cv-full",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -6866,7 +6858,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#FFFFFF",
@@ -6891,6 +6882,7 @@
   "id": "canvas-cv-full-l",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -6898,7 +6890,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#FFFFFF",
@@ -6923,6 +6914,7 @@
   "id": "canvas-cv-full-q",
   "ar": "صورة كاملة",
   "en": "Full photo",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -6930,7 +6922,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#FFFFFF",
@@ -6953,8 +6944,12 @@
  },
  {
   "id": "canvas-cv-grid",
-  "ar": "4 صور",
+  "ar": "4 صور بالطول",
   "en": "Four photos",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -6962,7 +6957,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#FFF7EF",
@@ -7027,8 +7021,12 @@
  },
  {
   "id": "canvas-cv-grid-l",
-  "ar": "4 صور",
+  "ar": "4 صور بالطول",
   "en": "Four photos",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7036,7 +7034,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#FFF7EF",
@@ -7101,8 +7098,12 @@
  },
  {
   "id": "canvas-cv-grid-q",
-  "ar": "4 صور",
+  "ar": "4 صور بالطول",
   "en": "Four photos",
+  "occ": [
+   "photo",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7110,7 +7111,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#FFF7EF",
@@ -7175,8 +7175,12 @@
  },
  {
   "id": "canvas-cv-arch",
-  "ar": "صورة في قوس",
+  "ar": "إحنا سوا",
   "en": "Arched photo",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7184,7 +7188,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#F3D9CF",
@@ -7222,8 +7225,12 @@
  },
  {
   "id": "canvas-cv-arch-l",
-  "ar": "صورة في قوس",
+  "ar": "إحنا سوا",
   "en": "Arched photo",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7231,7 +7238,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#F3D9CF",
@@ -7269,8 +7275,12 @@
  },
  {
   "id": "canvas-cv-arch-q",
-  "ar": "صورة في قوس",
+  "ar": "إحنا سوا",
   "en": "Arched photo",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7278,7 +7288,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#F3D9CF",
@@ -7316,8 +7325,12 @@
  },
  {
   "id": "canvas-cv-two",
-  "ar": "صورتين",
+  "ar": "من يومنا",
   "en": "Two photos",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7325,7 +7338,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#EBC58A",
@@ -7372,8 +7384,12 @@
  },
  {
   "id": "canvas-cv-two-l",
-  "ar": "صورتين",
+  "ar": "من يومنا",
   "en": "Two photos",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7381,7 +7397,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#EBC58A",
@@ -7428,8 +7443,12 @@
  },
  {
   "id": "canvas-cv-two-q",
-  "ar": "صورتين",
+  "ar": "من يومنا",
   "en": "Two photos",
+  "occ": [
+   "love",
+   "photo"
+  ],
   "products": [
    "canvas"
   ],
@@ -7437,7 +7456,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#EBC58A",
@@ -7484,8 +7502,12 @@
  },
  {
   "id": "canvas-cv-moon",
-  "ar": "هلال",
+  "ar": "ليلة هادية",
   "en": "Moon",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7493,7 +7515,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#0E3B4A",
@@ -7522,8 +7543,12 @@
  },
  {
   "id": "canvas-cv-moon-l",
-  "ar": "هلال",
+  "ar": "ليلة هادية",
   "en": "Moon",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7531,7 +7556,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#0E3B4A",
@@ -7560,8 +7584,12 @@
  },
  {
   "id": "canvas-cv-moon-q",
-  "ar": "هلال",
+  "ar": "ليلة هادية",
   "en": "Moon",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7569,7 +7597,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#0E3B4A",
@@ -7598,8 +7625,12 @@
  },
  {
   "id": "canvas-cv-zel",
-  "ar": "زليج",
+  "ar": "بسم الله",
   "en": "Zellige",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7607,7 +7638,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#005642",
@@ -7636,8 +7666,12 @@
  },
  {
   "id": "canvas-cv-zel-l",
-  "ar": "زليج",
+  "ar": "بسم الله",
   "en": "Zellige",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7645,7 +7679,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#005642",
@@ -7674,8 +7707,12 @@
  },
  {
   "id": "canvas-cv-zel-q",
-  "ar": "زليج",
+  "ar": "بسم الله",
   "en": "Zellige",
+  "occ": [
+   "ramadan",
+   "home"
+  ],
   "products": [
    "canvas"
   ],
@@ -7683,7 +7720,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#005642",
@@ -7714,6 +7750,7 @@
   "id": "canvas-blank",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -7721,7 +7758,6 @@
    "w": 700,
    "h": 933.33
   },
-  "occ": [],
   "w": 300,
   "h": 400,
   "bg": "#FFFFFF",
@@ -7736,6 +7772,7 @@
   "id": "canvas-blank-l",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -7743,7 +7780,6 @@
    "w": 1014.49,
    "h": 730.43
   },
-  "occ": [],
   "w": 434.78,
   "h": 313.04,
   "bg": "#FFFFFF",
@@ -7758,6 +7794,7 @@
   "id": "canvas-blank-q",
   "ar": "من الأول",
   "en": "From scratch",
+  "occ": [],
   "products": [
    "canvas"
   ],
@@ -7765,7 +7802,6 @@
    "w": 872.46,
    "h": 872.46
   },
-  "occ": [],
   "w": 373.91,
   "h": 373.91,
   "bg": "#FFFFFF",
@@ -7780,6 +7816,7 @@
   "id": "neck-name",
   "ar": "حرف",
   "en": "Letter",
+  "occ": [],
   "products": [
    "neck"
   ],
@@ -7787,7 +7824,6 @@
    "w": 500,
    "h": 380
   },
-  "occ": [],
   "w": 13,
   "h": 10,
   "bg": null,
@@ -7818,6 +7854,7 @@
   "id": "brace-name",
   "ar": "اسم",
   "en": "Name",
+  "occ": [],
   "products": [
    "brace"
   ],
@@ -7825,7 +7862,6 @@
    "w": 1100,
    "h": 240
   },
-  "occ": [],
   "w": 44,
   "h": 10,
   "bg": null,
@@ -7856,6 +7892,7 @@
   "id": "pack-name",
   "ar": "اسم",
   "en": "Name",
+  "occ": [],
   "products": [
    "pack"
   ],
@@ -7863,7 +7900,6 @@
    "w": 900,
    "h": 300
   },
-  "occ": [],
   "w": 300,
   "h": 100,
   "bg": null,
@@ -7894,6 +7930,7 @@
   "id": "desk-ph-full",
   "ar": "صورة كبيرة",
   "en": "One big photo",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -7901,7 +7938,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -7926,6 +7962,7 @@
   "id": "desk-ph-arch",
   "ar": "قوس",
   "en": "Arch",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -7933,7 +7970,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -7958,6 +7994,7 @@
   "id": "desk-ph-two",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -7965,7 +8002,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -7999,6 +8035,7 @@
   "id": "desk-ph-three",
   "ar": "3 صور",
   "en": "Three photos",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -8006,7 +8043,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -8049,6 +8085,7 @@
   "id": "desk-ph-grid",
   "ar": "4 صور",
   "en": "Four photos",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -8056,7 +8093,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -8108,6 +8144,7 @@
   "id": "desk-ph-round",
   "ar": "دايرة",
   "en": "Circle",
+  "occ": [],
   "products": [
    "desk"
   ],
@@ -8115,7 +8152,6 @@
    "w": 640,
    "h": 700
   },
-  "occ": [],
   "w": 160,
   "h": 175,
   "bg": null,
@@ -8140,6 +8176,7 @@
   "id": "doll-photo",
   "ar": "صورة",
   "en": "Photo",
+  "occ": [],
   "products": [
    "doll"
   ],
@@ -8147,7 +8184,6 @@
    "w": 450,
    "h": 450
   },
-  "occ": [],
   "w": 150,
   "h": 150,
   "bg": "#FFFFFF",
@@ -8172,6 +8208,7 @@
   "id": "memo-photo",
   "ar": "12 صورة",
   "en": "12 photos",
+  "occ": [],
   "products": [
    "memo"
   ],
@@ -8179,7 +8216,6 @@
    "w": 1120,
    "h": 840
   },
-  "occ": [],
   "w": 224,
   "h": 168,
   "bg": null,
@@ -8303,6 +8339,7 @@
   "id": "album-al-cover",
   "ar": "غلاف بعنوان",
   "en": "Cover with a title",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8310,7 +8347,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#005642",
@@ -8350,6 +8386,7 @@
   "id": "album-ph-full",
   "ar": "صورة كبيرة",
   "en": "One big photo",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8357,7 +8394,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8382,6 +8418,7 @@
   "id": "album-ph-arch",
   "ar": "قوس",
   "en": "Arch",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8389,7 +8426,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8414,6 +8450,7 @@
   "id": "album-ph-two",
   "ar": "صورتين",
   "en": "Two photos",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8421,7 +8458,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8455,6 +8491,7 @@
   "id": "album-ph-three",
   "ar": "3 صور",
   "en": "Three photos",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8462,7 +8499,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8505,6 +8541,7 @@
   "id": "album-ph-grid",
   "ar": "4 صور",
   "en": "Four photos",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8512,7 +8549,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8564,6 +8600,7 @@
   "id": "album-ph-round",
   "ar": "دايرة",
   "en": "Circle",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8571,7 +8608,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8596,6 +8632,7 @@
   "id": "album-al-word",
   "ar": "صورة وكلام",
   "en": "Photo and words",
+  "occ": [],
   "products": [
    "album"
   ],
@@ -8603,7 +8640,6 @@
    "w": 800,
    "h": 800
   },
-  "occ": [],
   "w": 200,
   "h": 200,
   "bg": "#FFFDF9",
@@ -8633,6 +8669,272 @@
     "al": "center",
     "a": 0,
     "mw": 155
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-arch",
+  "ar": "قوس بالطول",
+  "en": "Arched photo",
+  "occ": [
+   "love",
+   "photo"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#F3D9CF",
+  "art": "<g transform=\"translate(0 1266) rotate(-62) scale(2.857142857142857)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#C98D7E\"/></g><g transform=\"translate(0 1266) rotate(-98) scale(2.857142857142857)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#DDAE9F\"/></g><g transform=\"translate(600 1266) rotate(-118) scale(2.857142857142857)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#C98D7E\"/></g><g transform=\"translate(600 1266) rotate(-82) scale(2.857142857142857)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#DDAE9F\"/></g>",
+  "over": null,
+  "elements": [
+   {
+    "k": "frame",
+    "sh": "arch",
+    "x": 37.5,
+    "y": 63.3,
+    "w": 42,
+    "h": 54,
+    "a": 0
+   },
+   {
+    "k": "text",
+    "t": {
+     "ar": "إحنا سوا",
+     "en": "Together"
+    },
+    "f": "aref-ruqaa",
+    "c": "#6E1526",
+    "z": 9.75,
+    "x": 37.5,
+    "y": 100.05,
+    "al": "center",
+    "a": 0,
+    "mw": 52.5
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-kil",
+  "ar": "كليم بالطول",
+  "en": "Kilim",
+  "occ": [
+   "home"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#FFF7EF",
+  "art": "<g transform=\"translate(0 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(85.71428571428571 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(171.42857142857142 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(257.1428571428571 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(342.85714285714283 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(428.57142857142856 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(514.2857142857142 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(600 132.93)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(0 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(85.71428571428571 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(171.42857142857142 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(257.1428571428571 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(342.85714285714283 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(428.57142857142856 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><g transform=\"translate(514.2857142857142 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#005642\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#005642\"/></g><g transform=\"translate(600 1133.07)\"><path d=\"M0 -46.8L42.857142857142854 0L0 46.8L-42.857142857142854 0Z\" fill=\"#A3273B\"/><path d=\"M0 -28.08L25.71428571428571 0L0 28.08L-25.71428571428571 0Z\" fill=\"#E6BA65\"/><path d=\"M0 -12.168L11.142857142857142 0L0 12.168L-11.142857142857142 0Z\" fill=\"#A3273B\"/></g><path d=\"M0 198.45H600M0 1067.55H600\" stroke=\"#A3273B\" stroke-width=\"7.2\"/>",
+  "over": null,
+  "elements": [
+   {
+    "k": "text",
+    "t": {
+     "ar": "نادية",
+     "en": "Nadia"
+    },
+    "f": "aref-ruqaa",
+    "c": "#2E2A1B",
+    "z": 20.25,
+    "x": 37.5,
+    "y": 79.13,
+    "al": "center",
+    "a": 0,
+    "mw": 60
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-bloom",
+  "ar": "صباح الورد",
+  "en": "Flowers",
+  "occ": [
+   "mum"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#FBEFE3",
+  "art": "<g transform=\"translate(60 1248) rotate(12) scale(0.9375)\"><g transform=\"translate(0 0) rotate(-90) scale(1.5)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-140) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-40) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-115) scale(1.7)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-65) scale(1.65)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 -34) rotate(0) scale(1.25)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(-58 2) rotate(12) scale(0.95)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(58 4) rotate(0) scale(0.9)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(60)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(120)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(180)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(240)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(300)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g></g><g transform=\"translate(540 1248) rotate(-12) scale(0.9375)\"><g transform=\"translate(0 0) rotate(-90) scale(1.5)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-140) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-40) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-115) scale(1.7)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-65) scale(1.65)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 -34) rotate(0) scale(1.25)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(-58 2) rotate(12) scale(0.95)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(58 4) rotate(0) scale(0.9)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(60)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(120)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(180)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(240)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(300)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g></g><g transform=\"translate(36 30) rotate(150) scale(0.6666666666666666)\"><g transform=\"translate(0 0) rotate(-90) scale(1.5)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-140) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-40) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-115) scale(1.7)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-65) scale(1.65)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 -34) rotate(0) scale(1.25)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(-58 2) rotate(12) scale(0.95)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(58 4) rotate(0) scale(0.9)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(60)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(120)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(180)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(240)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(300)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g></g><g transform=\"translate(564 30) rotate(210) scale(0.6666666666666666)\"><g transform=\"translate(0 0) rotate(-90) scale(1.5)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-140) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-40) scale(1.35)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 0) rotate(-115) scale(1.7)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#2F6B4B\"/></g><g transform=\"translate(0 0) rotate(-65) scale(1.65)\"><path d=\"M0 0C22-18 58-18 80 0C58 18 22 18 0 0Z\" fill=\"#4F7F5F\"/></g><g transform=\"translate(0 -34) rotate(0) scale(1.25)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#D86F7C\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(-58 2) rotate(12) scale(0.95)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(51.42857142857143)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(102.85714285714286)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(154.28571428571428)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(205.71428571428572)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(257.14285714285717)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#E6BA65\" transform=\"rotate(308.57142857142856)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g><g transform=\"translate(58 4) rotate(0) scale(0.9)\"><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(0)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(60)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(120)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(180)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(240)\"/><ellipse cx=\"0\" cy=\"-26\" rx=\"13\" ry=\"24\" fill=\"#F0A9A0\" transform=\"rotate(300)\"/><circle r=\"13\" fill=\"#8E2F16\"/></g></g>",
+  "over": null,
+  "elements": [
+   {
+    "k": "text",
+    "t": {
+     "ar": "صباح\nالورد",
+     "en": "Hello\nsunshine"
+    },
+    "f": "aref-ruqaa",
+    "c": "#2F5A40",
+    "z": 12.75,
+    "x": 37.5,
+    "y": 74.38,
+    "al": "center",
+    "a": 0,
+    "mw": 52.5
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-heart",
+  "ar": "قلب بالطول",
+  "en": "Heart",
+  "occ": [
+   "love",
+   "photo"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#FFF7EF",
+  "art": "<g transform=\"translate(546 101.28) rotate(12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(36 215.21999999999997) rotate(-12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(582 329.16) rotate(12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(18 443.1) rotate(-12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(564 557.04) rotate(12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(54 670.9799999999999) rotate(-12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(546 784.92) rotate(12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(36 898.8599999999999) rotate(-12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(582 1012.8) rotate(12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g><g transform=\"translate(18 1126.7399999999998) rotate(-12) scale(0.5454545454545454)\"><path d=\"M0 34C-60-4-38-46-14-40C-4-38 0-28 0-24C0-28 4-38 14-40C38-46 60-4 0 34Z\" fill=\"#A3273B\"/></g>",
+  "over": null,
+  "elements": [
+   {
+    "k": "frame",
+    "sh": "heart",
+    "x": 37.5,
+    "y": 63.3,
+    "w": 45,
+    "h": 42,
+    "a": 0
+   },
+   {
+    "k": "text",
+    "t": {
+     "ar": "بحبك",
+     "en": "I love you"
+    },
+    "f": "lalezar",
+    "c": "#A3273B",
+    "z": 10.5,
+    "x": 37.5,
+    "y": 95.55,
+    "al": "center",
+    "a": 0,
+    "mw": 58.5
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-moon",
+  "ar": "هلال بالطول",
+  "en": "Moon",
+  "occ": [
+   "ramadan"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#0E3B4A",
+  "art": "<g transform=\"translate(300 455.76) rotate(-18) scale(1.44)\"><path d=\"M40-92A100 100 0 1 0 92 46A82 82 0 1 1 40-92Z\" fill=\"#E6BA65\"/></g><g transform=\"translate(393.6 362.15999999999997) rotate(0) scale(1)\"><rect x=\"-14.4\" y=\"-14.4\" width=\"28.8\" height=\"28.8\" fill=\"#D9683A\"/><rect x=\"-14.4\" y=\"-14.4\" width=\"28.8\" height=\"28.8\" fill=\"#D9683A\" transform=\"rotate(45)\"/></g><g transform=\"translate(440.4 437.03999999999996) rotate(0) scale(1)\"><rect x=\"-8.64\" y=\"-8.64\" width=\"17.28\" height=\"17.28\" fill=\"#D9683A\"/><rect x=\"-8.64\" y=\"-8.64\" width=\"17.28\" height=\"17.28\" fill=\"#D9683A\" transform=\"rotate(45)\"/></g><g transform=\"translate(359.904 463.248) rotate(0) scale(1)\"><rect x=\"-10.080000000000002\" y=\"-10.080000000000002\" width=\"20.160000000000004\" height=\"20.160000000000004\" fill=\"#D9683A\"/><rect x=\"-10.080000000000002\" y=\"-10.080000000000002\" width=\"20.160000000000004\" height=\"20.160000000000004\" fill=\"#D9683A\" transform=\"rotate(45)\"/></g><g transform=\"translate(460.992 339.69599999999997) rotate(0) scale(1)\"><rect x=\"-7.2\" y=\"-7.2\" width=\"14.4\" height=\"14.4\" fill=\"#D9683A\"/><rect x=\"-7.2\" y=\"-7.2\" width=\"14.4\" height=\"14.4\" fill=\"#D9683A\" transform=\"rotate(45)\"/></g><path d=\"M0 1266V1139.4Q96 1012.8000000000001 198 1139.4T408.00000000000006 1114.08T600 1139.4V1266Z\" fill=\"#092630\"/>",
+  "over": null,
+  "elements": [
+   {
+    "k": "text",
+    "t": {
+     "ar": "ليلة هادية",
+     "en": "Quiet night"
+    },
+    "f": "aref-ruqaa",
+    "c": "#FFE9A8",
+    "z": 12.75,
+    "x": 37.5,
+    "y": 117.11,
+    "al": "center",
+    "a": 0,
+    "mw": 58.5
+   }
+  ],
+  "used": 0,
+  "pinned": false,
+  "active": true
+ },
+ {
+  "id": "tall-two",
+  "ar": "صورتين بالطول",
+  "en": "Two photos",
+  "occ": [
+   "photo"
+  ],
+  "products": [],
+  "size": {
+   "w": 600,
+   "h": 1266
+  },
+  "w": 75,
+  "h": 158.25,
+  "bg": "#EBC58A",
+  "art": "<g transform=\"translate(192 405.12) rotate(-7)\"><rect x=\"-147.84\" y=\"-171.6\" width=\"295.68\" height=\"385.44\" fill=\"#FFFDF9\" stroke=\"#2E2A1B\" stroke-opacity=\".16\" stroke-width=\"2.4\"/></g><g transform=\"translate(396 557.04) rotate(6)\"><rect x=\"-147.84\" y=\"-171.6\" width=\"295.68\" height=\"385.44\" fill=\"#FFFDF9\" stroke=\"#2E2A1B\" stroke-opacity=\".16\" stroke-width=\"2.4\"/></g>",
+  "over": null,
+  "elements": [
+   {
+    "k": "frame",
+    "sh": "rect",
+    "x": 24,
+    "y": 50.64,
+    "w": 33,
+    "h": 38.94,
+    "a": -7
+   },
+   {
+    "k": "frame",
+    "sh": "rect",
+    "x": 49.5,
+    "y": 69.63,
+    "w": 33,
+    "h": 38.94,
+    "a": 6
+   },
+   {
+    "k": "text",
+    "t": {
+     "ar": "من يومنا",
+     "en": "Since forever"
+    },
+    "f": "lalezar",
+    "c": "#2E2A1B",
+    "z": 11.25,
+    "x": 37.5,
+    "y": 136.1,
+    "al": "center",
+    "a": 0,
+    "mw": 61.5
    }
   ],
   "used": 0,

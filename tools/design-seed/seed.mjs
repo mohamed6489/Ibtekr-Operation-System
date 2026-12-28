@@ -73,12 +73,16 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
     const found = await store.select('design_products', 'id, product_id', ['product_id', 'eq', storeId]);
     const dp = found[0];
     if (!dp) throw new Error('seed: ' + key + '’s design product row did not come back');
-    await store.upsert('design_areas', row.areas.map((a, i) => ({
+    // a page that asks a question carries it (0335); a question the row does not know yet (a photo as an answer) has no page, since
+    // nothing would ever open it
+    const areas = row.areas.filter((a) => !a.question || ['text', 'choice'].includes(a.question.kind));
+    await store.upsert('design_areas', areas.map((a, i) => ({
       design_product_id: dp.id, side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip || 'rect',
-      locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null, updated_at: at,
+      locked: false, extra_price: 0, position: i, opt: a.opt ?? null, opt_value: a.optValue ?? null, first_template: a.first ?? null,
+      page_key: a.question ? a.page : null, question: a.question ?? null, updated_at: at,
     })), 'design_product_id,side');
     counts.products += 1;
-    counts.areas += row.areas.length;
+    counts.areas += areas.length;
     const mine = seedData.templates.filter((t) => (t.products || []).includes(key));
     await store.upsert('design_product_templates', mine.map((t) => ({ design_product_id: dp.id, template_id: t.id, active: true })), 'design_product_id,template_id');
     counts.links += mine.length;

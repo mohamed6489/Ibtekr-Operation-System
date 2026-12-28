@@ -20,13 +20,16 @@ const rows = {
   fonts: seed('fonts.json').map((f, i) => ({ slug: f.id, name_ar: f.ar, name_en: f.en, family: f.family, weight: f.weight, file_path: f.file, position: i, active: true, is_default: !!f.def })),
   occasions: seed('occasions.json').map((o, i) => ({ slug: o.id, name_ar: o.ar, name_en: o.en, starts_on: o.from, ends_on: o.to, position: i, active: true })),
 };
-const CONFIG = (lang, rowsIn = rows, shape = null, prod = { name: 'المج السحري', price: 250 }) => configOf({ product: { id: 16, name: prod.name, image_url: STORE + '/wp-content/uploads/mug.webp', price: prod.price }, ...rowsIn, lang, shape,
+// most tests here take the mug to the cart as it opens, its photo place still empty: they are about saving and the cart, so the empty place is
+// only said. What stops the order (the settings' own default for it) has its tests below, with STOPS
+const TELL = { warn: { hole: 'tell' } };
+const CONFIG = (lang, rowsIn = rows, shape = null, prod = { name: 'المج السحري', price: 250 }, rules = TELL) => configOf({ rules, product: { id: 16, name: prod.name, image_url: STORE + '/wp-content/uploads/mug.webp', price: prod.price }, ...rowsIn, lang, shape: shape || { name_buttons: ['المج', 'mug'] }, // the mug's own name on the buttons, as its row has it (tools/design-seed)
   limits: { photos: 40, maxBytes: 20971520, chars: 60, textPx: 200 } });
 
 async function open(page, opts = {}) {
   const calls = [], errors = [];
   const prod = opts.product || { name: 'المج السحري', price: 250 };
-  const design = { id: '00000000-0000-4000-8000-00000000d001', token: 't' + 'x'.repeat(42), no: 1049, version: 0, doc: null, locked: !!opts.locked, lang: 'ar' };
+  const design = { id: '00000000-0000-4000-8000-00000000d001', token: 't' + 'x'.repeat(42), no: 1049, version: opts.doc ? 1 : 0, doc: opts.doc || null, locked: !!opts.locked, lang: 'ar' };
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(m.text()); });
   await page.route(PAGE + '**', (r) => { const p = new URL(r.request().url()).pathname, f = new URL('.' + (p === '/' ? '/index.html' : p), root); return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: TYPE[p.split('.').pop()] ?? 'text/html', headers: { 'content-security-policy': CSP, 'referrer-policy': 'no-referrer' } }) : r.fulfill({ status: 404, body: '' }); });
@@ -46,8 +49,8 @@ async function open(page, opts = {}) {
       design: { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null,
         area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {},
         product: { name: prod.name, price: prod.price, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } },
-      config: CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod) });
-    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod), turnstile: null });
+      config: CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod, opts.rules) });
+    if (b.action === 'config') return say(200, { ...CONFIG(b.lang === 'en' ? 'en' : 'ar', opts.rows || rows, opts.shape || null, prod, opts.rules), turnstile: null });
     if (b.action === 'load') return say(200, { no: design.no, status: typeof opts.status === 'function' ? opts.status() : opts.status || 'draft', locked: design.locked, lang: b.lang ?? 'ar', variation: null, group: opts.group || null, area: (opts.rows || rows).areas[0], areas: (opts.rows || rows).areas, version: design.version, doc: design.doc, photos: opts.photos || {}, product: { name: prod.name, price: prod.price, image: STORE + '/wp-content/uploads/mug.webp', url: STORE + '/product/mug/' } });
     if (b.action === 'photo_start') return say(200, { url: FN + '/upload/' + design.id + '/p.png', path: design.id + '/p.png', headers: {} });
     if (b.action === 'photo_done') return say(200, { id: 'asset-1', w: 900, h: 700, url: STORE + '/wp-content/uploads/mine.png' });
@@ -1931,14 +1934,67 @@ test('P5: the preview says the design was not touched, and «صلّحها» take
   // the product's own rows, so the face carries the template it opens on — «untouched» compares against that template
   const { errors } = await openProduct(page, 'mug', { lang: 'ar' });
   await page.getByRole('button', { name: /عاين/ }).first().click();
-  const note = page.locator('.pv .note');
+  // (its empty photo place is a line of its own beside it, since that one stops the order — decision 53)
+  const note = page.locator('.pv .note', { hasText: 'ماغيّرتش فيه حاجة' });
   await expect(note).toBeVisible();
-  await expect(note).toContainText('ماغيّرتش فيه حاجة');
   // «صلّحها» takes the customer to the templates, where a design starts
   await expect(note.locator('button')).toHaveText('ابدأ من قالب');
   await note.locator('button').click();
   await expect(page.locator('.tabs [data-tab=tpl]')).toHaveAttribute('aria-selected', 'true');
   expect(errors).toEqual([]);
+});
+
+// Decision 53 · what stops the order stops it from any page: the alerts are the whole design's, as in the prototype, not the open face's.
+const STOPS = { warn: { weak: 'tell', hole: 'stop', same: 'tell', out: 'tell', over: 'tell' } };
+test('an empty photo place on a face that is not on the screen holds the cart, says which face, and its button opens it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { calls, errors } = await openProduct(page, 'card', { lang: 'ar', rules: STOPS }), pv = page.locator('.pv'), go = pv.getByRole('button', { name: /أضف للسلة/ }), bad = pv.locator('.note.bad');
+  await page.getByRole('button', { name: /عاين/ }).first().click();
+  await expect(pv.locator('.pvf b')).toHaveText('الوش'); // the first face is on the screen, and nothing is wrong with it
+  await expect(bad).toHaveCount(1); await expect(bad.locator('p')).toHaveText('مكان صورة لسه فاضي (جوه شمال)');
+  // the prototype's own sentence stands where the agreement is asked for, and a press on the button goes nowhere but to the line that is red
+  await expect(pv.locator('.mustn')).toHaveText('صلّح اللي بالأحمر الأول، وبعدها ضيفه للسلة.'); await expect(pv.locator('.check')).toHaveCount(0); await expect(go).toHaveAttribute('aria-disabled', 'true');
+  await go.click({ force: true }); await go.click({ force: true }); await expect(bad.locator('button')).toBeFocused(); expect(calls.filter((c) => ['confirm', 'to_cart'].includes(c.action))).toEqual([]);
+  // «حط صورة»: the face itself, with the place picked and the photos open
+  await bad.locator('button').click(); await expect(page.locator('.areas [aria-selected=true] .t')).toHaveText('جوه شمال'); await expect(page.locator('.tabs [data-tab=photo]')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.panel input[type=file]').first().setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: PX }); await expect.poll(() => (sheetsOf(saves(calls).at(-1)?.doc).find((x) => x.id === 'card-left')?.objs ?? []).some((o) => o.k === 'frame' && o.p === 'asset-1'), { timeout: 15000 }).toBe(true);
+  await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(pv.locator('.mustn')).toHaveCount(0); await expect(bad).toHaveCount(0); await pv.locator('.check input').check(); await expect(go).toHaveAttribute('aria-disabled', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('a piece with nothing on it is not sold: the coasters left empty hold the cart, and «انسخ» fills them', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { errors } = await openProduct(page, 'coast', { lang: 'en', rules: STOPS }), pv = page.locator('.pv');
+  await page.getByRole('button', { name: /Preview/ }).first().click();
+  await expect(pv.locator('.note.bad p')).toHaveText(['A photo frame is still empty (Coaster 1)', 'Still empty (Coaster 2, Coaster 3, Coaster 4)']); await expect(pv.locator('.mustn')).toHaveText('Put right what is in red first, then add it to the cart.');
+  await pv.locator('.ask .btn.green').click(); await expect(pv.locator('.note.bad p')).toHaveText(['A photo frame is still empty (all of them)']); expect(errors).toEqual([]);
+});
+
+test('a product made of a name is not sold with the sample’s name: «اكتب الاسم الأول», and «صلّحها» opens the line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { errors } = await openProduct(page, 'cush', { lang: 'ar' }), pv = page.locator('.pv');
+  await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(pv.locator('.note.bad p')).toHaveText(['اكتب الاسم الأول']); await expect(pv.locator('.note')).toHaveCount(1); await expect(pv.locator('.check')).toHaveCount(0);
+  await pv.locator('.note.bad button').click(); await page.locator('.panel textarea').fill('سارة'); await page.getByRole('button', { name: /عاين/ }).first().click();
+  await expect(pv.locator('.check')).toBeVisible(); await expect(pv.locator('.note')).toHaveCount(0); expect(errors).toEqual([]);
+});
+
+// What can only be seen on the screen: how wide the words are in their own font, and what they lie on (legible.js).
+const cup = (objs, tpl = 'mug-party') => ({ v: 3, active: 'v1', variants: [{ id: 'v1', opts: {}, order: ['mug-wrap'], areas: [{ id: 'mug-wrap', w: 205, h: 90, bg: '#FFF7EF', objs: [{ id: 'a1', k: 'art', tpl, x: 102.5, y: 45, w: 205, h: 90 }, ...objs] }] }] });
+const word = (over) => ({ id: 't1', k: 'text', t: 'سارة', f: 'cairo', c: '#2E2A1B', z: 14, x: 102, y: 45, a: 0, al: 'center', mw: 176, ...over });
+test('the words are looked at: a short name at the side of the mug is not «طالع برّه», one on the drawing is «راكب على الرسمة», and the sample’s own words are quoted', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const said = async (doc, rules = STOPS) => { const { errors, calls } = await openProduct(page, 'mug', { lang: 'ar', rules, doc }); await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(page.locator('.pv h1')).toBeVisible(); await page.waitForTimeout(400); const out = await page.locator('.pv .note p').allTextContents(); expect(errors).toEqual([]); return { out, calls }; };
+  const next = async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.evaluate(() => localStorage.clear()); };
+  expect((await said(cup([word({ x: 178, y: 45, mw: 176 })], 'mug-blank'))).out).toEqual([]); await next(); // the room it was given hangs over the edge, the word does not
+  expect((await said(cup([word({ x: 196, y: 45 })], 'mug-blank'))).out).toEqual(['كلام طالع برّه مساحة الأمان وممكن يتقص']);
+  // «صلّحها» puts it back inside by itself, and the line goes
+  await page.locator('.pv .note button').click(); await expect(page.locator('.pv .note')).toHaveCount(0); await next();
+  expect((await said(cup([word({ x: 30, y: 20 })]))).out).toEqual(['كلام راكب على الرسمة وممكن مايتقريش']); await next();
+  expect((await said(cup([word({ t: 'كل سنة وانت طيب', y: 73.33, f: 'lalezar', c: '#005642' }), word({ id: 't2', t: 'سارة' })]))).out).toEqual(['لسه مكتوب الكلام الجاهز: «كل سنة وانت طيب»']); await next();
+  // the settings make it a stop: the look is waited for, and the cart is held
+  const { out, calls } = await said(cup([word({ x: 30, y: 20 })]), { warn: { ...STOPS.warn, over: 'stop' } }); expect(out).toEqual(['كلام راكب على الرسمة وممكن مايتقريش']); await expect(page.locator('.pv .mustn')).toBeVisible(); expect(calls.some((c) => c.action === 'confirm')).toBe(false); await next();
+  // and one left out is not said at all
+  expect((await said(cup([word({ x: 30, y: 20 })]), { warn: { ...STOPS.warn, over: 'off' } })).out).toEqual([]);
 });
 
 // P5 · «المج 3D» and its flat fallback, and the cups' engraving over the product's picture.
@@ -2005,7 +2061,7 @@ test('P5: «untouched» clears once the customer’s own word has been saved', a
   await page.setViewportSize({ width: 1440, height: 900 });
   const { errors, calls } = await openProduct(page, 'mug', { lang: 'ar' });
   await page.getByRole('button', { name: /عاين/ }).first().click();
-  await expect(page.locator('.pv .note')).toContainText('ماغيّرتش فيه حاجة');
+  await expect(page.locator('.pv .note', { hasText: 'ماغيّرتش فيه حاجة' })).toBeVisible();
   await page.locator('.pv .btn.line', { hasText: 'ارجع عدّل' }).click();
   await page.locator('.tabs [data-tab=text]').click();
   await page.locator('.words .btn').first().click();

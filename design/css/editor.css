@@ -362,7 +362,8 @@ img{display:block;max-width:100%}
   background:var(--color-bg-tint);border-inline-start:3px solid var(--color-brand-default)}
 .pv .note p{margin:0;font-size:14px;line-height:1.6}
 .pv .note.warn{border-inline-start-color:#C9A227}
-.pv .note.bad{border-inline-start-color:#B3261E}
+.pv .note.bad{border-inline-start-color:#B3261E;background:var(--color-error-bg);color:var(--color-error-text)}
+.pv .mustn{margin:0;color:var(--color-error-text);font-weight:600;line-height:1.6}
 .pv .note .btn{flex:none;white-space:nowrap}
 
 /* «المج 3D» (P5): the mug is shown round — a box turned in space, with the design on its face and two shades at the edges so it reads as

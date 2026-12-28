@@ -19,6 +19,7 @@
 // vendors_brands_guard_delete (23503 naming brand_owners_vendor_id_fkey) and the cascade of the origin's brands). Not a product feature.
 // Spec files call installSupabaseMock(page) unless E2E_SUPABASE_LIVE=1: then installLiveConfig(page) points the app at the
 // staging project in E2E_SUPABASE_URL / E2E_SUPABASE_ANON_KEY (never at whatever app/config.js holds), or skips without them.
+import { DESIGN_FIELDS, cleanDesignWords, parseDesignWords } from '../../supabase/functions/_shared/design-words.js';
 import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's first and last days (1 Dec) — first, before the other mocks
 import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
@@ -557,7 +558,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const tok = url.searchParams.get('token'); const sig = tok && mock.signed.get(tok); const obj = sig && sig.path === sg[1] && sig.exp > Date.now() ? mock.objects.get(sig.path) : null;
       return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type, 'content-length': String(obj.bytes.length) }, body: obj.bytes }) : json(400, { statusCode: '400', error: 'InvalidJWT', message: 'invalid signature' });
     }
-    if (method === 'GET' && /^\/storage\/v1\/object\/sign\/design/.test(path)) return designRoute({ method, path, json, mock, route, png: PNG_1PX, cors });
+    if (method === 'GET' && /^\/storage\/v1\/object\/(sign\/design|public\/design-lib\/)/.test(path)) return designRoute({ method, path, json, mock, route, png: PNG_1PX, cors });
     { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
@@ -3164,6 +3165,12 @@ export async function installSupabaseMock(page, opts = {}) {
         const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : parsed.req.target === 'customer' ? 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
+      }
+      if (action === 'design_words') { // «اعمل تصميمك» decision 50: design_can of the field's part (the admin here), the server's own checks; mock.aiAnswer('design_words', req) → { text }
+        const p = parseDesignWords(b); if (p.error) return json(400, p); if (!u || !(isAdmin(u) || (mock.designCan && mock.designCan(u, DESIGN_FIELDS[p.req.field].can)))) return json(401, { error: 'unauthorized' });
+        mock.aiCalls.push({ action, by: u.email, ...p.req }); if (mock.aiFail) return json(mock.aiFail === 'not_configured' ? 503 : 502, { error: mock.aiFail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('design_words', p.req) : null;
+        return json(200, { result: 'ok', ...cleanDesignWords(a || { text: p.req.lang === 'en' ? 'Made with love' : 'كلام مقترح ' + (p.req.avoid.length ? 'تاني' : 'أول') }, p.req), model: 'claude-haiku-5-5', cost_usd: 0.0005, run_id: 1 });
       }
       // Safwat 22 Dec (2026-12-22-category-ai.md decision 3): a new category's name in the other language — who makes a category (the admin or
       // products.add = F), the body and the answer by the server's own parseCategoryName / cleanCategoryName; the answer is

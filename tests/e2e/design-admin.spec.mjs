@@ -36,12 +36,12 @@ async function open(page, who = 'admin') {
   await page.goto('/'); await page.fill('#lg-id', who + '.dev@ibtekr.local'); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
 }
 const P = (page) => page.locator('#pg-design'), card = (page, n) => P(page).locator(`.da-d[data-no="${1050 + n}"]`), review = (page) => page.locator('.modal.da-review');
-async function page1(page) { await open(page); await page.evaluate(() => { location.hash = 'design'; }); await expect(card(page, 1)).toBeVisible(); }
+async function page1(page) { await open(page); await page.evaluate(() => { location.hash = 'design-designs'; }); await expect(card(page, 1)).toBeVisible(); }
 const calls = (fn) => mock.design.calls.filter((c) => c.fn === fn), row = (n) => mock.design.rows.find((r) => r.id === id(n)), files = () => Object.keys(mock.design.uploads);
 const pngSize = (b) => [b.readUInt32BE(16), b.readUInt32BE(20)];
 
 test('the page is in the menu after «المنتجات», with the lists as cards — the oldest first, «متأخر», the search', async ({ page }) => {
-  await open(page); await page.locator('.sidebar .nav-item[data-page="design"]').click();
+  await open(page); await page.locator('.sidebar .nav-item[data-page="design"]').click(); await P(page).getByRole('tab', { name: /^تصميمات العملاء/ }).click();
   await expect(P(page).locator('.da-seg .chip')).toHaveText(['مستني المراجعة3', 'مستني العميل1', 'جاهز للطباعة1', 'اتطبع1']);
   expect(await P(page).locator('.da-d').evaluateAll((l) => l.map((x) => x.dataset.no))).toEqual(['1051', '1052', '1053']);
   await expect(card(page, 1)).toContainText('متأخر · من 30 ساعة'); await expect(card(page, 1)).toContainText('الصورة هتطلع مش واضحة'); await expect(card(page, 1)).toContainText('مقاس L'); await expect(card(page, 1)).toContainText('وشّين');

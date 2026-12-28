@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LIVE, signIn, setup, MORE_2B, seed2b } from './tour-walk.mjs';
 import { auditPage, auditHash } from './ui-audit.mjs';
+import { seedDesign } from './design-site.mjs';
 
 // The system's layout rules on every page and tab (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md; the rules R1–R6 in
 // tests/e2e/ui-audit.mjs): the admin opens every page of the side menu (and «ملفي»), every tab and sub-tab, and nothing on the screen breaks
@@ -33,7 +34,7 @@ for (const S of RUN) {
     for (const G of GROUPS) {
       test('the layout rules hold on every tab — ' + G.join(' · '), async ({ page }) => {
         test.setTimeout(480000);
-        const mock = await setup(page, MORE); seed2b(mock);
+        const mock = await setup(page, MORE); seed2b(mock); if (G.includes('design')) await seedDesign(page, mock); // «اعمل تصميمك» with something in every tab
         // the movement logs drawn with rows (an empty log has no table, so no «بحث» and no head order to check — the live check 24 Dec
         // found «تحديث» after «فلتر» there; decision 6)
         const at = new Date().toISOString();

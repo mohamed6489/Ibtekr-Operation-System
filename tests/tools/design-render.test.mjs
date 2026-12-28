@@ -34,6 +34,11 @@ test('the two copies are the same file, byte for byte', () => {
   assert.equal(read('design/js/raster.js').compare(read('app/js/design/raster.js')), 0, 'design/js/raster.js and app/js/design/raster.js are one file');
   // P9: the popup says the customer's notes in the customer's own sentences, so the page reads the same notes.js the customer's page did
   assert.equal(read('design/js/notes.js').compare(read('app/js/design/notes.js')), 0, 'design/js/notes.js and app/js/design/notes.js are one file');
+  // the products and templates tabs draw a template and build a config on the screen before it is saved: the document and the config are made
+  // by the same code that makes the customer's (the page's doc.js, the «design» function's design-doc.js)
+  assert.equal(read('design/js/doc.js').compare(read('app/js/design/doc.js')), 0, 'design/js/doc.js and app/js/design/doc.js are one file');
+  assert.equal(read('supabase/functions/_shared/design-doc.js').compare(read('app/js/design/design-doc.js')), 0, 'the server’s design-doc.js and app/js/design/design-doc.js are one file');
+  assert.equal(read('design/js/printfiles.js').compare(read('app/js/design/printfiles.js')), 0, 'design/js/printfiles.js and app/js/design/printfiles.js are one file');
 });
 
 test('it imports nothing: the print file in P7 needs the drawing and nothing of the screen', () => {

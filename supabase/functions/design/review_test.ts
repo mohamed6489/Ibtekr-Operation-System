@@ -125,7 +125,10 @@ Deno.test('fonts: one family from Google, whole and ours — from the library’
   assertEquals(got.length, 0);
   const r = await add('Reem  Kufi');
   assertEquals([r.status, r.body.family, /^design-lib\/fonts\/reem-kufi-[0-9a-f]{8}\.ttf$/.test(r.body.path)], [200, 'Reem Kufi', true]);
-  assertEquals(got[0], 'https://fonts.googleapis.com/css?family=Reem+Kufi');
+  assertEquals(got[0], 'https://fonts.googleapis.com/css?family=Reem+Kufi:700', 'its bold file: what the popup showed');
+  const plain = s.deps.fetchImpl; got.length = 0; // a family with no bold one: its plain file
+  s.deps.fetchImpl = (url: string) => (url.endsWith(':700') ? (got.push(url), Promise.resolve(new Response('', { status: 400 }))) : plain(url));
+  assertEquals([(await add('Lateef')).status, got[1]], [200, 'https://fonts.googleapis.com/css?family=Lateef']); s.deps.fetchImpl = plain;
   file = new TextEncoder().encode('<html>'); assertEquals((await add('Tajawal')).status, 502, 'not a font');
   css = 'src: url(https://evil.test/a.ttf)'; assertEquals((await add('Tajawal')).status, 404);
 });

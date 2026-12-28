@@ -238,13 +238,14 @@ JS ≤ 120 كيلو مضغوط · CSS ≤ 60 مضغوط (ملف التوكنز �
 | الواجهة (Worker) | فولدر جديد `storefront/` — JS عادي بـ ES modules، من غير framework، القوالب template literals، و`wrangler` للنشر بس |
 | القواعد الصافية (سعر · شحن · فلتر · تطبيع بحث) | `storefront/lib/*.js` — ولو السيرفر محتاجها: نسخة بالبايت في `supabase/functions/_shared/` واختبار بيقارنهم (زي `bundle-rules.js`) |
 | الـ CSS | ملف توكنز بيتطلّع من `:root` بتاع `app/css/app.css` بسكريبت واختبار بيقارن + `storefront.css` (`.sf-*` بس، وفيه LTR). **`app.css` نفسه مايتلمسش ومش بيتحمّل على الموقع** (س10 وس12). مفيش لون ولا خط ولا مكتبة من برّه |
-| الداتابيز | migration جديد من `0349` (`0323`–`0327` في PR 471 و`0330`–`0348` على فرع «اعمل تصميمك» — `2026-12-28-storefront-0.md`؛ يتراجع يوم أول migration) — دوال `sf_*` + الجداول اللي السيرفر بيكتبها للناقص من §4 |
+| الداتابيز | migration جديد من `0349` (`0323`–`0327` في PR 471، و`0329` للطرف التالت، و`0330`–`0348` على فرع «اعمل تصميمك» — `2026-12-28-storefront-0.md`؛ والرقم بيتحجز عند جلسة الدمج قبل أول migration) — دوال `sf_*` + الجداول اللي السيرفر بيكتبها للناقص من §4 |
 | الأوردر | `supabase/functions/store-checkout/` (وعلى الـ staging بس: نسخة المقارنة لـ Woo بـ `_shared/woo-api` الموجود) |
 | دفتر المبتكرين | migration + `supabase/functions/_shared/maker-ledger.js` (قواعد صافية) + شاشته في «المبتكرين / الحسابات» |
 | لوحة التحكم | صفحات جديدة `app/js/pages/store-*.js` + adapter `app/js/adapter/storefront.js` — **مش كتل** |
 | الخطة | `docs/superpowers/plans/2026-12-28-storefront-1.md` بقرارات مترقّمة، وسطر في `CLAUDE.md` |
 
 ### قواعد الريبو
+الملف العام لكل اللي بيكتب كود هنا: **«قواعد البناء — الكود والـ UI والـ UX»** في «Claude Brief» (آخر نسخة بالاسم) — كل حزمة بتتراجع بأرقامه، وقايمة «تعريف خلص» (§11 فيه) بتتسلّم في آخر `notes.md`. واللي تحت هو اللي يخص الموقع:
 - أي كتابة عبر adapter أو Edge Function — مفيش كتابة مباشرة من المتصفح.
 - كل جدول جديد: RLS + `grant` صريح لـ `authenticated` / `service_role` (و`anon` على دوال `sf_*` بس بالقصد)، وفي قسمه في `data_wipe_map()`، وفي مجموعته في `0104` لو الصفحات بتسمعه.
 - كل دالة `security definer`: `revoke execute … from public, anon` ثم grant صريح، و`set search_path`. أي view بـ `security_invoker = true`.

@@ -6,6 +6,8 @@
 (function () {
   'use strict';
   const COLS = 'id, no, status, order_id, order_item_id, locked_at, updated_at';
+  // P9: the review draws the design it approves — the drawing and its place (0918 grants these to the team), and nothing of the customer
+  const REVIEW_COLS = COLS + ', doc, doc_version, area_id, design_product_id, lang';
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const ok = (r) => !r.error;
 
@@ -34,7 +36,7 @@
   async function forReview() {
     const cl = c();
     if (!cl) return [];
-    const r = await cl.from('designs').select(COLS).in('status', ['pending_review', 'needs_changes', 'approved', 'printed']).order('updated_at', { ascending: true }).limit(300);
+    const r = await cl.from('designs').select(REVIEW_COLS).in('status', ['pending_review', 'needs_changes', 'approved', 'printed']).order('updated_at', { ascending: true }).limit(300);
     if (r.error) return [];
     const rows = r.data || [];
     const ids = [...new Set(rows.map((x) => String(x.order_id || '')).filter((x) => /^\d+$/.test(x)))];
@@ -47,5 +49,22 @@
     return rows.map((x) => ({ ...x, order_no: x.order_id, customer: (orders[String(x.order_id)] || {}).customer_name || '', phone: (orders[String(x.order_id)] || {}).customer_phone || '' }));
   }
 
-  window.IBDesigns = { forOrder, forOrders, forReview };
+  /** The places the designs print in, by product — what the popup draws the design inside (its own millimetres and shape). */
+  async function areasFor(productIds) {
+    const cl = c();
+    const ids = [...new Set((Array.isArray(productIds) ? productIds : []).map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
+    if (!cl || !ids.length) return [];
+    const r = await cl.from('design_areas').select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, position').in('design_product_id', ids);
+    return ok(r) ? (r.data || []) : [];
+  }
+
+  /** The fonts a drawing may name: the family and the weight, never the file. */
+  async function fonts() {
+    const cl = c();
+    if (!cl) return [];
+    const r = await cl.from('design_fonts').select('id, family, weight').limit(100);
+    return ok(r) ? (r.data || []) : [];
+  }
+
+  window.IBDesigns = { forOrder, forOrders, forReview, areasFor, fonts };
 })();

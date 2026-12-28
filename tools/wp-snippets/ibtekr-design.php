@@ -287,7 +287,6 @@ add_action(
 			$no        = isset( $line['no'] ) ? absint( $line['no'] ) : 0;
 			$label     = isset( $line['label'] ) && is_string( $line['label'] ) ? $line['label'] : '';
 			$product   = isset( $line['product'] ) ? wc_get_product( absint( $line['product'] ) ) : null;
-			$variation = isset( $line['variation'] ) ? wc_get_product( absint( $line['variation'] ) ) : null;
 			$price     = ibtekr_design_line_price( $line, $secret );
 			// السطر اللي مادخلش بيتقال للعميل أنهي وليه (P5، النقطة 9) — مش بيتخطى في السكوت
 			if ( null === $price ) {
@@ -298,31 +297,55 @@ add_action(
 				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'المنتج مش موجود', 'the product is not there' ) );
 				continue;
 			}
-			// متغير السطر من اختياراته هو، لو ماجاش مع السطر
-			if ( $product->is_type( 'variable' ) && ! $variation ) {
-				$variation = ibtekr_design_variation_for( $product, isset( $line['opts'] ) && is_array( $line['opts'] ) ? $line['opts'] : array() );
+			// متغير السطر من اختياراته هو؛ واللي العميل اختاره في صفحة المنتج بيمشي لما اختيارات التصميم مالهاش دعوة بمتغيرات الموقع
+			$variation = null;
+			if ( $product->is_type( 'variable' ) ) {
+				$variation = ibtekr_design_variation_for( $product, isset( $line['words'] ) && is_array( $line['words'] ) ? $line['words'] : array(), isset( $line['variation'] ) ? absint( $line['variation'] ) : 0 );
 			}
 			if ( ! $product->is_purchasable() || ( $variation && $variation->get_parent_id() !== $product->get_id() ) || ( $product->is_type( 'variable' ) && ! $variation ) ) {
 				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'الاختيار ده مش متاح دلوقتي', 'that choice is not available right now' ) );
 				continue;
 			}
-			$there = false;
-			foreach ( WC()->cart->get_cart() as $cartLine ) {
-				if ( isset( $cartLine['ibtekr_design']['id'] ) && $cartLine['ibtekr_design']['id'] === $design ) {
-					$there = true;
+			$own  = array( 'id' => $design, 'group' => isset( $line['group'] ) ? (string) $line['group'] : '', 'no' => $no, 'price' => $price, 'label' => $label, 'edit' => ibtekr_design_https( $line, 'edit' ), 'image' => ibtekr_design_https( $line, 'image' ) );
+			$vid  = $variation ? $variation->get_id() : 0;
+			$qty  = 1;
+			$same = false;
+			foreach ( WC()->cart->get_cart() as $cart_key => $cart_line ) {
+				if ( ! isset( $cart_line['ibtekr_design']['id'] ) || $cart_line['ibtekr_design']['id'] !== $design ) {
+					continue;
+				}
+				if ( (int) $cart_line['variation_id'] === $vid ) {
+					// التصميم في السلة أصلًا: سطره بياخد سعره واختياره وصورته الجداد، والكمية زي ما هي
+					WC()->cart->cart_contents[ $cart_key ]['ibtekr_design'] = $own;
+					$same = true;
+				} else {
+					$qty = max( 1, (int) $cart_line['quantity'] ); // اختياره اتغيّر لمتغير تاني: سطر جديد بنفس الكمية مكان القديم
+					WC()->cart->remove_cart_item( $cart_key );
 				}
 			}
-			if ( $there ) {
+			if ( $same ) {
 				$inCart++;
 				continue;
 			}
-			$edit = isset( $line['edit'] ) && is_string( $line['edit'] ) && 0 === strpos( $line['edit'], 'https://' ) ? $line['edit'] : '';
-			$key  = WC()->cart->add_to_cart( $product->get_id(), 1, $variation ? $variation->get_id() : 0, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => array( 'id' => $design, 'no' => $no, 'price' => $price, 'label' => $label, 'edit' => $edit ) ) );
+			$key = WC()->cart->add_to_cart( $product->get_id(), $qty, $vid, $variation ? $variation->get_variation_attributes() : array(), array( 'ibtekr_design' => $own ) );
 			if ( $key ) {
 				$added++;
 			} else {
 				$skipped[] = array( 'label' => $label, 'why' => ibtekr_design_t( 'السلة رفضته', 'the cart refused it' ) );
 			}
+		}
+		// نسخة العميل مسحها من تصميمه (أو التصميم بقى كذا نسخة): سطرها القديم بيخرج من السلة، وإلا هيتطلب تصميم مابقاش موجود
+		$now   = array_filter( array_map( function ( $l ) { return isset( $l['design'] ) ? (string) $l['design'] : ''; }, $lines ) );
+		$group = isset( $lines[0]['group'] ) ? (string) $lines[0]['group'] : '';
+		foreach ( '' !== $group ? WC()->cart->get_cart() : array() as $cart_key => $cart_line ) {
+			$d = isset( $cart_line['ibtekr_design'] ) ? $cart_line['ibtekr_design'] : array();
+			if ( isset( $d['id'] ) && ! in_array( $d['id'], $now, true ) && ( $d['id'] === $group || ( isset( $d['group'] ) && $d['group'] === $group ) ) ) {
+				WC()->cart->remove_cart_item( $cart_key );
+			}
+		}
+		if ( $inCart ) {
+			WC()->cart->calculate_totals(); // السعر الجديد يبان على طول
+			WC()->cart->set_session();
 		}
 		// اللي مادخلش: أنهي سطر وليه، مرة واحدة وبالاسم
 		$why = array();
@@ -364,7 +387,9 @@ add_action(
 		}
 		foreach ( $cart->get_cart() as $item ) {
 			if ( isset( $item['ibtekr_design']['price'] ) && (int) $item['ibtekr_design']['price'] >= 0 && $item['data'] instanceof WC_Product ) {
-				$item['data']->set_price( (float) $item['ibtekr_design']['price'] );
+				// متغير أغلى من المنتج نفسه على الموقع: سعر الموقع هو الأقل اللي بيتحسب
+				$site = $item['data']->is_type( 'variation' ) ? (float) $item['data']->get_price() : 0;
+				$item['data']->set_price( max( $site, (float) $item['ibtekr_design']['price'] ) );
 			}
 		}
 	},
@@ -372,36 +397,60 @@ add_action(
 );
 
 /**
- * المتغير اللي بيخص اختيارات السطر (P5، النقطة 7): السيرفر بيبعت اختيارات كل سطر، والموقع بيلاقي متغيره هو — مش متغير السطر
- * الأول. مفاتيح الاختيارات هي نفسها مفاتيح حقول المنتج، ومفاتيح خصائص ووكومرس بتتسمّى «attribute_» + اسم الخاصية.
+ * المتغير اللي بيخص اختيارات السطر (P5، النقطة 7): السيرفر بيبعت كل اختيار بأساميه (القيمة والعربي والإنجليزي)، والمتغير هو اللي كل
+ * خاصية عليه موجودة في الأسامي دي. لازم يبقى واحد بس — أكتر من واحد أو ولا واحد يعني مانخمّنش. ولو اختيارات التصميم مالهاش أي
+ * علاقة بمتغيرات الموقع، المتغير اللي العميل اختاره من صفحة المنتج هو اللي بيمشي.
  */
-function ibtekr_design_variation_for( $product, $opts ) {
-	if ( ! $product || ! $product->is_type( 'variable' ) || ! is_array( $opts ) || ! $opts ) {
-		return null;
-	}
-	$want = array();
-	foreach ( $opts as $k => $v ) {
-		if ( ! is_string( $k ) || ! is_scalar( $v ) || '' === (string) $v ) {
-			continue;
-		}
-		$want[ 'attribute_' . sanitize_title( $k ) ] = (string) $v;
-	}
-	if ( ! $want ) {
-		return null;
-	}
-	foreach ( $product->get_available_variations() as $one ) {
-		$ok = true;
-		foreach ( $want as $k => $val ) {
-			if ( isset( $one['attributes'][ $k ] ) && '' !== $one['attributes'][ $k ] && $one['attributes'][ $k ] !== $val ) {
-				$ok = false;
-				break;
+function ibtekr_design_variation_for( $product, $words, $picked ) {
+	$plain = function ( $v ) {
+		return sanitize_title( rawurldecode( (string) $v ) );
+	};
+	$names = array();
+	foreach ( $words as $list ) {
+		foreach ( is_array( $list ) ? $list : array() as $word ) {
+			if ( is_scalar( $word ) && '' !== (string) $word ) {
+				$names[ $plain( $word ) ] = true;
 			}
 		}
-		if ( $ok ) {
-			return wc_get_product( $one['variation_id'] );
+	}
+	$fit   = array();
+	$known = false;
+	foreach ( $product->get_children() as $id ) {
+		$one = wc_get_product( $id );
+		if ( ! $one || 'publish' !== $one->get_status() ) {
+			continue;
+		}
+		$all = true;
+		$any = false;
+		foreach ( $one->get_attributes() as $taxonomy => $value ) {
+			if ( '' === (string) $value ) {
+				continue; // «أي اختيار»
+			}
+			$term = taxonomy_exists( $taxonomy ) ? get_term_by( 'slug', $value, $taxonomy ) : null;
+			$hit  = isset( $names[ $plain( $value ) ] ) || ( $term && isset( $names[ $plain( $term->name ) ] ) );
+			$all  = $all && $hit;
+			$any  = $any || $hit;
+		}
+		$known = $known || $any;
+		if ( $all && $any ) {
+			$fit[] = $one;
 		}
 	}
-	return null;
+	if ( 1 === count( $fit ) ) {
+		return $fit[0];
+	}
+	foreach ( $fit as $one ) {
+		if ( $one->get_id() === $picked ) {
+			return $one;
+		}
+	}
+	$mine = ! $known && $picked ? wc_get_product( $picked ) : null;
+	return $mine ? $mine : null;
+}
+
+/** لينك من سطر السيرفر: https بس، وإلا فاضي. */
+function ibtekr_design_https( $line, $key ) {
+	return isset( $line[ $key ] ) && is_string( $line[ $key ] ) && 0 === strpos( $line[ $key ], 'https://' ) ? $line[ $key ] : '';
 }
 
 /** سعر السطر اللي السيرفر حسبه، موقّع (P5، النقطة 7): سطر اتحرّك سعره في الطريق مايتحسبش خالص. */
@@ -500,7 +549,8 @@ add_filter(
 			$rows[] = array( 'key' => ibtekr_design_t( 'تصميمك', 'Your design' ), 'value' => $value );
 			$edit   = isset( $line['ibtekr_design']['edit'] ) ? (string) $line['ibtekr_design']['edit'] : '';
 			if ( '' !== $edit && 0 === strpos( $edit, 'https://' ) ) {
-				$rows[] = array( 'key' => ibtekr_design_t( 'تعديل', 'Change' ), 'value' => $edit );
+				$open   = ibtekr_design_t( 'عدّل التصميم', 'Edit the design' );
+				$rows[] = array( 'key' => ibtekr_design_t( 'تعديل', 'Change' ), 'value' => $open, 'display' => '<a class="ibtekr-design-edit" href="' . esc_url( $edit ) . '">' . esc_html( $open ) . '</a>' );
 			}
 		}
 		return $rows;
@@ -578,3 +628,55 @@ function ibtekr_design_lock( $order ) {
 }
 add_action( 'woocommerce_checkout_order_created', 'ibtekr_design_lock' );
 add_action( 'woocommerce_store_api_checkout_order_processed', 'ibtekr_design_lock' );
+
+/* ------------------------------------------------------------------ لوحة المبتكر على الموقع (Dokan): التصميم وملف الطباعة */
+
+// تحت سطور الأوردر في لوحة المبتكر: رقم التصميم وصورته وملفاته، بعد الموافقة والعربون بس (السيرفر هو اللي بيقول — نفس قاعدة بوابة
+// المبتكر). الأوردر أوردره هو، ومفيش أي بيان من العميل هنا.
+add_action(
+	'dokan_order_detail_after_order_items',
+	function ( $order ) {
+		if ( ! $order instanceof WC_Order || ! function_exists( 'dokan_get_seller_id_by_order' ) || (int) dokan_get_seller_id_by_order( $order->get_id() ) !== (int) dokan_get_current_user_id() ) {
+			return;
+		}
+		$ids = array();
+		foreach ( $order->get_items() as $item ) {
+			$design = (string) $item->get_meta( IBTEKR_DESIGN_META );
+			if ( '' !== $design ) {
+				$ids[ $design ] = $item->get_name();
+			}
+		}
+		if ( ! $ids ) {
+			return;
+		}
+		$res  = ibtekr_design_call( 'vendor_files', array( 'designs' => array_keys( $ids ) ), 8 );
+		$list = $res && 200 === $res['code'] && isset( $res['data']['designs'] ) && is_array( $res['data']['designs'] ) ? $res['data']['designs'] : null;
+		echo '<div class="dokan-panel dokan-panel-default ibtekr-design-files"><div class="dokan-panel-heading"><strong>' . esc_html( ibtekr_design_t( 'التصميم وملف الطباعة', 'The design and its print file' ) ) . '</strong></div><div class="dokan-panel-body">';
+		if ( null === $list ) {
+			echo '<p>' . esc_html( ibtekr_design_t( 'مقدرناش نجيب ملفات التصميم دلوقتي. حدّث الصفحة بعد شوية.', 'We could not get the design files just now. Refresh in a moment.' ) ) . '</p>';
+		}
+		foreach ( $list ? $list : array() as $one ) {
+			$id = isset( $one['design'] ) ? (string) $one['design'] : '';
+			if ( ! isset( $ids[ $id ] ) ) {
+				continue;
+			}
+			echo '<div class="ibtekr-design-one" style="margin-bottom:12px"><b>' . esc_html( $ids[ $id ] . ' · D-' . absint( $one['no'] ) ) . '</b>';
+			if ( empty( $one['ready'] ) ) {
+				echo '<p>' . esc_html( ibtekr_design_t( 'الملف هيظهر هنا بعد مراجعة التصميم والعربون. ماتبدأش قبلها.', 'The file shows here after the design is reviewed and the deposit is in. Please do not start before that.' ) ) . '</p></div>';
+				continue;
+			}
+			$image = ibtekr_design_https( $one, 'image' );
+			if ( '' !== $image ) {
+				echo '<p><img src="' . esc_url( $image ) . '" width="180" alt="" /></p>';
+			}
+			foreach ( isset( $one['files'] ) && is_array( $one['files'] ) ? $one['files'] : array() as $file ) {
+				$url = ibtekr_design_https( $file, 'url' );
+				if ( '' !== $url ) {
+					echo '<p><a class="dokan-btn dokan-btn-theme" target="_blank" rel="noopener" href="' . esc_url( $url ) . '">' . esc_html( ibtekr_design_t( 'نزّل ملف الطباعة', 'Download the print file' ) ) . '</a> <span dir="ltr">' . esc_html( isset( $file['name'] ) ? (string) $file['name'] : '' ) . '</span></p>';
+				}
+			}
+			echo '</div>';
+		}
+		echo '</div></div>';
+	}
+);

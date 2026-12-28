@@ -52,7 +52,8 @@ const COLUMNS: Record<string, string[]> = {
     'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ink_note', 'opts', 'layout', 'card_mm', 'threads', 'draw'], // 0904 (the shapes) + 0906 + 0907 + 0908 + 0912
   designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
     'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at',
-    'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version'], // 0900 (the editor) + 0904 + 0909 + 0911 + 0913/0914 (the preview and the print file)
+    'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version', 'print_files', 'print_version', 'got_at', 'printed_at', 'wait', 'asked', 'sent', 'sent_at', 'opened_at', 'prev_doc'], // 0900 (the editor) + 0904 + 0909 + 0911 + 0913/0914 (the preview and the print file)
+  design_events: ['id', 'design_id', 'at', 'what', 'who'], // 0915
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question'], // 0900 + 0904 + 0905
   design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'position', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'], // 0901: the seed's own order
@@ -215,7 +216,7 @@ const DEFAULTS: Record<string, Row> = {
   hr_payroll: { status: 'مسودة' }, inv_consolidations: { status: 'open' }, acc_expenses: { direction: 'withdraw' },
   ar_items: { spec: {}, active: true, sort: 0 }, ar_approvals: { answers: {}, roles: [], level: 'manager', channels: ['bell', 'wa'], after: [], status: 'pending' }, ar_learned: { suggestion: {}, status: 'pending' }, ar_runs: { meta: {} }, ar_states: { step: 0, answers: {}, flags: {} },
 };
-const SERIAL: Record<string, 'int' | 'uuid'> = { designs: 'uuid', design_products: 'uuid', design_areas: 'uuid', design_assets: 'uuid', portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
+const SERIAL: Record<string, 'int' | 'uuid'> = { design_events: 'int', designs: 'uuid', design_products: 'uuid', design_areas: 'uuid', design_assets: 'uuid', portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
   vendor_rates: 'int', vendor_category_rates: 'int', activity_log: 'int', ai_runs: 'int', mkt_trends: 'int', mkt_rival_ads: 'int', image_imports: 'int', image_shares: 'int', shot_prompts: 'int',
   cs_customers: 'uuid', cs_contacts: 'int', cs_conversations: 'uuid', cs_messages: 'uuid', cs_channel_events: 'int', tickets: 'int', cs_templates: 'uuid', cs_quick_replies: 'uuid', cs_auto_rules: 'uuid', cs_auto_runs: 'int', ticket_events: 'int', hr_requests: 'int', hr_overtime: 'int', hr_meetings: 'int', inv_consolidations: 'uuid', acc_expenses: 'uuid', company_docs: 'uuid', cs_campaigns: 'uuid', cs_campaign_recipients: 'int', mkt_posts: 'int', mkt_suggestions: 'int', mkt_requests: 'int', mkt_video_jobs: 'int', alerts: 'int', notif_ext_out: 'int', mkt_agent_chats: 'uuid', mkt_agent_messages: 'int', ar_items: 'uuid', ar_approvals: 'uuid', ar_learned: 'uuid', ar_runs: 'int' };
 const UNIQUE: Record<string, string[][]> = {
@@ -352,7 +353,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     });
   }
 
-  const project = (rows: Row[], spec: string) => rows.map((r) => (spec.trim() === '*' ? clone(r) : Object.fromEntries(colsOf(spec).map((c) => [c, clone(r[c])]))));
+  const project = (rows: Row[], spec: string) => rows.map((r) => (spec.trim() === '*' ? clone(r) : Object.fromEntries(colsOf(spec).map((c) => (c.includes('->') ? [c.split(/->>?/).pop() as string, clone(c.split(/->>?/).slice(1).reduce((v: any, k) => (v == null ? null : v[k] ?? null), r[c.split('->')[0]]))] : [c, clone(r[c])])))));
 
   function run(q: any): { data: any; error: DbErr | null } {
     const call: Call = { table: q.table, op: q.op, ...(q.op === 'select' ? { columns: q.columns } : {}), filters: q.filters, ...(q.rows ? { rows: clone(q.rows) } : {}), ...(q.patch ? { patch: clone(q.patch) } : {}), ...(q.onConflict ? { onConflict: q.onConflict } : {}), returning: q.returning };
@@ -362,7 +363,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     if (injected) return done(null, injected);
     const table = q.table as string;
     const names = [...(q.rows ?? []).flatMap((r: Row) => Object.keys(r)), ...Object.keys(q.patch ?? {}), ...q.filters.map((f: any) => (typeof f[1] === 'string' ? baseCol(f[1]) : f[1])),
-      ...(q.op === 'select' ? colsOf(q.columns) : []), ...(q.returning ? colsOf(q.returning) : []), ...(q.onConflict ? colsOf(q.onConflict) : [])];
+      ...(q.op === 'select' ? colsOf(q.columns).map(baseCol) : []), ...(q.returning ? colsOf(q.returning) : []), ...(q.onConflict ? colsOf(q.onConflict) : [])];
     const colErr = checkColumns(table, names);
     if (colErr) return done(null, colErr);
 

@@ -77,9 +77,8 @@ function textPathEl(o, def, plan) {
     if (!c || !c.glyphs || !c.glyphs.length || (Array.isArray(c.missing) && c.missing.length)) return '';
     const k = size / (c.upem || 1000);
     const w = c.width * k;
-    // the same three places the text anchors use: right-aligned starts at the anchor and runs right, left-aligned ends there,
-    // centred sits on it
-    const left = o.al === 'left' ? anchorX - w : o.al === 'right' ? anchorX : anchorX - w / 2;
+    // the same three places the text uses: left-aligned begins at the anchor, right-aligned ends there, centred sits on it
+    const left = o.al === 'left' ? anchorX : o.al === 'right' ? anchorX - w : anchorX - w / 2;
     const glyphs = c.glyphs.map((g) => `<path transform="translate(${r2(g.x)} 0)" d="${xml(g.d)}"/>`).join('');
     parts.push(`<g transform="translate(${r2(left)} ${r2(y0 + i * lead)}) scale(${Number(k.toFixed(6))})">${glyphs}</g>`);
   }
@@ -94,10 +93,13 @@ function textEl(o, def) {
     if (paths) return paths;
   }
   const { lines, size, lead, anchor, anchorX, y0 } = plan;
+  // «يمين» and «شمال» are the sheet's own sides. SVG's start and end follow the text's direction, so in an Arabic line they are the other
+  // way round: without this an Arabic word aligned right began at the right edge and ran out of the sheet
+  const side = def.dir === 'rtl' ? { start: 'end', end: 'start', middle: 'middle' }[anchor] : anchor;
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));
-  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${side}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
 }
 
 function photoEl(o, def) {
@@ -188,3 +190,15 @@ export function docKey(doc) {
 
 /** Pixels at a print resolution: 15 × 20 cm at 300 dpi = 1772 × 2362 (PLAN section 13). */
 export const pxOf = (mm, dpi) => Math.round((n(mm) / MM_PER_INCH) * n(dpi));
+
+/** The open faces of a saved design, each with its own drawing — whichever of the three shapes the document is in. */
+export function sheetsOf(doc, areas, areaId = null) {
+  const byId = new Map((areas || []).map((a) => [String(a.id), a]));
+  const v = Array.isArray(doc?.variants) ? doc.variants[Math.max(0, doc.variants.findIndex((x) => x && x.id === doc.active))] || doc.variants[0] : null;
+  const list = v ? v.areas || [] : Array.isArray(doc?.areas) ? doc.areas : doc?.objs ? [{ ...doc, id: areaId || areas?.[0]?.id }] : [];
+  const order = v && Array.isArray(v.order) && v.order.length ? v.order.map(String) : list.map((s) => String(s.id));
+  return order.flatMap((id) => {
+    const s = list.find((x) => String(x.id) === id), a = byId.get(id);
+    return s && a ? [{ id, w: Number(a.w ?? a.w_mm), h: Number(a.h ?? a.h_mm), shape: a.shape || a.clip || 'rect', ar: a.ar ?? a.name_ar ?? '', en: a.en ?? a.name_en ?? '', doc: { ...s, w: Number(a.w ?? a.w_mm), h: Number(a.h ?? a.h_mm) } }] : [];
+  });
+}

@@ -396,9 +396,23 @@ export const DESIGN_SEEN = ['approved', 'printed'];
 export const DEPOSIT_CONFIRM = 'مؤكد بعربون';
 export const DESIGN_WORDS = { approved: 'جاهز للطباعة', printed: 'اتطبع' };
 
-/** approved, and the deposit is in: the two the maker waits for */
+/** The money the maker waits for (decision 28 of the plan, and the settings' «الملف يوصل للمبتكر بعد»): the deposit — and an order paid
+ *  in full online has no deposit to wait for —, the whole amount, or the confirmation alone. `after` rides on the order row. */
+export function designPaid(order) {
+  if (!isObj(order)) return false;
+  const c = String(order.confirm ?? ''), full = !!order.date_paid_gmt && String(order.payment_method ?? '') !== 'cod';
+  if (order.after === 'confirmed') return c.startsWith('مؤكد') || full;
+  if (order.after === 'paid') return full;
+  return c === DEPOSIT_CONFIRM || full;
+}
+/** approved, and the money is in: the two the maker waits for */
 export function designReady(d, order) {
-  return isObj(d) && DESIGN_SEEN.includes(String(d.status ?? '')) && isObj(order) && String(order.confirm ?? '') === DEPOSIT_CONFIRM;
+  return isObj(d) && DESIGN_SEEN.includes(String(d.status ?? '')) && designPaid(order);
+}
+/** Every print file of an approved design, once each (print_files; print_path for a row with none), with the face it is for. */
+export function printPaths(d) {
+  const list = (Array.isArray(d?.print_files) ? d.print_files : []).map((f) => String(f?.path ?? '')).filter(Boolean);
+  return [...new Set(list.length ? list : d?.print_path ? [String(d.print_path)] : [])];
 }
 
 /**
@@ -409,7 +423,7 @@ export function designReady(d, order) {
 export function startRefusal(design, order) {
   if (!isObj(design)) return null;
   if (!DESIGN_SEEN.includes(String(design.status ?? ''))) return 'design';
-  if (String((order ?? {}).confirm ?? '') !== DEPOSIT_CONFIRM) return 'deposit';
+  if (!designPaid(order)) return 'deposit';
   return null;
 }
 
@@ -446,7 +460,7 @@ export function makerDesigns({ designs, items, orders }) {
     if (!designReady(d, o)) continue;
     out.push({ id: String(d.id), no: 'D-' + String(d.no ?? ''), line: Number(it.id), order: String(o.number ?? o.id), prod: String(it.name ?? ''),
       status: String(d.status), word: DESIGN_WORDS[String(d.status)] ?? String(d.status), version: d.doc_version != null ? Number(d.doc_version) : null,
-      print: d.print_path ? String(d.print_path) : null, w: d.print_w != null ? Number(d.print_w) : null, h: d.print_h != null ? Number(d.print_h) : null,
+      print: d.print_path ? String(d.print_path) : null, prints: printPaths(d),
       approved: d.approved_at ?? null });
   }
   return out.sort((a, b) => (a.no < b.no ? 1 : a.no > b.no ? -1 : 0));

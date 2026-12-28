@@ -39,6 +39,7 @@ begin
     if one->>'key' is null then continue; end if;
     select x.id into row_id from public.designs x
       where x.variant_group = g and x.variant_key = one->>'key' and x.id <> d.id
+        and x.order_id is null and x.locked_at is null -- a row that was ordered is the order's: a new press makes a new row
       limit 1;
     if row_id is null then
       -- the row's own token is made by the function and its hash comes with it: a row is opened through its edit link, and the hash
@@ -59,8 +60,9 @@ begin
     out_rows := out_rows || jsonb_build_object('id', row_id, 'key', one->>'key', 'price', nullif(one->>'price', '')::integer);
   end loop;
   -- the variants that are no longer in the design leave the cart: their rows go, unless they are already an order's
-  delete from public.designs x
-   where x.variant_group = g and x.id <> d.id and x.order_id is null and not (x.id = any(kept));
+  delete from public.designs x -- (only the rows this function made: a design the customer started in the same group is not one)
+   where x.variant_group = g and x.id <> d.id and x.variant_key is not null
+     and x.order_id is null and x.locked_at is null and not (x.id = any(kept));
   -- the customer's own design stays the source of every row (its document is all the variants at once): it joins the group, and it
   -- carries no variant_key of its own, so it is never mistaken for one of the lines
   update public.designs x set variant_group = g, updated_at = now() where x.id = d.id;

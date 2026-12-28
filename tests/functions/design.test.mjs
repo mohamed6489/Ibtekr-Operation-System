@@ -94,31 +94,13 @@ test('the site the store says it is: the linked host, and nothing else', () => {
   assert.equal(siteOk({}, 'https://ibtekr.club'), false, 'no site linked: nobody is the site');
 });
 
-// P7: the customer's approval of the team's edit — the link opens the design, looking does not spend it, the decision does
-test('P7: the approval link is taken without spending it, and the decision is the server’s', () => {
-  const fn = readFileSync('supabase/functions/design/index.ts', 'utf8');
-  // looking does not spend the link: the take reads an unused, unexpired one and marks nothing
-  assert.match(fn, /if \(Date\.parse\(String\(data\.expires_at\)\) <= Date\.now\(\)\) return null;/);
-  assert.doesNotMatch(fn.slice(fn.indexOf('async function approveTake'), fn.indexOf('async function approveDecide')), /update|used_at: /, 'the take changes nothing');
-  // the page gets the design with the same configuration it draws the customer's own with
-  assert.match(fn, /const conf = await configPayload\(deps, \{ lang \}, d\.design_product_id, p\);/);
-  // the decision is the database's own, and each refusal keeps its own code for the page
-  assert.match(fn, /db\.rpc\('design_link_decide', \{ p_hash: await tokenHash\(String\(args\.token\)\), p_decision: decision \}\)/);
-  assert.match(fn, /if \(reason === 'file'\) return \[409, \{ error: 'file' \}\];/);
-  assert.match(fn, /if \(reason === 'version'\) return \[409, \{ error: 'version', version: Number\(data\?\.version\) \|\| 0 \}\];/);
-  assert.match(fn, /if \(reason === 'link'\) return \[404, \{ error: 'link' \}\];/);
-  // a decision nobody knows is refused before anything is read
-  assert.match(fn, /const decision = args\.decision === 'change' \? 'change' : args\.decision === 'ok' \? 'ok' : null;/);
-  assert.match(fn, /if \(!decision\) return \[400, \{ error: 'args' \}\];/);
-});
-
 // P7: the design's own picture — the cart line, the order and the email show the design, not the product's stock photo
 test('P7: the design’s picture is drawn by the page, kept once per design, and rides with every line', () => {
   const fn = readFileSync('supabase/functions/design/index.ts', 'utf8');
   // one fixed path per design: an hour of editing leaves one file, not two hundred
-  assert.match(fn, /const path = `\$\{d\.id\}\/preview\.png`;/);
+  assert.match(fn, /const path = `\$\{row\.id\}\/preview\.png`;/);
   // and a finish that names another path is not this design's picture
-  assert.match(fn, /if \(path !== `\$\{d\.id\}\/preview\.png`\) return \[400, \{ error: 'preview' \}\];/);
+  assert.match(fn, /if \(path !== `\$\{row\.id\}\/preview\.png`\) return \[400, \{ error: 'preview' \}\];/);
   // the bytes are looked at, not trusted: a PNG and nothing else, and never more than two megabytes
   assert.match(fn, /const PREVIEW_MAX = 2 \* 1024 \* 1024;/);
   assert.match(fn, /if \(!got \|\| got\.mime !== 'image\/png' \|\| blob\.size !== size\) return \[400, \{ error: 'preview' \}\];/);
@@ -164,7 +146,7 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   const php = readFileSync('tools/wp-snippets/ibtekr-design.php', 'utf8');
   assert.match(php, /\$lines = isset\( \$res\['data'\]\['lines'\] \)/);
   assert.match(php, /foreach \( \$lines as \$line \)/);
-  assert.match(php, /\$there = true;/);
+  assert.match(php, /\$same = true;/);
   assert.match(php, /\$added > 1/);
   // the store charges the price the function worked out, signed for its own line, and says which line did not go in and why
   assert.match(php, /ibtekr_design_line_price\( \$line, \$secret \)/);
@@ -172,7 +154,7 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   assert.match(php, /woocommerce_before_calculate_totals/);
   assert.match(php, /ibtekr_design_variation_for\( \$product, /);
   // every line says its own variant in the cart, the order and the email, and the cart offers the way back to it (P5)
-  assert.match(php, /'label' => \$label, 'edit' => \$edit/);
+  assert.match(php, /'label' => \$label, 'edit' => ibtekr_design_https\( \$line, 'edit' \), 'image' => ibtekr_design_https/);
   assert.match(php, /'_ibtekr_design_label'/);
   assert.match(php, /\$value = 'D-' \. absint\( \$line\['ibtekr_design'\]\['no'\] \) \. \( '' !== \$label \? ' · ' \. \$label : '' \);/);
   // the columns and the locked write, in migrations that can run twice

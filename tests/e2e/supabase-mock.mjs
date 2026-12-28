@@ -32,6 +32,7 @@ import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — 
 import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
+import { designState, designRoute } from './design-mock.mjs'; // 0914–0918: «اعمل تصميمك» for the team
 import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
@@ -121,11 +122,6 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   product_commissions: ['product_id', 'rate', 'type', 'fee', 'updated_at'], // 0021 decision 12: sensitive.commission = F
   status_map: ['id', 'system_status', 'woo_status', 'direction', 'sort', 'base'], // base: 0095 (an added status «بتتحسب زي»)
   orders: ['id', 'status_custom'], // 0095: the column grants a member reads on orders itself (the rest through orders_v)
-  // 0310: the team reads the design of an order (grant: id, no, design_product_id, variation_id, lang, status, order_id, order_item_id,
-  // copied_from, locked_at, created_at, updated_at); 0914 adds the approval's columns to the same row
-  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at', 'status_at', 'doc_version', 'confirmed_version', 'preview_path', 'print_path', 'approved_at', 'doc', 'area_id', 'notes'], // notes: 0919
-  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'position'],
-  design_fonts: ['id', 'family', 'weight', 'active'],
   woo_states: ['code', 'name', 'updated_at'],
   brands: ['id', 'name', 'code', 'aliases', 'store_vendor_id', 'origin_vendor_id', 'created_by', 'created_at', 'updated_at'], // 0013 (phase 3.2): the select grants are table-level
   brand_owners: ['id', 'brand_id', 'vendor_id', 'since', 'return_on', 'reason', 'set_by', 'created_at'],
@@ -159,7 +155,7 @@ const NOT_FILTERS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict'
 // loaded orders, the images / permalinks of their skus and (Realtime) the names of makers it does not know yet
 const LIKE_FILTERS = { activity_log: ['action'], products: ['permalink'] };
 const ILIKE_FILTERS = { products: ['sku', 'name'] }; // count-add-piece: «إضافة قطعة» searches the mirror by a part of the SKU or the name (ilike.%x%) // the HR page's «سجل الحركات»: action=like.hr.% (PostgREST's like, % or * as the wildcard)
-const IN_FILTERS = { designs: ['status', 'order_id', 'id'], design_areas: ['design_product_id', 'id'], design_fonts: ['id'], alert_reads: ['alert_id'], orders_v: ['id'], order_items: ['order_id', 'id'], sub_orders: ['order_id', 'id'], products: ['sku', 'id', 'permalink'], vendors: ['id'], image_imports: ['status'], activity_log: ['action'] }; // image_imports: the sets still to import (0026)
+const IN_FILTERS = { alert_reads: ['alert_id'], orders_v: ['id'], order_items: ['order_id', 'id'], sub_orders: ['order_id', 'id'], products: ['sku', 'id', 'permalink'], vendors: ['id'], image_imports: ['status'], activity_log: ['action'] }; // image_imports: the sets still to import (0026)
 // products.js (phase 5): the records are the rows that are not Arabic — or=(lang.is.null,lang.neq.ar) is the one `or` it sends
 const OR_FILTERS = { products: { '(lang.is.null,lang.neq.ar)': (r) => r.lang == null || r.lang !== 'ar' } };
 // products.js: product_commissions with a rate only (rate=not.is.null)
@@ -482,6 +478,7 @@ export async function installSupabaseMock(page, opts = {}) {
   mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
   mock.imagine = imagineState(); // 0291
+  mock.design = designState(); // 0914–0918
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
   mock.ar = arState(opts); if (mock.ar && !mock.settings.some((x) => x.section === 'ar')) mock.settings.push({ section: 'ar', data: mock.ar.settings, updated_at: new Date(Date.now() - 864e5).toISOString(), updated_by: null });
   mock.thumbs = []; mock.thumbsDown = false; // comments decision 10: woo-sync thumbs
@@ -559,6 +556,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const tok = url.searchParams.get('token'); const sig = tok && mock.signed.get(tok); const obj = sig && sig.path === sg[1] && sig.exp > Date.now() ? mock.objects.get(sig.path) : null;
       return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type, 'content-length': String(obj.bytes.length) }, body: obj.bytes }) : json(400, { statusCode: '400', error: 'InvalidJWT', message: 'invalid signature' });
     }
+    if (method === 'GET' && /^\/storage\/v1\/object\/sign\/design/.test(path)) return designRoute({ method, path, json, mock, route, png: PNG_1PX, cors });
     { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
@@ -576,6 +574,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
+    { const ds = designRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, isAdmin, json, mock, route, req, png: PNG_1PX, cors }); if (ds) return ds; } // «اعمل تصميمك»: the review
     { const ia = imagineAdminRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, hasPerm, isAdmin, json, mock, route, req }); if (ia) return ia; } // 0291: «تخيّل» for the team (phase 3)
     { const pt = portalRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (pt) return pt; } // phase 13 T4: the maker portal (no member token — its own x-portal-token)
     // 0260 — the words the assistants learn (Safwat 15 Dec): ai_brain_words / ai_phrase_teach / ai_phrase_miss / ai_phrase_decide and the
@@ -2044,8 +2043,8 @@ export async function installSupabaseMock(page, opts = {}) {
         rows.forEach((r) => Object.assign(r, b)); mock.profileWrites.push({ by: u.id, ...b });
         return json(200, rows.map((r) => ({ id: r.id })));
       }
-      const emulated = /^\/rest\/v1\/(user_prefs|activity_log|alerts|alert_reads|designs|design_areas|design_fonts)$/.exec(path);
-      const METHODS = { user_prefs: ['GET', 'POST', 'DELETE'], activity_log: ['GET'], alerts: ['GET'], alert_reads: ['GET', 'POST'], designs: ['GET'], design_areas: ['GET'], design_fonts: ['GET'] };
+      const emulated = /^\/rest\/v1\/(user_prefs|activity_log|alerts|alert_reads)$/.exec(path);
+      const METHODS = { user_prefs: ['GET', 'POST', 'DELETE'], activity_log: ['GET'], alerts: ['GET'], alert_reads: ['GET', 'POST'] };
       if (emulated && METHODS[emulated[1]].includes(method)) {
         const t = emulated[1]; const f = readFilters(url.searchParams, t); const sel = readSelect(t, url.searchParams.get('select'));
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: only eq. filters (and in. on alert_reads.alert_id) are emulated, got ' + f.bad });
@@ -2062,11 +2061,6 @@ export async function installSupabaseMock(page, opts = {}) {
         // RLS alerts_select (0002): an active user sees the alerts addressed to them or to their role
         const visible = (a) => u.status === 'active' && (a.user_id === u.id || a.role_id === u.role_id);
         if (t === 'alerts') return answer(mock.alerts.filter((a) => visible(a) && f.match(a)));
-        // RLS designs_select (0310): the designs of an order, with orders.view — a draft still with the customer is not the team's
-        if (t === 'designs') return answer((mock.designs || []).filter((d) => d.order_id != null && hasPerm(u, 'orders.view') !== 'N' && f.match(d)));
-        // P9: the places and the fonts the review popup draws a design with — the product's own configuration, readable by any member
-        if (t === 'design_areas') return answer((mock.designAreas || []).filter((a) => f.match(a)));
-        if (t === 'design_fonts') return answer((mock.designFonts || []).filter((a) => f.match(a)));
         if (t === 'alert_reads') {
           // RLS alert_reads_select (0006): own marks; alert_reads_insert: own marks of a visible alert. Granted select + insert only.
           if (method === 'GET') return answer(mock.alertReads.filter((r) => r.user_id === u.id && f.match(r)));

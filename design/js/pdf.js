@@ -28,37 +28,36 @@ export async function deflateZlib(bytes) {
 }
 
 /**
- * A one-page PDF whose page is the print area and whose picture fills it.
- * @param {object} p
- * @param {number} p.wmm, p.hmm   the page, in millimetres — the print area's own size
- * @param {number} p.width, p.height  the image's pixels
- * @param {Uint8Array} p.rgb      the image's samples, 3 bytes per pixel, top row first
+ * A PDF with a page for each face: the page is the print area, and its picture fills it.
+ * @param {object} p  one face ({ wmm, hmm, width, height, rgb }) or `pages`, a list of them in the order they print
  * @param {(b: Uint8Array) => Promise<Uint8Array>} [p.deflate]  defaults to deflateZlib
  * @returns {Promise<Uint8Array>} the file
  */
-export async function buildPdf({ wmm, hmm, width, height, rgb, deflate = deflateZlib }) {
-  const w = r3(Number(wmm) * PT_PER_MM), h = r3(Number(hmm) * PT_PER_MM);
-  if (!(w > 0 && h > 0)) throw new Error('page size');
-  if (!(width > 0 && height > 0)) throw new Error('image size');
-  if (!rgb || rgb.length !== width * height * 3) throw new Error('image samples');
-  const z = await deflate(rgb);
-  const content = bytesOf(`q\n${w} 0 0 ${h} 0 0 cm\n/Im0 Do\nQ\n`);
+export async function buildPdf({ pages = null, deflate = deflateZlib, ...one }) {
+  const list = pages || [one];
+  if (!list.length) throw new Error('no pages');
   const header = bytesOf('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
-  const objects = [
-    bytesOf('1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'),
-    bytesOf('2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'),
-    bytesOf(`3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Resources<</XObject<</Im0 5 0 R>>>>/Contents 4 0 R>>endobj\n`),
-    concat([bytesOf(`4 0 obj<</Length ${content.length}>>stream\n`), content, bytesOf('endstream\nendobj\n')]),
-    concat([bytesOf(`5 0 obj<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Length ${z.length}>>stream\n`), z, bytesOf('\nendstream\nendobj\n')]),
-  ];
+  const objects = [bytesOf('1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'),
+    bytesOf(`2 0 obj<</Type/Pages/Kids[${list.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]/Count ${list.length}>>endobj\n`)];
+  for (let i = 0; i < list.length; i++) {
+    const { wmm, hmm, width, height, rgb, z: ready = null } = list[i];
+    const w = r3(Number(wmm) * PT_PER_MM), h = r3(Number(hmm) * PT_PER_MM), at = 3 + i * 3;
+    if (!(w > 0 && h > 0)) throw new Error('page size');
+    if (!(width > 0 && height > 0)) throw new Error('image size');
+    if (!ready && (!rgb || rgb.length !== width * height * 3)) throw new Error('image samples');
+    const z = ready || await deflate(rgb);
+    const content = bytesOf(`q\n${w} 0 0 ${h} 0 0 cm\n/Im0 Do\nQ\n`);
+    objects.push(
+      bytesOf(`${at} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Resources<</XObject<</Im0 ${at + 2} 0 R>>>>/Contents ${at + 1} 0 R>>endobj\n`),
+      concat([bytesOf(`${at + 1} 0 obj<</Length ${content.length}>>stream\n`), content, bytesOf('endstream\nendobj\n')]),
+      concat([bytesOf(`${at + 2} 0 obj<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Length ${z.length}>>stream\n`), z, bytesOf('\nendstream\nendobj\n')]));
+  }
   const offsets = [];
   let at = header.length;
   for (const o of objects) { offsets.push(at); at += o.length; }
-  const xrefAt = at;
   const pad = (v) => String(v).padStart(10, '0');
   const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${pad(o)} 00000 n \n`).join('')}`;
-  const trailer = `trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefAt}\n%%EOF\n`;
-  return concat([header, ...objects, bytesOf(xref), bytesOf(trailer)]);
+  return concat([header, ...objects, bytesOf(xref), bytesOf(`trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF\n`)]);
 }
 
 /** A PNG blob's samples as the PDF wants them: 3 bytes a pixel, top row first, on white. */

@@ -14,6 +14,10 @@
 //     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides; the photo
 //                                                       becomes one of the eight in the same moment it is written (migration 0902)
 //     { action: 'to_cart', id, token }                 → { url }                     the store's page + a number that works once, 10 minutes
+//   the review's popup (the system's own address, a member's JWT, design_can('review')):
+//     { action: 'team_ways', id }                      → { mail } does the order have an e-mail (never the address)
+//     { action: 'team_open', id }                      → { url } the customer's page on this design, for the popup's frame (wait = team)
+//     { action: 'team_send', id, via: ['wa','mail'], mail? } → { sent } a new link (or none: the design is approved already) and the message
 //   the store's own server (tools/wp-snippets/ibtekr-design.php) — signed with WOO_WEBHOOK_SECRET (x-ibtekr-time / x-ibtekr-sign)
 //     every call names the site it comes from — `site: 'https://ibtekr.club'`, in the signed body — and a host that is not the linked
 //     site's answers 403 'site' (a copy of the site carrying the same secret does not speak in its name)
@@ -26,7 +30,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { MAX_PHOTOS, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { designText } from '../_shared/design-msg.js';
-import { customerSend, linksOf } from '../_shared/cs-auto-run.ts';
+import { customerOptedOut, customerSend, linksOf } from '../_shared/cs-auto-run.ts';
+import { firstName } from '../_shared/agent-actions.js';
+import { designPaid, DESIGN_SEEN, printPaths } from '../_shared/portal.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
@@ -35,9 +41,14 @@ import { withVault } from '../_shared/secrets.js';
 type Db = any;
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
-export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
+export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch; userId?: (jwt: string) => Promise<string | null>; userDb?: (jwt: string) => Db };
 
-const STORE = ['products', 'cart_take', 'lock'];
+const STORE = ['products', 'cart_take', 'lock', 'vendor_files'];
+// the review's popup in the system (a member's own JWT, from the system's own address): design_can('review') answers for each call
+const MEMBER = ['team_open', 'team_ways', 'team_send'];
+const DEFAULT_APP = 'https://operation-system.ibtekr.club';
+const appOrigin = (env: Record<string, string | undefined>) => { try { return new URL((env.APP_URL ?? '').trim() || DEFAULT_APP).origin; } catch { return DEFAULT_APP; } };
+const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,180}\.[a-z]{2,24}$/i;
 const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore', 'open_link', 'ai_preview', 'preview_start', 'preview_done', 'approve_take', 'approve_decide'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
@@ -76,7 +87,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, lines, price, preview_path';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, price, preview_path, order_id, wait, asked, opened_at, copied_from';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -261,11 +272,13 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
 /** Every design that is one of this design's own lines: the source and the rows the cart made for its variants (P5, point 5). A row
  *  holds no photo rows of its own — the pictures are the design's — so anything that reads or counts them reads them for the group. */
 async function groupIds(db: Db, d: Json): Promise<string[]> {
-  const group = d.variant_group ?? d.id;
+  let group = d.variant_group ?? d.id;
+  const own = [d.id];
+  // «اطلب تاني»: the copy's pictures are the first design's
+  if (d.copied_from) { const from = await oneOf(db, 'designs', 'id, variant_group', 'id', d.copied_from); if (from) { own.push(String(from.id)); group = from.variant_group ?? from.id; } }
   const { data, error } = await db.from('designs').select('id').eq('variant_group', group);
   if (error) fail('designs', error);
-  const ids = [...new Set([d.id, ...(data ?? []).map((r: Json) => String(r.id))])];
-  return ids.length ? ids : [d.id];
+  return [...new Set([...own, ...(data ?? []).map((r: Json) => String(r.id))])];
 }
 
 /** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. A row of the
@@ -297,6 +310,8 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   // the page asks for `config` in the same breath, so `load` does not build it again (REVIEW of p3-fix1, point 17): one request does
   // that work, and the two answers come back together
   return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null, group: d.variant_group ?? null,
+    // an order's design that is open again: the customer's edit we asked for, or the team's own (the review's popup)
+    ...(d.order_id && d.status === 'needs_changes' && ['edit', 'team'].includes(d.wait) ? { review: d.wait, asked: d.asked ?? null } : {}),
     area: area ? { id: area.id, ar: area.name_ar ?? '', en: area.name_en ?? '', w: Number(area.w_mm), h: Number(area.h_mm), shape: area.clip || 'rect', lock: !!area.locked } : null,
     areas: areas.map(areaOut), version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
     product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) } }];
@@ -306,51 +321,122 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
 /** «عدّل التصميم» from the cart (P5, point 6): the edit link carries a number the store was given for one line, and the page opens
  *  that line's own variant with it. The answer is the load's own, plus a fresh token for this visit — the design's token is never
  *  handed out twice, and the edit link works again from the cart. */
-// P8: the customer's message about his design — the team edited it and he approves that edit. The function makes the link itself (the
-// token here, only its hash in the row: design_link_new of 0915), composes the words (_shared/design-msg.js — the same words the catalogue
-// carries) and sends them the way every customer message goes: the customers' number on his own chat (customerSend), and Resend to the
-// order's own account address only (accountMail's rule: an order made from an account, never an address guessed from anything else).
-// A design nobody approved is not a design to ask the customer about, and a deleted order's design is not a design at all.
-async function notifyCustomer(deps: Deps, args: Json): Promise<Answer> {
-  const { db } = deps;
-  const id = String(args.design_id ?? '');
-  if (!isId(id)) return [400, { error: 'bad_request', field: 'design_id' }];
-  const d = await oneOf(db, 'designs', 'id, no, status, order_id', 'id', id);
-  if (!d) return [404, { error: 'design' }];
-  if (String(d.status) !== 'approved' && String(d.status) !== 'needs_changes') return [409, { error: 'status', status: d.status ?? null }];
-  const o = d.order_id != null ? await oneOf(db, 'orders', 'id, number, customer_name, customer_phone, status, deleted_at, raw', 'id', d.order_id) : null;
-  if (!o || o.deleted_at) return [409, { error: 'order' }];
-  const days = Number.isFinite(Number(args.days)) && Number(args.days) >= 1 && Number(args.days) <= 60 ? Math.floor(Number(args.days)) : 7;
+// ---------------------------------------------------------------- the review's popup: a member's calls
+/** The product's page on this design: what a link opens, whoever it is for. */
+async function pageUrl(deps: Deps, d: Json, param: 'edit' | 'approve', token: string, extra = ''): Promise<string> {
+  const p = await productOf(deps.db, d.design_product_id), lang = langOf(d.lang);
+  return `${deps.env.DESIGN_PAGE || PAGE}/?${param}=${token}${p ? '&product=' + productIn(p, lang) : ''}&lang=${lang}${extra}`;
+}
+async function linkFor(deps: Deps, d: Json, kind: 'edit' | 'approve', days: number, by: string): Promise<string> {
   const token = newToken();
-  const { error: le } = await db.rpc('design_link_new', { p_id: d.id, p_hash: await tokenHash(token), p_kind: 'approve', p_days: days });
-  if (le) fail('design_link_new', le);
-  const url = PAGE + '/?approve=' + token;
-  const msg = designText({ kind: String(args.kind ?? 'approve'), no: d.no, customer: String(o.customer_name ?? ''), link: url, days });
-  if (!msg.ok) return [400, { error: msg.reason }];
-  const sent: Json = { whatsapp: 'not_sent', email: 'not_sent' };
-  try {
-    const cd = { env: deps.env, db, now: deps.now, fetch: deps.fetchImpl };
-    const links = await linksOf(cd);
-    const r = await customerSend(cd, links, o, String(msg.text ?? ''), 'design', 'design', 'ar');
-    sent.whatsapp = r.status;
-  } catch { sent.whatsapp = 'failed'; }
-  // the order's own address, from WooCommerce's billing — and only for an order made from an account (the same rule as accountMail)
-  const raw = o.raw && typeof o.raw === 'object' ? o.raw : {};
-  const billing = raw.billing && typeof raw.billing === 'object' ? raw.billing : {};
-  const to = Number(raw.customer_id) > 0 && typeof billing.email === 'string' && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(billing.email.trim()) ? billing.email.trim() : '';
-  const key = String(deps.env.RESEND_API_KEY ?? '').trim();
-  if (!to) sent.email = 'no_contact';
-  else if (!key) sent.email = 'not_linked';
-  else {
-    try {
-      const res = await (deps.fetchImpl ?? fetch)('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: String(deps.env.RESEND_FROM ?? '').trim() || 'design@ibtekr.club', to: [to], subject: msg.subject, text: msg.text }), signal: AbortSignal.timeout(15_000) });
-      sent.email = res.ok ? 'sent' : 'failed';
-    } catch { sent.email = 'failed'; }
+  const { data, error } = await deps.db.rpc('design_link_new', { p_id: d.id, p_hash: await tokenHash(token), p_kind: kind, p_days: days, p_by: by });
+  if (error || !isObj(data) || data.ok !== true) fail('design_link_new', error);
+  return token;
+}
+/** His first name, letters only: a link or a number typed as a name is no greeting. */
+const called = (v: unknown): string => { const n = String(firstName(v) ?? ''); return /^[\p{L}\p{M}'’-]{1,30}$/u.test(n) ? n : ''; };
+/** The order's own e-mail, from WooCommerce's billing. */
+const orderMail = (o: Json | null): string => { const m = o?.raw?.billing?.email; return typeof m === 'string' && EMAIL.test(m.trim()) ? m.trim() : ''; };
+
+async function member(deps: Deps, req: Request, action: string, args: Json): Promise<Answer> {
+  const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
+  const uid = jwt && deps.userId ? await deps.userId(jwt) : null;
+  if (!jwt || !uid || !deps.userDb) return [401, { error: 'unauthorized' }];
+  const { data: may } = await deps.userDb(jwt).rpc('design_can', { p_what: 'review' });
+  if (may !== true) return [403, { error: 'forbidden' }];
+  const { db } = deps;
+  const d = isId(args.id) ? await oneOf(db, 'designs', DESIGN, 'id', args.id) : null;
+  const o = d?.order_id != null ? await oneOf(db, 'orders', 'id, number, customer_name, customer_phone, status, deleted_at, archived_at, raw', 'id', d.order_id) : null;
+  if (!d || !o || o.deleted_at) return [404, { error: 'design' }];
+  if (action === 'team_ways') return [200, { mail: !!orderMail(o) }];
+  if (action === 'team_open') {
+    if (d.status !== 'needs_changes' || d.wait !== 'team' || d.locked_at) return [409, { error: 'status' }];
+    return [200, { url: await pageUrl(deps, d, 'edit', await linkFor(deps, d, 'edit', 1, uid), '&team=1') }];
   }
-  return [200, { ok: true, url, text: msg.text, days, sent }];
+  return await teamSend(deps, d, o, args, uid);
 }
 
+/** The message about his design: his to edit, ours to agree to, or ours and already on its way. It goes the way every customer message
+ *  goes — the customers' number on his own chat (customerSend) — and by Resend to the order's address or the one the member typed. */
+async function teamSend(deps: Deps, d: Json, o: Json, args: Json, uid: string): Promise<Answer> {
+  const { db, env, now } = deps;
+  const kind = d.status === 'needs_changes' && d.wait === 'edit' && !d.locked_at ? 'edit' : d.status === 'needs_changes' && d.wait === 'agree' ? 'approve' : d.status === 'approved' && args.done === true ? 'done' : null;
+  if (!kind) return [409, { error: 'status', status: d.status }];
+  const limit = await within(db, 'team:' + d.id, 'confirm');
+  if (limit !== 'ok') return limit === 'error' ? [503, { error: 'limit' }] : [429, { error: 'rate' }];
+  const { data: c0 } = await db.rpc('design_cfg');
+  const cfg: Json = isObj(c0) ? c0 : {}, chan: Json = isObj(cfg.chan) ? cfg.chan : {};
+  const via = ['wa', 'mail'].filter((k) => (Array.isArray(args.via) ? args.via : []).includes(k) && chan[k] !== false);
+  if (!via.length) return [400, { error: 'via' }];
+  const typed = typeof args.mail === 'string' && EMAIL.test(args.mail.trim()) ? args.mail.trim() : '';
+  const to = typed || orderMail(o);
+  if (via.includes('mail') && !to && via.length === 1) return [400, { error: 'mail' }];
+  const days = Math.min(60, Math.max(1, Math.floor(Number(cfg.link_days)) || 7));
+  const link = kind === 'done' ? '' : await pageUrl(deps, d, kind, await linkFor(deps, d, kind, days, uid));
+  const p = await productOf(db, d.design_product_id);
+  const msg = designText({ kind, no: d.no, customer: called(o.customer_name), product: p ? (await shown(db, p, langOf(d.lang))).name : '', note: d.asked ?? '', link, days });
+  if (!msg.ok) return [400, { error: msg.reason }];
+  const cd = { env, db, now, fetch: deps.fetchImpl ?? fetch };
+  const sent: Json = {};
+  if (via.includes('wa')) {
+    try {
+      const { data: n } = await db.from('settings').select('data').eq('section', 'notif').maybeSingle();
+      const tpl = /^[a-z0-9_]{1,120}$/.test(String(n?.data?.whatsappTemplate ?? '')) ? String(n.data.whatsappTemplate) : 'ibtekr_alert';
+      sent.wa = (await customerSend(cd, await linksOf(cd), o, String(msg.text), 'design', tpl, 'ar')).status;
+    } catch (e) { console.error('design team_send wa: ' + errText(e)); sent.wa = 'failed'; }
+  }
+  if (via.includes('mail')) {
+    const key = String(env.RESEND_API_KEY ?? '').trim();
+    if (!to) sent.mail = 'no_contact'; else if (!key) sent.mail = 'not_linked'; else if (await customerOptedOut(cd, o)) sent.mail = 'opted_out';
+    else {
+      try {
+        const res = await (deps.fetchImpl ?? fetch)('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: String(env.RESEND_FROM ?? '').trim() || 'alerts@ibtekr.club', to: [to], subject: msg.subject, text: msg.text }), signal: AbortSignal.timeout(15_000) });
+        sent.mail = res.ok ? 'sent' : 'failed';
+      } catch { sent.mail = 'failed'; }
+    }
+  }
+  const went = via.filter((k) => ['sent', 'queued'].includes(sent[k]));
+  if (went.length) {
+    const { error } = await db.from('designs').update({ sent: went, sent_at: now(), opened_at: null }).eq('id', d.id);
+    if (error) fail('designs', error);
+    await db.from('design_events').insert({ design_id: d.id, what: 'sent', who: uid });
+  }
+  return [200, { ok: went.length > 0, sent, days }];
+}
+
+/** The customer opened the link: once, for the review's «اللينك اتفتح». */
+async function openedNow(deps: Deps, d: Json): Promise<void> {
+  if (d.opened_at || !d.order_id || !['edit', 'agree'].includes(String(d.wait))) return;
+  const { data } = await deps.db.from('designs').update({ opened_at: deps.now() }).eq('id', d.id).is('opened_at', null).select('id');
+  if ((data ?? []).length) await deps.db.from('design_events').insert({ design_id: d.id, what: 'opened' });
+}
+
+/** The print files of an order's designs for the maker's dashboard on the store (Dokan) — decision 38, the portal's own rule: approved,
+ *  and the money in. Signed for an hour; nothing of the customer in the answer. */
+async function vendorFiles({ db }: Deps, args: Json): Promise<Answer> {
+  const ids = [...new Set((Array.isArray(args.designs) ? args.designs : []).filter(isId))].slice(0, 100);
+  if (!ids.length) return [400, { error: 'designs' }];
+  const { data, error } = await db.from('designs').select('id, no, status, order_id, print_path, print_files, preview_path').in('id', ids);
+  if (error) fail('designs', error);
+  const { data: c0 } = await db.rpc('design_cfg');
+  const out: Json[] = [];
+  for (const d of data ?? []) {
+    const o = d.order_id != null ? await oneOf(db, 'orders', 'id, confirm, payment_method, raw->>date_paid_gmt, deleted_at', 'id', d.order_id) : null;
+    if (o && isObj(c0)) o.after = c0.after;
+    const ready = !!o && !o.deleted_at && DESIGN_SEEN.includes(d.status) && designPaid(o);
+    const files: Json[] = [];
+    if (ready) for (const path of printPaths(d)) {
+      const { data: s } = await db.storage.from('design-print').createSignedUrl(path, 3600);
+      if (s?.signedUrl) files.push({ name: path.split('/').pop(), url: s.signedUrl });
+    }
+    out.push({ design: d.id, no: Number(d.no), ready: ready && files.length > 0, printed: d.status === 'printed', files, image: ready ? await previewUrlOf(db, d) : null });
+  }
+  return [200, { designs: out }];
+}
+
+/** «عدّل التصميم»: from the cart (P5, point 6), and an order's design we asked the customer to change. The answer is the load's own,
+ *  plus a fresh token for this visit — the design's token is never handed out twice, and the edit link works again. */
 async function openLink(deps: Deps, args: Json): Promise<Answer> {
   const { db } = deps;
   if (!isToken(args.token)) return [404, { error: 'link' }];
@@ -362,6 +448,7 @@ async function openLink(deps: Deps, args: Json): Promise<Answer> {
   const token = newToken();
   const { error: e } = await db.from('designs').update({ token_hash: await tokenHash(token) }).eq('id', d.id);
   if (e) fail('designs', e);
+  await openedNow(deps, d);
   const answer = await load(deps, { id: d.id, token });
   return answer[0] === 200 ? [200, { ...(answer[1] as Json), id: d.id, token }] : answer;
 }
@@ -434,13 +521,13 @@ async function confirm({ db, now }: Deps, args: Json): Promise<Answer> {
   const used = await usedByOthers(db, d);
   const { data: gone } = await db.from('design_assets').select('id, storage_path, created_at').eq('design_id', d.id).not('removed_at', 'is', null);
   const mineGone = (gone ?? []).filter((r: Json) => !used.has(String(r.id)));
-  const paths = mineGone.map((r: Json) => String(r.storage_path)).filter(Boolean);
+  const paths = d.order_id ? [] : mineGone.map((r: Json) => String(r.storage_path)).filter(Boolean); // an order's pictures stay: the reviewer compares
   if (paths.length) {
     const { error: goneErr } = await db.storage.from('designs').remove(paths);
     const old = mineGone.filter((r: Json) => String(r.created_at) < new Date(Date.parse(now()) - UNFINISHED_MINUTES * 60_000).toISOString());
     if (!goneErr && old.length) await db.from('design_assets').delete().in('id', old.map((r: Json) => r.id));
   }
-  return [200, { confirmed: version }];
+  return [200, { confirmed: version, ...(data.sent ? { sent: true, team: data.team === true } : {}) }];
 }
 
 async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer> {
@@ -658,15 +745,27 @@ function labelOf(fields: Json, opts: Json, lang: string): string {
   return out.join('، ');
 }
 
+/** A line's choices in every word the store may call them by: its variation is the one whose own values are among them. */
+function wordsOf(fields: Json, opts: Json): string[][] {
+  const out: string[][] = [];
+  for (const f of Array.isArray(fields) ? fields : []) {
+    const val = f?.key && !f.check ? String(opts?.[f.key] ?? '') : '';
+    if (!val) continue;
+    const found = ((f.choicesBy && f.by ? f.choicesBy[opts?.[f.by]] : f.choices) || []).find((c: Json) => String(c.value) === val) ?? {};
+    out.push([...new Set([val, found.ar, found.en].filter(Boolean).map(String))]);
+  }
+  return out;
+}
+
 /** The photo ids the other lines of this design name in their own documents: those pictures stay, whatever this line does. */
 async function usedByOthers(db: Db, d: Json): Promise<Set<string>> {
   const ids = (await groupIds(db, d)).filter((id) => id !== d.id);
-  if (!ids.length) return new Set();
-  const { data, error } = await db.from('designs').select('id, doc').in('id', ids);
-  if (error) fail('designs', error);
+  const [near, copies] = await Promise.all([db.from('designs').select('id, doc, prev_doc').in('id', [...ids, d.id]), db.from('designs').select('id, doc, prev_doc').in('copied_from', [...ids, d.id])]);
+  if (near.error || copies.error) fail('designs', near.error || copies.error);
   const out = new Set<string>();
-  for (const row of data ?? []) {
-    const doc = row.doc;
+  // the other lines' drawings, and «قبل التعديل» of any of them: the reviewer still opens it
+  const docs = [...(near.data ?? []), ...(copies.data ?? [])].flatMap((row: Json) => [row.id === d.id ? null : row.doc, row.prev_doc]).filter(Boolean);
+  for (const doc of docs) {
     const variants = Array.isArray(doc?.variants) ? doc.variants : [];
     const sheets = variants.length ? variants.flatMap((v: Json) => (Array.isArray(v?.areas) ? v.areas : [])) : (Array.isArray(doc?.areas) ? doc.areas : [doc]);
     for (const sheet of sheets) for (const o of (Array.isArray(sheet?.objs) ? sheet.objs : [])) if (o && o.k === 'photo' && o.p) out.add(String(o.p));
@@ -724,7 +823,7 @@ async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
   if (!url) return [503, { error: 'not_linked' }];
   const { error } = await db.from('design_links').insert({ hash: await tokenHash(token), design_id: d.id, kind: 'cart', expires_at: new Date(Date.parse(now()) + CART_MINUTES * 60_000).toISOString() });
   if (error) fail('design_links', error);
-  return [200, { url }];
+  return [200, { url, ...(split ? { keys: split.map((one: Json) => String(one.variants[0].id)) } : {}) }];
 }
 
 // ---------------------------------------------------------------- the store's server
@@ -773,12 +872,12 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
     const opts = (Array.isArray(row.doc?.variants) && row.doc.variants[0]?.opts) || {};
     const fields = (await shapeOf(db, row.design_product_id))?.fields as Json;
     // a design made once is priced here too, with the faces it opened that the product charges for
-    const extra = row.price == null ? await extraPriceOf(db, row) : 0;
-    const price = row.price ?? priceOf(p, fields, opts) + extra;
+    // worked out now, for every line: a line whose design was changed from the cart has other choices than the day its row was made
+    const price = priceOf(p, fields, opts) + await extraPriceOf(db, row);
     const lang = row.lang ?? d.lang;
-    lines.push({ design: row.id, no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
+    lines.push({ design: row.id, group: String(group), no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
       variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
-      opts, label: labelOf(fields, opts, lang), image: await previewUrlOf(db, row),
+      opts, words: wordsOf(fields, opts), label: labelOf(fields, opts, lang), image: await previewUrlOf(db, row),
       // the page that opens it is the product's own page, so the link carries the product and the language with the number
       edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}&product=${productIn(p, lang)}&lang=${lang}` });
   }
@@ -788,23 +887,25 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
 // ---------------------------------------------------------------- the customer's approval of the team's edit
 // The team edits a design and sends a link; the customer opens it, looks at the design as it now stands, and says «موافق، اطبعوه» or
 // «عايز أغيّر حاجة». Looking does not spend the link — only the decision does — so a customer who opens it twice is not locked out.
-async function approveLinkOf(db: Db, token: unknown): Promise<Json | null> {
+async function approveLinkOf({ db, now }: Deps, token: unknown): Promise<Json | null> {
   if (!isToken(token)) return null;
   const { data, error } = await db.from('design_links').select('design_id, expires_at, used_at')
     .eq('hash', await tokenHash(String(token))).eq('kind', 'approve').is('used_at', null).maybeSingle();
   if (error) fail('design_links', error);
   if (!data) return null;
-  if (Date.parse(String(data.expires_at)) <= Date.now()) return null;
+  if (Date.parse(String(data.expires_at)) <= Date.parse(now())) return null;
   return data;
 }
 
 async function approveTake(deps: Deps, args: Json): Promise<Answer> {
   const { db } = deps;
-  const link = await approveLinkOf(db, args.token);
+  const link = await approveLinkOf(deps, args.token);
   if (!link) return [404, { error: 'link' }];
   const d = await oneOf(db, 'designs', DESIGN, 'id', link.design_id);
   const p = d && await productOf(db, d.design_product_id);
   if (!d || !p) return [404, { error: 'link' }];
+  if (d.status !== 'needs_changes' || d.wait !== 'agree') return [404, { error: 'link' }];
+  await openedNow(deps, d);
   const lang = d.lang ?? 'ar';
   const areas = await areasOf(db, d.design_product_id);
   // the page needs the same configuration it draws the customer's own design with, or the design would be drawn with somebody else's
@@ -812,7 +913,7 @@ async function approveTake(deps: Deps, args: Json): Promise<Answer> {
   const conf = await configPayload(deps, { lang }, d.design_product_id, p);
   return [200, {
     no: d.no, version: Number(d.doc_version) || 0, status: d.status, lang, doc: d.doc,
-    area: areas[0] ?? null, areas, photos: await photosOf(db, d.id), product: productIn(p, lang), config: conf,
+    area: d.area_id ?? null, areas: areas.map(areaOut), photos: await photosOf(db, await groupIds(db, d)), asked: d.asked ?? null, product: productIn(p, lang), config: conf,
   }];
 }
 
@@ -840,6 +941,15 @@ async function approveDecide(deps: Deps, args: Json): Promise<Answer> {
 // file. It is not one of the customer's photos: it takes no place among the eight, and it is not deleted with them.
 const PREVIEW_MAX = 2 * 1024 * 1024;
 
+/** Whose picture: the design's own, or the cart line's of one of its versions (`key`) — a row the last «أضف للسلة» made. */
+async function pictureOf(db: Db, d: Json, key: unknown): Promise<Json | null> {
+  if (key == null) return d;
+  if (typeof key !== 'string' || key.length > 40) return null;
+  const { data, error } = await db.from('designs').select('id, locked_at').eq('variant_group', d.variant_group ?? d.id).eq('variant_key', key).is('order_id', null).maybeSingle();
+  if (error) fail('designs', error);
+  return data && !data.locked_at ? data : null;
+}
+
 async function previewStart(deps: Deps, args: Json): Promise<Answer> {
   const { db } = deps;
   const d = await mine(db, args);
@@ -848,8 +958,10 @@ async function previewStart(deps: Deps, args: Json): Promise<Answer> {
   const limit = await within(db, d.id, 'preview', LIMITS.preview[0]);
   if (limit === 'error') return [503, { error: 'limit' }];
   if (limit === 'over') return [429, { error: 'rate' }];
-  const path = `${d.id}/preview.png`;
-  const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
+  const row = await pictureOf(db, d, args.key);
+  if (!row) return [404, { error: 'design' }];
+  const path = `${row.id}/preview.png`;
+  const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path, { upsert: true }); // the same file every time: the new picture takes the old one's place
   if (error || !signed?.signedUrl) fail('preview_start', error);
   return [200, { url: signed.signedUrl, path }];
 }
@@ -862,8 +974,10 @@ async function previewDone({ db, env, now }: Deps, args: Json): Promise<Answer> 
   if (limit === 'error') return [503, { error: 'limit' }];
   if (limit === 'over') return [429, { error: 'rate' }];
   const path = String(args.path ?? '');
+  const row = await pictureOf(db, d, args.key);
+  if (!row) return [404, { error: 'design' }];
   // one path per design: a preview written anywhere else is not this design's picture
-  if (path !== `${d.id}/preview.png`) return [400, { error: 'preview' }];
+  if (path !== `${row.id}/preview.png`) return [400, { error: 'preview' }];
   const { data: meta, error: me } = await db.storage.from('designs').info(path);
   if (me || !meta) {
     if (me && !missingInStorage(me)) return [503, { error: 'storage' }];
@@ -880,7 +994,7 @@ async function previewDone({ db, env, now }: Deps, args: Json): Promise<Answer> 
   const got = sniffImage(head);
   // the bytes have to be the picture we asked for: a PNG, and the page says how big it is
   if (!got || got.mime !== 'image/png' || blob.size !== size) return [400, { error: 'preview' }];
-  const { error } = await db.from('designs').update({ preview_path: path }).eq('id', d.id);
+  const { error } = await db.from('designs').update({ preview_path: path }).eq('id', row.id);
   if (error) fail('designs', error);
   return [200, { path, w: got.w, h: got.h }];
 }
@@ -903,11 +1017,12 @@ async function lock({ db, now }: Deps, args: Json): Promise<Answer> {
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   const origin = req.headers.get('origin');
+  const team = origin !== null && origin === appOrigin(deps.env); // the system itself: the review's calls only
   const ours = origin !== null && originsOf(deps.env).includes(origin);
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin',
-    ...(ours ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '600' } : {}) };
+    ...(ours || team ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': team ? 'authorization, x-client-info, apikey, content-type' : 'content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '600' } : {}) };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers });
-  if (req.method === 'OPTIONS') return new Response(null, { status: ours ? 204 : 403, headers });
+  if (req.method === 'OPTIONS') return new Response(null, { status: ours || team ? 204 : 403, headers });
   if (req.method !== 'POST') return json(405, { error: 'method' });
   const raw = await req.text();
   if (raw.length > DOC_BODY_MAX) return json(413, { error: 'too_big' });
@@ -921,8 +1036,9 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (!await storeOk({ secret: deps.env.WOO_WEBHOOK_SECRET, time: req.headers.get('x-ibtekr-time'), sign: req.headers.get('x-ibtekr-sign'), body: raw, now: deps.now() })) return json(401, { error: 'signature' });
       // the site in the signed body must be the linked one: a copy of the site with the same secret does not speak in its name
       if (!siteOk(deps.env, args.site)) return json(403, { error: 'site' });
-      return json(...(action === 'products' ? await products(deps) : action === 'cart_take' ? await cartTake(deps, args) : await lock(deps, args)));
+      return json(...(action === 'products' ? await products(deps) : action === 'cart_take' ? await cartTake(deps, args) : action === 'vendor_files' ? await vendorFiles(deps, args) : await lock(deps, args)));
     }
+    if (MEMBER.includes(action)) return json(...(team ? await member(deps, req, action, args) : [403, { error: 'origin' }] as Answer));
     if (!CUSTOMER.includes(action)) return json(400, { error: 'unknown_action' });
     if (!ours) return json(403, { error: 'origin' });
     if (action === 'start') return json(...await start(deps, args, req));
@@ -938,7 +1054,6 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'photo_done') return json(...await photoDone(deps, args));
     if (action === 'photo_remove') return json(...await photoRemove(deps, args));
     if (action === 'photo_restore') return json(...await photoRestore(deps, args));
-    if (action === 'notify_customer') return json(...await notifyCustomer(deps, args));
     if (action === 'open_link') return json(...await openLink(deps, args));
     if (action === 'ai_preview') return json(...await aiPreview(deps, args));
     return json(...await toCart(deps, args));
@@ -953,7 +1068,9 @@ let service: Db = null;
 async function realDeps(): Promise<Deps> {
   const env = Deno.env.toObject();
   service ??= createClient(env.SUPABASE_URL ?? '', env.SUPABASE_SERVICE_ROLE_KEY ?? '', NO_SESSION);
-  return await withVault({ env, db: service, now: () => new Date().toISOString() });
+  return await withVault({ env, db: service, now: () => new Date().toISOString(),
+    userId: async (jwt: string) => { const { data } = await service.auth.getUser(jwt); return data?.user?.id ?? null; },
+    userDb: (jwt: string) => createClient(env.SUPABASE_URL ?? '', env.SUPABASE_ANON_KEY ?? '', { ...NO_SESSION, global: { headers: { Authorization: 'Bearer ' + jwt } } }) });
 }
 
 if (import.meta.main || 'EdgeRuntime' in globalThis) Deno.serve(async (req) => handler(req, await realDeps()));

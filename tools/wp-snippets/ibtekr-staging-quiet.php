@@ -158,3 +158,14 @@ function ibtekr_quiet_admin() {
 	echo '<div class="notice notice-error" dir="rtl"><p><strong>' . esc_html__( 'نسخة تجريبية', 'ibtekr' ) . '</strong> — '
 		. esc_html__( 'مفيش إيميل طالع، ومفيش طلب برّه السيرفر التجريبي، والدفع عند الاستلام بس، ومفيش فهرسة.', 'ibtekr' ) . '</p></div>';
 }
+
+/* ------------------------------------------------------------------ 7. المحافظات */
+
+// إضافة بوسطة بتجيب المحافظات من بوسطة، والاتصال ده مقفول هنا، فالقايمة بتطلع فاضية والأوردر مابيكملش. دي نفس القايمة بنفس أكوادها.
+add_filter( 'woocommerce_states', 'ibtekr_quiet_states', PHP_INT_MAX );
+function ibtekr_quiet_states( $states ) {
+	if ( is_array( $states ) && empty( $states['EG'] ) ) {
+		$states['EG'] = array( 'EG-01' => 'Cairo', 'EG-02' => 'Alexandria', 'EG-03' => 'North Coast', 'EG-04' => 'Behira', 'EG-05' => 'Dakahlia', 'EG-06' => 'El Kalioubia', 'EG-07' => 'Gharbia', 'EG-08' => 'Kafr Alsheikh', 'EG-09' => 'Monufia', 'EG-10' => 'Sharqia', 'EG-11' => 'Ismailia', 'EG-12' => 'Suez', 'EG-13' => 'Port Said', 'EG-14' => 'Damietta', 'EG-15' => 'Fayoum', 'EG-16' => 'Bani Suif', 'EG-17' => 'Assuit', 'EG-18' => 'Sohag', 'EG-19' => 'Menya', 'EG-20' => 'Qena', 'EG-21' => 'Aswan', 'EG-22' => 'Luxor', 'EG-23' => 'Red Sea', 'EG-24' => 'New Valley', 'EG-25' => 'Giza', 'EG-26' => 'South Sinai', 'EG-28' => 'Matrouh' );
+	}
+	return $states;
+}

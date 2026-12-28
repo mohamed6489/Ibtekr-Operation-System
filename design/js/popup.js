@@ -7,7 +7,9 @@
   if (window.IBDesignPopup) return; // the line pasted twice = one page
   var me = document.currentScript;
   if (!me || !me.src) return;
-  var PAGE = new URL('.', me.src).origin; // https://design.ibtekr.club — where the page is, and the only address it is asked at
+  // https://design.ibtekr.club — where the page is, and the only address it is asked at. The store's file names it in data-page: a cache
+  // plugin (WP Rocket) may serve this file from its own copy on the store, and then the script's address is the store's
+  var PAGE = new URL(me.getAttribute('data-page') || me.src).origin;
   var CLOSE = { ar: 'اقفل التصميم', en: 'Close the design' };
 
   var CSS = ':host{all:initial}' +

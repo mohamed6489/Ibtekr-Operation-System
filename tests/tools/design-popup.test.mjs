@@ -13,14 +13,16 @@ const files = readdirSync(new URL('../../design/', import.meta.url), { recursive
 test('the store’s file: one small classic script in design/, deployed with the page, and the page itself does not load it', () => {
   assert.ok(existsSync(new URL('../../design/js/popup.js', import.meta.url)));
   assert.doesNotMatch(popup, /^\s*(import|export)\s/m, 'a classic script: the store’s page is not a module');
-  assert.match(popup, /document\.currentScript/, 'it finds its own address, so the page it opens is the page that served it');
+  assert.match(popup, /new URL\(me\.getAttribute\('data-page'\) \|\| me\.src\)\.origin/, 'the page’s address: the one the store names, else the one that served the file');
+  assert.match(php, /data-page="' \. esc_url\( ibtekr_design_list\(\)\['page'\] \)/, 'the store names it: WP Rocket’s own copy of the file still talks to the design page');
+  assert.match(php, /'rocket_exclude_js', 'rocket_minify_excluded_external_js'/, 'and WP Rocket is asked to leave the file alone');
   assert.doesNotMatch(read('design/index.html'), /popup\.js/, 'the page never loads the store’s file on itself');
   assert.deepEqual(files.filter((f) => /popup/.test(f)), ['js/popup.js']);
 });
 
 test('the button is a link until the file loads, and the file never takes a click it should not', () => {
-  assert.match(php, /<a class="button alt ibtekr-design-button" data-ibtekr-design href="%s">/, 'the store draws a link, not a button');
-  assert.match(php, /esc_url\( ibtekr_design_list\(\)\['page'\] \. '\/js\/popup\.js' \) \. '" defer/, 'the page loads the file from the design page, deferred');
+  assert.match(php, /<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="%s">/, 'the store draws a link, not a button');
+  assert.match(php, /esc_url\( ibtekr_design_list\(\)\['page'\] \. '\/js\/popup\.js' \) \. '" data-page="/, 'the page loads the file from the design page');
   assert.match(popup, /a\.getAttribute\('href'\)/);
   assert.match(popup, /e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey/, 'a middle click or a modifier is the browser’s');
   assert.match(popup, /e\.preventDefault\(\)/, 'only a plain click is ours');
@@ -28,7 +30,6 @@ test('the button is a link until the file loads, and the file never takes a clic
 
 test('the popup: the page’s own origin in both directions, never a wildcard', () => {
   assert.doesNotMatch(popup, /postMessage\([^)]*,\s*['"]\*['"]/, 'no * as a target');
-  assert.match(popup, /var PAGE = new URL\('\.', me\.src\)\.origin/, 'the page’s address is its own file’s');
   assert.match(popup, /postMessage\(\{ type: 'ibtekr-design-open' \}, PAGE\)/);
   assert.match(popup, /if \(e\.origin !== PAGE \|\| !open \|\| e\.source !== open\.frame\.contentWindow\) return;/, 'a message from anybody else is ignored');
   assert.doesNotMatch(frame, /postMessage\([^)]*,\s*['"]\*['"]/);

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { LANGS, SCREENS, WIDTHS, gridOf, isTracker, matrix, plainError } from '../../tools/storefront/pages.mjs';
 import { FIVE, middle, missingOf, numbersOf, tapsOf } from '../../tools/storefront/perf.mjs';
 import { GUEST, holdBack, refusal } from '../../tools/storefront/guest.mjs';
+import { linesOf, lostIn, textOf } from '../../tools/storefront/search.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
 const SHOTS = 'docs/storefront/old-site/';
@@ -44,6 +45,14 @@ test('the numbers: each measured page has all of them, from three runs', () => {
   assert.deepEqual(missingOf([{ screen: 'home', lang: 'ar' }]).slice(0, 2), ['home en', 'category ar']);
 });
 
+test('the search words: each group is one meaning, every word has its number, and none is in two groups', () => {
+  const file = read('tests/fixtures/search-2026-12.json'), d = JSON.parse(file), all = d.groups.flatMap((g) => Object.keys(g));
+  assert.equal(file, textOf(d)); assert.deepEqual([d.site, d.lang], ['https://ibtekr.club', 'ar']);
+  assert.ok(all.length >= 50, 'the brief asks for fifty words'); assert.equal(new Set(all).size, all.length); assert.ok(all.every((w) => w.length > 2 && !/[,،]/.test(w)));
+  for (const g of d.groups) { assert.ok(Object.keys(g).length > 1); assert.ok(Object.values(g).every(Number.isInteger)); assert.ok(Math.max(...Object.values(g)) > 0); }
+  assert.deepEqual(lostIn({ وسادة: 162, كوشن: 41, مخدة: 12, خدادية: 0 }), ['مخدة', 'خدادية']); assert.equal(linesOf([{ فاظة: 319, فازة: 2 }, { لوحة: 97, تابلوه: 2 }]), 'فاظة, فازة\nلوحة, تابلوه');
+});
+
 test('one Lighthouse result → our numbers; the middle run is a whole run', () => {
   const n = numbersOf({ audits: { 'total-byte-weight': { numericValue: 819200 }, 'network-requests': { details: { items: [{ url: 'https://a/' }, { url: 'data:image/svg+xml,x' }, { url: 'https://b/' }] } }, 'largest-contentful-paint': { numericValue: 2704.4 }, 'cumulative-layout-shift': { numericValue: 0.01234 } }, categories: { performance: { score: 0.949 }, seo: { score: null } } });
   assert.deepEqual([n.weight_kb, n.requests, n.lcp_ms, n.cls, n.scores, n.tbt_ms], [800, 2, 2704, 0.012, { performance: 95, seo: null }, null]);
@@ -65,7 +74,7 @@ test('the guest: nothing is written to the live site, and an order only on a sil
 
 test('no phone, mail address or key in any file of the package', () => {
   const walk = (p) => (statSync(root + p).isDirectory() ? readdirSync(root + p).flatMap((f) => walk(p + '/' + f)) : [p]);
-  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|redirects|perf)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
+  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|redirects|perf|search)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
   assert.ok(files.length > 12);
   const bad = [];
   for (const f of files) {

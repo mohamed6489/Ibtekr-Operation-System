@@ -1,0 +1,105 @@
+# Links of ibtekr.club that are not carried over as they are (package storefront-0), taken 2026-12-28: the last column says why. Written by tools/storefront/links.mjs — never by hand.
+# from: s = the live sitemap lists it · e = the page of a maker who has nothing published.
+# not written: 20 links — makers 2335 2454 2471 2583 2584 2586 2587 2630 2642 are shops opened by bots (a web address as the name), and the address of maker 1999 is a phone number.
+# count: 95
+# count category en: 2
+# count product en: 41
+# count product ar: 24
+# count store en: 14
+# count store ar: 14
+# status	kind	lang	id	from	path	target	name
+200	category	en	5678	s	/product-category/best-seller/furniture-summer/chair-summer/pouf/	opens category 5031	Pouf
+200	category	en	5676	s	/product-category/best-seller/furniture-summer/chair-summer/rocking-chairs/	opens category 5035	Rocking Chairs
+404	product	en	-	s	/product/%d8%a3%d8%b1%d8%a8%d8%b7%d8%a9-%d8%a7%d9%84%d8%b3%d8%aa%d8%a7%d8%a6%d8%b1-12/	does not open
+404	product	en	-	s	/product/%d8%a7%d8%a8%d8%a7%d8%ac%d9%88%d8%b1%d8%a9-%d8%a7%d8%b3%d8%aa%d8%a7%d9%86%d8%af/	does not open
+404	product	en	-	s	/product/%d8%a7%d8%a8%d8%a7%d8%ac%d9%88%d8%b1%d8%a9-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-10/	does not open
+404	product	en	-	s	/product/%d8%a7%d8%a8%d8%a7%d8%ac%d9%88%d8%b1%d8%a9-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-11/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-2/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-3/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-4/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-5/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-6/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-7/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88-8/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d8%a8%d9%88%d9%87%d9%88/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d9%87-2/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d9%87-3/	does not open
+404	product	en	-	s	/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%b3%d9%82%d9%81-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d9%87/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-10/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-11/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-12/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-13/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-16/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-17/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-18/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-19/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-20/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-21/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-22/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-23/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-26/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-27/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-30/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-31/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-32/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-33/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-34/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-4/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-5/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-7/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-8/	does not open
+404	product	en	-	s	/product/%d9%86%d8%ac%d9%81%d9%87-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-9/	does not open
+404	product	en	-	s	/product/crochet-macrame-window-curtain/	does not open
+404	product	en	-	s	/product/macrame-wall-decor-copy-2/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2-2/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2-3/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2-4/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2-5/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2-6/	does not open
+404	product	ar	-	s	/ar/product/%d8%ac%d8%b1%d8%a7%d8%a8-%d8%a5%d9%8a%d8%b1%d8%a8%d9%88%d8%af%d8%b2/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-%d8%b2%d8%ac%d8%a7%d8%ac%d8%a9/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-10/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-11/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-12/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-13/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-14/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-15/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-6/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-7/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-8/	does not open
+404	product	ar	-	s	/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-9/	does not open
+404	product	ar	-	s	/ar/product/%d8%b7%d9%82%d9%85-%d8%b3%d9%84%d8%a7%d9%84-%d9%85%d8%b9%d9%84%d9%91%d9%82%d8%a9/	does not open
+404	product	ar	-	s	/ar/product/%d8%b7%d9%82%d9%85-%d8%b4%d9%86%d8%b7-%d8%b2%d8%ac%d8%a7%d8%ac%d8%a7%d8%aa/	does not open
+404	product	ar	-	s	/ar/product/%d8%b7%d9%82%d9%85-%d8%b4%d9%86%d8%b7/	does not open
+404	product	ar	-	s	/ar/product/%d9%85%d9%81%d8%b1%d8%b4-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-3/	does not open
+404	product	ar	-	s	/ar/product/%d9%85%d9%81%d8%b1%d8%b4-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-4/	does not open
+404	product	ar	-	s	/ar/product/%d9%85%d9%81%d8%b1%d8%b4-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-5/	does not open
+404	product	ar	-	s	/ar/product/%d9%85%d9%81%d8%b1%d8%b4-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-7/	does not open
+200	store	en	2690	e	/store/dkn-xkephm/	nothing published
+200	store	en	48	e	/store/hmk/	nothing published
+200	store	en	49	e	/store/ibtekr/	nothing published
+200	store	en	2056	e	/store/la-cadena/	nothing published
+200	store	en	2029	e	/store/lacadena/	nothing published
+200	store	en	2279	e	/store/macramade/	nothing published
+200	store	en	1696	e	/store/moaz-tbs/	nothing published
+200	store	en	3	e	/store/mohesham/	nothing published
+200	store	en	2269	e	/store/ola-handmade-88/	nothing published
+200	store	en	2375	e	/store/rasha2025/	nothing published
+200	store	en	1786	e	/store/sherry-accessories/	nothing published
+200	store	en	1704	e	/store/soft-stitches/	nothing published
+200	store	en	2147	e	/store/tialino/	nothing published
+200	store	en	77	e	/store/tq-gallery/	nothing published
+200	store	ar	2690	e	/ar/store/dkn-xkephm/	nothing published
+200	store	ar	48	e	/ar/store/hmk/	nothing published
+200	store	ar	49	e	/ar/store/ibtekr/	nothing published
+200	store	ar	2056	e	/ar/store/la-cadena/	nothing published
+200	store	ar	2029	e	/ar/store/lacadena/	nothing published
+200	store	ar	2279	e	/ar/store/macramade/	nothing published
+200	store	ar	1696	e	/ar/store/moaz-tbs/	nothing published
+200	store	ar	3	e	/ar/store/mohesham/	nothing published
+200	store	ar	2269	e	/ar/store/ola-handmade-88/	nothing published
+200	store	ar	2375	e	/ar/store/rasha2025/	nothing published
+200	store	ar	1786	e	/ar/store/sherry-accessories/	nothing published
+200	store	ar	1704	e	/ar/store/soft-stitches/	nothing published
+200	store	ar	2147	e	/ar/store/tialino/	nothing published
+200	store	ar	77	e	/ar/store/tq-gallery/	nothing published

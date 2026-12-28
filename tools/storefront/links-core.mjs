@@ -55,10 +55,16 @@ export function objectOfBody(html) {
   if (has('blog')) return { type: 'page', id: null };
   return body ? { type: 'other', id: null } : null;
 }
+const CODES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+/** A name as the site prints it (tags and HTML codes) → plain words. */
+export const plain = (html) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, e) => CODES[e]).replace(/\s+/g, ' ').trim();
+
 export const headOf = (html) => ({
   canonical: String(html).match(/<link rel="canonical" href="([^"]*)"/)?.[1] ?? null,
   lang: (String(html).match(/<html[^>]*\blang="([a-z]{2})/i)?.[1] ?? '').toLowerCase() || null,
-  title: (String(html).match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '').trim() || null,
+  title: plain(String(html).match(/<title>([\s\S]*?)<\/title>/)?.[1]) || null,
+  h1: [...String(html).matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => plain(m[1])).filter(Boolean),
 });
 
 /**
@@ -80,6 +86,30 @@ export function verdictOf(row, seen) {
   return { verdict: 'ok', id: o.id ?? row.id ?? null };
 }
 
+// Letters and digits only: WordPress prints a typed - " ' x as – “ ” ’ ×, and the new site will print them as typed.
+const letters = (t) => String(t ?? '').normalize('NFKC').replace(/×/g, 'x').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const words = (path) => { try { return decodeURIComponent(path); } catch { return path; } };
+/** The kinds whose page must carry the old name. The rest (home, cart, account …) may be worded anew. */
+export const NAMED = ['product', 'category', 'post'];
+
+/**
+ * Why a link does not open as it should on another address, or null (question 14: the same page under the same link).
+ * `row` from the link file · `seen` { status, to } · `head` = headOf(page) · `plan` = where the redirect table sends it, if it is there.
+ */
+export function whyNot(row, seen, head = {}, plan = null) {
+  const to = seen.to ? words(pathOf(seen.to)) : null;
+  if (plan && seen.status === 301) return to === words(plan) ? null : `goes to ${to}, planned ${words(plan)}`;
+  if (seen.status !== row.status) return `HTTP ${seen.status}, expected ${row.status}${plan ? ' or a 301 to ' + words(plan) : ''}`;
+  if (row.status !== 200) return to === words(row.to) ? null : `goes to ${to}, expected ${words(row.to)}`;
+  if (head.lang !== row.lang) return `language ${head.lang}`;
+  if (!head.canonical || words(pathOf(head.canonical)) !== words(row.path)) return `canonical ${head.canonical && words(pathOf(head.canonical))}`;
+  if (row.name && NAMED.includes(row.kind) && ![head.title, ...(head.h1 ?? [])].some((t) => letters(t).includes(letters(row.name)))) return `called «${head.h1?.[0] ?? head.title}», expected «${row.name}»`;
+  return null;
+}
+
+/** The redirect table: from, to and why, one a line. */
+export const readRedirects = (text) => String(text).split('\n').filter((l) => l && !l.startsWith('#')).map((l) => { const [from, to, why] = l.split('\t'); return { from, to, why }; });
+
 export const KINDS = ['home', 'shop', 'category', 'product', 'page', 'post', 'project', 'store'];
 const order = (r) => KINDS.indexOf(r.kind) * 2 + (r.lang === 'ar' ? 1 : 0);
 
@@ -87,8 +117,8 @@ const order = (r) => KINDS.indexOf(r.kind) * 2 + (r.lang === 'ar' ? 1 : 0);
 export function writeFile(rows, notes = []) {
   const list = [...rows].sort((a, b) => order(a) - order(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const by = countsOf(list);
-  return [...notes.map((n) => '# ' + n), '# count: ' + list.length, ...Object.entries(by).map(([k, n]) => `# count ${k}: ${n}`), '# status\tkind\tlang\tid\tfrom\tpath\ttarget',
-    ...list.map((r) => [r.status, r.kind, r.lang, r.id ?? '-', r.from, r.path, ...(r.to ? [r.to] : [])].join('\t'))].join('\n') + '\n';
+  return [...notes.map((n) => '# ' + n), '# count: ' + list.length, ...Object.entries(by).map(([k, n]) => `# count ${k}: ${n}`), '# status\tkind\tlang\tid\tfrom\tpath\ttarget\tname',
+    ...list.map((r) => [r.status, r.kind, r.lang, r.id ?? '-', r.from, r.path, r.to ?? '-', r.name ?? '-'].join('\t').replace(/(\t-)+$/, ''))].join('\n') + '\n';
 }
 export function countsOf(rows) {
   const by = {};
@@ -98,6 +128,6 @@ export function countsOf(rows) {
 export function readFile(text) {
   const lines = String(text).split('\n'), counts = {};
   for (const l of lines) { const m = l.match(/^# count(?: ([a-z]+ [a-z]{2}))?: (\d+)$/); if (m) counts[m[1] ?? 'all'] = Number(m[2]); }
-  const rows = lines.filter((l) => l && !l.startsWith('#')).map((l) => { const [status, kind, lang, id, from, path, to] = l.split('\t'); return { status: Number(status), kind, lang, id: id === '-' ? null : Number(id), from, path, ...(to ? { to } : {}) }; });
+  const rows = lines.filter((l) => l && !l.startsWith('#')).map((l) => { const [status, kind, lang, id, from, path, to, name] = l.split('\t'); return { status: Number(status), kind, lang, id: id === '-' ? null : Number(id), from, path, ...(to && to !== '-' ? { to } : {}), ...(name && name !== '-' ? { name } : {}) }; });
   return { counts, rows };
 }

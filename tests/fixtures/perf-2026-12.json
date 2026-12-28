@@ -418,14 +418,14 @@
       "runs": 3,
       "weight_kb": 1773,
       "requests": 178,
-      "ttfb_ms": 8669,
-      "fcp_ms": 2580,
-      "lcp_ms": 3930,
+      "ttfb_ms": 2043,
+      "fcp_ms": 2694,
+      "lcp_ms": 3945,
       "cls": 0,
-      "tbt_ms": 115,
-      "speed_index_ms": 14467,
+      "tbt_ms": 246,
+      "speed_index_ms": 5070,
       "scores": {
-        "performance": 73,
+        "performance": 75,
         "accessibility": 91,
         "best-practices": 100,
         "seo": 66
@@ -436,7 +436,7 @@
           "requests": 178
         },
         "script": {
-          "kb": 1198,
+          "kb": 1199,
           "requests": 71
         },
         "image": {
@@ -470,12 +470,12 @@
       },
       "dom_nodes": 1107,
       "final_url": "https://ibtekr.club/ar/cart/",
-      "inp_ms": 110,
+      "inp_ms": 178,
       "inp_taps": 2,
       "all_lcp_ms": [
-        5994,
-        3930,
-        3782
+        4768,
+        3833,
+        3945
       ]
     },
     {
@@ -486,14 +486,14 @@
       "runs": 3,
       "weight_kb": 1729,
       "requests": 173,
-      "ttfb_ms": 2785,
-      "fcp_ms": 2717,
-      "lcp_ms": 2717,
+      "ttfb_ms": 2547,
+      "fcp_ms": 2790,
+      "lcp_ms": 2790,
       "cls": 0,
-      "tbt_ms": 195,
-      "speed_index_ms": 9334,
+      "tbt_ms": 270,
+      "speed_index_ms": 6032,
       "scores": {
-        "performance": 80,
+        "performance": 81,
         "accessibility": 87,
         "best-practices": 100,
         "seo": 66
@@ -508,11 +508,11 @@
           "requests": 71
         },
         "image": {
-          "kb": 318,
+          "kb": 319,
           "requests": 46
         },
         "document": {
-          "kb": 87,
+          "kb": 88,
           "requests": 1
         },
         "stylesheet": {
@@ -538,12 +538,12 @@
       },
       "dom_nodes": 1107,
       "final_url": "https://ibtekr.club/cart/",
-      "inp_ms": 106,
+      "inp_ms": 180,
       "inp_taps": 2,
       "all_lcp_ms": [
-        2685,
-        3630,
-        2717
+        2790,
+        2656,
+        3335
       ]
     }
   ]

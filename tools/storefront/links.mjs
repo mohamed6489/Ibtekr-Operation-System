@@ -2,7 +2,7 @@
 //
 //   node tools/storefront/links.mjs snapshot --dir <work dir>              reads the sitemap and the public lists once
 //   node tools/storefront/links.mjs crawl    --dir <work dir> [--minutes 50] [--workers 3]   asks each link what it opens (goes on from where it stopped)
-//   node tools/storefront/links.mjs write    --dir <work dir> --date 2026-12-28   → tests/fixtures/urls-2026-12.txt and …-dead.txt
+//   node tools/storefront/links.mjs write    --dir <work dir> --date 2026-12-28   → tests/fixtures/urls-2026-12.txt and urls-2026-12-out.txt
 //   node tools/storefront/links.mjs check    --base https://<new site> [--sample 200]   the same links on another site (S7, the move day)
 //
 // GET and HEAD only, a few at a time, and it slows down when the site does. A HEAD makes WordPress resolve the link without
@@ -26,11 +26,11 @@ async function ask(url, method = 'GET') {
   return { status: r.status, to: r.headers.get('location'), by: r.headers.get('x-redirect-by'), link: r.headers.get('link'), total: Number(r.headers.get('x-wp-totalpages')) || null, count: Number(r.headers.get('x-wp-total') ?? NaN) || null, body, ms: Date.now() - at };
 }
 
-/** A public REST list, page by page: { id, link } of every published row. */
+/** A public REST list, page by page: the id, the link and the name of every published row. */
 async function list(route, extra = '', sort = '&orderby=id&order=asc') {
   const out = [];
   for (let page = 1, pages = 1; page <= pages; page++) {
-    const r = await ask(`${L.HOST}/wp-json/${route}?per_page=100&page=${page}${sort}&_fields=id,link,shop_url${extra}`);
+    const r = await ask(`${L.HOST}/wp-json/${route}?per_page=100&page=${page}${sort}&_fields=id,link,shop_url,name,title.rendered${extra}`);
     if (r.status !== 200) throw new Error(`${route}${extra} page ${page}: HTTP ${r.status}`);
     pages = r.total ?? 1; out.push(...JSON.parse(r.body)); await wait(300);
   }
@@ -41,7 +41,7 @@ async function snapshot(dir) {
   const index = await ask(L.HOST + '/sitemap_index.xml'), rows = [], ids = {};
   for (const url of L.parseIndex(index.body)) { const r = await ask(url); for (const x of L.parseUrlset(r.body)) rows.push({ map: L.pathOf(url).slice(1), ...x }); await wait(500); }
   const lists = [['product', 'wp/v2/product'], ['category', 'wp/v2/product_cat'], ['page', 'wp/v2/pages'], ['post', 'wp/v2/posts']];
-  await Promise.all(['', '&lang=ar'].map(async (lang) => { for (const [kind, route] of lists) ids[kind + (lang ? ' ar' : ' en')] = (await list(route, lang)).map((x) => ({ id: x.id, path: L.pathOf(x.link) })); }));
+  await Promise.all(['', '&lang=ar'].map(async (lang) => { for (const [kind, route] of lists) ids[kind + (lang ? ' ar' : ' en')] = (await list(route, lang)).map((x) => ({ id: x.id, path: L.pathOf(x.link), name: L.plain(x.title?.rendered ?? x.name) })); }));
   const stores = (await list('dokan/v1/stores', '', '')).map((x) => ({ id: x.id, path: L.pathOf(x.shop_url) }));
   for (const s of stores) { s.products = (await ask(`${L.HOST}/wp-json/dokan/v1/stores/${s.id}/products?per_page=1&_fields=id`)).count ?? 0; await wait(150); }
   writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ taken: new Date().toISOString(), rows, ids, stores }));
@@ -50,10 +50,10 @@ async function snapshot(dir) {
 
 /** The links to ask about: every different link of the sitemap, every published product it leaves out, every maker's page (both languages). */
 export function linksOf(snap) {
-  const known = new Map(); // path → { id, kind } from WordPress' own lists
-  for (const [k, list] of Object.entries(snap.ids)) for (const x of list) known.set(x.path, { id: x.id, kind: k.split(' ')[0] });
+  const known = new Map(); // path → { id, name } from WordPress' own lists
+  for (const list of Object.values(snap.ids)) for (const x of list) known.set(x.path, x);
   const out = new Map();
-  const add = (path, from, sitemap = '') => { if (!out.has(path)) out.set(path, { path, lang: L.langOf(path), kind: L.kindOf(path, sitemap), id: known.get(path)?.id ?? null, from }); };
+  const add = (path, from, sitemap = '') => { if (!out.has(path)) out.set(path, { path, lang: L.langOf(path), kind: L.kindOf(path, sitemap), id: known.get(path)?.id ?? null, name: known.get(path)?.name || null, from }); };
   for (const r of snap.rows) add(L.pathOf(r.loc), 's', r.map);
   for (const [k, list] of Object.entries(snap.ids)) if (k.startsWith('product ')) for (const x of list) add(x.path, 'p');
   for (const s of snap.stores) for (const p of [s.path, '/ar' + s.path]) { add(p, s.products ? 'v' : 'e'); out.get(p).id = s.id; }
@@ -101,7 +101,7 @@ function write(dir) {
   if (not.length) { console.error(`${not.length} links have no clear answer yet, e.g. ${not.slice(0, 3).map((r) => r.path).join(' ')}`); process.exitCode = 1; return; }
   const left = rows.filter((r) => L.looksPhone(r.path) || L.looksSpam(r.path)), rest = rows.filter((r) => !left.includes(r));
   const isOut = (r) => ['dead', 'wrong'].includes(r.answer.verdict) || r.from === 'e';
-  const row = (r, to) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.answer.id ?? r.id, from: r.from, path: r.path, to });
+  const row = (r, to) => ({ status: r.answer.status, kind: r.kind, lang: r.lang, id: r.answer.id ?? r.id, from: r.from, path: r.path, to, name: r.name });
   const live = rest.filter((r) => !isOut(r)).map((r) => row(r, r.answer.to ?? null));
   const out = rest.filter(isOut).map((r) => row(r, r.answer.got ? `opens ${r.answer.got.type} ${r.answer.got.id ?? ''}`.trim() : r.from === 'e' ? 'nothing published' : 'does not open'));
   const ids = (f) => [...new Set(left.filter((r) => f(r.path)).map((r) => r.id))].sort((a, b) => a - b).join(' ');
@@ -121,11 +121,10 @@ async function check() {
   if (!/^https?:\/\//.test(base)) { console.error('check: --base https://… is required'); process.exitCode = 2; return; }
   let { rows } = L.readFile(readFileSync(join(FIXTURES, `urls-${month}.txt`), 'utf8'));
   if (sample) rows = rows.filter((_, i) => i % Math.ceil(rows.length / sample) === 0);
-  const bad = [], todo = [...rows];
+  const plan = new Map(L.readRedirects(readFileSync(join(FIXTURES, `redirects-${month}.txt`), 'utf8')).map((r) => [r.from, r.to])), bad = [], todo = [...rows];
   await Promise.all(Array.from({ length: Number(arg('workers', 3)) }, async () => {
     for (let r = todo.shift(); r; r = todo.shift()) {
-      const a = await ask(base + r.path).catch((e) => ({ status: 0, body: '', error: e.message })), h = L.headOf(a.body);
-      const why = a.status !== r.status ? `HTTP ${a.status}, expected ${r.status}` : r.status === 200 && h.lang !== r.lang ? `language ${h.lang}` : r.status === 200 && h.canonical && L.pathOf(h.canonical) !== r.path ? `canonical ${h.canonical}` : r.to && (!a.to || L.pathOf(a.to) !== r.to) ? `goes to ${a.to}` : null;
+      const a = await ask(base + r.path).catch((e) => ({ status: 0, body: '', error: e.message })), why = L.whyNot(r, a, L.headOf(a.body), plan.get(r.path));
       if (why) bad.push(`${r.path} — ${why}`);
     }
   }));

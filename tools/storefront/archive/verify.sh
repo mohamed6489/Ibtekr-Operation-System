@@ -26,9 +26,14 @@ if [ -n "$main" ]; then
   $db -e "create database $name character set utf8mb4"; made=1
   $db "$name" < "$work/db.sql"
   $db "$name" --skip-column-names < "$work/count.sql" > "$work/rows-back.tsv"
-  diff "$work/rows.tsv" "$work/rows-back.tsv" | head -20 || true
-  cmp -s "$work/rows.tsv" "$work/rows-back.tsv" || { echo "verify: the restored tables do not match the site's count"; exit 1; }
-  echo "verify: restored $(wc -l < "$work/rows.tsv") tables · $(awk -F'\t' '{s+=$2} END {print s+0}' "$work/rows.tsv") rows, the same as on the site"
+  # a table nobody touched has exactly the site's rows. One the open shop changed during the copy has a number between the count
+  # before it and the count after it (or as far again on either side: rows come and go)
+  (cd "$work"; awk -F'\t' 'FILENAME == "rows-before.tsv" { b[$1] = $2; next } FILENAME == "rows-after.tsv" { a[$1] = $2; next }
+    { known = ($1 in b) && ($1 in a); lo = b[$1] + 0; hi = a[$1] + 0; if (lo > hi) { t = lo; lo = hi; hi = t } d = hi - lo; n++; rows += $2
+      if (!known || $2 < lo - d || $2 > hi + d) { bad++; if (bad <= 20) print "  " $1 ": restored " $2 ", on the site " b[$1] " then " a[$1] } else if (d) moved++ }
+    END { if (n != length(b) || n != length(a)) bad++
+      if (bad) { print "verify: the restored tables do not match the site"; exit 1 }
+      print "verify: restored " n " tables · " rows " rows — " n - moved " exactly as on the site" (moved ? ", " moved " changed by the open shop during the copy" : "") }' rows-before.tsv rows-after.tsv rows-back.tsv)
 fi
 list="$(ls uploads-*.sha256.gpg 2>/dev/null | tail -1 || true)"
 if [ -n "$list" ]; then

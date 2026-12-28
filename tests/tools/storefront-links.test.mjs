@@ -45,6 +45,17 @@ test('the verdict of one link', () => {
   assert.deepEqual(L.verdictOf({ kind: 'page' }, { status: 301, to: 'https://ibtekr.club/new/?a=1' }), { verdict: 'moved', to: '/new/?a=1' });
 });
 
+test('why a link does not open as it should on another address', () => {
+  const row = { status: 200, kind: 'product', lang: 'ar', path: '/ar/product/%d9%86/', name: 'نجفة 40 × 60 – "بوهو"' };
+  const head = { lang: 'ar', canonical: 'https://ibtekr.club/ar/product/%D9%86/', title: 'Ibtekr', h1: ['نجفة 40x60 - “بوهو”'] }, why = (r, seen, h, plan) => L.whyNot({ ...row, ...r }, { status: 200, ...seen }, { ...head, ...h }, plan);
+  assert.equal(why({}), null, 'the same page: the encoding\'s case and the typed marks do not matter');
+  assert.match(why({}, { status: 404 }), /HTTP 404, expected 200/); assert.match(why({}, {}, { lang: 'en' }), /language en/); assert.match(why({}, {}, { canonical: null }), /canonical/); assert.match(why({}, {}, { canonical: 'https://ibtekr.club/shop/' }), /canonical \/shop\//);
+  assert.match(why({}, {}, { h1: ['كرسي'] }), /called «كرسي», expected/); assert.equal(why({ kind: 'page' }, {}, { h1: ['كرسي'] }), null, 'a page of our own may be worded anew');
+  const cart = { status: 302, kind: 'page', to: '/cart/' }; assert.equal(why(cart, { status: 302, to: '/cart/' }), null); assert.match(why(cart, { status: 302, to: 'https://ibtekr.club/' }), /goes to \/, expected \/cart\//);
+  assert.equal(why({}, { status: 301, to: '/shop/' }, {}, '/shop/'), null); assert.match(why({}, { status: 301, to: '/' }, {}, '/shop/'), /planned \/shop\//); assert.match(why({}, { status: 301, to: '/shop/' }), /HTTP 301, expected 200/, 'a redirect that nobody planned');
+  assert.equal(L.plain(' Lamp &#8211; <b>40&#215;60</b> &amp; &quot;Boho&quot;&#x21; '), 'Lamp – 40×60 & "Boho"!');
+});
+
 test('the list to ask about: each link once, published products the sitemap leaves out, makers in both languages', () => {
   const rows = [['page-sitemap.xml', '/'], ['product-sitemap1.xml', '/product/a/'], ['product-sitemap2.xml', '/product/a/']].map(([map, p]) => ({ map, loc: L.HOST + p }));
   const got = linksOf({ rows, ids: { 'product en': [{ id: 1, path: '/product/a/' }, { id: 2, path: '/product/b/' }] }, stores: [{ id: 5, path: '/store/m/', products: 3 }, { id: 6, path: '/store/n/', products: 0 }] });
@@ -53,7 +64,27 @@ test('the list to ask about: each link once, published products the sitemap leav
 });
 
 test('the file goes out and comes back the same', () => {
-  const rows = [{ status: 200, kind: 'product', lang: 'ar', id: 3, from: 's', path: '/ar/product/b/' }, { status: 301, kind: 'page', lang: 'en', id: null, from: 's', path: '/old/', to: '/new/' }];
+  const rows = [{ status: 200, kind: 'product', lang: 'ar', id: 3, from: 's', path: '/ar/product/b/', name: 'نجفة' }, { status: 301, kind: 'page', lang: 'en', id: null, from: 's', path: '/old/', to: '/new/' }];
   const text = L.writeFile(rows, ['a note']), back = L.readFile(text);
   assert.match(text, /^# a note\n# count: 2\n/); assert.deepEqual(back.counts, { all: 2, 'product ar': 1, 'page en': 1 }); assert.deepEqual(back.rows, rows);
+});
+
+test('the live site\'s links: the count is pinned, each link once with one class, and nothing dead', () => {
+  const file = L.readFile(read('urls-2026-12.txt')), left = L.readFile(read('urls-2026-12-out.txt')), { all, ...by } = file.counts;
+  assert.deepEqual([all, file.rows.length, left.counts.all, left.rows.length], [6719, 6719, 95, 95]); assert.deepEqual(by, L.countsOf(file.rows));
+  const paths = [...file.rows, ...left.rows].map((r) => r.path); assert.equal(new Set(paths).size, paths.length, 'a link is in one file, once');
+  for (const r of file.rows) {
+    assert.ok(r.status === 200 ? !r.to : [301, 302].includes(r.status) && r.to?.startsWith('/'), `${r.path} opens, or goes to a page of the site`);
+    assert.ok(L.KINDS.includes(r.kind) && ['s', 'p', 'v'].includes(r.from) && r.lang === L.langOf(r.path), r.path);
+    if (r.status === 200 && r.kind !== 'store') assert.ok(r.id, `${r.path}: the WordPress id it opened`);
+    if (['product', 'post'].includes(r.kind)) assert.ok(r.name, `${r.path}: its name`);
+  }
+  assert.ok(left.rows.every((r) => r.to), 'each one left out says why');
+  for (const p of paths) assert.ok(!L.looksPhone(p) && !L.looksSpam(p), 'neither a phone nor a bot\'s shop is written');
+});
+
+test('the redirect table: a link of the file goes once to a page that opens, in its own language', () => {
+  const file = new Map(L.readFile(read('urls-2026-12.txt')).rows.map((r) => [r.path, r])), table = L.readRedirects(read('redirects-2026-12.txt')), from = new Set(table.map((r) => r.from));
+  assert.equal(table.length, 7); assert.equal(from.size, table.length);
+  for (const r of table) { assert.ok(file.has(r.from), r.from); assert.equal(file.get(r.to)?.status, 200, r.to); assert.ok(!from.has(r.to), `${r.to} is not sent on again`); assert.equal(L.langOf(r.from), L.langOf(r.to)); assert.ok(r.why); }
 });

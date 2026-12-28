@@ -245,7 +245,7 @@ const HUES = 'linear-gradient(to right,red,#ff0 16.6%,lime 33.3%,cyan 50%,blue 6
 
 /** Everything the screen needs, and nothing else: the words, the product's own configuration, the design, and how to save it. */
 export function mount(host, o) {
-  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone } = o;
+  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone, review = null, asked = null, sent = null } = o;
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
@@ -428,7 +428,7 @@ export function mount(host, o) {
   const arrange = el('section', { class: 'arrange', hidden: true, role: 'dialog', 'aria-label': '' });
   addKids(stage, live, gateEl, qs, vars, strip, board, tools, arrange);
   addKids(ed, tabs, panel, stage);
-  addKids(root, bar, ed);
+  addKids(root, bar, review === 'edit' && asked ? el('p', { class: 'asked', role: 'note' }, el('b', { text: T('weAsked') + ': ' }), asked) : null, ed);
   setKids(host, root);
 
   // ---------------------------------------------------------------- the board
@@ -2016,10 +2016,12 @@ export function mount(host, o) {
     const doc = (histories.get(vkey(pick.v.id, shown.id)) || hist).doc;
     // the five alerts of this sheet (P5): what is wrong on the paper the customer is looking at, and the way to fix it
     // what the template itself gives, so «untouched» is the same set of objects and not a guess
-    const tplRow = shown.first ? tplOf(shown.first) : null;
-    const pristine = tplRow ? D.applyTemplate(D.newDoc({ area: { w: shown.w, h: shown.h } }), tplRow).objs : null;
-    const notes = notesForSheet({ doc, area: shown, px: Object.fromEntries(sizes), pristine,
-      shape: { ...(config.shape || {}), first: shown.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } });
+    const notesAt = (d0, a0) => { const row = a0.first ? tplOf(a0.first) : null; return notesForSheet({ doc: d0, area: a0, px: Object.fromEntries(sizes),
+      pristine: row ? D.applyTemplate(D.newDoc({ area: { w: a0.w, h: a0.h } }), row).objs : null,
+      shape: { ...(config.shape || {}), first: a0.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } }); };
+    const notes = notesAt(doc, shown);
+    // what the customer read and went past, on every face: it goes with the confirmation, for the reviewer
+    state.notes = faces.flatMap((f) => { const h = histories.get(vkey(f.v.id, f.id)); return h ? notesAt(h.doc, f.a).map((x) => ({ ...x, area: f.id })) : []; });
     // the version's own name on the step: its choices in the customer's language («أسود · رجالي · L»), as the page's chips do
     const versionName = () => {
       if (variants.length < 2) return '';
@@ -2077,7 +2079,7 @@ export function mount(host, o) {
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);
     const tpl = art ? tplOf(art.tpl) : null;
     const price = priceNow();
-    const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
+    const label = review ? T(review === 'team' ? 'saveTeam' : 'sendReview') : price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
     const box = el('input', { type: 'checkbox', id: 'ok' });
     const go = el('button', { class: 'btn gold', type: 'button', text: label, 'aria-disabled': 'true' });
     // ticking the sentence only lets the button go: nothing is rebuilt under the customer's finger
@@ -2152,32 +2154,33 @@ export function mount(host, o) {
   // uses — raster.js — so what the customer sees in the cart is what will be printed, Arabic shaping and all. 600 pixels across the
   // face: enough for a line in a cart and a picture in an email, small enough to upload on a phone. Best effort on purpose: a picture
   // that failed to upload must not stop a sale, and the line still says its number and its variant without it.
-  async function uploadPicture() {
+  async function uploadPicture(v = null) {
     try {
-      // the face the customer is on, not the document's own box: a mug's document is bigger than its print area
-      const one = hist.doc;
-      const row = areas.find((a) => String(a.id) === String(area.id)) || areas[0] || {};
+      // the design's first face, not the document's own box: a mug's document is bigger than its print area
+      const of = v || activeVariant(), id = of.order[0], h0 = histories.get(vkey(of.id, id));
+      const one = h0 ? h0.doc : hist.doc;
+      const row = areas.find((a) => String(a.id) === String(h0 ? id : area.id)) || areas[0] || {};
       const face = { w: Number(row.w) || one.w, h: Number(row.h) || one.h, shape: row.shape || 'rect' };
       // 600 pixels across the face exactly, whatever the face's width is: the dpi is worked out from it, not rounded to a whole number
       const dpi = Math.max(96, 600 / (Number(face.w) / 25.4));
-      let plan = paintPlan(one, face, { dpi, fonts, art: artOf, artBox, photos });
+      let plan = paintPlan(one, face, { dpi, fonts, dir, art: artOf, artBox, photos });
       // the picture is 600 across whatever the face's own width works out to: the dpi is corrected once, against the width the plan
       // really produced, so no rounding anywhere leaves a cart line with a picture that is 597 or 775
-      if (plan.width !== 600 && plan.width > 0) plan = paintPlan(one, face, { dpi: (dpi * 600) / plan.width, fonts, art: artOf, artBox, photos });
-      const { blob } = await rasterBlob(plan, new Map());
+      if (plan.width !== 600 && plan.width > 0) plan = paintPlan(one, face, { dpi: (dpi * 600) / plan.width, fonts, dir, art: artOf, artBox, photos });
+      const { blob } = await rasterBlob(plan);
       if (!blob || !(blob.size > 0) || blob.size > 2 * 1024 * 1024) return false;
-      const started = await previewStart({ bytes: blob.size });
+      const started = await previewStart({ bytes: blob.size, ...(v ? { key: v.id } : {}) });
       if (!started.ok || !started.data || !started.data.url) return false;
       const sent = await uploadFile(started.data.url, blob, { 'content-type': 'image/png', 'x-upsert': 'true' });
       if (!sent || sent.ok === false) return false;
-      const done = await previewDone({ path: started.data.path });
+      const done = await previewDone({ path: started.data.path, ...(v ? { key: v.id } : {}) });
       return !!(done && done.ok);
     } catch { return false; }
   }
 
   async function goToCart(btn, price = null) {
-    const label = price ? T('toCart') + ' · ' + T('price', price) : T('toCart');
-    btn.setAttribute('aria-disabled', 'true'); btn.textContent = T('adding');
+    const label = btn.textContent;
+    btn.setAttribute('aria-disabled', 'true'); btn.textContent = T(review ? 'sending' : 'adding');
     const ok = await savedUpToDate();
     if (!ok) {
       btn.removeAttribute('aria-disabled'); btn.textContent = label;
@@ -2185,12 +2188,16 @@ export function mount(host, o) {
       if (state.conflict) drawPanel();
       return;
     }
+    if (review) await uploadPicture(); // the confirmation closes an order's design, so its picture goes first
     const c = await confirmDesign({ version: state.version, notes: state.notes || [] });
     // the picture goes up before the cart asks for its lines: the line carries it, so it has to be there first
-    if (c.ok) await uploadPicture();
+    if (c.ok && !review) await uploadPicture();
     if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: c.status === 429 ? T('busyNow') : T('saveFailed') })); return; }
+    if (review) { if (sent) sent(review === 'team'); return; }
     const r = await cart();
     if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = label; addKids(preview, el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
+    // a design in several versions is a line for each: every line shows its own version
+    if (r.keys && r.keys.length) await Promise.all(variants.filter((v) => r.keys.includes(v.id)).map((v) => uploadPicture(v)));
     leave(r.url);
   }
 

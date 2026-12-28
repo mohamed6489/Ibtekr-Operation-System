@@ -7,29 +7,32 @@
 // Pure: no I/O. The function makes the link (design_link_new) and the sender sends; tests read this without a network.
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-export const DESIGN_MSG_KINDS = ['approve', 'edit'];
+export const DESIGN_MSG_KINDS = ['approve', 'edit', 'done'];
 export const DESIGN_MSG_DAYS_DEF = 7;
 export const DESIGN_MSG_DAYS_MAX = 60;
+const daysWord = (d) => (d === 1 ? 'يوم واحد' : d === 2 ? 'يومين' : d <= 10 ? d + ' أيام' : d + ' يوم');
 
 /** The subject of the e-mail (the WhatsApp message has no subject) */
-export const designSubject = (no) => 'تصميمك D-' + clean(String(no ?? ''), 12) + ' جاهز';
+export const designSubject = (kind) => (kind === 'edit' ? 'محتاجين تعديل بسيط في تصميمك' : kind === 'done' ? 'تصميمك اتعدّل' : 'تصميمك اتعدّل ومستني موافقتك');
 
 /**
- * The customer's message. kind 'approve': we edited his design and he approves that edit; kind 'edit': his own design is ready to look at.
- * The link is the approve link (that one design, those days) — a message without a link is a message that says nothing, so it is refused
- * here rather than sent empty.
+ * The customer's message, the prototype's own words. `note` is the team's: what we need (edit), or what we changed (approve / done).
+ *   edit     his own design opens and he changes it
+ *   approve  we edited it and he agrees before it prints — both carry the link, and a link that is not one is refused here
+ *   done     we edited it and it prints as it is (the settings do not ask him): no link, nothing to press
  */
-export function designText({ kind = 'approve', no, customer = '', link = '', days = DESIGN_MSG_DAYS_DEF }) {
+export function designText({ kind = 'approve', no, customer = '', product = '', note = '', link = '', days = DESIGN_MSG_DAYS_DEF }) {
   const k = DESIGN_MSG_KINDS.includes(String(kind)) ? String(kind) : 'approve';
-  const n = clean(String(no ?? ''), 12);
-  const name = clean(String(customer ?? ''), 60);
+  const n = clean(String(no ?? ''), 12), name = clean(String(customer ?? ''), 60), what = clean(String(note ?? ''), 300), p = clean(String(product ?? ''), 90);
   const url = String(link ?? '').trim();
   const d = Number.isFinite(Number(days)) && Number(days) >= 1 && Number(days) <= DESIGN_MSG_DAYS_MAX ? Math.floor(Number(days)) : DESIGN_MSG_DAYS_DEF;
-  if (!/^https?:\/\//.test(url)) return { ok: false, reason: 'link' };
+  if (k !== 'done' && !/^https?:\/\//.test(url)) return { ok: false, reason: 'link' };
   if (!/^\d{1,12}$/.test(n)) return { ok: false, reason: 'design' };
-  const hi = name ? 'أهلًا ' + name : 'أهلًا';
-  const head = k === 'approve' ? 'عدّلنا تصميمك D-' + n + ' زي ما طلبت، وبنستنى موافقتك.' : 'تصميمك D-' + n + ' جاهز — شوفه ووافق عليه.';
-  const unit = d === 1 ? 'يوم واحد' : d === 2 ? 'يومين' : d + ' أيام';
-  const text = hi + '\n' + head + '\n' + url + '\nاللينك شغّال ' + unit + '، وبيفتح تصميمك ده بس.';
-  return { ok: true, text, subject: designSubject(n) };
+  const its = (p ? '«' + p + '» ' : '') + '(D-' + n + ')';
+  const lines = [(name ? 'أهلًا يا ' + name : 'أهلًا') + (k === 'edit' ? '، بخصوص تصميمك ' + its + ':' : '، عدّلنا تصميمك ' + its + ' عشان يطلع مظبوط' + (what ? ':' : '.')), what];
+  if (k === 'edit') lines.push('افتح تصميمك وعدّله من هنا:', url);
+  if (k === 'approve') lines.push('شوف الشكل الجديد ووافق عليه عشان نبدأ الطباعة:', url);
+  if (k === 'done') lines.push('ده الشكل اللي هيتطبع.');
+  else lines.push('اللينك شغّال ' + daysWord(d) + '، وبيفتح تصميمك ده بس.');
+  return { ok: true, text: lines.filter(Boolean).join('\n'), subject: designSubject(k) };
 }

@@ -13,6 +13,9 @@ export function leave(url) {
   else location.assign(String(url));
 }
 
+/** Say one thing to the page that framed us (the review's popup in the system waits for «ibtekr-design-saved»); no frame = nothing said. */
+export const tell = (type) => { if (parent) window.parent.postMessage({ type }, parent); return !!parent; };
+
 addEventListener('message', (e) => {
   if (!framed() || e.source !== window.parent || !ALLOWED.includes(e.origin)) return;
   if (!e.data || typeof e.data !== 'object' || e.data.type !== 'ibtekr-design-open') return;

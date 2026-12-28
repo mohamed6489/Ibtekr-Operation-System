@@ -12,6 +12,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (name) => JSON.parse(readFileSync(join(HERE, name), 'utf8'));
 
 /** The seed files, as they are on disk. */
+// what the maker is given (PLAN §13), in the row's own words → design_products.file
+const FILES = { PDF: 'pdf', PNG: 'png', SVG: 'svg', 'اسم وخط': 'spec' };
 export function loadSeed() {
   // the customer's page is the reference (REVIEW-P3): its own tables, built by build-page-seed.mjs from page/products.js and
   // page/range.js — the faces, their names in both languages, the cut, the first template of each face, the options, the ink, the
@@ -64,7 +66,7 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
     await store.upsert('design_products', [{
       product_id: storeId, shape: row.shape, active: !!row.active, print: row.print || 'print', ink: row.ink ?? null,
       tools: row.tools ?? [], copy: !!row.copy, multi: !!row.multi, gate: row.gate ?? null, pages: row.pages ?? null,
-      photos: row.photos ?? null, letters: row.letters ?? null, safe: row.safe ?? null, dpi: row.dpi ?? null,
+      photos: row.photos ?? null, letters: row.letters ?? null, safe: row.safe ?? null, dpi: row.dpi ?? null, file: FILES[row.file] ?? null,
       fields: row.fields ?? [], name_buttons: row.it ?? [], mug: !!row.mug, ink_note: row.inkNote ?? null,
       opts: row.opts ?? {}, layout: row.layout ?? null, card_mm: row.card ?? null, threads: row.threads ?? null, updated_at: at,
     }], 'product_id');

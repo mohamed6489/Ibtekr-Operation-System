@@ -276,6 +276,11 @@ test('designReady: approved, and the deposit in — nothing else opens it', () =
   assert.equal(designReady({ status: 'needs_changes' }, { confirm: 'مؤكد بعربون' }), false);
   assert.equal(designReady(null, { confirm: 'مؤكد بعربون' }), false);
   assert.equal(designReady({ status: 'approved' }, null), false);
+  const card = { confirm: 'غير مؤكد', date_paid_gmt: '2026-12-20T10:00:00', payment_method: 'paymob' };
+  assert.equal(designReady({ status: 'approved' }, card), true, 'paid in full online: no deposit to wait for (decision 28)');
+  assert.equal(designReady({ status: 'approved' }, { ...card, payment_method: 'cod' }), false);
+  assert.equal(designReady({ status: 'approved' }, { confirm: 'مؤكد بعربون', after: 'paid' }), false, 'the settings: the whole amount first');
+  assert.equal(designReady({ status: 'approved' }, { confirm: 'مؤكد بدون عربون', after: 'confirmed' }), true);
 });
 
 test('canPrint: «اتطبع» needs the file too — approved and paid with no print file is nothing to print', () => {
@@ -326,14 +331,14 @@ test('makerDesigns: his own line\'s designs only, and the row carries no custome
     { id: 170000, number: '170000', status: 'ملغي', confirm: 'مؤكد بعربون' },
   ];
   const designs = [
-    { id: 'a', no: 1052, status: 'approved', order_item_id: 11, doc_version: 4, print_path: 'a/x.pdf', print_w: 1772, print_h: 2362, approved_at: '2026-12-28T00:00:00Z' },
+    { id: 'a', no: 1052, status: 'approved', order_item_id: 11, doc_version: 4, print_path: 'a/x.pdf', approved_at: '2026-12-28T00:00:00Z' },
     { id: 'b', no: 1053, status: 'pending_review', order_item_id: 12 },           // the line is gone
     { id: 'c', no: 1054, status: 'approved', order_item_id: 13 },                  // no deposit
     { id: 'd', no: 1055, status: 'approved', order_item_id: 14 },                  // the order is cancelled
     { id: 'e', no: 1056, status: 'pending_review', order_item_id: 11 },            // not reviewed
   ];
   const rows = makerDesigns({ designs, items, orders });
-  assert.deepEqual(rows, [{ id: 'a', no: 'D-1052', line: 11, order: '181668', prod: 'Cushion', status: 'approved', word: 'جاهز للطباعة', version: 4, print: 'a/x.pdf', w: 1772, h: 2362, approved: '2026-12-28T00:00:00Z' }]);
+  assert.deepEqual(rows, [{ id: 'a', no: 'D-1052', line: 11, order: '181668', prod: 'Cushion', status: 'approved', word: 'جاهز للطباعة', version: 4, print: 'a/x.pdf', prints: ['a/x.pdf'], approved: '2026-12-28T00:00:00Z' }]);
   const text = JSON.stringify(rows);
   assert.ok(!text.includes('سلوى') && !text.includes('01200007052'), 'no customer data in the reply');
   // another maker's line is not in `items` at all — the function reads by vendor_id before this helper sees anything

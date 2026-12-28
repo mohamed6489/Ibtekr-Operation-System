@@ -10,13 +10,16 @@ import { DESIGN_MSG_DAYS_DEF, designSubject, designText } from '../../supabase/f
 const LINK = 'https://design.ibtekr.club/?approve=AbC123';
 
 test('the message says the design, the link and how long the link lives', () => {
-  const m = designText({ kind: 'approve', no: 1052, customer: 'سلوى زيتوني', link: LINK, days: 7 });
+  const m = designText({ kind: 'approve', no: 1052, customer: 'سلوى', product: 'المج السحري', note: 'صغّرنا الكلام', link: LINK, days: 7 });
   assert.equal(m.ok, true);
-  assert.match(m.text, /^أهلًا سلوى زيتوني\n/);
+  assert.match(m.text, /^أهلًا يا سلوى، عدّلنا تصميمك «المج السحري» /);
   assert.match(m.text, /D-1052/);
   assert.ok(m.text.includes(LINK));
   assert.match(m.text, /شغّال 7 أيام/);
-  assert.equal(m.subject, 'تصميمك D-1052 جاهز');
+  assert.ok(m.text.includes('\nصغّرنا الكلام\n'), 'what we changed, on its own line');
+  assert.equal(m.subject, 'تصميمك اتعدّل ومستني موافقتك');
+  const done = designText({ kind: 'done', no: 1052, note: 'صغّرنا الكلام' });
+  assert.equal(done.ok, true); assert.ok(!done.text.includes('http') && done.text.includes('هيتطبع'), 'nothing to press when nobody asks him');
   assert.equal(designText({ no: 7, link: LINK }).text.includes('يوم واحد') === false, true, 'the default is a week');
   assert.equal(DESIGN_MSG_DAYS_DEF, 7);
   assert.match(designText({ no: 7, link: LINK, days: 1 }).text, /يوم واحد/);
@@ -35,5 +38,5 @@ test('nothing but the design, the link and the days: no price, no address, no ot
   assert.equal(m.ok, true);
   assert.ok(!/<b>/.test(m.text), 'a name with markup is cleaned');
   assert.ok(!/ج\.م|جنيه|شارع|القاهرة|D-1052/.test(m.text), m.text);
-  assert.equal(designSubject('10<script>'), 'تصميمك D-10 script جاهز');
+  assert.equal(designSubject('edit'), 'محتاجين تعديل بسيط في تصميمك');
 });

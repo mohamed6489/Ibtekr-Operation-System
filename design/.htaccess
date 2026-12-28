@@ -19,7 +19,7 @@ AddType font/woff2 .woff2
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   # Every script, style and font is a file of ours, no inline code. Two addresses are allowed and no others: our function's (a save, a
   # photo's link, a picture) and Cloudflare's Turnstile, which is asked for only when the function asks for it (js/turnstile.js)
-  Header always set Content-Security-Policy "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; img-src 'self' https://ibtekr.club https://*.ibtekr.club https://fsynculhaupcktzkfkdd.supabase.co; connect-src https://fsynculhaupcktzkfkdd.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; frame-ancestors https://ibtekr.club https://*.ibtekr.club"
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://ibtekr.club https://*.ibtekr.club https://fsynculhaupcktzkfkdd.supabase.co; connect-src https://fsynculhaupcktzkfkdd.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; frame-ancestors https://ibtekr.club https://*.ibtekr.club"
 </IfModule>
 
 # No version in these names, so a browser asks again on every visit (a cheap 304)

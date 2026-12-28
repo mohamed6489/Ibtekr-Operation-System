@@ -143,3 +143,15 @@ test('a channel the settings closed cannot be chosen, and it says why', () => {
   assert.match(html, /الإيميل مقفول من الإعدادات/);
   assert.match(html, /لازم القناتين مفتوحين/);
 });
+
+test('§5’s popup names the order, the customer and the maker, and «—» where the row has none', () => {
+  const f = j(R.factsOf({ order_no: 181668, customer: 'سلوى زيتوني', maker: 'Art Craft' }));
+  assert.deepEqual(f.map((x) => [x.label, x.value]), [['الأوردر', '#181668'], ['العميل', 'سلوى زيتوني'], ['المبتكر', 'Art Craft']]);
+  // a design whose line has no vendor: the maker is not guessed, it is a dash — the popup never invents whose product it is
+  const none = j(R.factsOf({ order_no: 180686, customer: 'هدير عميل', maker: '' }));
+  assert.deepEqual(none.map((x) => x.value), ['#180686', 'هدير عميل', '—']);
+  assert.deepEqual(j(R.factsOf({})).map((x) => x.value), ['—', '—', '—']);
+  // and the two makers of one order stay apart: each row carries its own line's vendor
+  const two = j([R.factsOf({ order_no: 181668, maker: 'Art Craft' }), R.factsOf({ order_no: 181668, maker: 'Antikiano' })].map((x) => x[2].value));
+  assert.deepEqual(two, ['Art Craft', 'Antikiano']);
+});

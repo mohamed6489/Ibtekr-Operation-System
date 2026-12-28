@@ -80,7 +80,7 @@ begin
     end loop;
   end if;
   -- «حد تاني عدّل» (§9): the page sends the `updated_at` it read; a different one is somebody else's save
-  select s.updated_at into cur from public.settings s where s.section = 'seller';
+  select s.updated_at into cur from public.settings s where s.section = 'seller' for update; -- two saves at once: the second waits, then sees the first
   if p_at is not null and cur is not null and p_at <> cur then
     raise exception 'IBSTL' using errcode = '40001';
   end if;

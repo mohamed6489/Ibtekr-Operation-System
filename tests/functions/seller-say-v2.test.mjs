@@ -91,3 +91,12 @@ test('§1-7 — the amount is filled for the free-shipping line only, and the na
   const en = run({ cart: { count: 1, total: 1500 }, lang: 'en' }, c, m);
   assert.equal(en.line, '500 EGP more and your shipping is free.');
 });
+
+test('a reply in the old shape (the browser keeps the server\'s answer an hour) is read through clean(), never a TypeError', () => {
+  // what the server answered before 0326: one `welcome`, one `offer`, no `greetings` / `offers` — the store's script may be newer
+  const old = { on: true, welcome: { ar: 'أهلاً', en: 'Hi' }, offer: null, states: S.clean({ on: true }).states, occasions: [] };
+  const m = fresh();
+  const p = run({}, old, m);
+  assert.ok(p && p.state === 'first' && p.line === 'أهلاً', JSON.stringify(p));
+  assert.equal(run({}, { on: true }, fresh()) && run({}, { on: true }, fresh()).state, 'first', 'a bare { on: true } says the default welcome');
+});

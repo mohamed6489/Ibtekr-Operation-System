@@ -136,7 +136,8 @@
    * Returns { state, line, offer? } — the line filled; `offer` the welcome's offer while it runs (the last day says so).
    */
   function choose(ctx, cfg, mem, sess, now) {
-    const c = isObj(cfg) ? cfg : clean({}); const x = isObj(ctx) ? ctx : {}; const lang = x.lang === 'en' ? 'en' : 'ar';
+    const c = isObj(cfg) && Array.isArray(cfg.greetings) && Array.isArray(cfg.offers) ? cfg : clean(isObj(cfg) ? cfg : {});
+    const x = isObj(ctx) ? ctx : {}; const lang = x.lang === 'en' ? 'en' : 'ar';
     if (!c.on || silenced(mem, now) || (isObj(sess) && sess.said)) return null;
     const today = cairoDay(now); const st = c.states; const was = isObj(x.was) ? x.was : null;
     const ready = (k) => st[k] && st[k].on && !(Number(mem.said[k]) && now - Number(mem.said[k]) < (st[k].gap || 0) * HOUR);

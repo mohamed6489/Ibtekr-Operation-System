@@ -7,6 +7,7 @@ import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { faultsSince, waFaults } from './rules.ts';
 import { fakeDb } from '../_test/fakes.ts';
+import { HELD, digestTitle } from '../_shared/agent-notify.js';
 
 const ADMIN = '00000000-0000-4000-8000-0000000000a1'; const CS = '00000000-0000-4000-8000-0000000000a2'; const OPS = '00000000-0000-4000-8000-0000000000a3'; const VF = '00000000-0000-4000-8000-0000000000a4';
 const VENDOR = '00000000-0000-4000-8000-00000000000v'.replace('v', '7');
@@ -289,6 +290,41 @@ Deno.test('the team assistants: from 9:00 Cairo a summary and an alert for the t
   // (the assistants' own rules write theirs too — 0150, tested below)
   assertEquals(notes.filter((n) => !String(n.p_ref).startsWith('rule:')).map((n) => [n.p_agent, n.p_kind, n.p_ref, n.p_link]), [['cs', 'report', 'team:2026-11-08', 'tickets'], ['cs', 'alert', 'late:2026-11-08', 'tickets']]);
   assert(/TKT-0005/.test(notes[1].p_body));
+});
+
+// 0324's digest, wired on 28 Dec (the package built digestBody/digestTitle and left them without a caller): at the digest's own hour the
+// tick writes the one row that says what is waiting — per assistant, under «digest:<day>» — and the release follows it. Outside that
+// hour nothing is written; an assistant with no pending proposal gets no row, because the title's own words are «N محتاجين موافقتك».
+Deno.test('the digest: one row per assistant with a pending proposal at its hour, the held note counted beside it, and nothing outside the hour', async () => {
+  const seed = SEED() as any;
+  seed.ai_agents = [{ id: 'content', name: 'مساعد المحتوى والـSEO', role: 'التسويق' }, { id: 'dev', name: 'المبرمج الذكي', role: null }];
+  seed.settings[0].data = { ...seed.settings[0].data, roleDigestAt: { admin: '10:00 ص' } }; // NOW is 10:00 Cairo (parseAt reads «ص / م» only)
+  seed.ai_agent_notes = [{ id: 7, agent: 'content', kind: 'update', title: 'كلمة مفتاحية جديدة', body: '', ref: 'content:kw:1', perm: null, level: 'digest', show_at: HELD, created_at: '2026-11-08T06:00:00.000Z' },
+    { id: 8, agent: 'content', kind: 'update', title: 'أوردرات الشهر', body: '', ref: 'content:secret:1', perm: 'orders.view', level: 'digest', show_at: HELD, created_at: '2026-11-08T06:10:00.000Z' },
+    { id: 9, agent: 'dev', kind: 'update', title: 'ملاحظة بلا موافقة', body: '', ref: 'dev:only:1', perm: null, level: 'digest', show_at: HELD, created_at: '2026-11-08T06:20:00.000Z' }];
+  seed.ai_proposals = [{ id: '00000000-0000-4000-8000-0000000000f1', agent: 'content', kind: 'keyword_add', entity_type: 'keyword', entity_id: 'k1', lease_key: 'kw:k1', title: 'ضيف «سجاد يدوي»', why: 'طلبها من الشات', change: {}, impact: 'تظهر في المقالات', level: 'digest', status: 'pending' }];
+  const notes: any[] = [];
+  const { deps } = setup({ seed });
+  const rpc = deps.db.rpc.bind(deps.db);
+  (deps.db as any).rpc = (name: string, args: any) => { if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); } return rpc(name, args); };
+  await cron(deps);
+  const dg = notes.filter((n) => String(n.p_ref).startsWith('digest:'));
+  assertEquals(dg.length, 1, JSON.stringify(notes.map((n) => n.p_ref)));
+  const d = dg[0];
+  assertEquals([d.p_agent, d.p_kind, d.p_ref, d.p_link, d.p_perm], ['content', 'report', 'digest:2026-11-08', null, null]);
+  assertEquals(d.p_title, digestTitle(1, '2026-11-08'));
+  assert(/محتاج موافقتك \(1\)/.test(d.p_body), d.p_body);
+  assert(/وللعلم \(1\)/.test(d.p_body) && /كلمة مفتاحية جديدة/.test(d.p_body), d.p_body);
+  assertFalse(/أوردرات الشهر/.test(d.p_body), 'a note with a page\'s permission stays out of the summary');
+  // a second round in the same hour writes the same ref again — one row a day, not a pile
+  notes.length = 0; await cron(deps);
+  assertEquals(notes.filter((n) => String(n.p_ref).startsWith('digest:')).map((n) => n.p_ref), ['digest:2026-11-08']);
+  // an hour later nothing is written
+  const late = setup({ seed, now: '2026-11-08T12:00:00.000Z' });
+  const rpc2 = late.deps.db.rpc.bind(late.deps.db); const lateNotes: any[] = [];
+  (late.deps.db as any).rpc = (name: string, args: any) => { if (name === 'ai_agent_note_add') { lateNotes.push(args); return Promise.resolve({ data: lateNotes.length, error: null }); } return rpc2(name, args); };
+  await cron(late.deps);
+  assertEquals(lateNotes.filter((n) => String(n.p_ref).startsWith('digest:')), []);
 });
 
 // agents-brain decision 7 / T7: the customer-service assistant writes a ready reply for a conversation waiting past the SLA (sla_late_min)

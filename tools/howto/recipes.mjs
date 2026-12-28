@@ -185,6 +185,12 @@ export const RECIPES = {
     { act: (pg) => item(pg, 'تسوية دلوقتي').click(), clip: modal },
   ],
   // the settings (2026-11-29-settings-chat.md): the page opens on its cards — a group's tab, then the section's «تفاصيل»
+  // 0324: the Search Console card (the merged assistant's connection) — the same two settings steps, then the card's own «ربط»
+  'content.gsc': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'الربط والأدوات'), hl: (pg) => setCard(pg, 'integrations') },
+    { act: (pg) => openSet(pg, 'الربط والأدوات', 'integrations'), hl: (pg) => vis(pg.locator('[data-integ-connect]').last()) },
+    { act: (pg) => vis(pg.locator('[data-integ-connect]').last()).click(), clip: modal },
+  ],
   'add.integration': [
     { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'الربط والأدوات'), hl: (pg) => setCard(pg, 'integrations') },
     { act: (pg) => openSet(pg, 'الربط والأدوات', 'integrations'), hl: (pg) => vis(pg.locator('[data-integ-connect]')) },

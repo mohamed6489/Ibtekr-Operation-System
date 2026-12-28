@@ -37,7 +37,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { emailHtml, waText } from '../_shared/notify.js';
+import { digestHour, emailHtml, waText } from '../_shared/notify.js';
+import { HELD, digestBody, digestTitle } from '../_shared/agent-notify.js'; // 0324: the digest's own words (pure — the tick writes them)
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
@@ -96,7 +97,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'ar']), // «notif_wa»: the default numbers (sendOutside)
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'woo', 'ar']), // «woo»: the site's own keys, for the approved SEO change (0324) // «notif_wa»: the default numbers (sendOutside) // «ar» (0318)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -400,6 +401,40 @@ export async function tick(deps: Deps, opts: { dry?: boolean; fast?: string | nu
   try { return await runTick(deps, opts); } finally { if (claimed) await runFree(deps); }
 }
 
+// 0324's digest (28 Dec — the gap the package left): digestBody/digestTitle were built and nothing called them, so the one row that
+// says what is waiting for him was never written — the release only let the held notes through one by one. It is written here, at the
+// digest's own hour and before that release (a held note is one the digest still has to count), once a day per assistant:
+// `ref = 'digest:<cairo day>'` is the unique key, so a second round in the same hour updates the same row instead of piling another.
+// Per assistant because a note is seen by whoever may see its assistant (ai_agent_notes' own policy, 0150) — one row carrying every
+// assistant's items would show one assistant's work to a member who may not see it. A note that carries a page's permission stays out
+// of the summary for the same reason: the row has no page of its own, so its numbers would reach a member without that page. And the
+// title is the builder's «N محتاجين موافقتك», so only an assistant with a pending proposal gets the row — a note with no approval
+// beside it is already in the bell, released, and a row saying «0 محتاجين موافقتك» would be a lie. A database before 0324 answers an
+// error on the first read and nothing is written: the notes are then visible as they always were.
+async function digestDue(deps: Deps, ctx: Ctx): Promise<number> {
+  const day = ctx.cairo.day;
+  let held: Json[] = [];
+  try { held = rows(await deps.db.from('ai_agent_notes').select('agent, title, body, perm, level, show_at').eq('level', 'digest').gte('show_at', HELD).limit(2000)); } catch { return 0; }
+  let props: Json[] = [];
+  try { props = rows(await deps.db.from('ai_proposals').select('agent, kind, title, why, impact, status').eq('status', 'pending').limit(500)); } catch { props = []; }
+  const agents = [...new Set(props.map((p) => String(p.agent || '')).filter(Boolean))];
+  let wrote = 0;
+  for (const agent of agents) {
+    const mine = held.filter((n) => n.agent === agent && n.perm == null);
+    const theirs = props.filter((p) => p.agent === agent);
+    const body = digestBody(mine, theirs);
+    if (!body) continue;
+    try {
+      await deps.db.rpc('ai_agent_note_add', { p_agent: agent, p_kind: 'report', p_title: digestTitle(theirs.length, day), p_body: body, p_ref: 'digest:' + day, p_link: null, p_perm: null });
+      wrote += 1;
+    } catch (e) { console.error('notify digest: ' + quiet(e)); }
+  }
+  return wrote;
+}
+
+// 0324 review (the blocker): nothing here writes to the site. An approved change goes out when a member presses «طبّق» —
+// settings-admin's `proposal_apply`, with the Vault's keys and the site's own «السماح بالكتابة» — never by this round.
+
 async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
   // «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec): a poke's run is that event's instant rules alone — no reports, no snapshots, no
   // clean-up and no backup; the round that comes after still does all of those
@@ -407,6 +442,26 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const ctx = await context(deps);
   // usage plan decision 16 (15 Dec): the night's backup is asked for from here, before anything below can fail (a dry run asks nothing)
   const backup = opts.dry || fast ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
+  // 0324 (Safwat 26 Dec — «التنبيهات تيجي في تجميعة واحدة معقولة في اليوم، ما عدا المستعجل يبان على طول»): an assistant's note that is not
+  // hot is written held (ai_agent_notes.show_at = HELD, _shared/agent-notify.js) and the bell does not show it; at the digest's own hour
+  // this one update releases them together, once a day, inside the round that is already running. A database before 0324 answers an
+  // error and nothing happens — the notes are then visible as they always were.
+  // review 27 Dec: cairoParts gives `time` («HH:MM»), not `hour` — the hour is read from it
+  if (!fast) { try {
+    // 28 Dec: this guard read `ctx.cairo.hour`, and cairoParts carries no hour (only the day and «HH:MM») — so it was always false and
+    // neither the digest nor the release ever ran. The hour is the clock's own first two digits.
+    const dh = digestHour((ctx.settings.notif ?? {}) as Json, 'admin');
+    const hour = Number(String(ctx.cairo.time || '').slice(0, 2)) || 0;
+    if (hour >= dh && hour < dh + 1) {
+      await digestDue(deps, ctx).catch((e) => { console.error('notify digest: ' + quiet(e)); return 0; }); // the row that says what is waiting, before the release
+      await deps.db.rpc('ai_agent_notes_release');
+    }
+  } catch { /* before 0324 */ } }
+  // and the light pass: at most one a week, on Friday at ten, asked of the gate that refuses a second one in seven days. Nothing
+  // else in this package runs on a clock, and the full check is only ever started by him.
+  if (!fast && ctx.cairo.time >= '10:00' && ctx.cairo.time < '10:15' && new Date(ctx.cairo.day + 'T00:00:00Z').getUTCDay() === 5) {
+    try { await deps.db.rpc('seo_run_open', { p_mode: 'weekly' }); } catch { /* before 0324 */ }
+  }
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
   // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
@@ -496,8 +551,11 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   const sec: Record<string, Json> = {}; for (const r of st ?? []) sec[String(r.section)] = isObj(r.data) ? r.data : {};
   const single = singleOf(sec.store) as boolean;
   const design = agents.find((a) => a.id === 'designer' && !a.archived_at);
+  // 0324 (Safwat 27 Dec — مساعد المحتوى والـSEO): its eleven numbers in one call; a database before the migration answers an error and
+  // they stay unread (their rules keep their notes rather than clearing them). No table is scanned twice and no page is fetched here.
+  const seo = await (async () => { try { const r = await deps.db.rpc('seo_counts'); return r.error || !isObj(r.data) ? null : r.data as Json; } catch { return null; } })();
   const facts = countFacts({ delay: (ctx.settings.makers ?? {}).delay, orders, items, vendors, productLead, bankless: bank, lots, tickets, designRole: design ? String(design.role ?? '') : '',
-    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships,
+    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships, seo,
     membersActive: Array.isArray(ctx.members) ? ctx.members.length : null, newCustomers: newCust }, ctx.cairo.day, ctx.nowMs) as Json; // the team the tick already read (context) — no second look
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;

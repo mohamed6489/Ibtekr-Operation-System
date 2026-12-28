@@ -8,7 +8,9 @@
 (function (root) {
   'use strict';
   const GOALS = Object.freeze(['منتج جديد', 'مجموعة جديدة', 'وعي بخدمة', 'عرض / خصم']);
-  const MEDIA = Object.freeze([['video', 'فيديو'], ['post', 'بوستات'], ['carousel', 'كاروسيل']]);
+  // Safwat 26–27 Dec (blog, docs/superpowers/plans/2026-12-27-blog.md): «بلوج» is a media type like the rest — an article that
+  // publishes to the site's blog in Arabic and English as one WPML pair (root.IBBlog, app/js/pages/blog-domain.js).
+  const MEDIA = Object.freeze([['video', 'فيديو'], ['post', 'بوستات'], ['carousel', 'كاروسيل'], ['blog', 'بلوج']]);
   // decision 11: the real model credits (IBImages.MODELS) — no demo prices
   const PRICE_DEMO = false;
   // decision 12 (9.5.1): the video waited; 9.5.5 (decisions 57–66): it is open — through the Magnific bridge (the linked account pays)
@@ -25,7 +27,7 @@
   const TEXT_FILL = 0;
   const METHODS = Object.freeze([['separate', 'مشاهد منفصلة'], ['chained', 'متصلة (بداية ونهاية)']]);
   const METHOD_RATE = Object.freeze({ separate: 1, chained: 1.4 });
-  const MAX = Object.freeze({ count: 10, slides: 10, scenes: 8 });
+  const MAX = Object.freeze({ count: 10, slides: 10, scenes: 8, blog: 3 });
   const DEFAULT_MODEL = 'seedream-5-pro';
   // video tools decision 63 (Safwat 6 Dec — «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» as an image type's model —
   // its pieces are made on the Space, free (= _shared/marketing.js SPACE_IMG; a test compares them)
@@ -42,9 +44,21 @@
         video: Object.assign({ count: 0, size: '9:16', dur: 15, model: 'seedance-2.5', notes: '' }, files()),
         post: Object.assign({ count: 0, size: '1080x1350', model: DEFAULT_MODEL, notes: '' }, files()),
         carousel: Object.assign({ count: 0, slides: 4, size: '1080x1350', model: DEFAULT_MODEL, notes: '' }, files()),
+        blog: Object.assign({ count: 0, cat: 'inspiration', model: DEFAULT_MODEL, notes: '' }, files()),
       },
       extra: Object.assign({ count: 0, model: DEFAULT_MODEL, notes: '' }, files()),
     };
+  }
+  // 0325 review (the blocker): a campaign saved before the blog tab has no `media.blog` — an old campaign opened after this package
+  // would throw on its first «بناء». Every read fills the media from the defaults, so the old campaign opens and builds as it was.
+  function withMedia(w) {
+    const base = defaults(); const x = w && typeof w === 'object' ? w : {};
+    const m = x.media && typeof x.media === 'object' ? x.media : {};
+    const out = Object.assign({}, base, x);
+    out.media = {};
+    ['video', 'post', 'carousel', 'blog'].forEach((k) => { out.media[k] = Object.assign({}, base.media[k], m[k] && typeof m[k] === 'object' ? m[k] : {}); });
+    out.extra = Object.assign({}, base.extra, x.extra && typeof x.extra === 'object' ? x.extra : {});
+    return out;
   }
   const imgRate = (models, id) => (id === SPACE_IMG ? 0 : ((models || []).find((m) => m.id === id) || (models || [])[0] || { credits: 2 }).credits);
   const videoRate = (id) => VIDEO_RATE[id] || 5;
@@ -53,15 +67,18 @@
   // القطع بتتبني من إعدادات الميديا؛ القطع اللي اتعملت قبل كده بتفضل زي ما هي لو العدد ما اتغيرش
   function buildPieces(c, prev) {
     const old = {}; (prev || []).forEach((p) => { old[p.id] = p; });
-    const out = []; const m = c.media;
+    const out = []; const m = withMedia(c).media;
     const keep = (id, mk) => out.push(old[id] && old[id].kind === mk().kind ? old[id] : Object.assign(mk(), { id }));
     const vids = VIDEO_SOON ? 0 : m.video.count;
     for (let i = 1; i <= vids; i++) keep('V' + i, () => Object.assign(blank('فيديو'), { n: i, size: m.video.size, model: m.video.model, way: m.video.way || 'image', dur: m.video.dur, res: '1080p', sceneCount: 3, scenes: [], method: m.video.type === 'full' ? 'full' : 'separate', music: { src: 'library', type: 'دافية هادية', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: '', file: '' }, clips: 0, assembled: false, video: null }));
     for (let i = 1; i <= m.post.count; i++) keep('P' + i, () => Object.assign(blank('بوست'), { n: i, size: m.post.size, model: m.post.model }));
     for (let i = 1; i <= m.carousel.count; i++) keep('C' + i, () => Object.assign(blank('كاروسيل'), { n: i, size: m.carousel.size, model: m.carousel.model, slides: Array.from({ length: m.carousel.slides }, (_, k) => Object.assign(blank('شريحة'), { n: k + 1 })) }));
+    // a blog piece carries both versions (ar, en); its cover comes from the blog tab's model — the same picture for both unless
+    // the member uploads a different English one
+    for (let i = 1; i <= m.blog.count; i++) keep('B' + i, () => Object.assign(root.IBBlog.piece(i, m.blog), { model: m.blog.model }));
     for (let i = 1; i <= c.extra.count; i++) keep('X' + i, () => Object.assign(blank('ملف إضافي'), { n: i, size: '1080x1080', model: c.extra.model }));
     out.forEach((p) => { if (p.kind === 'كاروسيل') { const want = m.carousel.slides; while (p.slides.length < want) p.slides.push(Object.assign(blank('شريحة'), { n: p.slides.length + 1 })); p.slides.length = want; } });
-    out.forEach((p) => inheritFiles(p, p.kind === 'بوست' ? m.post : p.kind === 'كاروسيل' ? m.carousel : p.kind === 'فيديو' ? m.video : c.extra));
+    out.forEach((p) => inheritFiles(p, p.kind === 'بوست' ? m.post : p.kind === 'كاروسيل' ? m.carousel : p.kind === 'فيديو' ? m.video : p.kind === 'مقال' ? m.blog : c.extra));
     return out;
   }
   // Safwat 13 Dec («الفايلات اللي تترفع في تفاصيل الكامبين تيجي اوتماتيك معايا في مرحلة البناء مش تيجي فاضية»): every piece starts
@@ -230,6 +247,12 @@
     if (p.kind === 'فيديو' && fullBoard(p)) return boardReady(p) && !!(p.board && p.board.ok);
     if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s, ctx));
     if (p.kind === 'كاروسيل') return !!p.img && p.slides.every((s) => !!s.img);
+    // a blog piece is written when both versions are (the review's own rule, IBBlog.pairCheck) and it has a cover to publish with
+    if (p.kind === 'مقال') {
+      const I = root.IBBlog; if (!I) return false;
+      const a = p.langs && p.langs.ar ? p.langs.ar : {}; const e = p.langs && p.langs.en ? p.langs.en : {};
+      return I.pairCheck(p, {}).ready && !!((a.cover && a.cover.path) || (e.cover && e.cover.path));
+    }
     return !!p.img;
   }
   function approvable(p) { if (p.kind === 'فيديو') return !!p.assembled; return built(p); }
@@ -244,7 +267,7 @@
     const e = {};
     if (!String(c.idea || '').trim()) e.idea = 'اكتب الفكرة العامة';
     if (!c.goal) e.goal = 'اختار الهدف';
-    const n = (VIDEO_SOON ? 0 : c.media.video.count) + c.media.post.count + c.media.carousel.count + c.extra.count;
+    const n = (VIDEO_SOON ? 0 : c.media.video.count) + c.media.post.count + c.media.carousel.count + (c.media.blog ? c.media.blog.count : 0) + c.extra.count;
     if (!n) e.media = 'اختار قطعة واحدة على الأقل';
     return e;
   }
@@ -252,7 +275,8 @@
   function estimate(c, models) {
     const m = c.media; const img = (id) => imgRate(models, id);
     const vids = VIDEO_SOON ? 0 : m.video.count;
-    return m.post.count * img(m.post.model) + m.carousel.count * (1 + m.carousel.slides) * img(m.carousel.model) + vids * 3 * img(DEFAULT_MODEL) + c.extra.count * img(c.extra.model);
+    // a blog article costs its cover's picture only — the writing is on the monthly AI budget (TEXT_FILL 0), and one cover serves both versions
+    return m.post.count * img(m.post.model) + m.carousel.count * (1 + m.carousel.slides) * img(m.carousel.model) + vids * 3 * img(DEFAULT_MODEL) + (m.blog ? m.blog.count * img(m.blog.model) : 0) + c.extra.count * img(c.extra.model);
   }
   // 9.5.5: the video seconds are on the linked Magnific account (decision 57) — an estimate shown beside, never from the image wallet
   const estimateVideo = (c) => (VIDEO_SOON ? 0 : c.media.video.count) * videoRate(c.media.video.model) * c.media.video.dur;
@@ -738,7 +762,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { CAM_WORDS, camClash, SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { CAM_WORDS, camClash, SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, withMedia, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

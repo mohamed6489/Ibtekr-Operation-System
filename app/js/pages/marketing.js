@@ -198,7 +198,7 @@
   async function openCampaign(id) {
     const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
-    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true, opened: true });
+    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.withMedia(s.w)), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true, opened: true });
     // Safwat 7 Dec: a campaign of before with its own voice-over uploaded (the old «تعليق» over silent clips) keeps it — voice «upload»
     const mv = camp.w.media && camp.w.media.video; if (mv && mv.voice !== 'native' && mv.voice !== 'upload' && camp.pieces.some((x) => x.voice && x.voice.mode === 'upload')) mv.voice = 'upload';
     testAgain(); go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
@@ -248,7 +248,7 @@
   const scheduledOf = () => (camp.id && MK() && MK().posts ? MK().posts().filter((x) => x.campaignId === camp.id && (x.status === 'مجدول' || x.status === 'فشل')).length : 0);
   function testTake(state) {
     const s = state || {};
-    Object.assign(camp, { w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || camp.rtab, mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
+    Object.assign(camp, { w: Object.assign(W.withMedia(s.w)), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || camp.rtab, mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
     camp.vjobs = {};
   }
   async function testFlip(on) {
@@ -677,6 +677,196 @@
     return [h('div', { class: 'wiz-col', 'data-wiz-col': 'campaign' }, ph, Stepper(CSTEPS, st.step, 'marketing-campaign-'), testBar(), h('div', { class: 'cw cw-s' + st.step }, ...body))];
   }
 
+  // ===== البلوج (Safwat 26–27 Dec — docs/superpowers/plans/2026-12-27-blog.md) =====
+  // «بلوج» is a media type like the rest: an article written in Arabic and English, reviewed per version, and published to the site's
+  // blog as one WPML pair. The text lives in the piece (the campaign's own snapshot, as every piece does); mkt_blog_posts keeps where
+  // the two versions went. The review is IBBlog's (app/js/pages/blog-domain.js — the server runs the same file before it publishes).
+  let blogCatsCache = null;   // the site's own categories (blog-publish 'cats'); IBBlog.CATS until the first read
+  let blogIdxCache = null;    // the site's posts per language — the duplicate slug and near-title checks
+  let blogLoadedFor = null;   // the campaign whose site data was read
+  const IB = () => window.IBBlog;
+  const LANG_NAME = { ar: 'عربي', en: 'إنجليزي' };
+  const blogCatsList = () => (blogCatsCache && blogCatsCache.length ? blogCatsCache : (IB() ? IB().CATS : []));
+  const blogCatName = (key) => { const c = blogCatsList().find((x) => x.key === key); return c ? (c.name_ar || c.name_en || c.key) : String(key || ''); };
+  const blogVer = (p, lang) => ((p.langs || {})[lang] || {});
+  const blogSet = (p, lang, k, v) => { const a = blogVer(p, lang); a[k] = v; persist(); };
+  const blogIdx = (lang) => (blogIdxCache && blogIdxCache[lang]) || {};
+  const blogReview = (p, lang) => (IB() ? IB().check(Object.assign({}, blogVer(p, lang), { cat: p.cat }), Object.assign({}, blogIdx(lang), { now: Date.now() }))
+    : { score: 0, blocks: 1, warns: 0, findings: [{ key: 'ib', level: 'block', ar: 'ملف المراجعة مش متحمّل', fix: '' }] });
+  const blogPair = (p) => (IB() ? IB().pairCheck(p, { ar: blogIdx('ar'), en: blogIdx('en') })
+    : { blocks: 1, warns: 0, score: 0, ready: false, missing: ['ar', 'en'], ar: { findings: [] }, en: { findings: [] } });
+  const blogWrote = (p) => ['ar', 'en'].every((l) => !!String(blogVer(p, l).title || '').trim() && !!String(blogVer(p, l).body || '').trim());
+
+  // read once per campaign: the site's categories, its posts, and where this campaign's articles already went
+  async function blogLoadAll() {
+    if (!camp.id || !MK() || blogLoadedFor === camp.id) return;
+    blogLoadedFor = camp.id;
+    const [cats, idx, rows] = await Promise.all([MK().blogCats(), MK().blogIndex(), MK().blogLoad(camp.id)]);
+    if (cats) blogCatsCache = cats;
+    if (idx) blogIdxCache = idx;
+    if (rows) camp.pieces.forEach((p) => { if (p.kind !== 'مقال' || !rows[p.id]) return; ['ar', 'en'].forEach((l) => { const w = rows[p.id][l]; if (w) { const a = blogVer(p, l); a.wp = w; if (w.status === 'publish') a.status = 'publish'; } }); });
+    if (st.view === 'campaign') R();
+  }
+
+  // the review, per version — the same list the server re-runs before it publishes
+  function blogSeoList(p, lang) {
+    const r = blogReview(p, lang);
+    return h('div', { class: 'cw-seo', 'data-blog-seo': p.id + '-' + lang },
+      h('div', { class: 'cw-ph' }, h('b', null, 'مراجعة SEO — ' + LANG_NAME[lang]), h('span', { class: 'grow' }),
+        Tag(r.blocks ? 'error' : r.warns ? 'warning' : 'success', r.score + '/100')),
+      h('ul', { class: 'cw-seo-list' }, r.findings.map((f) => h('li', { class: 'is-' + f.level, 'data-seo-key': f.key },
+        Icon(f.level === 'ok' ? 'check' : f.level === 'warn' ? 'alert' : 'close', 'sm'),
+        h('span', null, ' ' + f.ar), f.fix ? h('span', { class: 't-small help' }, ' — ' + f.fix) : null))));
+  }
+
+  // the cover: the picture is uploaded once and serves both versions unless the member gives the English one its own
+  function blogCover(p, lang) {
+    if (!can().create) { K.toast('مش من حقك تعدّل الكامبين', 'error'); return; }
+    if (!camp.id) { K.toast('احفظ الكامبين الأول', 'error'); return; }
+    const inp = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', style: 'display:none' });
+    document.body.appendChild(inp);
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+      K.toast('بنرفع الغلاف…');
+      const up = await MK().upload(camp.id, f);
+      if (!up.ok) { K.toast(up.message || 'مش قادر أرفع الصورة', 'error'); return; }
+      let width = 0;
+      try { width = await new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth || 0); im.onerror = () => res(0); im.src = URL.createObjectURL(f); }); } catch (e) { width = 0; }
+      const a = blogVer(p, lang); a.cover = { path: up.path, width }; persist(0); R();
+      K.toast('الغلاف اتحفظ', 'success');
+    });
+    inp.click();
+  }
+
+  // the article's card in «البناء» — two versions, one cover
+  function blogCard(p) {
+    const lang = p.active === 'en' ? 'en' : 'ar'; const a = blogVer(p, lang);
+    const cov = a.cover || (lang === 'en' ? blogVer(p, 'ar').cover : null);
+    const tabs = K.SubTabs({ label: 'النسخة', active: lang, onChange: (id) => { p.active = id; persist(); R(); },
+      items: [{ id: 'ar', label: 'عربي' }, { id: 'en', label: 'إنجليزي' }] });
+    return h('section', { class: 'card cw-piece', id: 'cw-' + p.id, 'data-blog-card': p.id },
+      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'مقال ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, blogCatName(p.cat))),
+        isBuilt(p) ? Tag('success', 'النسختين جاهزين') : Tag('neutral', blogWrote(p) ? 'ناقص الغلاف' : 'ناقص ' + ['ar', 'en'].filter((l) => !String(blogVer(p, l).title || '').trim() || !String(blogVer(p, l).body || '').trim()).map((l) => LANG_NAME[l]).join(' و '))),
+      tabs,
+      h('div', { class: 'cw-fields', 'data-blog-fields': p.id + '-' + lang },
+        txt('blog-t-' + p.id, 'العنوان', a.title, (v) => { a.title = v; if (!a.touchedSlug) a.slug = IB() ? IB().slug(v, lang) : a.slug; persist(); }, true, { piece: p.id }),
+        txt('blog-s-' + p.id, 'الرابط', a.slug, (v) => { a.touchedSlug = true; a.slug = IB() ? IB().slug(v, lang) : v; persist(); }, false, { piece: p.id }),
+        txt('blog-m-' + p.id, 'الوصف القصير (بيظهر في جوجل)', a.meta, (v) => { a.meta = v; persist(); }, true, { piece: p.id }),
+        txt('blog-k-' + p.id, 'الكلمة المفتاحية', a.kw, (v) => { a.kw = v; persist(); }, false, { piece: p.id }),
+        aiField(U.Textarea({ id: 'blog-b-' + p.id, label: 'النص', rows: 10, value: a.body, placeholder: 'اكتب المقال — عناوين H3، ولينك للمنتج أو القسم', onInput: (v) => { a.body = v; persist(); } }), 'text', { campaignId: camp.id, piece: p.id }),
+        h('div', { class: 'acts-inline start' },
+          Button({ size: 'sm', icon: 'sparkle', label: 'اكتب المسودة بالـ AI', attrs: { 'data-blog-ai': p.id + '-' + lang }, disabled: !can().create, onClick: () => blogDraft(p, lang) }),
+          Button({ size: 'sm', icon: 'image', label: cov ? 'غيّر الغلاف' : 'صورة الغلاف', attrs: { 'data-blog-cover': p.id + '-' + lang }, disabled: !can().create, onClick: () => blogCover(p, lang) })),
+        cov ? h('img', { src: pv(cov.path), alt: '', class: 'cw-thumb' }) : null,
+        txt('blog-a-' + p.id, 'وصف الصورة (alt)', a.coverAlt || (cov && cov.alt) || '', (v) => { a.coverAlt = v; persist(); }, false, { piece: p.id }),
+        blogSeoList(p, lang)));
+  }
+
+  // the AI writes the version that is open — from the campaign's idea, the title and the category; what is written stays
+  async function blogDraft(p, lang) {
+    if (!can().create) { K.toast('مش من حقك تعدّل الكامبين', 'error'); return; }
+    const a = blogVer(p, lang);
+    const ask = await window.IBAIAsk({ title: 'اكتب النسخة ' + LANG_NAME[lang] + ' بالـ AI', intro: 'المقال هيتكتب من فكرة الكامبين والقسم — وتراجعه بعدها.' }); if (!ask) return;
+    K.toast('بيكتب المسودة…');
+    // 0325 review #4: the article is the same AI writing as the rest — the `blog` task, one version at a time
+    const r = await MK().write(camp.id, { task: 'blog', piece: p.id, lang, notes: ask.notes });
+    if (!r.ok) { K.toast(r.message || 'الكتابة مش راضية تشتغل', 'error'); return; }
+    const f = r.fields || {};
+    const put = (k, v) => { if (typeof v === 'string' && v.trim() && !String(a[k] || '').trim()) a[k] = v; };
+    put('title', f.title); put('meta', f.meta); put('kw', f.kw);
+    if (typeof f.body === 'string' && f.body.trim()) a.body = f.body;
+    if (!a.title) a.title = String(camp.w.idea || '').slice(0, 60);
+    if (!a.slug && a.title) a.slug = IB() ? IB().slug(a.title, lang) : '';
+    a.approved = false;
+    persist(0); R(); K.toast('اتكتبت المسودة — راجعها', 'success');
+  }
+
+  // إدارة الأقسام — add / rename / delete, in both languages, from this screen (the bridge does the WPML part)
+  function catManager() {
+    if (!can().publish) { K.toast('مش من حقك تعدّل الأقسام', 'error'); return; }
+    const m = U.Modal({ title: 'أقسام المدونة', body: [], footer: [] });
+    const form = (c) => {
+      let ar = c ? c.name_ar : ''; let en = c ? c.name_en : '';
+      return h('div', { class: 'cw-cat-form', 'data-blog-cat-form': '' },
+        U.TextInput({ id: 'bc-ar', label: 'الاسم بالعربي', value: ar, onInput: (v) => { ar = v; } }),
+        U.TextInput({ id: 'bc-en', label: 'الاسم بالإنجليزي', value: en, onInput: (v) => { en = v; } }),
+        h('div', { class: 'acts-inline start' },
+          Button({ type: 'primary', size: 'sm', label: c ? 'احفظ' : 'أضف', attrs: { 'data-blog-cat-save': '' }, onClick: async () => {
+            if (!ar.trim() && !en.trim()) { K.toast('اكتب الاسم بالعربي أو الإنجليزي', 'error'); return; }
+            const r = await MK().blogTerm({ op: 'save', key: c ? c.key : '', name_ar: ar.trim(), name_en: en.trim() });
+            if (!r.ok) { K.toast(r.message, 'error'); return; }
+            blogCatsCache = r.cats; m.close(); R(); K.toast(c ? 'اتعدّل في اللغتين ✓' : 'اتضاف في اللغتين ✓', 'success');
+          } })));
+    };
+    const draw = () => {
+      const cats = blogCatsList();
+      m.setBody(h('div', { 'data-blog-cats-list': '' },
+        h('p', { class: 't-small help', style: 'margin:0 0 8px' }, 'القسم بيتعمل بالعربي والإنجليزي مع بعض، ومابيتمسحش وهو فيه مقالات.'),
+        h('div', { class: 'cw-cats' }, cats.map((c) => h('div', { class: 'cw-cat-row', 'data-blog-cat': c.key },
+          h('span', { class: 'grow' }, (c.name_ar || '') + (c.name_en ? ' · ' + c.name_en : '') + (c.count ? ' (' + c.count + ')' : '')),
+          Button({ size: 'sm', label: 'تعديل', attrs: { 'data-blog-cat-edit': c.key }, onClick: () => { m.setBody(form(c)); m.setFooter(Button({ label: 'إلغاء', onClick: draw })); } }),
+          Button({ size: 'sm', label: 'مسح', attrs: { 'data-blog-cat-del': c.key }, onClick: async () => {
+            const r = await MK().blogTerm({ op: 'delete', key: c.key });
+            if (!r.ok) { K.toast(r.message, 'error'); return; }
+            blogCatsCache = r.cats; draw(); R(); K.toast('اتمسح', 'success');
+          } })))),
+        h('div', { style: 'margin-top:12px' }, form(null))));
+      m.setFooter(Button({ label: 'إغلاق', onClick: () => m.close() }));
+    };
+    draw();
+  }
+
+  // the review step's card: both versions, their reviews, and the approval the step counts
+  function reviewBlog(p) {
+    const done = W.approved(p); const r = blogPair(p);
+    const ver = (lang) => h('div', { class: 'cw-blog-ver', 'data-blog-rev': p.id + '-' + lang },
+      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'النسخة ' + LANG_NAME[lang]),
+        h('span', { class: 'cw-meta' }, h('span', null, String(blogVer(p, lang).title || '').slice(0, 60))),
+        blogVer(p, lang).wp && blogVer(p, lang).wp.link ? Tag('success', 'على الموقع') : null),
+      blogSeoList(p, lang));
+    return h('section', { class: 'card cw-piece cw-rev' + (done ? ' ok' : ''), 'data-cw-rev': p.id },
+      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'مقال ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, blogCatName(p.cat))),
+        done ? Tag('success', 'اتوافق') : Tag(r.blocks ? 'error' : 'orange', r.blocks ? r.blocks + ' حاجة لازم تتظبط' : 'مستني موافقتك')),
+      ver('ar'), ver('en'),
+      h('div', { class: 'acts-inline start' }, okBtns(p, null, 'مقال ' + p.n)));
+  }
+
+  // the publish step's card: one press sends both versions (the server links them in WPML)
+  function blogPublishCard(p) {
+    const r = blogPair(p); const busy = !!camp.busy['blog:' + p.id];
+    const sent = blogVer(p, 'ar').wp || blogVer(p, 'en').wp;
+    const links = ['ar', 'en'].map((l) => { const w = blogVer(p, l).wp; return w && w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener', class: 't-small' }, LANG_NAME[l] + ' ↗') : null; }).filter(Boolean);
+    const err = (blogVer(p, 'ar').wp && blogVer(p, 'ar').wp.error) || (blogVer(p, 'en').wp && blogVer(p, 'en').wp.error);
+    return h('section', { class: 'card cw-piece', 'data-blog-pub': p.id },
+      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'مقال ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, blogCatName(p.cat))),
+        Tag(r.blocks ? 'error' : r.ready ? 'success' : 'neutral', r.blocks ? r.blocks + ' حاجة' : r.ready ? 'جاهز' : 'ناقص')),
+      h('div', { class: 'acts-inline start' },
+        Button({ type: 'primary', icon: 'upload', label: busy ? 'بننشر…' : sent ? 'حدّث النسختين على الموقع' : 'انشر النسختين على الموقع', attrs: { 'data-blog-publish': p.id }, disabled: !can().publish || busy, onClick: () => blogPublish(p) })),
+      links.length ? h('p', { class: 't-small' }, 'على الموقع: ', ...links) : null,
+      err ? U.InlineNote({ kind: 'error', children: 'النشر ما كمّلش — جرّب تاني أو شوف الإعدادات › الربط بالمنصات' }) : null);
+  }
+  async function blogPublish(p) {
+    if (!camp.id) { K.toast('احفظ الكامبين الأول', 'error'); return; }
+    const r = blogPair(p);
+    if (!r.ready) { K.toast('النسخة ' + r.missing.map((l) => LANG_NAME[l]).join(' و ') + ' لسه ناقصة — المقال بينشر بالنسختين مع بعض', 'error'); return; }
+    if (r.blocks) { K.toast('فيه ' + r.blocks + ' حاجة لازم تتظبط قبل النشر', 'error'); return; }
+    camp.busy['blog:' + p.id] = true;
+    // 0325 review #3: the press publishes — the two versions go out with status 'publish', not as a draft nobody was told about
+    ['ar', 'en'].forEach((l) => { const a = blogVer(p, l); if (a) a.status = 'publish'; });
+    persist(0); R();
+    const out = await MK().blogPublish(camp.id, p.id);
+    camp.busy['blog:' + p.id] = false;
+    if (!out.ok) { K.toast(out.message || 'النشر مش راضي يشتغل', 'error'); R(); return; }
+    ['ar', 'en'].forEach((l) => { const w = out.published && out.published[l]; if (!w) return; const a = blogVer(p, l); a.wp = { wpId: w.id, link: w.link, status: w.status }; if (w.status === 'publish') a.status = 'publish'; });
+    persist(0); R();
+    K.logEvent('mkt.blog.publish', p.id + ' · ' + (out.result || 'ok'));
+    const drafts = ['ar', 'en'].filter((l) => out.published && out.published[l] && out.published[l].status === 'draft');
+    if (out.result === 'partial') { K.toast(out.message || 'اتنشر جزء — جرّب تاني', 'error'); return; }
+    // a version that came back a draft is said as a draft: the card keeps its «مسودة» tag, and the toast does not claim a publish
+    if (drafts.length) { K.toast('اتحفظت مسودة على الموقع — لسه مش منشورة (' + drafts.map((l) => LANG_NAME[l]).join(' و ') + ')', 'error'); return; }
+    K.toast('اتنشر على الموقع بالنسختين ✓', 'success');
+  }
+
   // ===== ١. تفاصيل الكامبين =====
   function w1() {
     const c = camp.w; const err = camp.tried1 ? W.validateDetails(c) : {};
@@ -685,14 +875,16 @@
     if (W.VIDEO_SOON && c.mediaTab === 'video') c.mediaTab = 'post';
     const Mx = c.media; const t = c.mediaTab; const m = Mx[t];
     const vm = t === 'video' ? (PD.VIDEO_MODELS.find((x) => x.id === m.model) || PD.VIDEO_MODELS[0]) : null;
-    const counts = fgrid({ 'data-cw-counts': t }, num('cw-n-' + t, 'العدد', m.count, W.MAX.count, (v) => { m.count = v; }),
-      U.Select({ id: 'cw-sz-' + t, label: 'المقاس', value: m.size, onChange: (v) => { m.size = v; persist(); R(); }, options: t === 'video' ? W.VSIZES.map(([v, l]) => ({ value: v, label: l })) : SZ() }),
+    const counts = fgrid({ 'data-cw-counts': t }, num('cw-n-' + t, 'العدد', m.count, t === 'blog' ? W.MAX.blog : W.MAX.count, (v) => { m.count = v; }),
+      t === 'blog' ? U.Select({ id: 'cw-blog-cat', label: 'القسم', value: m.cat, onChange: (v) => { m.cat = v; persist(); R(); }, options: blogCatsList().map((c) => ({ value: c.key, label: (c.name_ar || '') + (c.name_en ? ' · ' + c.name_en : '') })) })
+        : U.Select({ id: 'cw-sz-' + t, label: 'المقاس', value: m.size, onChange: (v) => { m.size = v; persist(); R(); }, options: t === 'video' ? W.VSIZES.map(([v, l]) => ({ value: v, label: l })) : SZ() }),
+      t === 'blog' ? Button({ size: 'sm', icon: 'edit', label: 'إدارة الأقسام', attrs: { 'data-blog-cats': '' }, disabled: !can().publish, onClick: () => catManager() }) : null,
       t === 'carousel' ? num('cw-slides', 'صور في كل كاروسيل', m.slides, W.MAX.slides, (v) => { m.slides = v; }, 2) : null,
       t === 'video' ? durField(m, vm) : null);
     const tabItems = W.MEDIA.map(([id, l]) => ({ id, label: id === 'video' && W.VIDEO_SOON ? [l, ' ', soonTag()] : l, count: id === 'video' && W.VIDEO_SOON ? null : Mx[id].count }));
     const im = t === 'video' ? null : IMGM().find((x) => x.id === m.model);
-    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد الافتراضية (من مدد الموديل) — وكل مشهد مدته بتتغيّر في «البناء».', 'نوع الفيديو الأول، وبعدها الأداة والموديل والجودة — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
-    const media = Card('الميديا', 'اختار نوع الميديا وظبط كل نوع لوحده.', [K.SubTabs({ label: 'نوع الميديا', active: t, onChange: (id) => { if (id === 'video' && W.VIDEO_SOON) { K.toast('الفيديو بالـ AI قريبًا — بعد المرحلة دي'); return; } c.mediaTab = id; persist(); R(); }, items: tabItems }),
+    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد الافتراضية (من مدد الموديل) — وكل مشهد مدته بتتغيّر في «البناء».', 'نوع الفيديو الأول، وبعدها الأداة والموديل والجودة — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'], blog: ['كام مقال في الكامبين، وقسمه — وكل مقال بيتكتب بعربي وإنجليزي مع بعض في «البناء».', 'الموديل اللي هيولّد صورة غلاف المقال.'] }[t] || ['', ''];
+    const media = Card('الميديا', 'اختار نوع الميديا وظبط كل نوع لوحده.', [K.SubTabs({ label: 'نوع الميديا', active: t, onChange: (id) => { if (id === 'video' && W.VIDEO_SOON) { K.toast('الفيديو بالـ AI قريبًا — بعد المرحلة دي'); return; } c.mediaTab = id; persist(); R(); if (id === 'blog') blogLoadAll(); }, items: tabItems }),
       h('div', { class: 'cw-mset', 'data-cw-media': t },
         // phase ي1 (Safwat 6 Dec): the video's type, tool and model first — the seconds in the counts' row are the model's
         ...(t === 'video' ? [grp('model', 'sparkle', 'نوع الفيديو والأداة', kindWord[1], vtModel1(m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
@@ -1406,6 +1598,25 @@
   // `fresh`: written again from nothing (the member's «اكتب الوصف تاني») — the piece's texts are emptied first, and put back when it fails
   async function aiFill(p, notes, fresh) {
     if (!(await ensureCampaign())) return false;
+    // the article: both versions, one call each — a version already written is kept
+    if (p.kind === 'مقال') {
+      let good = true;
+      for (const l of ['ar', 'en']) {
+        const v = blogVer(p, l);
+        if (String(v.body || '').trim() && String(v.title || '').trim()) continue;
+        const r = await MK().write(camp.id, { task: 'blog', piece: p.id, lang: l, notes });
+        if (!r.ok) { K.toast(r.message, 'error'); good = false; break; }
+        const f = r.fields || {};
+        if (typeof f.title === 'string' && f.title.trim() && !String(v.title || '').trim()) v.title = f.title;
+        if (typeof f.meta === 'string' && f.meta.trim() && !String(v.meta || '').trim()) v.meta = f.meta;
+        if (typeof f.kw === 'string' && f.kw.trim() && !String(v.kw || '').trim()) v.kw = f.kw;
+        if (typeof f.body === 'string' && f.body.trim()) v.body = f.body;
+        if (!v.slug && v.title) v.slug = IB() ? IB().slug(v.title, l) : '';
+        v.approved = false;
+        persist(0);
+      }
+      return good;
+    }
     const was = fresh ? { own: TEXT_KEYS.map((k) => p[k]), slides: (p.slides || []).map((x) => ['idea', 'title', 'sub'].map((k) => x[k])) } : null;
     if (fresh) { TEXT_KEYS.forEach((k) => { p[k] = ''; }); (p.slides || []).forEach((x) => { x.idea = ''; x.title = ''; x.sub = ''; }); }
     persist(0);
@@ -1435,7 +1646,10 @@
   // campaign's own instructions («تعليمات») are the guide, so no instructions popup. A video piece with no scenes gets its scenes
   // too. A piece is asked once (p.af — going back and forth never rewrites it), and a refusal stops the run: «املأ بالـ AI» on
   // each piece is still there.
-  const needsText = (p) => (p.kind === 'فيديو' ? !p.idea || !p.caption : !p.idea || !p.caption || !p.title || (Array.isArray(p.slides) && p.slides.some((x) => !x.idea || !x.title)));
+  const needsText = (p) => (p.kind === 'مقال'
+    // 0325 review #4: an article needs both versions written — «املأ بالـ AI» covers them like it covers the rest
+    ? ['ar', 'en'].some((l) => { const v = blogVer(p, l); return !String(v.body || '').trim() || !String(v.title || '').trim(); })
+    : (p.kind === 'فيديو' ? !p.idea || !p.caption : !p.idea || !p.caption || !p.title || (Array.isArray(p.slides) && p.slides.some((x) => !x.idea || !x.title))));
   const needsScenes = (p) => p.kind === 'فيديو' && !(p.scenes || []).length;
   async function autoFill() {
     const mine = camp; if (!can().create || mine.filling) return;
@@ -1540,6 +1754,8 @@
     return el;
   }
   function buildCardRaw(p) {
+    // the blog's card is its own (two versions, one cover, its review beside them)
+    if (p.kind === 'مقال') return blogCard(p);
     const anchor = { id: 'cw-' + p.id, 'data-cw-piece': p.id, tabindex: '-1' };
     if (p.kind === 'فيديو') return p.method === 'full' ? buildFull(p, anchor) : buildVideo(p, anchor);
     if (p.kind === 'كاروسيل') {
@@ -2047,9 +2263,9 @@
   function w3() {
     if (itOn()) itLoad(); // the same on «المراجعة» (its heads name the piece's model, «تعديل» prices it)
     ensurePieces(); const ps = camp.pieces;
-    const G = { post: ps.filter((p) => p.kind === 'بوست' || p.kind === 'ملف إضافي'), carousel: ps.filter((p) => p.kind === 'كاروسيل'), video: ps.filter((p) => p.kind === 'فيديو') };
-    const tabs = [['post', 'مراجعة البوستات'], ['carousel', 'مراجعة الكاروسيلز'], ['video', 'توليد الفيديوهات']].filter(([id]) => G[id].length);
-    if (!tabs.some(([id]) => id === camp.rtab)) camp.rtab = tabs.length ? tabs[0][0] : 'post';
+    const G = { post: ps.filter((p) => p.kind === 'بوست' || p.kind === 'ملف إضافي'), carousel: ps.filter((p) => p.kind === 'كاروسيل'), video: ps.filter((p) => p.kind === 'فيديو'), blog: ps.filter((p) => p.kind === 'مقال') };
+    const tabs = [['post', 'مراجعة البوستات'], ['carousel', 'مراجعة الكاروسيلز'], ['video', 'توليد الفيديوهات'], ['blog', 'مراجعة المقالات']].filter(([id]) => G[id].length);
+    if (!tabs.some(([id]) => id === camp.rtab)) camp.rtab = G.blog.length ? 'blog' : tabs.length ? tabs[0][0] : 'post';
     const pr = W.progress(ps, W.approved); const ready = ps.filter((p) => W.approvable(p) && !W.approved(p)).length;
     const list = G[camp.rtab] || [];
     // phase ي1: «وافق على كل الجاهز» on the posts' and carousels' tabs (a video is approved after it is watched, on its own card); one
@@ -2058,7 +2274,7 @@
     return [h('div', { class: 'cw-bar card' }, h('span', { 'data-cw-approved': pr.done + '/' + pr.total }, 'اتوافق على ', K.Num(pr.done + ' من ' + pr.total)), h('span', { class: 'grow' }),
       okAll ? Button({ type: 'primary', size: 'sm', icon: 'check', label: 'وافق على كل الجاهز' + (ready ? ' (' + ready + ')' : ''), disabled: !ready, attrs: { 'data-cw-okall': '' }, onClick: () => { const n = W.approveAll(ps); persist(0); K.logEvent('mkt.campaign.approve_all', String(n)); K.toast('اتوافق على ' + n + ' قطع', 'success'); R(); } }) : null),
       tabs.length > 1 ? K.SubTabs({ label: 'المراجعة', active: camp.rtab, onChange: (id) => { camp.rtab = id; persist(); R(); }, items: tabs.map(([id, l]) => ({ id, label: l, count: G[id].filter(W.approved).length + '/' + G[id].length })) }) : null,
-      ...list.map((p) => (p.kind === 'كاروسيل' ? reviewCarousel(p) : p.kind === 'فيديو' ? reviewVideo(p) : reviewPost(p))),
+      ...list.map((p) => (p.kind === 'كاروسيل' ? reviewCarousel(p) : p.kind === 'فيديو' ? reviewVideo(p) : p.kind === 'مقال' ? reviewBlog(p) : reviewPost(p))),
       pr.done < pr.total ? U.InlineNote({ children: 'لازم توافق على كل القطع عشان تكمّل للنشر' + (G.video.some((p) => !p.video) ? ' — الفيديو بيتوافق عليه بعد تجميع المشاهد.' : '.') }) : null,
       Foot(3, 4, cback, 'متابعة للنشر', () => go('marketing-campaign-4'), !W.canReviewNext(ps))];
   }
@@ -2091,10 +2307,12 @@
     const sch = (p, i) => (camp.sched[p.id] = camp.sched[p.id] || Object.assign(W.suggest(i, TODAY()), { pl: ['انستجرام', 'فيسبوك'] }));
     const posts = MK().posts ? MK().posts() : [];
     const stOf = (p) => W.pieceState(posts, camp.id, p.id);
-    const sel = camp.pubSel; camp.pieces.forEach((p, i) => sch(p, i));
+    // the articles are not rows in the social schedule: one press sends both versions to the site (blogPublishCard)
+    const social = camp.pieces.filter((p) => p.kind !== 'مقال'); const blogPs = camp.pieces.filter((p) => p.kind === 'مقال');
+    const sel = camp.pubSel; social.forEach((p, i) => sch(p, i));
     [...sel].forEach((id) => { if (!camp.pieces.some((p) => p.id === id)) sel.delete(id); });
-    const all = camp.pieces.length && camp.pieces.every((p) => sel.has(p.id));
-    const sp = camp.pieces.filter((p) => sel.has(p.id));
+    const all = social.length && social.every((p) => sel.has(p.id));
+    const sp = social.filter((p) => sel.has(p.id));
     const pausable = (list) => list.flatMap((p) => stOf(p).posts.filter(W.canPause));
     const resumable = (list) => list.flatMap((p) => stOf(p).posts.filter(W.canResume));
     async function pauseMany(list) {
@@ -2109,7 +2327,7 @@
       const msg = (n ? 'رجع ' + n + ' بوست للجدول' : '') + (gone ? (n ? ' — ' : '') + gone + ' ميعادهم فات: غيّر التاريخ والوقت وجدولهم تاني' : '') + (bad ? (n || gone ? ' — ' : '') + bad : '');
       K.toast(msg, n && !gone && !bad ? 'success' : 'error'); R();
     }
-    const rows = camp.pieces.map((p) => { const s = camp.sched[p.id]; const ps = stOf(p);
+    const rows = social.map((p) => { const s = camp.sched[p.id]; const ps = stOf(p);
       const why = (s.pl || []).length ? (s.pl.every((pl) => !pubOf(p, pl, cn).ok) ? 'داونلود — ' + ((s.pl || []).map((pl) => pubOf(p, pl, cn).why).find(Boolean) || '') : (s.pl.some((pl) => !pubOf(p, pl, cn).ok) ? 'بيتنشر لوحده على اللي يقدر، والباقي داونلود' : 'بيتنشر لوحده في ميعاده')) : 'اختار منصة الأول';
       return [cbx('حدد ' + pieceLabel(p), sel.has(p.id), (v) => { v ? sel.add(p.id) : sel.delete(p.id); R(); }), h('span', { class: 'prod' }, Img(pieceImg(p)), h('span', null, h('b', null, pieceLabel(p)), h('small', null, W.hookOf(p)))),
         h('span', { 'data-cw-state': p.id, title: why }, Tag(PIECE_TONE[ps.status] || 'neutral', ps.status === 'مسودة' ? ps.status : LBP(ps.status))),
@@ -2161,8 +2379,9 @@
       Button({ size: 'sm', icon: 'download', label: 'تحميل المحدد', attrs: { 'data-cw-dl-sel': '' }, onClick: () => downloadZip(sp.map(zipItem), W.campaignName(camp.w.idea)) }),
       Button({ size: 'sm', type: 'text', label: 'إلغاء التحديد', onClick: () => { sel.clear(); R(); } })) : null;
     return [conn5, bar,
+      blogPs.length ? h('section', { class: 'card sec cw-pub-blog', 'data-blog-pubsec': '' }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'بلوج الموقع'), h('div', { class: 't-small sub' }, 'المقال بينشر بعربي وإنجليزي مترابطين — مرة واحدة، وبعدها «حدّث النسختين».')), h('div', { class: 'acts' })), h('div', { class: 'sec-b' }, blogPs.map(blogPublishCard))) : null,
       h('section', { class: 'card sec cw-pub' }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'تفاصيل نشر الكامبين'), h('div', { class: 't-small sub' }, camp.pieces.length + ' عمل فني · حدد اللي عايز تجدوله واختار التاريخ والوقت والمنصات')), h('div', { class: 'acts' })),
-        h('div', { class: 'sec-b' }, U.Table({ cls: 'dt', headers: [cbx('حدد الكل', !!all, (v) => { camp.pieces.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); R(); }), 'العمل الفني', 'الحالة', 'التاريخ', 'الوقت', 'المنصات', ''], rows }))),
+        h('div', { class: 'sec-b' }, U.Table({ cls: 'dt', headers: [cbx('حدد الكل', !!all, (v) => { social.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); R(); }), 'العمل الفني', 'الحالة', 'التاريخ', 'الوقت', 'المنصات', ''], rows }))),
       U.InlineNote({ children: 'حدد البوستات و«تأكيد النشر» بيجدول المحدد بس — اللي مش محدد بيفضل زي ما هو. فيسبوك وانستجرام بيتنشروا لوحدهم في ميعادهم لو الربط شغّال' + (camp.pieces.some((p) => p.kind !== 'فيديو') ? ' (الصور بتتجهز JPEG مع التأكيد)' : '') + '، والباقي بيتنزل كفولدر وتنشره بإيدك. «وقف نشر» بيسيب البوست في الخطة «متوقف» لحد «كمّل النشر».' }),
       TST ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-pub-test': '' }, 'الكامبين دي «اختبار» — النشر والجدولة مقفولين فيها عشان الصور والمقاطع محاكاة. «نزّل الكل كفولدر» و«تحميل المحدد» شغّالين.') })
         : P ? null : U.InlineNote({ kind: 'warning', children: 'تأكيد النشر محتاج صلاحية «التسويق — النشر».' }),
@@ -3014,7 +3233,10 @@
   // علي موافقة قبل اي خطوة»
   const PLAN_ICON = { category_create: 'plus', category_add: 'tag', category_set: 'tag', category_remove: 'tag', move_maker: 'users', brand_add: 'star', status: 'eye', trash: 'trash', studio: 'image' };
   async function planRun(plan, i) {
-    const s = plan.steps[i]; const P = window.IBProducts; const ST = window.IBStudio; const V = window.IBVendors && window.IBVendors.store;
+    const s = plan.steps[i];
+    // decision 1 (Safwat 27 Dec): «شيل» is a draft and the assistant never deletes — a step that says trash is refused here, whatever made it
+    if (s.op === 'trash') return { ok: false, message: 'أنا مابمسحش. الحذف بيعمله حد من الفريق بإيده من تاب «المهملات» — أقدر أخليهم مسودة بدل كده.' };
+    const P = window.IBProducts; const ST = window.IBStudio; const V = window.IBVendors && window.IBVendors.store;
     const made = plan.made || (plan.made = {});
     const catId = (c) => (!c ? null : c.id ? c.id : made[c.name] || null);
     if (P && P.ensure) P.ensure();
@@ -3040,24 +3262,126 @@
     }
     if (s.op === 'status') { const r = await P.batch(recs.map((p) => ({ id: p.id, status: s.status }))); return r.ok ? { ok: true, message: 'اتغيّرت حالة ' + K.n0(r.updated) + ' منتج' + (r.failedUpdates && r.failedUpdates.length ? ' · ' + K.n0(r.failedUpdates.length) + ' ماكملش (بالعربي أو بالاتنين) — جرّبه تاني' : '') } : { ok: false, message: 'ماتغيّرتش (' + (r.reason || 'error') + ')' }; }
     if (s.op === 'move_maker') { if (!s.toMaker) return { ok: false, message: 'المبتكر مش معروف' }; const r = await P.moveVendor(s.ids, s.toMaker.id); return r.ok ? { ok: true, message: r.result === 'skipped' ? 'الموقع موقف الكتابة دلوقتي' : 'اتنقل ' + K.n0(r.moved) + ' منتج' } : { ok: false, message: r.reason === 'no_store' ? 'المبتكر ده مالوش متجر على الموقع' : 'ماتنقلش (' + (r.reason || 'error') + ')' }; }
-    if (s.op === 'trash') { const r = await P.trashIds(s.ids); return r && r.ok ? { ok: true, message: 'اتحطّوا في المهملات' } : { ok: false, message: 'ماتحطّوش (' + ((r && r.reason) || 'error') + ')' }; }
     return { ok: false, message: 'الخطوة دي مش معروفة' };
+  }
+  // ---- «منتجات بالكلام» (Safwat 26 Dec · decisions 27 Dec): the member's words → the plan card, and the two ways out of it
+  // 0323 review: the mirror's categories carry the English name and `arId` (the Arabic twin's id) — no `nameAr`, so «قسم السجاد» never
+  // resolved. The Arabic name is the twin row's own name (its id is `arId`), and IBProducts.categoryEn is the other direction.
+  const catNameAr = (c, byId) => {
+    if (c && c.nameAr) return c.nameAr;
+    const ar = c && c.arId ? byId.get(Number(c.arId)) : null;
+    return ar && ar.name ? ar.name : '';
+  };
+  const askNames = () => {
+    const PR = window.IBProducts; const V = window.IBVendors && window.IBVendors.store;
+    const cats = PR && PR.categories ? PR.categories() : [];
+    const byId = new Map(cats.map((c) => [Number(c.id), c]));
+    const makers = V && V.all ? V.all().map((v) => v.name) : [];
+    const brands = PR && PR.brands ? PR.brands().map((b) => b.name) : [];
+    return { cats: cats.reduce((a, c) => a.concat([c.name, catNameAr(c, byId)].filter(Boolean)), []), makers, brands };
+  };
+  const askData = () => {
+    const PR = window.IBProducts; const V = window.IBVendors && window.IBVendors.store;
+    const rows = PR && PR.list ? PR.list() : [];
+    const cats = PR && PR.categories ? PR.categories() : [];
+    const byId = new Map(cats.map((c) => [Number(c.id), c]));
+    const vendors = V && V.all ? V.all().map((v) => ({ id: v.id, name: v.name })) : [];
+    return { vendors, categories: cats.map((c) => ({ id: c.id, name: c.name, nameAr: catNameAr(c, byId), parentId: c.parentId })),
+      products: rows.map((r) => ({ id: r.id, name: r.nameEn, nameAr: r.nameAr, sku: r.sku, vendorId: r.vendorId, categoryIds: r.categoryIds || [], status: r.wooStatus })) };
+  };
+  // the words answered: the notice, what is still missing, or the steps with their counts — the card carries the plan
+  async function agProductsAsk(a, q, ask) {
+    const ASK = window.IBProductsAsk; const PR = window.IBProducts;
+    const lines = [];
+    if (ask.notice === 'no_delete') lines.push(ASK.noDelete());
+    if (ask.needs.length) {
+      const what = ask.needs.map((k) => ({ from: 'المنتجات من فين', to: 'تنقلهم لفين' }[k] || k)).join('، و');
+      lines.push('فهمت إنك عايز تشتغل على منتجات، بس محتاج أعرف ' + what + '.');
+      await agLocalTurn(a, q, lines.join(' ')); return;
+    }
+    if (!PR || !PR.list) { await agLocalTurn(a, q, lines.concat(['المنتجات مش محمّلة عندي دلوقتي — افتح «المنتجات» مرة وأنا أرد عليك.']).join(' ')); return; }
+    if (PR.ensure) PR.ensure();
+    if (PR.state && PR.state() !== 'ready') { await agLocalTurn(a, q, lines.concat(['بقرا المنتجات — ثانية وأرد عليك.']).join(' ')); return; }
+    const steps = ASK.resolve(ask.steps, askData());
+    const bad = steps.filter((x) => x.problem);
+    // a name it is not sure of: the names the system really has that sound like it, with their counts — he picks, nothing runs (Safwat 27 Dec)
+    const said = (x) => (x.problem || '') + (x.candidates && x.candidates.length
+      ? ' ' + x.candidates.map((c) => c.name + (c.count ? ' (' + K.n0(c.count) + ' منتج)' : '')).join(' · ') + ' — اكتب الاسم اللي تقصده وأنا أكمّل.'
+      : '');
+    if (bad.length) { await agLocalTurn(a, q, lines.concat(bad.map(said)).join(' ')); return; }
+    lines.push(...steps.map((x) => ASK.say(x)));
+    if (ask.unsupported === 'brand') lines.push('البراند مش من خطوات المساعد لسه — بيتغيّر من صفحة المنتجات.');
+    await agLocalTurn(a, q, lines.join(' '), { plan: steps, planRaw: ask.steps });
+  }
+  // decision 4, the other way: the page's own popup over the same products (its button is the member's)
+  function planInSystem(s) {
+    const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const api = P && P.api; const PR = window.IBProducts;
+    const recs = (s.ids || []).map((id) => (PR && PR.get ? PR.get(id) : null)).filter(Boolean);
+    if (!api || !recs.length) return 'المنتجات مش ظاهرة عندي دلوقتي — افتح «المنتجات» وجرّب تاني';
+    const fn = s.op && s.op.indexOf('category_') === 0 ? api.changeCat : s.op === 'move_maker' ? api.moveVendor
+      : s.status === 'draft' ? api.toDraft : s.status === 'publish' ? api.publish : null;
+    if (!fn) { api.go('products'); return ''; }
+    fn(recs); return '';
   }
   function planPopup(plan) {
     const st = plan.done; let m = null;
+    const ASK = window.IBProductsAsk; const sub = plan.sub || (plan.sub = {});
+    // decision 2: a category with sub-categories is asked about — the category alone, with all of them, or the ones picked — and the
+    // step is resolved again on the answer (its count and its examples change with it)
+    const subRow = (s, i) => {
+      if (!s.subNeeded) return null;
+      const pick = sub[i] || 'only';
+      const again = (v) => { sub[i] = v; const raw = plan.raw && plan.raw[i]; if (raw && ASK) { const r = ASK.resolve([raw], askData(), { sub: v === 'with' ? 'with' : Array.isArray(v) ? v : 'only' })[0]; plan.steps[i] = r; } st[i] = null; draw(); };
+      const chips = (s.subcats || []).map((k) => h('button', { type: 'button', class: 'btn sm' + ((Array.isArray(pick) && pick.indexOf(k.id) >= 0) ? ' on' : ''), 'data-plan-subcat': String(k.id), 'aria-pressed': Array.isArray(pick) && pick.indexOf(k.id) >= 0 ? 'true' : 'false',
+        onClick: () => { const cur = Array.isArray(pick) ? pick.slice() : []; const at = cur.indexOf(k.id); if (at >= 0) cur.splice(at, 1); else cur.push(k.id); again(cur); } }, k.name + ' (' + K.n0(k.count) + ')'));
+      return h('div', { class: 'mk-plan-sub', 'data-plan-sub': String(i) },
+        h('small', { class: 'help' }, 'القسم لوحده ولا الفروع معاه؟'),
+        h('div', { class: 'cf-row' },
+          Button({ size: 'sm', type: pick === 'only' ? 'primary' : 'default', label: 'القسم لوحده', attrs: { 'data-plan-sub-only': String(i) }, onClick: () => again('only') }),
+          Button({ size: 'sm', type: pick === 'with' ? 'primary' : 'default', label: 'مع الفروع كلها', attrs: { 'data-plan-sub-with': String(i) }, onClick: () => again('with') }),
+          Button({ size: 'sm', type: Array.isArray(pick) ? 'primary' : 'default', label: 'فروع معيّنة', attrs: { 'data-plan-sub-pick': String(i) }, onClick: () => again([]) })),
+        Array.isArray(pick) && chips.length ? h('div', { class: 'chips' }, chips) : null);
+    };
+    // decision 3: more than five products = the count said, and an explicit second press before anything runs
+    const runBtn = (s, i) => {
+      const d = st[i]; const g = ASK ? ASK.gate(s) : { confirm: false };
+      if (d && d.ok) return Tag('success', 'اتنفّذت');
+      const asked = d && d.asked;
+      return Button({ size: 'sm', type: 'primary', label: d && d.running ? 'بينفّذ…' : asked ? 'متأكد؟ دوس تاني (' + K.n0(g.count) + ')' : g.confirm ? 'أكد ونفّذ (' + K.n0(g.count) + ')' : 'أنا أعملها',
+        disabled: !!s.problem || !!(d && d.running), attrs: { 'data-plan-run': String(i), 'data-plan-confirm': g.confirm ? 'yes' : 'no' },
+        onClick: async () => {
+          if (g.confirm && !asked) { st[i] = { asked: true }; draw(); return; } // the count is said, the second press runs it
+          st[i] = { running: true }; draw(); const r = await planRun(plan, i); st[i] = r; draw(); if (r.ok) K.toast(r.message, 'success');
+        } });
+    };
+    // decision 4: the other way — the system's own popup over the same products, its button is the member's
+    const sysBtn = (s, i) => {
+      const d = st[i]; if (d && d.ok) return null;
+      return Button({ size: 'sm', type: 'default', icon: 'external', label: 'اعملها في السيستم', disabled: !!s.problem, attrs: { 'data-plan-path': 'system', 'data-plan-system': String(i) },
+        onClick: () => { const g = ASK ? ASK.gate(s) : { confirm: false }; const open = () => { const e = planInSystem(s); if (e) { st[i] = { ok: false, message: e }; draw(); K.toast(e, 'error'); } else m.close(); };
+          if (!g.confirm) { open(); return; }
+          // the same count, said once, before the page's own popup opens
+          let cm = null;
+          cm = U.Modal({ title: 'هتلمس ' + K.n0(g.count) + ' منتج', body: [h('p', { class: 't-small', style: 'margin:0' }, 'الخطوة دي هتلمس ' + K.n0(g.count) + ' منتج — أكتر من ' + K.n0(ASK.THRESHOLD) + '. تراجع وتكمّل؟')],
+            footer: [Button({ label: 'لأ', onClick: () => { if (cm) cm.close(); } }), Button({ type: 'primary', label: 'أكّد وافتح (' + K.n0(g.count) + ')', attrs: { 'data-plan-confirm-open': String(i) }, onClick: () => { if (cm) cm.close(); open(); } })] });
+        } });
+    };
     const row = (s, i) => {
       const d = st[i];
       return h('div', { class: 'mk-plan-step' + (d && d.ok ? ' done' : ''), 'data-plan-step': String(i) },
         h('span', { class: 'mk-ic tone-' + (s.problem ? 'error' : d && d.ok ? 'success' : 'gold') }, Icon(PLAN_ICON[s.op] || 'check', 'sm')),
-        h('span', { class: 'mk-txt' }, h('b', null, (i + 1) + '. ' + s.label), s.sample && s.sample.length ? h('small', null, 'زي: ' + s.sample.join('، ') + (s.count > s.sample.length ? ' و' + K.n0(s.count - s.sample.length) + ' كمان' : '')) : null,
-          s.problem ? h('small', { class: 'err-msg' }, s.problem) : null, d ? h('small', { class: d.ok ? 'help' : 'err-msg', 'data-plan-result': d.ok ? 'ok' : 'fail' }, d.message) : null),
-        d && d.ok ? Tag('success', 'اتنفّذت') : Button({ size: 'sm', type: 'primary', label: d && d.running ? 'بينفّذ…' : 'نفّذ', disabled: !!s.problem || !!(d && d.running), attrs: { 'data-plan-run': String(i) },
-          onClick: async () => { st[i] = { running: true }; draw(); const r = await planRun(plan, i); st[i] = r; draw(); if (r.ok) K.toast(r.message, 'success'); } }));
+        h('span', { class: 'mk-txt' }, h('b', null, (i + 1) + '. ' + s.label),
+          s.count ? h('small', { 'data-plan-count': String(s.count) }, 'هيلمس ' + K.n0(s.count) + (s.count === 1 ? ' منتج' : ' منتج')) : null,
+          s.sample && s.sample.length ? h('small', null, 'زي: ' + s.sample.join('، ') + (s.count > s.sample.length ? ' و' + K.n0(s.count - s.sample.length) + ' كمان' : '')) : null,
+          s.problem ? h('small', { class: 'err-msg' }, s.problem) : null, d ? h('small', { class: d.ok ? 'help' : 'err-msg', 'data-plan-result': d.ok ? 'ok' : 'fail' }, d.message) : null,
+          subRow(s, i)),
+        h('span', { class: 'cf-row' }, sysBtn(s, i), runBtn(s, i)));
     };
-    const body = () => [h('p', { class: 't-small help', style: 'margin:0' }, 'كل خطوة بزرارها — راجع العدد والأمثلة قبل ما تدوس. الحاجة اللي اتنفّذت بتتسجل في سجل الحركة.'), h('div', { class: 'mk-list' }, plan.steps.map(row))];
+    const body = () => [h('p', { class: 't-small help', style: 'margin:0' }, 'كل خطوة بزرارين: «أنا أعملها» يعني المساعد يعملها بصلاحياتك، و«اعملها في السيستم» يعني يفتحلك البوب أب بتاع الصفحة وإنت اللي تدوس. راجع العدد والأمثلة الأول — واللي بيتم بيتسجل في سجل الحركة.'), h('div', { class: 'mk-list' }, plan.steps.map(row))];
     const draw = () => { if (m) m.setBody(...body()); };
     m = U.Modal({ title: 'خطة المساعد (' + K.n0(plan.steps.length) + ' خطوات)', body: body(), footer: [Button({ label: 'اقفل', onClick: () => m.close() })] });
   }
+
   // the owner 17 Nov — «اقدر ارفع فايل سواء كان شيت او صورة او اين كان نوع الملف فيديو او بوست» و«اقدر ابعتلهم فويس»: files read in the
   // browser (IBChatFiles — 4 at most), chips over the bar with ×, and the mic typing the words into the box (the member presses send)
   function agPickFiles(a) {
@@ -3392,6 +3716,20 @@
     if (!res && !count && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
     if (!res && !count && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
       if (flowMay(fl.id) && window.IBSmartActions) smartRecord(a, window.IBSmartActions.fromFlow(fl.id)); await agFlowStart(a, q, fl); return true; } }
+    // «منتجات بالكلام» (Safwat 26 Dec, voice 4:11 PM · his four decisions, 27 Dec): a move / a «شيل» / new products read from the words
+    // themselves — no model, nothing written here. The answer says what it understood with the count and the examples, and the plan card
+    // offers the two ways: the system's own popup, or the assistant doing it in the member's place. Asked of another assistant, it goes to him.
+    // 0323 review (the hijack): two guards. It runs AFTER the chat's own flows (so Safwat's «امسح منتج» keeps its card), and it speaks
+    // only for products — a sentence that is not about products («امسح المصروف ده»، «احذف العضو أحمد»، «خلي الحملة مسودة»، «انشر البوست»)
+    // goes back to the assistant untouched, and a name the system does not know is never taken as a category by default.
+    const ASK = window.IBProductsAsk;
+    if (!res && !count && ASK && (!ASK.isProductTalk || ASK.isProductTalk(q, askNames()))) {
+      const ask = ASK.parse(q, askNames());
+      if (ask.steps.length || ask.notice) {
+        if (a !== 'stock') { await agLocalTurn(a, q, 'ده شغل «' + ((AGENTS.stock && AGENTS.stock.name) || 'التشغيل الذكي') + '» — هو اللي بينقل المنتجات ويشيلها ويضيفها. هبعتله طلبك:', { handoff: { agent: 'stock', question: q } }); return true; }
+        await agProductsAsk(a, q, ask); return true;
+      }
+    }
     // who is late, and how many for one maker (the live test 26 Dec, questions المدير 6 · التشغيل 7 · المبتكرين 4): from the orders page's own
     // late list that the chat already holds — no read, no model
     if (!res && window.IBAgentDetails && window.IBAgentBrain && window.IBAgentBrain.lateMakerAsk) {
@@ -3715,6 +4053,7 @@
     if (ans && x && x.dets && x.dets.length) AG.dets[ans.id] = x.dets;
     if (ans && x && x.rep) AG.reps[ans.id] = x.rep; if (ans && x && x.rqa) AG.rqa[ans.id] = x.rqa; if (ans && x && x.howto) AG.howto[ans.id] = x.howto; if (ans && x && x.trends) AG.trends[ans.id] = x.trends; if (ans && x && x.rads) AG.rads[ans.id] = x.rads; if (ans && x && x.prices) AG.prices[ans.id] = x.prices;
     if (ans && x && x.handoff && AGENTS[x.handoff.agent]) AG.hand[ans.id] = x.handoff; if (ans && x && x.forms && x.forms.length) AG.forms[ans.id] = { forms: x.forms, page: null };
+    if (ans && x && x.plan && x.plan.length) AG.plans[ans.id] = { steps: x.plan, raw: x.planRaw || null, done: {} }; // «منتجات بالكلام»: the steps the words were read into
     if (ans && x && x.scope) AG.scope[ans.id] = x.scope; if (ans && x && x.photos) AG.photos[ans.id] = x.photos;
     const mine = x && x.files ? r.turns.find((t) => t.role === 'user') : null; if (mine) AG.turnFiles[mine.id] = x.files; // its pictures stay under the message (this visit)
     AG.chats[a] = [r.chat].concat((AG.chats[a] || []).filter((c) => c.id !== r.chat.id)); AG.active[a] = r.chat.id; pinGreet(a); agRefresh(); return true;

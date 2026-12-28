@@ -413,6 +413,11 @@ export function startRefusal(design, order) {
   return null;
 }
 
+/** «اتطبع»: the maker printed it — approved, the deposit in, and the print file of the reviewed version is on the row (no file, nothing to print) */
+export function canPrint(d, order) {
+  return designReady(d, order) && typeof d.print_path === 'string' && d.print_path !== '';
+}
+
 /** The maker's designs: his own lines' only, approved and paid, of an order that still runs; the print file as a path here (the function signs it) */
 export function makerDesigns({ designs, items, orders }) {
   const byItem = new Map((items ?? []).filter(isObj).map((it) => [String(it.id), it]));

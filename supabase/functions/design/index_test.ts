@@ -15,6 +15,7 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
   const at = { now };
   // the limit's own answer, for the tests that are about it: a call that is not taken answers 429 (REVIEW items 3 and 21)
   const rate = { allowed: limit };
+  const rules: any = {};
   const db: any = fakeDb({
     products: [
       { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/wp-content/uploads/mug.webp', permalink: 'https://old-host.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
@@ -24,6 +25,7 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
     design_products: [{ id: DP, product_id: EN, shape: 'full', active: true }, { id: OFF, product_id: 9003, shape: 'full', active: false }],
   }, {
     rpc: {
+      design_page_rules: () => rules,
       design_product_of: ({ p_product }: any) => ([EN, AR].includes(p_product) ? DP : null),
       // the limit's own table: this suite is not about the limit, and a limit that cannot be read now answers 503 (REVIEW 14)
       design_rate_take: () => rate.allowed,
@@ -61,7 +63,7 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
     const raw = JSON.stringify(one), time = o.time ?? String(Math.floor(Date.parse(at.now) / 1000));
     return send(raw, { 'x-ibtekr-time': time, 'x-ibtekr-sign': await storeSign(o.secret ?? ENV.WOO_WEBHOOK_SECRET, time, raw), ...(o.origin ? { origin: o.origin } : {}) });
   };
-  return { db, deps, at, rate, files: storage, send, page, store };
+  return { db, deps, at, rate, rules, files: storage, send, page, store };
 }
 const token43 = (c: string) => c.repeat(43);
 const linkOf = (url: string) => new URL(url).searchParams.get('ibtekr-design');
@@ -120,7 +122,7 @@ Deno.test('design: it opens with its id and its token together, never with one o
   assertEquals(first, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
     area: null, areas: [], group: null, version: 0, doc: null, photos: {},
     product: { name: 'Magic mug', price: 250, image: 'https://shop.test/wp-content/uploads/mug.webp', url: 'https://shop.test/product/magic-mug/' } });
-  assertEquals(Object.keys((await page({ action: 'config', product: EN, lang: 'en' })).body).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'shape', 'templates', 'turnstile']);
+  assertEquals(Object.keys((await page({ action: 'config', product: EN, lang: 'en' })).body).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'rules', 'shape', 'templates', 'turnstile']);
   const ar = (await page({ action: 'load', id: b.id, token: b.token })).body.product;
   assertEquals([ar.name, ar.image, ar.url], ['المج السحري', 'https://shop.test/wp-content/uploads/mug.webp', 'https://shop.test/ar/product/magic-mug/']);
   const gone = { status: 404, body: { error: 'design' }, cors: PAGE };
@@ -178,7 +180,7 @@ Deno.test('design: the store’s calls are signed — a customer, an old call or
   assertEquals((await send({ action: 'products' }, { 'x-ibtekr-time': '1', 'x-ibtekr-sign': 'a'.repeat(64) })).status, 401);
   assertEquals([db.row('designs', d.id).status, db.row('designs', d.id).locked_at], ['draft', null], 'nothing moved');
   assertEquals((await store({ action: 'cart_take', token: n })).status, 200, 'and the number is still good');
-  assertEquals((await store({ action: 'products' })).body, { page: PAGE, ids: [EN, AR] });
+  assertEquals((await store({ action: 'products' })).body, { page: PAGE, btn: { ar: 'ابدأ التصميم', en: 'Start designing' }, ids: [EN, AR] });
   const none = setup({ env: { WOO_WEBHOOK_SECRET: undefined } });
   assertEquals((await none.store({ action: 'products' }, { secret: 'anything' })).status, 401, 'no secret configured: nobody is the store');
 });
@@ -216,7 +218,7 @@ Deno.test('design: the store’s call names its own site — a copy carrying the
   const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
   await said(page, d);
   const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
-  assertEquals((await store({ action: 'products' })).body, { page: PAGE, ids: [EN, AR] }, 'the linked site');
+  assertEquals((await store({ action: 'products' })).body, { page: PAGE, btn: { ar: 'ابدأ التصميم', en: 'Start designing' }, ids: [EN, AR] }, 'the linked site');
   for (const site of [null, '', 'https://stage.shop.test', 'https://www.shop.test', 'https://shop.test.evil.test', 'https://evil.test/?u=https://shop.test']) {
     for (const action of ['products', 'cart_take', 'lock']) {
       const r = await store({ action, token: n, designs: [d.id] }, { site });
@@ -296,4 +298,13 @@ Deno.test('design: the cart refuses a design nobody confirmed, or one that chang
   // and the door the site comes through says the same
   assertEquals((await store({ action: 'cart_take', token: 'x'.repeat(43) })).status, 404, 'an unknown token is not a design');
   assertEquals(db.row('designs', d.id).status, 'draft');
+});
+
+Deno.test('design: the store is told the button’s words, and no products while the button is off', async () => {
+  const s = setup();
+  s.rules.btn_ar = 'صمّمه بنفسك';
+  const on = (await s.store({ action: 'products' })).body;
+  assertEquals([on.ids.length, on.btn], [2, { ar: 'صمّمه بنفسك', en: 'Start designing' }]);
+  s.rules.on = false;
+  assertEquals((await s.store({ action: 'products' })).body.ids, []);
 });

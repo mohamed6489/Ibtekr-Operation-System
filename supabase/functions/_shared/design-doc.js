@@ -280,10 +280,10 @@ export function elementsFor(elements, lang) {
  *  A template carries the millimetres its elements are drawn for (w, h) and the units its drawing was made in (size), so the
  *  page can put it on any area of the same proportions without stretching the artwork or losing a word. */
 /**
- * @param {{ product?: any, areas?: any[], templates?: any[], fonts?: any[], occasions?: any[], limits?: any, lang?: string, shape?: any }} parts
+ * @param {{ rules?: any, product?: any, areas?: any[], templates?: any[], fonts?: any[], occasions?: any[], limits?: any, lang?: string, shape?: any }} parts
  */
 export function configOf(parts) {
-  const { product, areas, templates, fonts, occasions, limits, lang = 'ar', shape = null } = parts;
+  const { product, areas, templates, fonts, occasions, limits, lang = 'ar', shape = null, rules = {} } = parts;
   return {
     product: { id: Number(product?.id), name: product?.name ?? '', image: product?.image_url ?? null, price: Number(product?.price) || null },
     // how this product is designed (PLAN section 3): the shape itself, the tools the customer is given, one engraving ink, the same
@@ -320,16 +320,22 @@ export function configOf(parts) {
       // «أسئلة» (P4): the product is designed by answering, not by drawing, and every area is a page with its own question
       steps: shape?.shape === 'steps',
       letters: Number(shape?.letters) || null,
+      // «اسم بس»: where the name starts, in hundredths of the area — the settings' own box
+      nameBox: Array.isArray(shape?.name_box) && shape.name_box.length === 4 && shape.name_box.every((x) => Number.isFinite(Number(x))) ? shape.name_box.map(Number) : null,
     },
-    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null, page: a.page_key ?? null, question: a.question ?? null })),
+    areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? null, page: a.page_key ?? null, question: a.question ?? null,
+      // the product's own plain picture and where this place sits on it, in parts of the picture: the design is shown on it
+      pic: a.pic && Number(a.pic_w) > 0 && Number(a.pic_h) > 0 && Number(a.img_w) > 0 && Number(a.img_h) > 0 ? { url: a.pic, w: Number(a.pic_w), h: Number(a.pic_h), x: Number(a.img_x) || 0, y: Number(a.img_y) || 0, bw: Number(a.img_w), bh: Number(a.img_h) } : null })),
     templates: (templates ?? []).map((t) => ({
       id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: t.artwork ?? null,
       over: t.artwork_over ?? null, w: Number(t.w_mm) || null, h: Number(t.h_mm) || null,
       size: t.size_w > 0 && t.size_h > 0 ? { w: Number(t.size_w), h: Number(t.size_h) } : null,
-      objs: elementsFor(t.elements, lang),
+      objs: elementsFor(t.elements, lang), ...(t.hid ? { hid: true } : {}),
     })),
-    fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, family: f.family || f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default })),
+    fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, family: f.family || f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default, url: f.url ?? null, ...(f.hid ? { hid: true } : {}) })),
     occasions: (occasions ?? []).map((o) => ({ id: o.slug, ar: o.name_ar ?? '', en: o.name_en ?? '', from: o.starts_on ?? null, to: o.ends_on ?? null })),
     limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200, safe: Number(limits?.safe) ?? 3 },
+    // the settings' own words and warnings (design_page_rules)
+    rules: { en: rules?.en !== false, types: Array.isArray(rules?.types) && rules.types.length ? rules.types : ['JPG', 'PNG', 'WebP'], sharp: rules?.sharp || 'normal', warn: rules?.warn && typeof rules.warn === 'object' ? rules.warn : {}, sure: { ar: rules?.sure_ar || '', en: rules?.sure_en || '' } },
   };
 }

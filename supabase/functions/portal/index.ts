@@ -436,20 +436,21 @@ async function ledger(deps: Deps, who: Who, args: Json) {
 // the trigger of 0344 gives the change its time.
 // the order as the design's rules read it: its money too, and the settings' «الملف يوصل للمبتكر بعد»
 const ORDER_DSN = 'id, number, status, confirm, payment_method, raw->>date_paid_gmt, deleted_at, archived_at';
-async function dsnAfter(deps: Deps): Promise<string> {
-  const { data } = await deps.db.rpc('design_cfg');
-  return isObj(data) && ['paid', 'confirmed'].includes(String(data.after)) ? String(data.after) : 'deposit';
+// (0349) the order runs by the rule of the day it came in; `d` is its design, and the settings answer for one that has none
+async function dsnCfg(deps: Deps): Promise<{ after: (d?: Json | null) => string; seconds: number }> {
+  const { data } = await deps.db.rpc('design_cfg'), min = Number(isObj(data) ? data.file_min : NaN);
+  return { after: (d) => { const v = String((isObj(d?.rule) && d.rule.after) || (isObj(data) && data.after) || ''); return ['paid', 'confirmed'].includes(v) ? v : 'deposit'; }, seconds: (Number.isFinite(min) && min >= 5 && min <= 1440 ? min : 60) * 60 };
 }
 async function designPrinted(deps: Deps, who: Who, args: Json) {
   const id = String(args.id ?? '');
   if (!UUID.test(id)) return json(400, { error: 'bad_request', field: 'id' });
-  const { data: d } = await deps.db.from('designs').select('id, no, status, order_item_id, print_path').eq('id', id).maybeSingle();
+  const { data: d } = await deps.db.from('designs').select('id, no, status, order_item_id, print_path, rule').eq('id', id).maybeSingle();
   if (!isObj(d) || d.order_item_id == null) return json(404, { error: 'not_found' });
   const { data: it } = await deps.db.from('order_items').select('id, order_id, vendor_id, removed, dropped_at').eq('id', d.order_item_id).eq('vendor_id', who.vendor).maybeSingle();
   if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
   const { data: o } = await deps.db.from('orders').select(ORDER_DSN).eq('id', it.order_id).maybeSingle();
   if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
-  o.after = await dsnAfter(deps);
+  o.after = (await dsnCfg(deps)).after(d);
   // «رجّعه» (the owner, 28 Dec): a printed design goes back to «جاهز للطباعة» — the maker's own undo, so a wrong press is not a mug the
   // office thinks was printed. The same two things must hold as for printing it, and the row has to be printed in the first place.
   const undo = args.undo === true;
@@ -472,7 +473,7 @@ async function designs(deps: Deps, who: Who) {
   const ids = mine.map((it: Json) => it.id).filter((x: unknown) => x != null);
   const rows: Json[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await deps.db.from('designs').select('id, no, status, order_item_id, doc_version, print_path, print_files, approved_at').in('order_item_id', ids.slice(i, i + 200));
+    const { data } = await deps.db.from('designs').select('id, no, status, order_item_id, doc_version, print_path, print_files, approved_at, rule').in('order_item_id', ids.slice(i, i + 200));
     for (const d of Array.isArray(data) ? data : []) rows.push(d);
   }
   const orderIds = [...new Set(mine.map((it: Json) => it.order_id).filter((x: unknown) => x != null))];
@@ -481,21 +482,21 @@ async function designs(deps: Deps, who: Who) {
     const { data } = await deps.db.from('orders').select(ORDER_DSN).in('id', orderIds.slice(i, i + 100));
     for (const o of Array.isArray(data) ? data : []) ords.push(o);
   }
-  const after = ords.length ? await dsnAfter(deps) : 'deposit';
-  for (const o of ords) o.after = after;
+  const cfg = await dsnCfg(deps), lineOf = new Map(mine.map((it: Json) => [Number(it.id), Number(it.order_id)]));
+  for (const o of ords) o.after = cfg.after(rows.find((d) => lineOf.get(Number(d.order_item_id)) === Number(o.id)));
   const out = makerDesigns({ designs: rows, items: mine, orders: ords });
-  await signPrints(deps, out);
+  await signPrints(deps, out, cfg.seconds);
   return json(200, { result: 'ok', rows: out });
 }
 
 // the print file, an hour's link from the private bucket; a file that does not sign goes without a link rather than with a broken one
-async function signPrints(deps: Deps, rows: Json[]) {
+async function signPrints(deps: Deps, rows: Json[], seconds: number) {
   const paths = [...new Set(rows.flatMap((r: Json) => r.prints ?? []).filter((p: unknown) => typeof p === 'string' && p))] as string[];
   const urls = new Map<string, string>();
   const st = (deps.db as Json).storage;
   if (paths.length && st && typeof st.from === 'function') {
     try {
-      const { data } = await st.from('design-print').createSignedUrls(paths, 3600);
+      const { data } = await st.from('design-print').createSignedUrls(paths, seconds);
       for (const x of Array.isArray(data) ? data : []) if (x && x.path && x.signedUrl && !x.error) urls.set(String(x.path), String(x.signedUrl));
     } catch (_e) { /* none signed — the rows go without the file */ }
   }
@@ -529,8 +530,8 @@ async function lineStatus(deps: Deps, who: Who, args: Json) {
   // P8: «قيد التنفيذ» on a line that carries a design waits for the design to be approved and the deposit to be in — refused here, not
   // only hidden in the page, because a maker starting a line he cannot see is a mug made from the wrong file
   if (to === 'قيد التنفيذ') {
-    const { data: dsn } = await deps.db.from('designs').select('id, status').eq('order_item_id', id).maybeSingle();
-    if (isObj(dsn)) o.after = await dsnAfter(deps);
+    const { data: dsn } = await deps.db.from('designs').select('id, status, rule').eq('order_item_id', id).maybeSingle();
+    if (isObj(dsn)) o.after = (await dsnCfg(deps)).after(dsn);
     const why = startRefusal(isObj(dsn) ? dsn : null, o);
     if (why) return json(409, { error: 'design_wait', reason: why });
   }

@@ -3,6 +3,7 @@
 // system (who, from where, on which design), the message and its one link, the customer's side of that link, and the maker's files on
 // the store. The fake database of ../_test/fakes.ts; no network — Resend is a function here.
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
+import { tellDue } from '../_shared/design-tell.ts';
 import { handler } from './index.ts';
 import { storeSign } from '../_shared/design.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
@@ -27,6 +28,7 @@ function setup(design: any = {}, order: any = {}, cfg: any = {}) {
     design_events: [], design_links: [], settings: [],
   }, {
     rpc: {
+      design_page_rules: () => ({}),
       design_cfg: () => ({ chan: { wa: true, mail: true }, link_days: 7, after: 'deposit', ...cfg }),
       design_rate_take: () => true,
       design_link_new: async ({ p_id, p_hash, p_kind, p_days, p_by }: any) => { await db.from('design_links').insert({ hash: p_hash, design_id: p_id, kind: p_kind, expires_at: '2099-01-01T00:00:00Z', used_at: null, created_by: p_by }); return { ok: true, days: p_days }; },
@@ -39,7 +41,7 @@ function setup(design: any = {}, order: any = {}, cfg: any = {}) {
     userId: (jwt: string) => Promise.resolve(['cs', 'viewer'].includes(jwt) ? jwt : null),
     userDb: (jwt: string) => ({ rpc: () => Promise.resolve({ data: jwt === 'cs' }) }) };
   const send = async (body: any, headers: any) => { const res = await handler(new Request('https://fn.test/design', { method: 'POST', headers, body: JSON.stringify(body) }), deps); return { status: res.status, body: await res.json() }; };
-  return { db, mails, member: (b: any, jwt = 'cs', origin = APP) => send({ id: D, ...b }, { origin, authorization: 'Bearer ' + jwt }), page: (b: any) => send(b, { origin: PAGE }), send };
+  return { db, deps, mails, member: (b: any, jwt = 'cs', origin = APP) => send({ id: D, ...b }, { origin, authorization: 'Bearer ' + jwt }), page: (b: any) => send(b, { origin: PAGE }), send };
 }
 const tokenIn = (text: string, k: string) => new URL(/https:\S+/.exec(text)![0]).searchParams.get(k);
 
@@ -111,4 +113,32 @@ Deno.test('the picture of a cart line: a version of this design only — another
   assertEquals((await s.page({ action: 'preview_start', id: G1, token: tok, key: 'v9' })).status, 404);
   const r = await s.page({ action: 'preview_start', id: G1, token: tok, key: 'v2' });
   assertEquals(r.status, 200); assert(JSON.stringify(r.body).includes(L1), 'the version’s own folder');
+});
+
+Deno.test('fonts: one family from Google, whole and ours — from the library’s own members, and from no other address', async () => {
+  const s = setup(), got: string[] = [];
+  let css = "@font-face{font-family:'Tajawal';font-weight:400;src:url(https://fonts.gstatic.com/s/t.ttf) format('truetype');}", file = new Uint8Array([0, 1, 0, 0, 9]);
+  s.deps.fetchImpl = (url: string) => { got.push(url); return Promise.resolve(new Response(url.includes('googleapis') ? css : file)); };
+  const add = (family: unknown, jwt = 'cs') => s.member({ action: 'font_google', family }, jwt);
+  assertEquals((await add('Tajawal', 'viewer')).status, 403);
+  assertEquals((await add('x&text=y')).status, 400);
+  assertEquals(got.length, 0);
+  const r = await add('Reem  Kufi');
+  assertEquals([r.status, r.body.family, /^design-lib\/fonts\/reem-kufi-[0-9a-f]{8}\.ttf$/.test(r.body.path)], [200, 'Reem Kufi', true]);
+  assertEquals(got[0], 'https://fonts.googleapis.com/css?family=Reem+Kufi');
+  file = new TextEncoder().encode('<html>'); assertEquals((await add('Tajawal')).status, 502, 'not a font');
+  css = 'src: url(https://evil.test/a.ttf)'; assertEquals((await add('Tajawal')).status, 404);
+});
+
+Deno.test('the clock: a reminder with a fresh link to the way he was asked on, «اتطبع» without one — each once', async () => {
+  const s = setup({ wait: 'edit', sent: ['mail'], told: [] });
+  s.db.patch('designs', FROM, { order_id: 77, told: [] });
+  let due: any[] = [{ id: D, kind: 'nudge' }, { id: FROM, kind: 'printed' }, { id: FROM, kind: 'drop' }];
+  const db: any = new Proxy(s.db, { get: (t: any, k: string) => (k === 'rpc' ? (n: string, a: any) => (n === 'design_tell_due' ? Promise.resolve({ data: due }) : t.rpc(n, a)) : t[k]) });
+  const run = () => tellDue({ env: s.deps.env, db, now: () => NOW, fetch: s.deps.fetchImpl });
+  assertEquals(await run(), { due: 2, sent: 2 });
+  assertEquals(s.mails.map((m: any) => [m.to[0], /بنفكّرك/.test(m.text), /https:/.test(m.text), /اتطبع/.test(m.subject)]), [['salwa@example.com', true, true, false], ['salwa@example.com', false, false, true]]);
+  assertEquals([s.db.row('designs', D).told, s.db.row('designs', FROM).told], [['nudge'], ['printed']]);
+  assertEquals((await run())!.sent, 0, 'once'); assertEquals(s.mails.length, 2);
+  due = []; assertEquals(await run(), { due: 0, sent: 0 });
 });

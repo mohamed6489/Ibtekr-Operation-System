@@ -62,7 +62,10 @@ test('the design is in the line: its number, its word, the print file, and «ا�
   await openLine(page);
   const after = page.locator('.modal [data-pt-design]');
   await expect(after).toContainText('اتطبع');
-  await expect(after).toContainText('جاهز للشحن');
+  // «جاهز للشحن» is a state in the popup's header, not a control beside «رجّعه» (the owner, 28 Dec)
+  await expect(page.locator('.modal [data-pt-ready]')).toHaveText('جاهز للشحن');
+  await expect(after.locator('[data-pt-ready]')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/shots/portal-design-ready-header-1440.png', fullPage: false });
   await page.screenshot({ path: 'test-results/shots/portal-design-printed-1440.png', fullPage: false });
   // a wrong press is not final: «رجّعه» in the same row takes it back to «جاهز للطباعة»
   await after.locator('[data-pt-undo]').click();

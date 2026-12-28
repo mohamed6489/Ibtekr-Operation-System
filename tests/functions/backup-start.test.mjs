@@ -136,7 +136,7 @@ test('what is kept: a try is counted when it begins («asking», before the requ
 test('the settings page\'s GitHub card says what the key is for and how to make it: a fine-grained token on the backups repository alone, with «Actions: Read and write»', () => {
   const block = readFileSync(new URL('../../app/js/blocks/17-page-settings.js', import.meta.url), 'utf8');
   assert.match(block, /github: 'النسخة الاحتياطية اليومية — السيستم بيشغّلها كل ليلة بالمفتاح ده'/, 'the card\'s line');
-  const how = /\n {4}github: '([^']+)' \};/.exec(block); assert.ok(how, 'the card\'s how-to (KEY_HOWTO.github)');
+  const how = /\n {4}github: '([^']+)',?\n/.exec(block); // the last entry of KEY_HOWTO ends in «};» or in a comma when a card follows assert.ok(how, 'the card\'s how-to (KEY_HOWTO.github)');
   for (const part of ['Fine-grained tokens', 'Only select repositories', 'Repository permissions', '«Actions» على «Read and write»', 'بيظهر مرة واحدة', 'اسم مخزن النسخ']) assert.ok(how[1].includes(part), part);
   assert.ok(!/classic|repo scope/i.test(how[1]), 'never a token wider than the one repository');
   assert.match(block, /github: \{ key: 'مفتاح GitHub \(Fine-grained token\)', repo: 'مخزن النسخ الاحتياطية \(الحساب\/اسم-المخزن\)' \}/, 'the two fields\' names');

@@ -95,7 +95,7 @@ do $$ declare r json; o json; begin
   select e into o from json_array_elements(r -> 'orders') e where e ->> 'id' = '930101';
   if o ->> 'customer_phone' is not distinct from '01100930101' or o ->> 'customer_phone' is null then raise exception 'case the phone is masked (sensitive.customer_phone N) failed'; end if;
   if (o ->> 'total')::numeric <> 800 or o ->> 'status' <> 'جاري التنفيذ' or o -> 'archived_at' is null then raise exception 'case the order''s columns failed'; end if;
-  if (select count(*) from json_object_keys(o)) <> 31 then raise exception 'case the order carries the adapter''s 31 columns failed: %', (select count(*) from json_object_keys(o)); end if;
+  if (select count(*) from json_object_keys(o)) <> 32 then raise exception 'case the order carries the adapter''s 32 columns failed: %', (select count(*) from json_object_keys(o)); end if;
   -- every line of those orders (a removed one too), in id order; their sub-orders
   if pg_temp.ids(r, 'items') <> '93010101,93010102,93010103,93010201' then raise exception 'case the lines (removed one included) failed: %', pg_temp.ids(r, 'items'); end if;
   if pg_temp.ids(r, 'subs') <> '9301011,9301012' then raise exception 'case the sub-orders failed'; end if;

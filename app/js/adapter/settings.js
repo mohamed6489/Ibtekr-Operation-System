@@ -43,6 +43,7 @@
     ['المبتكرين', [['عرض', 'vendors.view'], ['إضافة وتعديل', 'vendors.edit'], ['تنشيط / إيقاف', 'vendors.toggle']]],
     ['الحسابات', [['عرض', 'accounts.view'], ['إضافة مصروف / حركة', 'accounts.add'], ['الموافقة على التحويلات', 'accounts.approve']]],
     ['المنتجات', [['عرض', 'products.view'], ['تعديل', 'products.edit'], ['الاستوديو (إضافة منتجات)', 'products.add'], ['تعديل جماعي', 'products.bulk'], ['سلة المهملات', 'products.trash']]],
+    ['الطرف التالت', [['عرض', 'thirdparty.view'], ['ربط المتاجر والأسعار', 'thirdparty.manage']]],
     ['خدمة العملاء', [['عرض', 'cs.view'], ['الرد والمحادثات', 'cs.reply'], ['العملاء والشرايح والحملات', 'cs.manage']]],
     ['المخزون', [['عرض', 'inventory.view'], ['الاستلام والحركات', 'inventory.edit'], ['التسوية واعتماد الجرد', 'inventory.approve']]],
     ['طلبات الفريق', [['عرض', 'tickets.view'], ['إنشاء وحل الطلبات', 'tickets.manage']]],
@@ -276,6 +277,8 @@
   async function setSecret(name, fields) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'secret_set', name: clean(name, 48), fields: fieldsClean(fields) }); if (!r.ok) return r; return { ok: true, link: r.body.link, test: r.body.test || null }; } // the server logs settings.integration.set (the field names)
   // the site's keys: the probe first (confirm false → 200 { probe, pending: true } or the failure); confirm true → saved
   async function wooSet(fields, confirm) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'woo_set', fields: fieldsClean(fields), confirm: confirm === true }); if (!r.ok) return r; return { ok: true, body: r.body }; }
+  /** Etsy's OAuth (brief §2.2): the server writes a state + PKCE verifier and answers the authorize address; the browser goes there. */
+  async function etsyStart(redirect) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'etsy_start', redirect: String(redirect || '') }); return r.ok ? { ok: true, url: r.url || (r.data && r.data.url) || '' } : r; }
   async function testSecret(name) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'secret_test', name: clean(name, 48) }); if (!r.ok) return r; return { ok: true, test: r.body.test || r.body }; }
   async function unlink(name) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'secret_unlink', name: clean(name, 48) }); if (!r.ok) return r; return { ok: true }; }
   // the other links the page shows beside the keys: each source asked on its own; a failure = «ماردش», never an error of the page
@@ -969,5 +972,5 @@
   }
   window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifNums, notifVarsOn, notifVarsAdd, waDefaults, waDefaultsSave, etaCfg, etaSave, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,
-    links, setSecret, wooSet, testSecret, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
+    links, setSecret, wooSet, testSecret, etsyStart, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
 })();

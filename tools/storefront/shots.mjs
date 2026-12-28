@@ -44,15 +44,22 @@ async function take(m) {
   try {
     const url = m.url.replace(SITE, base), res = await page.goto(url, { waitUntil: 'load', timeout: 90000 });
     if (new URL(page.url()).pathname !== new URL(url).pathname) return { ...m, missing: `sends to ${new URL(page.url()).pathname}` };
-    // the site draws its sliders and late pictures only after a visitor moves: walk the page once, then come back up
+    // the site draws its sliders and late pictures only after a visitor moves: walk down the page as a reader would (it grows on
+    // the way), wait for its pictures, then come back up
     await page.mouse.move(120, 300);
-    await page.evaluate(async () => { const step = innerHeight * 0.8; for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 20000); y += step) { scrollTo(0, y); await new Promise((ok) => setTimeout(ok, 180)); } scrollTo(0, 0); });
-    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+    await page.evaluate(async () => {
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 30000); y += innerHeight * 0.6) { scrollTo(0, y); await wait(350); }
+      const end = Date.now() + 12000; while (Date.now() < end && [...document.images].some((i) => i.getClientRects().length && !i.complete)) await wait(300);
+      scrollTo(0, 0);
+    });
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1200);
     const top = await webp(await page.screenshot({ animations: 'disabled' }), 0.72);
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    // the whole page once more at one pixel a point, without the bars that float over it
-    await page.addStyleTag({ content: '.wd-toolbar,.scrollToTop,.wd-sticky-btn,.woodmart-sticky-btn,[class*="whatsapp"]{display:none!important}' });
+    // the whole page once more at one pixel a point: without the bars that float over it, and with what waits for the reader shown
+    await page.addStyleTag({ content: '.wd-toolbar,.scrollToTop,.wd-sticky-btn,.woodmart-sticky-btn,[class*="whatsapp"]{display:none!important} *{content-visibility:visible!important} .elementor-invisible{visibility:visible!important} [class*="wd-animation"],.wd-animation{opacity:1!important;transform:none!important}' });
+    await page.waitForTimeout(800);
     const full = await webp(await page.screenshot({ fullPage: true, scale: 'css', animations: 'disabled', clip: { x: 0, y: 0, width: m.width, height: Math.min(height, FULL_MAX) } }), 0.6);
     const names = [m.file, m.file.replace('.webp', '-full.webp')];
     writeFileSync(join(out, names[0]), top); writeFileSync(join(out, names[1]), full);

@@ -123,6 +123,7 @@ foreach ( $cases as $case ) {
 			$row = $wpdb->get_row( $wpdb->prepare( "select net_amount, order_total from {$wpdb->prefix}dokan_orders where order_id = %d", $x->get_id() ) );
 			$out[] = [ 'maker_key' => array_search( (int) $x->get_meta( '_dokan_vendor_id' ), $makers, true ) ?: null, 'total' => $num( $x->get_total() ), 'lines' => $lines, 'ibtekr' => $num( $c->get_admin_commission() ), 'maker' => $num( $c->get_vendor_earning() ), 'maker_due_written' => $row ? $num( $row->net_amount ) : null ];
 		}
+		usort( $out, fn( $a, $b ) => strcmp( (string) $a['maker_key'], (string) $b['maker_key'] ) ); // parts made in the same second come back in any order
 		return $out;
 	};
 	$balance = function () use ( $makers, $num ) { wp_cache_flush(); $b = []; foreach ( $makers as $k => $id ) { $b[ $k ] = $num( dokan()->vendor->get( $id )->get_balance( false ) ); } return $b; };

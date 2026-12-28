@@ -2,7 +2,7 @@
   "count": 58,
   "engine": {
     "wordpress": "7.1.5",
-    "woocommerce": "11.3.0",
+    "woocommerce": "11.3.2",
     "dokan_lite": "5.3.4",
     "decimals": 0
   },

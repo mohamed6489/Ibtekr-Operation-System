@@ -24,6 +24,7 @@ export function kindOf(path, sitemap = '') {
   if (first === 'store') return 'store';
   if (first === 'project-cat') return 'project';
   if (first === 'shop' && p === '/shop/') return 'shop';
+  if (p === '/blog/') return 'page'; // the page that lists the posts: the sitemap puts it first among them
   return /^post-sitemap/.test(sitemap) ? 'post' : 'page';
 }
 

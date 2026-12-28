@@ -57,7 +57,7 @@ test('the golden file: count pinned, every case asked and answered, written by t
   assert.equal(FILE.cases.length, FILE.count);
   assert.equal(new Set(FILE.cases.map((c) => c.id)).size, FILE.count);
   assert.deepEqual(FILE.cases.map(({ expect, ...c }) => c), JSON.parse(JSON.stringify(CASES)), 'cases.mjs changed: run tools/storefront/dokan again');
-  assert.deepEqual(FILE.engine, { wordpress: '7.1.5', woocommerce: '11.3.0', dokan_lite: '5.3.4', decimals: 0 });
+  assert.deepEqual(FILE.engine, { wordpress: '7.1.5', woocommerce: '11.3.2', dokan_lite: '5.3.4', decimals: 0 });
   assert.equal(textOf(FILE), text);
   const n = {}; for (const c of FILE.cases) n[c.group] = (n[c.group] ?? 0) + 1;
   // the six the package asks for, and the two the site also has: coupons and orders of several makers

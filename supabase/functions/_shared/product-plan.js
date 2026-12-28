@@ -10,7 +10,9 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const STR = () => ({ type: 'string' });
 const obj = (props) => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
 const line = (v, n) => String(v ?? '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-export const PLAN_OPS = ['category_create', 'category_add', 'category_set', 'category_remove', 'move_maker', 'brand_add', 'status', 'trash', 'studio'];
+// 0323 review: 'trash' is out — the page refuses it (decision 1: «شيل» is a draft, the assistant never deletes), so the server must
+// never produce it. One list, one answer.
+export const PLAN_OPS = ['category_create', 'category_add', 'category_set', 'category_remove', 'move_maker', 'brand_add', 'status', 'studio'];
 export const PLAN_STATUS = ['publish', 'draft', 'pending', 'private'];
 export const PLAN_MAX = 10;
 export const PLAN_IDS = 500;
@@ -28,7 +30,7 @@ categories or makers, fill plan (up to ${PLAN_MAX} steps, in order); otherwise p
   English and Arabic, e.g. ["chair", "كرسي"]; [] = all the maker's products), category (the category's name — existing or created above);
   add = keep their categories and add this one, set = this one only, remove = take this one off;
 - move_maker: maker, query, to_maker; brand_add: maker, brand (a new brand for that maker);
-- status: maker, query, status one of ${PLAN_STATUS.join(' | ')}; trash: maker, query (to the site's trash, never deleted);
+- status: maker, query, status one of ${PLAN_STATUS.join(' | ')};
 - studio: new products (the member wants to add / upload products, or sent product photos, a maker's sheet or WhatsApp screenshots to
   add): one step at once — do NOT ask the case, the type or the maker yourself: the chat asks them with its own buttons (the case
   «${STUDIO_CASE_LABELS.photos}» · «${STUDIO_CASE_LABELS.whatsapp}» · «${STUDIO_CASE_LABELS.sheet}», Simple or Variable, the maker, then the files),

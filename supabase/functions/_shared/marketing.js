@@ -33,6 +33,7 @@ export const MAX_REFS = 4;
 export const DEFAULT_SIZE = '1080x1350';
 // the image pieces of 9.5.1 (the video waits — decision 12)
 export const IMAGE_KINDS = ['بوست', 'كاروسيل', 'ملف إضافي'];
+export const BLOG_KIND = 'مقال'; // 0325: the article — its two versions (ar / en) live on the piece, its cover in media.blog
 export const VIDEO_KIND = 'فيديو'; // 9.5.5: its scenes' key frames are images of the campaign (decision 59)
 // video tools decision 63 (Safwat 6 Dec — «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» as an image type's model
 // (the posts' / the carousels' / the extra files' media model — never a model of the credits): its pieces are made on the Space
@@ -87,7 +88,7 @@ export function parseCampaignEdit(b) {
 export function campaignTarget(state, piece, slide, opts) {
   const s = isObj(state) ? state : {}; const list = Array.isArray(s.pieces) ? s.pieces : [];
   const p = list.find((x) => isObj(x) && x.id === piece); if (!p) return null;
-  const kind = typeof p.kind === 'string' ? p.kind : ''; if (!IMAGE_KINDS.includes(kind) && kind !== VIDEO_KIND) return null;
+  const kind = typeof p.kind === 'string' ? p.kind : ''; if (!IMAGE_KINDS.includes(kind) && kind !== VIDEO_KIND && kind !== BLOG_KIND) return null;
   const slides = kind === 'كاروسيل' && Array.isArray(p.slides) ? p.slides : kind === VIDEO_KIND && Array.isArray(p.scenes) ? p.scenes : [];
   let target = p; let slideIndex = null; let label = kind + ' ' + (posInt(p.n) || '');
   if (slide != null && slide >= 0) {
@@ -96,7 +97,7 @@ export function campaignTarget(state, piece, slide, opts) {
   } else if (kind === 'كاروسيل') label += ' · الغلاف';
   else if (kind === VIDEO_KIND && !(opts && opts.text === true && slide == null)) return null; // a video piece has no image of its own: its scenes have (9.5.5) — its texts are its own (opts.text)
   const w = isObj(s.w) ? s.w : {};
-  const key = kind === 'بوست' ? 'post' : kind === 'كاروسيل' ? 'carousel' : kind === VIDEO_KIND ? 'video' : 'extra';
+  const key = kind === 'بوست' ? 'post' : kind === 'كاروسيل' ? 'carousel' : kind === VIDEO_KIND ? 'video' : kind === BLOG_KIND ? 'blog' : 'extra';
   const media = key === 'extra' ? (isObj(w.extra) ? w.extra : {}) : (isObj(w.media) && isObj(w.media[key]) ? w.media[key] : {});
   return { piece: p, target, kind, media, w, label: imgLine(label, 80), size: typeof p.size === 'string' ? p.size : null, slides: slides.length, slideIndex };
 }
@@ -313,9 +314,9 @@ export function pinsPrompt(note, pins) {
 
 // ---------------------------------------------------------------- the AI writing (ai-content, decision 10)
 
-export const TASKS = ['fill', 'rewrite', 'describe', 'scenes']; // scenes (9.5.5 decision 59): a video piece's scenes and voice-over
+export const TASKS = ['fill', 'rewrite', 'describe', 'scenes', 'blog']; // blog (0325 review #4): the article's two versions written from the campaign // scenes (9.5.5 decision 59): a video piece's scenes and voice-over
 // the field kinds of «إعادة كتابة بالـ AI» and their limits (the v5's AI_TXT kinds; caption keeps its lines)
-export const MKT_LIM = { general: 1000, idea: 400, caption: 1000, title: 40, sub: 60, badge: 14, notes: 400, desc: 1000 };
+export const MKT_LIM = { general: 1000, idea: 400, caption: 1000, title: 40, sub: 60, badge: 14, notes: 400, desc: 1000, meta: 158, body: 12000, kw: 60 };
 const KIND_WHAT = {
   general: 'the campaign\'s general idea: what the campaign is about, its products and its message (2–4 sentences)',
   idea: 'the idea of one image of the campaign: what it shows, where, the light and the mood — for the image designer (1–2 sentences)',
@@ -372,6 +373,12 @@ export function parseMarketing(b) {
   // the member's instructions from the popup (the owner 15 Nov — memberNotes in ai-content.js)
   const notes = memberNotes(b.notes); if (notes === null) return bad('notes');
   if (b.task === 'fill') { if (!campaignId) return bad('campaign_id'); if (!piece) return bad('piece'); return { req: { task: 'fill', campaignId, piece, slide: null, kind: null, text: '', image: null, notes } }; }
+  // the article: one version at a time (ar / en), from the campaign it sits in
+  if (b.task === 'blog') {
+    if (!campaignId) return bad('campaign_id'); if (!piece) return bad('piece');
+    if (b.lang !== 'ar' && b.lang !== 'en') return bad('lang');
+    return { req: { task: 'blog', campaignId, piece, slide: null, kind: null, text: '', image: null, notes, lang: b.lang } };
+  }
   if (b.task === 'scenes') { if (!campaignId) return bad('campaign_id'); if (!piece || !/^V/.test(piece)) return bad('piece'); return { req: { task: 'scenes', campaignId, piece, slide: null, kind: null, text: '', image: null, voice: b.voice === true, notes } }; }
   if (b.task === 'describe') { const image = imageArg(b.image); if (!image) return bad('image'); return { req: { task: 'describe', campaignId: null, piece: null, slide: null, kind: 'desc', text, image, notes } }; }
   if (!Object.prototype.hasOwnProperty.call(MKT_LIM, b.kind)) return bad('kind');
@@ -379,6 +386,7 @@ export function parseMarketing(b) {
 }
 /** The schema of a task: fill → the piece's fields (+ slides for a carousel, no caption for an extra file; a video piece: its idea and caption only); else { text }. */
 export function marketingSchema(req, t) {
+  if (req.task === 'blog') return obj({ title: STR(), meta: STR(), kw: STR(), body: STR() }); // the article's version: its SEO title, description, keyword and text
   if (req.task !== 'fill') return obj({ text: STR() });
   if (videoOwn(t)) return obj({ idea: STR(), caption: STR() });
   const p = { idea: STR(), title: STR(), sub: STR(), badge: STR() };
@@ -407,6 +415,13 @@ export function marketingRequest(req, ctx) {
       // Safwat 14 Dec (a real carousel's first slide came out a second cover): the piece's own idea / title / sub ARE the cover — its
       // own image, shown first — and the slides are the images after it, so none of them is the cover again
       + (t && t.kind === 'كاروسيل' ? '; slides: exactly ' + t.slides + ' items, one per slide in order, each a different angle of the campaign. The cover is this piece\'s own idea, title and sub — its own image, shown before the slides; the slides are the images after the cover, so no slide is the cover again or repeats its headline or idea' : '') + '). Keep any current text that is already good.';
+  } else if (req.task === 'blog') {
+    const lang = req.lang === 'en' ? 'English' : 'Egyptian Arabic';
+    ask = 'Write one version of a blog article for the site, in ' + lang + ': title (the SEO title, ≤ 60 characters, the keyword near its start), '
+      + 'meta (the search description, ≤ 158 characters, a reason to click, no promises), kw (the one search phrase this version targets), '
+      + 'body (the article itself, 350–600 words, in the field body: short paragraphs, 3–5 H3 headings written as plain lines, the keyword in the '
+      + 'first 100 words, no hashtags, no HTML, no markdown asterisks, no invented prices or offers; it is the same article as the other language, '
+      + 'written for its readers, not translated word for word). Keep what the campaign says, invent nothing.';
   } else if (req.task === 'describe') {
     ask = 'Write ' + KIND_WHAT.desc + ' — in at most ' + MKT_LIM.desc + ' characters, in the field text. The image is the template.';
   } else {

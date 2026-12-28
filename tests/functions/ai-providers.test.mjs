@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { IMAGE_PROVIDERS, TEXT_PRICES, TEXT_PROVIDERS, VIDEO_PROVIDERS, VOICE_PROVIDERS, cleanProviders, fromGemini, fromOpenAI, houseStyle, imagePick, imageStyle, providersOf, textPick, toGemini, toOpenAI, videoPick, voicePick } from '../../supabase/functions/_shared/ai-providers.js';
+import { IMAGE_PROVIDERS, IMAGE_USD, TEXT_PRICES, TEXT_PROVIDERS, VIDEO_PROVIDERS, VOICE_PROVIDERS, cleanProviders, fromGemini, fromOpenAI, houseStyle, imagePick, imageStyle, providersOf, textPick, toGemini, toOpenAI, videoPick, voicePick } from '../../supabase/functions/_shared/ai-providers.js';
 import { PRICES } from '../../supabase/functions/_shared/ai-content.js';
 
 test('providersOf: defaults and validation; a tool may differ from the default; the Claude model of the row stays', () => {
@@ -86,4 +86,14 @@ test('Safwat 24 Nov: a campaign image keeps its own words — imageStyle({ words
   assert.doesNotMatch(camp, /نصوص مكتوبة|text overlays/);
   assert.match(camp, /علامات مائية/); assert.match(camp, /لوجوهات براندات تانية/); assert.match(camp, /أسعار مكتوبة على الصورة|بوست سوشيال/);
   assert.equal(imageStyle(rules, 'products'), imageStyle(rules, 'products', null, {}), 'the products keep their ban');
+});
+
+test('images-01: Cloudflare is an image provider priced at zero — the free daily neurons are its ceiling, not the content cap', () => {
+  assert.deepEqual(IMAGE_PROVIDERS.cloudflare.models, ['flux-2-klein-4b', 'flux-1-schnell']);
+  assert.equal(IMAGE_PROVIDERS.cloudflare.env, 'CLOUDFLARE_API_TOKEN');
+  assert.equal(IMAGE_PROVIDERS.cloudflare.secret, 'cloudflare');
+  assert.equal(IMAGE_PROVIDERS.cloudflare.unit, 'usd');
+  assert.equal(IMAGE_USD['flux-2-klein-4b'], 0); assert.equal(IMAGE_USD['flux-1-schnell'], 0);
+  assert.deepEqual(imagePick({ providers: { image: { default: 'cloudflare' } } }, 'studio'), { provider: 'cloudflare', model: 'flux-2-klein-4b' });
+  assert.deepEqual(imagePick({ providers: { image: { default: 'cloudflare', models: { cloudflare: 'flux-1-schnell' } } } }, 'campaign'), { provider: 'cloudflare', model: 'flux-1-schnell' });
 });

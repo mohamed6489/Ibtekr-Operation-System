@@ -109,7 +109,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '', customer_tiers: null, wa_number: '' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '', customer_tiers: null, wa_number: '', users: [], scope: 'own', wa_tpl: '', empty: 'line' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     if (f.wa_number == null) f.wa_number = '';
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
@@ -134,6 +134,40 @@
           U().Select({ id: 'nr-type-' + n, label: 'نوع التنبيه', required: true, disabled: !x.element, value: x.type || null, options: ts.map((t) => ({ value: t.id, label: t.label })), onChange: (v) => { Object.assign(x, { type: v, state: '', sub: null, param: null }); draw(); } }),
           U().Select({ id: 'nr-state-' + n, label: 'الوضع', required: true, disabled: !x.type, value: x.state || null, options: ss.map((t) => ({ value: t.id, label: t.label })), onChange: (v) => { x.state = v; const s3 = c.stateOf(x.element, x.type, v, L); x.param = s3 && s3.param ? s3.param.def : null; reShow(); draw(); } })),
         s2 && s2.param ? U().TextInput({ id: 'nr-param-' + n, label: s2.param.label, inputmode: 'numeric', dir: 'ltr', value: x.param == null ? String(s2.param.def) : String(x.param), onInput: (v) => { x.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null);
+    };
+    // «تقرير» mode's own recipients and shape (0320 — package report-01): «لكل عضو» the people it names, «لكل دور» the role's whole
+    // scope for every member of it, what a week with nothing says, and the rule's own WhatsApp template.
+    const memList = () => { const D = window.IBDirectory; const list = D && D.members ? D.members() : [];
+      return (Array.isArray(list) ? list : []).map((m) => ({ id: String((m && (m.uid || m.id)) || ''), name: String((m && m.name) || '') })).filter((m) => m.id).slice(0, 60); };
+    const reportWho = () => {
+      const users = Array.isArray(f.users) ? f.users : (f.users = []);
+      const scope = f.scope === 'role' ? 'role' : 'own';
+      return [
+        h('div', { class: 'nr-fld', 'data-nr-scope': scope },
+          h('span', { class: 't-label' }, 'التقرير لمين؟'),
+          h('div', { class: 'nr-opts', role: 'radiogroup', 'aria-label': 'نطاق التقرير' },
+            [['own', 'كل واحد يشوف شغله'], ['role', 'الدور كله يشوف نفس الحاجة']].map(([k, l]) => h('button', { type: 'button', role: 'radio',
+              class: 'nr-lv-opt' + (scope === k ? ' on' : ''), 'aria-checked': String(scope === k), 'data-nr-scope-pick': k,
+              onClick: () => { f.scope = k; draw(); } }, h('b', null, l)))),
+          h('p', { class: 't-small help', style: 'margin:0' }, '«كل واحد» بياخد اللي يشوفه هو بس. «الدور كله» بياخد نفس المحتوى لكل اللي في الدور — إلا اللي صلاحيته على الصفحة جزئية (P): بياخد اللي يخصه هو بس.')),
+        h('div', { class: 'nr-fld', 'data-nr-users': '' },
+          h('span', { class: 't-label' }, 'أعضاء بعينهم (اختياري)'),
+          h('div', { class: 'nr-checks nr-role-grid' }, memList().map((m) => K().Checkbox({ label: m.name, checked: users.includes(m.id),
+            onChange: (v) => { const set = new Set(users); if (v) set.add(m.id); else set.delete(m.id); f.users = [...set]; } }))),
+          // 27 Dec review: a member named when the rule was saved and deactivated after it kept every save failing ('invalid: users')
+          // with no box to take him out — he shows here, with his own «شيله»
+          ...(() => { const known = new Set(memList().map((m) => m.id));
+            return users.filter((u) => !known.has(String(u))).map((u) => h('div', { class: 'nr-gone-user', 'data-nr-user-gone': String(u), style: 'display:flex;gap:8px;align-items:center;margin:4px 0' },
+              h('span', { class: 't-small err-msg' }, 'عضو مش نشط (' + String(u).slice(0, 8) + ')'),
+              h('button', { type: 'button', class: 'btn btn-sm', 'data-nr-user-drop': String(u),
+                onClick: () => { f.users = users.filter((x) => String(x) !== String(u)); draw(); } }, 'شيله'))); })(),
+          h('p', { class: 't-small help', style: 'margin:0' }, 'لو اخترت حد هنا، التقرير بيوصله هو (والإدارة) — والأدوار اللي تحت مش بتتحسب معاه.')),
+        h('div', { 'data-nr-empty': (f.empty || 'line') }, K().Checkbox({ label: 'لو مفيش حاجة، ابعت سطر «مفيش جديد»', checked: (f.empty || 'line') === 'line',
+          onChange: (v) => { f.empty = v ? 'line' : 'silent'; } })),
+        h('div', { 'data-nr-wa-tpl': '' }, U().TextInput({ id: 'nr-wa-tpl', label: 'قالب واتساب للتقرير (اختياري)', value: f.wa_tpl || '', dir: 'ltr',
+          help: 'اسم قالب معتمد في WhatsApp Manager — فاضي = القالب العام من «التنبيهات › عام»',
+          onInput: (v) => { const t = String(v || '').trim().toLowerCase(); f.wa_tpl = /^[a-z0-9_]{1,120}$/.test(t) ? t : ''; } })),
+      ];
     };
     let err = ''; const body = h('div', { class: 'nr-form', 'data-nr-form': '' });
     // without a report's own data type («الحسابات › مبيعات»); a type of the first division his drawing does not hold (`old` — Safwat 1 Dec)
@@ -588,6 +622,7 @@
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
               h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
+              ...(f.mode === 'report' ? reportWho() : []),
               // «المبتكرين» (Safwat 3 Dec): the maker the alert is about — not every maker; picking it checks WhatsApp and the bell (his
               // choice, he takes them off as he likes); the maker never gets the bell
               fitMk ? h('div', { class: 'nr-makers' + (f.makers ? ' on' : ''), 'data-nr-makers': f.makers ? 'on' : 'off' },

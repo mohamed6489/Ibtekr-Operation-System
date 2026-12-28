@@ -86,11 +86,15 @@ async function coverOf(deps: Deps, site: Site, path: string, cache: Map<string, 
   const key = str(path, 400);
   if (!key) return {};
   // 0325 review #5: a cover lives under its own campaign's folder — a path from anywhere else is refused, not uploaded
-  if (!campaignId || !key.startsWith(campaignId + '/')) return { error: 'مسار صورة الغلاف مش جوه مجلد الكامبين' };
+  // security review 28 Dec: every segment checked — no dot segments, encoded characters, backslashes or URL delimiters
+  const parts = key.split('/');
+  const safe = parts.length >= 2 && parts[0] === campaignId && parts.every((p) => p !== '' && p !== '.' && p !== '..' && !/[\\%?#\x00-\x1f]/.test(p));
+  if (!campaignId || !safe) return { error: 'مسار صورة الغلاف مش جوه مجلد الكامبين' };
   const had = cache.get(key);
   if (had) return { id: had };
   const { data: blob, error } = await deps.db.storage.from(BUCKET).download(key);
   if (error || !blob) return { error: 'مش قادر أقرا صورة الغلاف من التخزين' };
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes((blob as Blob).type)) return { error: 'صورة الغلاف لازم تكون PNG أو JPEG أو WebP' };
   const name = (key.split('/').pop() || 'cover.jpg').replace(/"/g, '');
   const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
   const up = await wp(deps, site, '/wp/v2/media', {

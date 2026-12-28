@@ -58,7 +58,6 @@
     {"d":2,"label":"Lamsa","to":"/brand/lamsa/","was":{"href":"/shop/?filter_brand=lamsa"}},
     {"d":2,"label":"antikiano","to":"/brand/antikiano/","was":{"href":"/shop/?filter_brand=antikiano"}},
     {"d":2,"label":"Fofz","to":"/brand/fofz/","was":{"href":"/shop/?filter_brand=fofz"}},
-    {"d":2,"label":"TBS","to":"/brand/tbs/","was":{"href":"/shop/?filter_brand=tbs"}},
     {"d":2,"label":"Decoro","to":"/brand/decoro/","was":{"href":"/shop/?filter_brand=decoro"}},
     {"d":2,"label":"Jungle","to":"/brand/jungle/","was":{"href":"/shop/?filter_brand=jungle"}},
     {"d":2,"label":"Khoyot","to":"/brand/khoyot/","was":{"href":"/shop/?filter_brand=khoyot"}},
@@ -124,7 +123,7 @@
     {"d":0,"label":"LinkedIn","to":"https://www.linkedin.com/company/ibtekr-club/","was":{"label":"Linkedin-in"}},
     {"d":0,"label":"TikTok","to":"https://www.tiktok.com/@ibtekr.club","was":{"label":"Tiktok"}}
    ],
-   "gone": ["Tissue holder: /product-category/tissue-holder/","la-cadena: /shop/?filter_brand=la-cadena"]
+   "gone": ["Tissue holder: /product-category/tissue-holder/","la-cadena: /shop/?filter_brand=la-cadena","tbs: /shop/?filter_brand=tbs"]
   },
   "ar": {
    "offer": {"text":"خصم إضافي 10% على أول طلب","code":"Ibtekr10"},
@@ -147,7 +146,6 @@
     {"d":3,"label":"أباجورة أستاند","to":"/ar/product-category/lighting-ar/freestanding-ar/"},
     {"d":2,"label":"مستلزمات المنزل","to":"/ar/shop-by-categorey/"},
     {"d":3,"label":"الأثاث","to":"/ar/product-category/furniture-ar/","was":{"label":"الآثاث"}},
-    {"d":3,"label":"حوامل مناديل","to":"/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/tissue-holder-ar/"},
     {"d":3,"label":"مجات","to":"/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/%d9%85%d8%ac%d8%a7%d8%aa/"},
     {"d":3,"label":"ستائر","to":"/ar/product-category/textiles/curtains-ar/"},
     {"d":3,"label":"مفروشات","to":"/ar/product-category/textiles/","was":{"href":"/ar/product-category/home-ar/textiles/"}},
@@ -180,10 +178,8 @@
     {"d":2,"label":"vanilla handecrafts","to":"/ar/brand/vanilla-handecrafts/","was":{"href":"/ar/shop/?filter_brand=vanilla-handecrafts"}},
     {"d":2,"label":"antikiano","to":"/ar/brand/antikiano/","was":{"href":"/ar/shop/?filter_brand=antikiano"}},
     {"d":2,"label":"Fofz","to":"/ar/brand/fofz/","was":{"href":"/ar/shop/?filter_brand=fofz"}},
-    {"d":2,"label":"TBS","to":"/ar/brand/tbs/","was":{"href":"/ar/shop/?filter_brand=tbs"}},
     {"d":2,"label":"Decoro","to":"/ar/brand/decoro/","was":{"href":"/ar/shop/?filter_brand=decoro"}},
     {"d":2,"label":"Jungle","to":"/ar/brand/jungle/","was":{"href":"/ar/shop/?filter_brand=jungle"}},
-    {"d":2,"label":"Khoyot","to":"/ar/brand/khoyot/","was":{"href":"/ar/shop/?filter_brand=khoyot"}},
     {"d":2,"label":"Shababik","to":"/ar/brand/shababik/","was":{"href":"/ar/shop/?filter_brand=shababik"}},
     {"d":2,"label":"Sugar crafts","to":"/ar/brand/sugar-crafts/","was":{"href":"/ar/shop/?filter_brand=sugar-crafts"}},
     {"d":0,"label":"صمم هديتك","to":"/ar/personalization/"},
@@ -254,7 +250,12 @@
     {"d":0,"label":"LinkedIn","to":"https://www.linkedin.com/company/ibtekr-club/","was":{"label":"Linkedin-in"}},
     {"d":0,"label":"TikTok","to":"https://www.tiktok.com/@ibtekr.club","was":{"label":"Tiktok"}}
    ],
-   "gone": ["la-cadena: /shop/?filter_brand=la-cadena"]
+   "gone": [
+    "حوامل مناديل: /ar/product-category/ادوات-مطبخ/tissue-holder-ar/",
+    "la-cadena: /shop/?filter_brand=la-cadena",
+    "tbs: /ar/shop/?filter_brand=tbs",
+    "khoyot: /ar/shop/?filter_brand=khoyot"
+   ]
   }
  },
  "heads": [

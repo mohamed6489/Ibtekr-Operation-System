@@ -74,6 +74,7 @@ import {
 import { magnific, ProviderError, shape, type Provider, type Ref } from './providers/magnific.ts';
 import { openaiImage } from './providers/openai-image.ts';
 import { geminiImage } from './providers/gemini-image.ts';
+import { cloudflareImage } from './providers/cloudflare.ts';
 import { IMAGE_PROVIDERS, IMAGE_USD, VEO_USD_PER_SECOND, VOICE_USD_PER_1K, imagePick, imageStyle, providersOf, videoPick, voicePick } from '../_shared/ai-providers.js';
 import { elevenTts } from './providers/elevenlabs.ts';
 import { veoAspect, veoDownload, veoPoll, veoSeconds, veoStart } from './providers/veo.ts';
@@ -84,7 +85,7 @@ import { higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInp
 import { aiSettings } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
-import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
+import { FRAME_NOTE, REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
 import { brandLine } from '../_shared/campaign-see.js';
 import { DEFAULT_SIZE, agentImagePath, agentImagePathOk, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
@@ -126,7 +127,7 @@ export type Deps = {
   docs?: () => Promise<string | null>; // 2026-12-23-ai-models-live.md decision 6: Higgsfield's catalog text (docs.higgsfield.ai) — none in tests = our own rows
 };
 
-const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
+const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'bridge_tool', 'bridge_tool_last', 'bridge_tool_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
   'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', // 9.5.5 (decisions 57–64)
   'video_tools', 'video_quote', // the campaign's video tool (2026-11-30-video-tools.md, phase A)
   'image_tools', 'image_quote', 'campaign_fetch', // the campaign's image tools (phase ي2)
@@ -555,7 +556,7 @@ async function campaign(deps: Deps, who: Who, args: Json) {
   const pathOf = (ext: string) => { const g = campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, false); return req.end ? g.replace('/gen-', '/end-') : g; };
   // phase ي2 / ي3: a post / carousel piece that names its tool — made with it (and a carousel's panorama: one wide image on its cover)
   const gone = pickGone(t); if (gone) return goneRes(gone);
-  const pick = imagePickOf(t, await settingsOf(deps));
+  const pick = imagePickOf(t, await settingsOf(deps)); const need0 = frameNeed(pick); if (need0) return need0;
   if (pick) {
     const pano = args.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null; // the cover and every slide
     const pathPano = pano ? (ext: string) => campaignGenPath(req.campaignId, req.piece, null, 'pano' + st, ext, false) : pathOf;
@@ -721,7 +722,7 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
   // reference (a model of the tool that takes references), priced and capped like its «ولّد»; the Space (made there) and an old
   // campaign keep the image API's edit as before
   const gone = pickGone(t); if (gone) return goneRes(gone);
-  const pick = imagePickOf(t, await settingsOf(deps)); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
+  const pick = imagePickOf(t, await settingsOf(deps)); const need1 = frameNeed(pick); if (need1) return need1; const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
   if (editPick) {
     const size = req.size ?? sizeOf(frameSizeOf(t)) ?? sizeOf(DEFAULT_SIZE)!;
     return await campaignImage(deps, who, req, t, editPick, prompt, { refs: [] }, size, (ext: string) => campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, true), base, null, image);
@@ -1732,6 +1733,121 @@ async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
   } catch (e) { return bridgeFail(e); }
 }
 
+// ---- the images tool's flow (Safwat 27 Dec — docs/superpowers/plans/2026-12-27-products-fixes.md decision 4: «فلو ابعت لماجنيفيك … عايزه
+// يبقي موجود هنا كمان»): one product (its photos on the site the member ticked, or his own photo; none in «نص لصورة») → one flow on the
+// system's Space, page «أداة الصور», with the shots he picked, each a generator: the category's (shot_prompts), the size drawing, the
+// tool's shape, his own words, an edit by words. Nothing runs and nothing is charged from here — he runs it on Magnific. The member's
+// last flow alone is kept (settings «magnific».tool[uid]); bridge_tool_fetch brings its new results into his folder, bridge_tool_last
+// says where it is. products.add or products.edit = F
+const TOOL_PAGE_NAME = 'أداة الصور';
+const TOOL_SHAPES = ['studio', 'home', 'detail', 'hand'];
+const MAX_TOOL_RESULTS = 24;
+// one of the product's photos on the site: the site's own hosts and its uploads folder only (the link comes from the page)
+async function sitePhoto(deps: Deps, raw: unknown): Promise<Ref | null> {
+  let url: URL | null = null; try { url = typeof raw === 'string' && raw.length <= 1000 ? new URL(raw) : null; } catch { url = null; }
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port || !photoHosts(deps.env).has(url.hostname.toLowerCase()) || !url.pathname.startsWith('/wp-content/uploads/')) return null;
+  try {
+    const r = await (deps.fetch ?? fetch)(url.href, { redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) });
+    if (!r.ok || Number(r.headers.get('content-length') ?? 0) > MAX_REF_BYTES) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer()); const mime = imageKind(bytes);
+    return mime && bytes.length <= MAX_REF_BYTES ? { bytes, mime, url: url.href } : null;
+  } catch { return null; }
+}
+const toolFlows = (cfg: Json): Json => (isObj(cfg.tool) ? cfg.tool : {});
+async function bridgeTool(deps: Deps, who: Who, args: Json) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const bad = (field: string) => json(400, { error: 'bad_request', field });
+  const want: Json = isObj(args.shots) ? args.shots : {};
+  const size = sizeOf(args.size == null ? '700x800' : args.size, args.width, args.height); if (!size) return bad('size');
+  const count = args.count == null ? 1 : args.count; if (!Number.isInteger(count) || count < 1 || count > 4) return bad('count');
+  const productId = args.product_id == null ? null : Number(args.product_id); if (productId !== null && !(Number.isInteger(productId) && productId > 0)) return bad('product_id');
+  const words = line(typeof want.prompt === 'string' ? want.prompt : '', 500); const editWords = line(typeof want.edit === 'string' ? want.edit : '', 500);
+  const notes = line(typeof want.notes === 'string' ? want.notes : '', 500);
+  const category = line(typeof want.category === 'string' ? want.category : '', 80);
+  const shape = typeof want.shape === 'string' && want.shape ? want.shape : null; if (shape && !TOOL_SHAPES.includes(shape)) return bad('shape');
+  const sizes = (Array.isArray(want.sizes) ? want.sizes : []).filter((s: unknown): s is string => typeof s === 'string').slice(0, 10).map((s) => line(s, 40));
+  const links = Array.isArray(args.photos) ? args.photos.slice(0, MAX_REFS) : [];
+  let subject = '';
+  if (productId !== null) { const { data: p } = await deps.db.from('products').select('id, name').eq('id', productId).maybeSingle(); if (!isObj(p)) return json(404, { error: 'not_found' }); subject = String(p.name ?? ''); }
+  // the photos: the member's own, the ticked ones of the site, else the product's main one
+  const refs: Ref[] = []; const st = stamp(deps);
+  if (args.image != null) {
+    const im = args.image; if (!isObj(im) || !['image/jpeg', 'image/png', 'image/webp'].includes(im.media_type) || typeof im.data !== 'string' || im.data.length > 2_000_000 || !/^[A-Za-z0-9+/]+=*$/.test(im.data)) return bad('image');
+    refs.push(await storedPhoto(deps, who.uid, { media_type: im.media_type, data: im.data }, st));
+  } else if (links.length) { for (const l of links) { const r = await sitePhoto(deps, l); if (!r) return bad('photos'); refs.push(r); } }
+  else if (productId !== null && args.source !== 'text') { const r = await productPhoto(deps, productId); if (r) refs.push(r); }
+  if (!refs.length && (category || sizes.length || editWords || args.source === 'image')) return bad('image');
+  const style = styleOf((await settingsOf(deps)).rules, 'products', null); const aspect = aspectOf(size);
+  const shots: { key: string; name: string; prompt: string; aspect: string; count: number; negative?: string }[] = [];
+  if (category) {
+    const { data: rows } = await deps.db.from('shot_prompts').select('category, shot, name, prompt, negative').eq('category', category).order('shot');
+    const list = (Array.isArray(rows) ? rows : []).filter((r: Json) => Number(r.shot) >= 1 && Number(r.shot) <= 3); if (!list.length) return bad('category');
+    for (const r of list) shots.push({ key: 'cat' + r.shot, name: line(String(r.name ?? ''), 120), prompt: String(r.prompt) + ' ' + FRAME_NOTE, aspect, count, ...(r.negative ? { negative: String(r.negative) } : {}) });
+  }
+  if (sizes.length) { const p = shapePrompt('size', subject, notes, { sizes }); if (!p) return bad('sizes'); shots.push({ key: 'size', name: 'صورة المقاس', prompt: p, aspect, count }); }
+  if (shape) shots.push({ key: 'shape', name: ({ studio: 'استوديو', home: 'في البيت', detail: 'تفاصيل', hand: 'إيد الصانع' } as Record<string, string>)[shape], prompt: shapePrompt(shape, subject, notes) + style, aspect, count });
+  if (words) shots.push({ key: 'words', name: 'برومبت مكتوب', prompt: shapePrompt('custom', subject, words) + style, aspect, count });
+  if (editWords) shots.push({ key: 'edit', name: 'تعديل', prompt: editPrompt('instruction', editWords), aspect, count });
+  if (!shots.length) return bad('shots');
+  let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
+  try {
+    const ids: string[] = [];
+    for (const [i, ref] of refs.entries()) {
+      const name = 'tool-ref-' + (i + 1) + '.' + extOf(ref.mime); let id: string | null = null;
+      if (ref.url) { try { id = uploadedId(await bridge.callTool(token, 'creations_upload_image', { url: ref.url, fileName: name, folderReference: projectRef(deps.env) })); } catch (e) { if (!(e instanceof BridgeError) || e.kind !== 'mcp_error') throw e; } }
+      if (!id) id = await bridgeUploadBytes(deps, token, ref.bytes, ref.mime, name);
+      if (!REF.test(id)) throw new BridgeError('mcp_error', null, 'no identifier');
+      ids.push(id);
+    }
+    const cfg = await magnificSettings(deps); const hadSpace = typeof cfg.space_id === 'string' && NODE_ID.test(cfg.space_id);
+    const { spaceId, spaceUrl } = await ensureSpace(deps, token, cfg);
+    let pageId = hadSpace && typeof cfg.tool_page === 'string' && cfg.tool_page ? cfg.tool_page : null;
+    if (!pageId) { pageId = await makePage(deps, token, spaceId, TOOL_PAGE_NAME); await saveMagnificSettings(deps, { tool_page: pageId }); }
+    const label = line(subject || words || 'صورة', 80);
+    const plan = campaignFlowNodes({ title: label + ' · ' + deps.now().slice(0, 10), targets: shots.map((x) => ({ ...x, refs: ids })) });
+    const idOf = await createNodes(deps, token, spaceId, pageId, plan.nodes as PlanNode[]);
+    await connectNodes(deps, token, spaceId, pageId, plan.connections as PlanLink[], idOf);
+    const base = String(spaceUrl ?? ''); const url = base ? base + (base.includes('?') ? '&' : '?') + 'focusNode=' + encodeURIComponent(String(idOf.panel)) : null;
+    const rec = { space_id: spaceId, url, page_id: pageId, label, product_id: productId, size, outs: plan.gens.map((g: Json) => idOf[g.out]), seen: [], made_at: deps.now() };
+    const latest = await magnificSettings(deps);
+    await saveMagnificSettings(deps, { tool: { ...toolFlows(latest), [who.uid]: rec } });
+    return json(200, { result: 'ok', url, label, product_id: productId, size, shots: shots.length, images: shots.length * count, made_at: rec.made_at });
+  } catch (e) { return bridgeFail(e); }
+}
+async function bridgeToolLast(deps: Deps, who: Who) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const rec = toolFlows(await magnificSettings(deps))[who.uid];
+  return json(200, { result: 'ok', flow: isObj(rec) ? { url: rec.url ?? null, label: rec.label ?? '', product_id: rec.product_id ?? null, size: rec.size ?? null, shots: Array.isArray(rec.outs) ? rec.outs.length : 0, made_at: rec.made_at ?? null } : null });
+}
+async function bridgeToolFetch(deps: Deps, who: Who) {
+  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const cfg = await magnificSettings(deps); const rec = toolFlows(cfg)[who.uid];
+  const outs: string[] = isObj(rec) && rec.space_id === cfg.space_id && Array.isArray(rec.outs) ? rec.outs.filter((x: unknown): x is string => typeof x === 'string' && NODE_ID.test(x)) : [];
+  if (!outs.length) return json(409, { error: 'no_flow' });
+  let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
+  try {
+    const nodeData = nodeDataOf(await bridge.callTool(token, 'spaces_get_nodes', { spaceId: rec.space_id, nodeIds: outs }));
+    const seen = new Set<string>(Array.isArray(rec.seen) ? rec.seen : []);
+    const all = [...new Set(outs.flatMap((o) => listIdsOf(nodeData, o)))].filter((id) => !seen.has(id)); const fresh = all.slice(0, MAX_TOOL_RESULTS);
+    const same = { product_id: rec.product_id ?? null, label: rec.label ?? '', size: rec.size ?? null, bucket: TOOL_BUCKET };
+    if (!fresh.length) return json(200, { result: 'ok', ...same, found: 0, paths: [], failed: 0, left: 0 });
+    const urls = urlsById(await bridge.callTool(token, 'creations_get', { identifiers: fresh })) as Record<string, string>;
+    const st = stamp(deps); const paths: string[] = []; let failed = 0;
+    for (const [i, id] of fresh.entries()) {
+      const img = await importOne(deps, urls[id]); const up = img ? await upload(deps.db, TOOL_BUCKET, toolPath(who.uid, st, i + 1, extOf(img.mime)), img) : null;
+      if (up) { paths.push(up.path); seen.add(id); } else failed += 1; // a result that did not come down is asked again next time
+    }
+    if (paths.length) {
+      await deps.db.from('ai_runs').insert({ created_by: who.uid, action: 'image', source: 'import', label: line('نتائج Magnific — ' + String(rec.label ?? ''), 200), product_id: rec.product_id ?? null, model: null, status: 'ok', error: null, credits: 0, cost_usd: 0, output: { paths, bucket: TOOL_BUCKET, failed } });
+      const now = await magnificSettings(deps); const cur = toolFlows(now)[who.uid];
+      if (isObj(cur) && cur.made_at === rec.made_at) await saveMagnificSettings(deps, { tool: { ...toolFlows(now), [who.uid]: { ...cur, seen: [...seen].slice(-MAX_FLOW_SEEN) } } });
+    }
+    return json(200, { result: 'ok', ...same, found: fresh.length, paths, failed, left: all.length - fresh.length });
+  } catch (e) { return bridgeFail(e); }
+}
+
 // ---------------------------------------------------------------- phase ي2 / ي3: the campaign's image tools (posts and carousels)
 // (Safwat 6 Dec — «نفس المنطق بتاع الفيديوهات يتطبق علي فلو توليد البوستات و توليد الكاروسيل — ك فلو و ك ادوات … و تجيب كل الموديلز
 // المتاحة فعلاً»; docs/superpowers/plans/2026-12-06-campaign-media-pass.md). A post / carousel piece (or its media type) names its tool
@@ -1849,6 +1965,7 @@ async function imageLinked(deps: Deps): Promise<string[]> {
   if (deps.env.MAGNIFIC_API_KEY?.trim()) linked.push('magnific_api'); // decision 3: the API key (gone while paused — app_secret_env)
   if (deps.env.OPENAI_API_KEY?.trim()) linked.push('openai');
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
+  if (deps.env.CLOUDFLARE_API_TOKEN?.trim()) linked.push('cloudflare'); // images-01: the free image engine, from its card
   return linked;
 }
 // the tools a campaign can make its images with — linked and not paused (names, never a key), the default, the caps, Magnific's live list
@@ -2003,9 +2120,17 @@ function pickGone(t: Json): string | null {
   return typeof mid === 'string' && mid !== '' && !IT.modelsOf(tid).some((x: Json) => x.id === mid) ? tid : null;
 }
 const goneRes = (tool: string) => json(409, { error: 'model_gone', tool });
+// Safwat 27 Dec («الموديل ده انا مخترتوش»): a video's frames with no model picked for them are refused — the page asks first
+// and a picked one the tool's list does not hold now (or that takes no reference) = 409 model_gone — the page's state never names a
+// model sent to a tool outside its catalog (security review 27 Dec)
+const frameNeed = (pick: IPick | null) => {
+  if (!pick) return null; if ((pick as Json).need) return json(409, { error: 'frame_model', tool: pick.tool });
+  if (pick.type === 'ref' && pick.tool !== 'space' && (!IT.modelsOf(pick.tool).some((x: Json) => x.id === pick.model) || !IT.supports(pick.tool, pick.model, 'ref'))) return goneRes(pick.tool);
+  return null;
+};
 function imagePickOf(t: Json, cfg?: ImgCfg): IPick | null {
   // Safwat 7 Dec: a video's frames on the image side of its own video tool (IBImageTools.framePickOf) — the Space / an old tool = null
-  if (t.kind === 'فيديو') { if (!cfg || !isObj(t.w)) return null; const vt = campaignTool(cfg, t.w, t.piece); return vt.own ? IT.framePickOf(vt.tool, isObj(t.w.media) ? t.w.media.post : null) : null; } // the campaign's own tool only (an old one keeps its path)
+  if (t.kind === 'فيديو') { if (!cfg || !isObj(t.w)) return null; const vt = campaignTool(cfg, t.w, t.piece); const wm: Json = isObj(t.w.media) ? t.w.media : {}; return vt.own ? IT.framePickOf(vt.tool, wm.post ?? null, isObj(wm.video) ? wm.video.frame ?? null : null) : null; } // the campaign's own tool only (an old one keeps its path)
   const pk = IT.pickOf(t.piece, t.media); if (!pk || !pk.model) return null;
   const kind = t.kind === 'كاروسيل' ? 'carousel' : 'post';
   const type = IT.typeOf(kind, isObj(t.media) ? t.media.type : null);
@@ -2075,7 +2200,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
   const t = got.t as Json; const cfg = await settingsOf(deps); const edit = args.edit === true;
   const gone = pickGone(t); if (gone) return goneRes(gone);
-  const pick0 = imagePickOf(t, cfg); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
+  const pick0 = imagePickOf(t, cfg); const need2 = frameNeed(pick0); if (need2) return need2; const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
   if (!pick) return json(200, { result: 'ok', tool: null });
   const pano = !edit && args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
   const size = frameSizeOf(t);
@@ -2584,6 +2709,9 @@ async function route(deps: Deps, who: Who, action: string, args: Json): Promise<
     if (action === 'bridge_flow') return await bridgeFlow(deps, who, args);
     if (action === 'bridge_campaign') return await bridgeCampaign(deps, who, args);
     if (action === 'bridge_campaign_fetch') return await bridgeCampaignFetch(deps, who, args);
+    if (action === 'bridge_tool') return await bridgeTool(deps, who, args);
+    if (action === 'bridge_tool_last') return await bridgeToolLast(deps, who);
+    if (action === 'bridge_tool_fetch') return await bridgeToolFetch(deps, who);
     if (action === 'campaign') return await campaign(deps, who, args);
     if (action === 'image_tools') return await imageTools(deps, who);
     if (action === 'image_price') return await imagePrice(deps, who, args); // 2026-12-23-ai-models-live.md decision 2
@@ -2746,9 +2874,11 @@ function fullPiece(w: Json, p: Json): { p: Json } | { error: Response } | null {
 const oneTake = (p: Json) => p.method === 'full' || (Array.isArray(p.scenes) && p.scenes.length === 1);
 // Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): a clip of a joined video (several clips) is asked with no sound —
 // its music would stop at its cut; the piece's one music track goes under the whole video (the assembly mutes what a model sends anyway)
+// the video's instructions for Magnific's own clip words: the picked templates (tplText, videoClip) then the member's own
+const notesOf = (media: Json) => [typeof media.tplText === 'string' ? media.tplText : '', typeof media.notes === 'string' ? media.notes : ''].filter(Boolean).join(' — ');
 const clipSound = (media: Json, p: Json) => media.voice !== 'upload' && oneTake(p);
 const clipWords = (sc: Json, p: Json, w: Json, media: Json, way: string, audio: boolean, max: number) =>
-  toolPrompt(sc, p, w, { way, audio, notes: media.notes, music: audio && oneTake(p) ? musicStyle(p.music) : null }, max);
+  toolPrompt(sc, p, w, { way, audio, notes: media.notes, tpl: typeof media.tplText === 'string' ? media.tplText : '', music: audio && oneTake(p) ? musicStyle(p.music) : null }, max);
 // Magnific's one call with every scene (its multi-shot — the piece's «طريقة التوليد»): only when every scene is made by the account's
 // credits from its frame with the piece's model (a scene of its own on another tool or way = each scene alone)
 function chainedOk(cfg: ImgCfg, w: Json, p: Json): boolean {
@@ -2797,7 +2927,7 @@ async function mgScene(deps: Deps, cid: string, p: Json, w: Json, k: number, pic
     if (need.refs && !(keys.refs as Json[]).length) throw new BridgeError('mcp_error', null, 'references upload');
     if (src) { const b = await hfVideoBytes(deps, src); if (!b) return { error: json(400, { error: 'bad_request', field: 'source' }) }; keys.video = await bridgeUploadBytes(deps, token, b, 'video/mp4', 'scene-' + (k + 1) + '-ref.mp4'); }
   }
-  const args = mgArgs({ spec, way, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), scene: sc, piece: p, w, notes: media.notes, keys, folder: token ? projectRef(deps.env) : null, sound: clipSound(media, p) });
+  const args = mgArgs({ spec, way, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), scene: sc, piece: p, w, notes: notesOf(media), keys, folder: token ? projectRef(deps.env) : null, sound: clipSound(media, p) });
   if (!args) return { error: json(400, { error: 'bad_request', field: 'way', way }) };
   return { args, start: keys.start as string | null };
 }
@@ -2905,7 +3035,11 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
   const cfg = await settingsOf(deps); const chained = chainedOk(cfg, w, p);
   if (!chained && (req.scene == null || !scenes[req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
   const jobs = await videoJobs(deps, req.campaignId, req.piece); if (openJobs(jobs).length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
-  const media = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
+  const media0: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
+  // Safwat 27 Dec («التعليمات … يلتزم بيها»): the video's picked instruction templates go with every clip's words (clipWords — `tplText`),
+  // read on the server from the admin's settings like the images'
+  const media: Json = { ...media0, tplText: templateNotes(cfg.rules, media0, true) };
+  if (isObj(w.media)) w.media = { ...w.media, video: media };
   // phase ز (decisions 37, 38 and 42): the scene's own way, tool and model — what the way takes from the scene is there before anything
   // is asked: its frame for «من صورة» and «حركته على صورة المنتج», its video for the three «من فيديو مرجعي»; «من وصف بس» sends no frame
   const pick = scenePick(cfg, w, p, chained ? 0 : req.scene); const way = pick.way; const need = VT.needsOf(pick.tool, pick.model, way);
@@ -3032,7 +3166,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
   let credits: number;
   if (chained) {
     const img0 = typeof scenes[0].img === 'string' ? scenes[0].img : null; if (!img0) return json(400, { error: 'bad_request', field: 'image' });
-    const qa = chainedArgs({ spec, size: p.size, quality, piece: p, w, notes: media.notes, scenes, imageRef: MG_PH.start, folder: null }); if (!qa) return json(400, { error: 'bad_request', field: 'method' });
+    const qa = chainedArgs({ spec, size: p.size, quality, piece: p, w, notes: notesOf(media), scenes, imageRef: MG_PH.start, folder: null }); if (!qa) return json(400, { error: 'bad_request', field: 'method' });
     try { credits = await mgPrice(deps, token, qa); } catch (e) { return bridgeFail(e); }
   } else {
     const q = await mgScene(deps, req.campaignId, p, w, req.scene, pick, null); if ('error' in q) return q.error;
@@ -3043,7 +3177,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (chained) {
       const img0 = String(scenes[0].img); frame = await keyframeRef(deps, token, req.campaignId, img0, 'scene-1.' + img0.split('.').pop());
       if (!frame) throw new BridgeError('mcp_error', null, 'key frame upload');
-      const ca = chainedArgs({ spec, size: p.size, quality, piece: p, w, notes: media.notes, scenes, imageRef: frame, folder: projectRef(deps.env) });
+      const ca = chainedArgs({ spec, size: p.size, quality, piece: p, w, notes: notesOf(media), scenes, imageRef: frame, folder: projectRef(deps.env) });
       if (!ca) throw new BridgeError('mcp_error', null, 'no shots'); a = ca;
     } else {
       const r = await mgScene(deps, req.campaignId, p, w, req.scene, pick, token);
@@ -3082,7 +3216,7 @@ async function videoTools(deps: Deps, who: Who) {
   if (tokens) linked.push('magnific');
   if (hfOn(deps)) linked.push('higgsfield'); // phase F: its API key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
-  if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
+  if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // images-01's cloudflare is an IMAGE engine: it belongs in the image tools' list, never here // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.RUNWAYML_API_SECRET?.trim()) linked.push('runway'); // phase D: the same
   if (deps.env.KLING_API_KEY?.trim()) linked.push('kling'); // phase E: the same
   if (deps.env.ELEVENLABS_API_KEY?.trim()) linked.push('elevenlabs');
@@ -3164,7 +3298,7 @@ async function videoQuote(deps: Deps, who: Who, args: Json) {
       try {
         if (chained) {
           const spec = VT.model('magnific', list[0].pick.model);
-          const qa = chainedArgs({ spec, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), piece: p, w, notes: media.notes, scenes, imageRef: MG_PH.start, folder: null });
+          const qa = chainedArgs({ spec, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), piece: p, w, notes: notesOf(media), scenes, imageRef: MG_PH.start, folder: null });
           if (qa) total = await mgPrice(deps, token, qa); else all = false;
         } else for (const x of list) {
           const q = await mgScene(deps, req.campaignId, p, w, x.k, x.pick, null);
@@ -3596,7 +3730,7 @@ async function realDeps(): Promise<Deps> {
     userDb: (jwt) => createClient(env.SUPABASE_URL ?? '', env.SUPABASE_ANON_KEY ?? '', { ...NO_SESSION, global: { headers: { Authorization: `Bearer ${jwt}` } } }),
     userId: async (jwt) => { const { data, error } = await service.auth.getUser(jwt); return error ? null : data?.user?.id ?? null; },
     provider: magnific(env),
-    providers: { openai: openaiImage(env), gemini: geminiImage(env) },
+    providers: { openai: openaiImage(env), gemini: geminiImage(env), cloudflare: cloudflareImage(env) },
     tts: (r) => elevenTts(env, r),
     veo: { start: (r) => veoStart(env, r), poll: (op) => veoPoll(env, op), download: (uri) => veoDownload(env, uri) },
     fal: { submit: (m, i) => falSubmit(env, m, i), status: (u) => falStatus(env, u), result: (u) => falResult(env, u), download: (u) => falDownload(u) },

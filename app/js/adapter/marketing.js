@@ -348,6 +348,7 @@
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.code === 'model_gone') return MODEL_GONE(r.tool);
+    if (r.code === 'frame_model') return 'اختار موديل صور المشاهد الأول — «موديل صور المشاهد» فوق المشاهد'; // Safwat 27 Dec: never a model he did not pick
     if (r.code === 'quote') return 'المنصة مارجّعتش سعر للموديل ده — اختار موديل تاني'; // 2026-12-23-ai-models-live.md: no price = nothing made
     // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API's credits
     if (r.code === 'space') return 'القطعة دي على الـ Space — صورها بتتعمل هناك: «ابعت لـ Magnific» وبعدها «هات النتائج»';
@@ -1476,6 +1477,59 @@
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try { const { data: d, error } = await cl.rpc('ai_agent_facts', {}); if (error || !d || typeof d !== 'object' || !d.agents) return { ok: false, reason: 'unavailable' }; return { ok: true, data: d }; } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // the money and the period-filtered numbers an assistant is asked for (0312 — the live test 26 Dec, causes 3 and 4): one call, and only
+  // when the question carries a period or asks for money. The tick counts nothing new; the member's own client asks, so his rights decide.
+  async function agentNumber(o) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const x = o && typeof o === 'object' ? o : {};
+    if (!/^[a-z_]{3,20}$/.test(String(x.metric || ''))) return { ok: false, reason: 'invalid' };
+    try {
+      const { data, error } = await cl.rpc('ai_agent_number', { p_metric: x.metric, p_from: x.from || null, p_to: x.to || null, p_vendor: x.vendor || null, p_account: x.account || null });
+      if (error) return { ok: false, reason: 'unavailable' };
+      return { ok: true, value: Number(data) || 0 };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // the HR numbers an assistant is asked for (0314 — the live test 26 Dec, cause 3): one call on demand with the member's own rights.
+  // A refused door comes back 'forbidden' (42501) and the chat says what is needed; nothing is read for a message.
+  async function agentHr(o) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const x = o && typeof o === 'object' ? o : {};
+    if (!/^[a-z_]{3,20}$/.test(String(x.metric || ''))) return { ok: false, reason: 'invalid' };
+    try {
+      const { data, error } = await cl.rpc('ai_agent_hr', { p_metric: x.metric, p_member: x.member || null, p_month: x.month || null });
+      if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'unavailable' };
+      return { ok: true, value: data && typeof data === 'object' ? data : {} };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // the makers' ledger (0313 — the live test 26 Dec, المبتكرين 2 · 9 and المحاسب 7): the accounts page's own rows and its own
+  // lifetimeLedger, so the number is the one «حسابات المبتكرين» shows — no read of our own and no formula invented here. What the
+  // member may see is the accounts page's own door (accounts.view): a refused load comes back 'forbidden', never a zero.
+  async function agentMakerBalance(o) {
+    const A = window.IBAccounts; const D = window.IBAccountsDomain; const VS = window.IBVendors;
+    if (!A || !A.load || !D || !D.lifetimeLedger) return { ok: false, reason: 'unavailable' };
+    const DIR = window.IBDirectory;
+    if (DIR && DIR.perm && DIR.perm('accounts.view') === 'N') return { ok: false, reason: 'forbidden' };
+    try {
+      if (A.state && A.state() !== 'ready') await A.load();
+      if (A.state && A.state() === 'error') return { ok: false, reason: 'network' };
+      const x = o && typeof o === 'object' ? o : {};
+      const want = String(x.name || '').trim();
+      const makers = VS && VS.store && VS.store.all ? VS.store.all() : [];
+      const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+      const one = want ? makers.find((v) => norm(v.name) === norm(want)) || makers.find((v) => norm(v.name).includes(norm(want))) : null;
+      if (want && !one) return { ok: true, value: { found: false, name: want } };
+      const balances = A.balances(); const wds = A.withdrawals(); const moves = A.rows('vendorMoves'); const sets = A.settlements ? A.settlements() : [];
+      const ledger = (id) => D.lifetimeLedger({ dokan: balances.find((b) => String(b.vendorId) === String(id)) || {},
+        withdrawals: wds.filter((w) => String(w.vendorId) === String(id)), moves: moves.filter((m) => String(m.vendorId) === String(id)),
+        settlements: sets.filter((s) => String(s.vendorId) === String(id)) });
+      if (one) { const L = ledger(one.id);
+        return { ok: true, value: { found: true, name: one.name, owed: Number(L.closing) || 0, status: L.status || '', dokan: Number(L.dokanBalance) || 0, requested: Math.round(wds.filter((w) => String(w.vendorId) === String(one.id) && w.status === 'pending').reduce((n, w) => n + (Number(w.amount) || 0), 0) * 100) / 100 } }; }
+      const all = makers.map((v) => ledger(v.id));
+      const owed = all.filter((L) => L.status === 'owed');
+      const total = Math.round(owed.reduce((n, L) => n + (Number(L.closing) || 0), 0) * 100) / 100;
+      return { ok: true, value: { found: true, count: all.length, owedCount: owed.length, total, onThem: all.filter((L) => L.status === 'onThem').length } };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   async function agentLocal(agent, chatId, question, answer) {
     if (!AGENT_RE.test(String(agent || ''))) return { ok: false, reason: 'invalid', field: 'agent', message: MESSAGES.invalid };
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
@@ -1959,7 +2013,7 @@
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
-    agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
+    agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentHr, agentMakerBalance, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
     trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, priceScan, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,

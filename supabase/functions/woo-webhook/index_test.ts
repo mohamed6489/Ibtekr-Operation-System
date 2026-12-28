@@ -204,7 +204,7 @@ Deno.test('the sync writes only its own columns: an existing order and its lines
   assertEquals(cols('order_items'), ['commission_fee', 'commission_rate', 'id', 'name', 'order_id', 'product_id', 'qty', 'raw', 'removed', 'sku', 'total', 'vendor_id']);
 });
 
-Deno.test('«اعمل تصميمك» (0310): a line with a design id is written with it, its neighbour without naming the column; a later delivery without the meta writes no design at all', async () => {
+Deno.test('«اعمل تصميمك» (0330): a line with a design id is written with it, its neighbour without naming the column; a later delivery without the meta writes no design at all', async () => {
   const D = '5f0c2b1e-7a44-4c1d-9b32-0a1b2c3d4e5f';
   const line = (id: number, design?: string) => ({ id, product_id: 501, name: 'المج السحري', quantity: 1, total: '250',
     meta_data: [{ key: '_dokan_vendor_id', value: '44' }, ...(design ? [{ key: '_ibtekr_design_id', value: design }] : [])] });

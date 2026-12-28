@@ -1377,3 +1377,23 @@ test('Safwat 23 Dec (6) — «تعديل السعر»: the tree follows the tick
   await expect(mk.locator('[data-bp-line="245"] .bp-move-up')).toHaveText('LIGHTING ›');
   if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-tree-6.png' });
 });
+
+// Safwat 27 Dec (docs/superpowers/plans/2026-12-27-products-fixes.md): the copies apart on the site, and what a bulk edit leaves
+test('products whose two copies are apart: a strip says how many, shows them, and evens the Arabic out by one press; what the site leaves is named and tried again with the same values', async ({ page }) => {
+  await openProducts(page);
+  await expect(page.locator('[data-psplits]')).toHaveCount(0); // every pair agrees
+  mock.products.find((x) => x.id === 9001).status = 'draft'; // the English one off the shop, the Arabic (9101) still there
+  await page.evaluate(() => window.IBProducts.load());
+  const strip = page.locator('[data-psplit="ar"]'); await expect(strip).toContainText('1 منتج مش منشور بالإنجليزي والعربي لسه ظاهر للعملاء');
+  await strip.locator('[data-psplit-show]').click();
+  await expect(page.locator('.pr-table [data-pedit]')).toHaveCount(1); await expect(page.locator('.pr-table [data-pedit="9001"]')).toBeVisible();
+  mock.arLeft = [9001]; const n = mock.productWrites?.length || 0;
+  await strip.locator('[data-psplit-fix]').click(); await page.getByRole('button', { name: 'حوّل العربي', exact: true }).click();
+  const pop = page.locator('[data-write-left="1"]'); await expect(pop).toContainText('اتحفظ بالإنجليزي بس — العربي ماتحدّثش');
+  expect(mock.products.find((x) => x.id === 9101).status).toBe('publish');
+  await page.locator('[data-write-again]').click();
+  await expect(page.locator('.toast.show')).toContainText('النسخة العربي بقت زي الإنجليزي');
+  expect(mock.products.find((x) => x.id === 9101).status).toBe('draft');
+  expect(mock.productWrites.slice(n).map((w) => w.update)).toEqual([[{ id: 9001, status: 'draft' }], [{ id: 9001, status: 'draft' }]]);
+  await expect(page.locator('[data-psplits]')).toHaveCount(0);
+});

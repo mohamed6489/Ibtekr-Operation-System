@@ -64,8 +64,8 @@ function install() {
 test('the numbers are counted from the rows: open, live and of today only', () => {
   const f = ruleFacts(install(), at);
   assert.deepEqual(f, { orders_unconfirmed: 1, orders_late: 1, orders_risk: 1, makers_late: 1, makers_no_bank: 1, returns_waiting: 1, tickets_urgent: 1, tickets_overdue: 1, design_requests: 1,
-    cs_waiting: 1, cs_waiting_minutes: 90, withdraw_pending: 1, sub_days_left: 20, hr_requests_pending: 0, overtime_pending: 1, ads_suggestions: 1, ads_spend_week: 400, posts_failed: 1, site_speed: 41, site_updates: 4,
-    ship_open: 0, ship_waiting: 0, ship_out: 0, ship_stuck: 0 });
+    cs_waiting: 1, cs_waiting_minutes: 90, cs_new_month: null, cs_comments_waiting: 1, sub_month: 0, withdraw_pending: 1, sub_days_left: 20, hr_requests_pending: 0, overtime_pending: 1, ads_suggestions: 1, ads_spend_week: 400, posts_failed: 1, site_speed: 41, site_updates: 4,
+    ship_open: 0, ship_waiting: 0, ship_out: 0, ship_stuck: 0, makers_active: 2, hr_active: null });
   assert.deepEqual(Object.keys(f).sort(), Object.keys(METRICS).sort()); // every metric is counted
 });
 
@@ -82,7 +82,7 @@ test('the check writes one note a rule that holds, keeps the row while it holds,
   mock.settings.push({ section: 'ai', data: { agents: { dev: { rules: [{ id: 'speed', metric: 'site_speed', op: 'lte', value: 50, kind: 'problem', on: false }] } } } }); runRules(mock, at);
   assert.ok(!refs().some((r) => r && r.startsWith('rule:dev:')));
   const st = rulesStatus(mock, at); assert.equal(st.agents.dev.own, true); assert.deepEqual(st.agents.dev.rules.map((r) => [r.id, r.now, r.firing]), [['speed', 41, false]]);
-  assert.deepEqual(st.agents.accountant.rules.map((r) => [r.metric, r.now, r.firing]), [['withdraw_pending', 1, true], ['sub_days_left', 20, false]]); assert.equal(st.agents.accountant.own, false);
+  assert.deepEqual(st.agents.accountant.rules.map((r) => [r.metric, r.now, r.firing]), [['withdraw_pending', 1, true], ['sub_month', 0, false], ['sub_days_left', 20, false]]); assert.equal(st.agents.accountant.own, false);
   // a seller without makers: nothing about them is counted into a note, and their assistant has no rule
   const one = install(); one.settings.push({ section: 'store', data: { platform: 'woo', mode: 'single' } }); runRules(one, at);
   assert.ok(!one.mkt.agentNotes.some((n) => String(n.ref).startsWith('rule:makers:'))); assert.ok(one.mkt.agentNotes.some((n) => n.ref === 'rule:stock:orders_late'));

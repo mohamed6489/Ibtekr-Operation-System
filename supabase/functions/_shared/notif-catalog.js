@@ -299,6 +299,8 @@
   const AUDIENCES = [['all', 'الكل'], ['manager', 'مدير'], ['employee', 'موظف']];
   function reaches(rule, member) {
     if (!rule || !member) return false;
+    // 0320: the members a report names («لكل عضو») reach it even with no role of theirs in it
+    if (Array.isArray(rule.users) && rule.users.map(String).includes(String(member.id))) return true;
     const want = Array.isArray(rule.roles) ? rule.roles : []; const extra = Array.isArray(member.extra_roles) ? member.extra_roles : [];
     const main = want.includes(member.role_id); const asExtra = extra.some((x) => want.includes(x));
     if (member.role_id === 'admin' && main) return true;
@@ -398,7 +400,8 @@
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
     const mk = r.makers === true;
     if (mk && !makersFit(r)) return '«المبتكرين» للتنبيهات اللي عن مبتكر بس (فردي)';
-    if ((!Array.isArray(r.roles) || !r.roles.length) && !mk && !cr) return makersFit(r) ? 'اختار المستلم (دور واحد على الأقل أو المبتكرين)' : 'اختار المستلم (دور واحد على الأقل)';
+    const named = Array.isArray(r.users) && r.users.length > 0; // 0320: «لكل عضو» — a report's own people, no role needed
+    if ((!Array.isArray(r.roles) || !r.roles.length) && !mk && !cr && !named) return makersFit(r) ? 'اختار المستلم (دور واحد على الأقل أو المبتكرين)' : 'اختار المستلم (دور واحد على الأقل)';
     const mt = String(r.maker_tpl == null ? '' : r.maker_tpl); if (mt.length > MAKER_MSG_MAX || /[<>]/.test(mt)) return 'رسالة المبتكر لحد ' + MAKER_MSG_MAX + ' حرف من غير < >';
     if (mk && makerForeign(mt)) return 'رسالة المبتكر بمتغيرات المبتكر بس — {' + makerForeign(mt) + '} مش منهم';
     if (r.audience != null && !AUDIENCES.some(([k]) => k === r.audience)) return 'اختار المستوى (الكل · مدير · موظف)';

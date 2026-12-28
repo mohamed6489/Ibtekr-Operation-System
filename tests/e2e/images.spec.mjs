@@ -287,7 +287,7 @@ test('decision 11 — the admin links the system\'s Magnific account from «إع
   await expect(page.locator('#cb-text')).toContainText('owner@ibtekr.club');
   expect(mock.oauthStates.map((s) => s.used)).toEqual([true]);
   expect(mock.magnific.linked).toBe(true);
-  expect(mock.bridgeCalls.map((c) => c.action).filter((a) => a !== 'bridge_status')).toEqual(['bridge_link', 'bridge_callback']);
+  expect(mock.bridgeCalls.map((c) => c.action).filter((a) => a !== 'bridge_status' && a !== 'bridge_tool_last')).toEqual(['bridge_link', 'bridge_callback']);
   await page.locator('#cb-back').click();
   await expect(page).toHaveURL(/#settings-integrations$/); // batch 2 decision 12: the callback returns to the settings
   await page.evaluate(() => { location.hash = 'products-tool-images'; });
@@ -438,4 +438,27 @@ test('decision 15 — «سجل الصور» and «وارد من Magnific»: the 
   await expect(when('صورة الصيف اللي فات')).toHaveText('20 يوليو 2025 1:15 ص');
   await expect(modal.locator('tbody')).not.toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/); // no instant's slice left
   await modal.getByRole('button', { name: 'قفل' }).click();
+});
+
+// Safwat 27 Dec (docs/superpowers/plans/2026-12-27-products-fixes.md decision 4): «ابعت لـ Magnific» in the images tool
+test('«ابعت لـ Magnific» in the images tool: the category suggested, the shots picked, one press sends and builds the flow; the last flow stays after a reload and «هات النتائج» brings its images to «الناتج»', async ({ page }) => {
+  mock.magnific.linked = true; mock.products.find((p) => p.id === 9001).name = 'Rattan chair';
+  await openProducts(page, ADMIN); await openTool(page);
+  const card = page.locator('[data-mg-tool]'); await expect(card).toBeVisible();
+  await card.locator('[data-mg-tool-send]').click(); await expect(page.locator('.toast.show')).toContainText('ارفع صورة أو اكتب SKU'); // nothing sent
+  await page.fill('#ig-sku', SKU); await page.locator('[data-igcount="2"]').click();
+  await expect(card.locator('#mg-cat')).toContainText('كرسي');
+  await card.locator('[data-mg-shot="shape"] [role=checkbox]').click(); await card.locator('[data-mg-shot="words"] [role=checkbox]').click();
+  await page.fill('#mg-words', 'on a wooden table');
+  await card.locator('[data-mg-tool-send]').click();
+  await expect(card.locator('[data-mg-last]')).toContainText('آخر فلو — Rattan chair');
+  const sent = mock.bridgeCalls.filter((c) => c.action === 'bridge_tool'); expect(sent).toHaveLength(1);
+  expect(sent[0].body).toMatchObject({ source: 'image', product_id: 9001, count: 2, size: '700x800', shots: { category: 'كرسي', shape: 'studio', prompt: 'on a wooden table' } });
+  await expect(card.locator('[data-mg-tool-open]')).toHaveAttribute('href', /^https:\/\/www\.magnific\.com\//);
+  await card.locator('[data-mg-tool-fetch]').click(); await expect(page.locator('.toast.show')).toContainText('شغّل الفلو (Run)');
+  mock.magnific.toolResults = 2;
+  await card.locator('[data-mg-tool-fetch]').click();
+  await expect(page.locator('.ig-it')).toHaveCount(2); await expect(page.locator('#pg-products')).toContainText('من غير كريدت');
+  await expect(page.locator('[data-igsave]')).toContainText('(2)');
+  for (const [tab, field] of [['نص لصورة', '#ig-prompt'], ['صورة المقاس', '#ig-sizes'], ['تعديل الصورة', '#mg-edit']]) { await page.getByRole('tab', { name: tab }).click(); await expect(page.locator(field)).toBeVisible(); await expect(card.locator('[data-mg-tool-send]')).toBeVisible(); }
 });

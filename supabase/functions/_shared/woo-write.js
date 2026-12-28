@@ -521,7 +521,7 @@ export async function writeOrders(ctx, wooOrders) {
   const updated = await save(ctx, 'orders', kept.filter((k) => !isNew(k)).map(({ m }) => pick(m.order, ORDER_UPDATE_COLUMNS)), 'id');
   const written = kept.filter(({ m }) => !added.bad.has(String(m.order.id)) && !updated.bad.has(String(m.order.id)));
   const items = written.flatMap(({ m }) => m.items).filter((i) => i.id !== null).map((i) => ({ ...i, removed: false }));
-  // 0310: a line with a design is written with its number, the others without naming the column — an ordinary order never depends on it
+  // 0330: a line with a design is written with its number, the others without naming the column — an ordinary order never depends on it
   // (and a line that lost its meta on the site keeps the number it has: order_items_keep_design)
   let badItems = 0;
   for (const [columns, mine] of [[ITEM_COLUMNS, (i) => i.vendor_id !== null], [ITEM_COLUMNS_NO_VENDOR, (i) => i.vendor_id === null]]) {

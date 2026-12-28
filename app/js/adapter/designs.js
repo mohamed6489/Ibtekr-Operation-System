@@ -1,8 +1,8 @@
 // IBDesigns — «اعمل تصميمك» for the team: the designs of the orders, the pictures of one, its print files, and the review's moves
 // (docs/superpowers/plans/2026-12-23-design-editor.md §5, §9 and §13).
 //
-// The reads: design_review_list() in one call (0918 — who reviews is design_can('review') in the settings), and one design's document,
-// its faces, templates, photos and history when it is opened. The writes are the RPCs of 0915 / 0916 and the «design» function's
+// The reads: design_review_list() in one call (0348 — who reviews is design_can('review') in the settings), and one design's document,
+// its faces, templates, photos and history when it is opened. The writes are the RPCs of 0345 / 0346 and the «design» function's
 // team_* actions (the customer's page inside our popup, and the message to him). The print file is drawn here, by the same files the
 // customer's page draws with (app/js/design = design/js, byte for byte), and design_approve takes it only at the product's own size.
 (function () {

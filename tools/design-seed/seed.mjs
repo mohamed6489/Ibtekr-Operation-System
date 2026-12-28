@@ -57,7 +57,7 @@ export async function seed(store, seedData = loadSeed(), { storeProductId = null
     counts.templates += part.length;
   }
   // every product the run was given: its own row, its print areas (a piece, a face or a page each), and the templates that fit it.
-  // The row carries how the product is designed (0904), so a product is opened by these rows alone — no code names one.
+  // The row carries how the product is designed (0334), so a product is opened by these rows alone — no code names one.
   const given = new Map(Object.entries(productIds).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v) && v > 0));
   if (storeProductId != null && !given.has('mug')) given.set('mug', Number(storeProductId));
   for (const [key, storeId] of given) {

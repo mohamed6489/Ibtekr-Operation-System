@@ -14,7 +14,15 @@
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 //   GET ?buttons=1                                              → { on: false } | { on: true, look, both, room, piece } (decision 34: which product pages carry
 //                                                                  «ابني أوضتك» / «جرّبها في أوضتك» — one answer for the whole store, kept ten minutes by the browser)
+//   GET ?seller=<product>&lang=ar|en                            → { on: false } | { on: true, say, line, voice, ready, eta } («البائع الذكي», docs/superpowers/plans/
+//                                                                  2026-12-26-smart-seller.md task 2: the seller's words, the piece's line, made for him or
+//                                                                  ready and when it arrives — public words only, kept an hour by the browser; a caller's limit)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import '../_shared/seller-line.js';
+import '../_shared/seller-say.js';
+import '../_shared/seller-voice.js';
+import '../_shared/notif-catalog.js';
+import { delayRules, leadBy } from '../_shared/delay.js';
 import { HOME_ROOTS, arabicOf, buttonList, buttonsOf, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
@@ -321,9 +329,87 @@ async function buttonsAnswer(deps: Deps): Promise<Response> {
   } catch (e) { console.error('imagine buttons: ' + errText(e)); return json(500, { error: 'failed' }); }
 }
 
+// «البائع الذكي» (task 2): one small answer for a product's page, the same for every visitor of it — the browser keeps it an hour. The
+// settings «seller» and the delivery rules are read once a minute; the line is the team's kept one while its fingerprint matches the
+// product's data (seller-line.js), else the system's own from the data. Nothing about a visitor reaches here, and nothing is written.
+// deno-lint-ignore no-explicit-any
+const G = globalThis as any;
+const SELLER_COLS = 'id, name, lang, status, stock_status, stock_quantity, trashed_at, translation_ids, category_ids, attrs, brand_ids, vendor_id';
+const SELLER_NEAR = 60_000;
+async function sellerCfg(deps: Deps): Promise<Json> {
+  const { data, error } = await deps.db.from('settings').select('section, data').in('section', ['seller', 'notif_eta', 'makers']);
+  if (error) throw new Error('settings ' + (error.code ?? ''));
+  const by: Json = {}; for (const r of Array.isArray(data) ? data : []) by[r.section] = isObj(r.data) ? r.data : {};
+  return { say: G.IBSellerSay.clean(by.seller), eta: by.notif_eta ?? {}, delay: delayRules(isObj(by.makers) ? by.makers.delay : null) };
+}
+// the delivery's words in both languages — the Arabic is the alerts' own (etaOf); the English the same numbers
+function etaWords(days: number, eta: Json, today: string): Json {
+  const C = G.IBNotifCatalog; const c = C.etaCfgOf(eta); const ar = String(C.etaOf(days, eta, today) ?? '');
+  if (c.mode === 'date') return { ar, en: ar };
+  const from = days + c.ship; return { ar, en: c.span > 0 ? from + ' to ' + (from + c.span) + ' working days' : from + ' working days' };
+}
+async function seller(deps: Deps, id: number, lang: string): Promise<Json> {
+  const cfg = await remembered(deps, 'seller-cfg', 'one', SELLER_NEAR, () => sellerCfg(deps));
+  if (!cfg.say.on) return { on: false };
+  const say = cfg.say; const one = async (pid: number) => { const { data } = await deps.db.from('products').select(SELLER_COLS).eq('id', pid).maybeSingle(); return isObj(data) ? data : null; };
+  let base = await one(id);
+  if (base && isTwin(base)) base = (await one(Number(base.translation_ids.en))) ?? base; // the Arabic page: its piece
+  if (!base || base.status !== 'publish' || base.trashed_at) return { on: true, say, line: null, voice: null };
+  const arId = Number(base.translation_ids?.ar); const ar = Number.isInteger(arId) && arId > 0 && arId !== Number(base.id) ? await one(arId) : null;
+  const [lineQ, brandQ, leadQ, makerQ, cats] = await Promise.all([
+    deps.db.from('product_seller_lines').select('ar, en, basis').eq('product_id', base.id).maybeSingle(),
+    (Array.isArray(base.brand_ids) && base.brand_ids.length ? deps.db.from('woo_brands').select('id, name').in('id', base.brand_ids.slice(0, 10)) : Promise.resolve({ data: [] })),
+    deps.db.from('product_lead_days').select('days').eq('product_id', base.id).maybeSingle(),
+    (base.vendor_id ? deps.db.from('vendors').select('lead_days').eq('id', base.vendor_id).maybeSingle() : Promise.resolve({ data: null })),
+    tree(deps),
+  ]);
+  const rootName = (c: number) => { const seen = new Set<number>(); let x = c, name = ''; while (cats.has(x) && !seen.has(x)) { seen.add(x); name = String(cats.get(x)?.name ?? ''); x = Number(cats.get(x)?.parent_id) || 0; } return name; };
+  const best = G.IBSellerLine.bestOf((Array.isArray(base.category_ids) ? base.category_ids : []).map((c: number) => rootName(Number(c))));
+  const brand = (Array.isArray(brandQ.data) ? brandQ.data : []).map((b: Json) => String(b.name ?? '')).filter(Boolean);
+  const KEYS = ['colors', 'size', 'material', 'style']; const own: Json = isObj(base.attrs) ? base.attrs : {}; const tr: Json = isObj(ar?.attrs) ? ar.attrs : {};
+  const arAttrs: Json = {}; for (const k of KEYS) { const v = Array.isArray(tr[k]) && tr[k].length ? tr[k] : own[k]; if (Array.isArray(v) && v.length) arAttrs[k] = v; } // as the system's page (products.js)
+  const L = G.IBSellerLine;
+  const factsAr = L.factsOf({ name: ar?.name || base.name, attrs: arAttrs, brand, best }); const factsEn = L.factsOf({ name: base.name, attrs: own, brand, best });
+  const row: Json | null = isObj(lineQ.data) ? lineQ.data : null; const en = lang === 'en';
+  const stale = !!(row && row.basis && row.basis !== L.basisOf(factsAr)); // the fingerprint is the Arabic facts', as the page saved it
+  const kept = row && !stale ? String((en ? row.en : row.ar) || '') : '';
+  const line = kept || L.autoLine(en ? factsEn : factsAr, en ? 'en' : 'ar');
+  const ready = base.stock_status === 'instock' && Number(base.stock_quantity) > 0; // the store holds pieces of it now
+  const days = leadBy(leadQ.data?.days ?? null, makerQ.data?.lead_days ?? null, cfg.delay);
+  const voice = await voiceLink(deps, base.id, en ? 'en' : 'ar', line, say);
+  return { on: true, say, line, voice, ready, eta: ready ? null : etaWords(days, cfg.eta, cairoDay(deps.now())) };
+}
+// the line's own audio (Safwat 27 Dec — brief-azure-voice.md §3): a signed link of the file `seller-voice` made, and only when that file
+// is of the exact words this answer carries and the exact voice — an edited line or a changed voice answers null and is made again.
+// The bucket is private and the link lives six hours: longer than the answer's own hour, so a cached answer never carries a dead link.
+const VOICE_SIGN_SECONDS = 6 * 3600;
+async function voiceLink(deps: Deps, pid: number, lang: string, text: string, say: Json): Promise<string | null> {
+  const V = G.IBSellerVoice;
+  if (!V || !V.mayVoice(say) || !text) return null;
+  const voice = V.voiceFor(lang, say);
+  const { data } = await deps.db.from('seller_voice').select('text_hash, voice, path').eq('product_id', pid).eq('lang', lang).maybeSingle();
+  const row = isObj(data) ? data : null;
+  if (!row || String(row.text_hash) !== V.textHash(lang, text, voice) || String(row.voice) !== voice) return null;
+  const { data: sign } = await deps.db.storage.from('seller-voice').createSignedUrl(String(row.path), VOICE_SIGN_SECONDS);
+  return sign && sign.signedUrl ? String(sign.signedUrl) : null;
+}
+async function sellerAnswer(req: Request, deps: Deps, q: URLSearchParams): Promise<Response> {
+  const id = Number(q.get('seller')); const lang = q.get('lang') === 'en' ? 'en' : 'ar';
+  if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'seller' });
+  try {
+    const tag = await rateTag(callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', cairoDay(deps.now()));
+    const { data: ok, error: re } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: RATE_MAX, p_all: RATE_ALL });
+    if (re) throw new Error('rate ' + (re.code ?? ''));
+    if (ok !== true) return json(429, { error: 'busy' });
+    const body = await seller(deps, id, lang);
+    const res = json(200, body); res.headers.set('Cache-Control', 'public, max-age=' + (body.on ? 3600 : 600)); return res;
+  } catch (e) { console.error('imagine seller: ' + errText(e)); return json(500, { error: 'failed' }); }
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method === 'GET' && new URL(req.url).searchParams.get('buttons') === '1') return await buttonsAnswer(deps);
+  if (req.method === 'GET' && new URL(req.url).searchParams.has('seller')) return await sellerAnswer(req, deps, new URL(req.url).searchParams);
   if (req.method !== 'POST') return json(405, { error: 'method' });
   let args: Json;
   try { args = await req.json(); } catch { return json(400, { error: 'bad_json' }); }

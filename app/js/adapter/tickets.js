@@ -225,10 +225,15 @@
   }
   // 0082 (the owner 12 Nov — «تقديم طلب» beside each assistant in التسويق): a request to the human designer / developer / media buyer =
   // a team request of that kind, to the kind's role unless another was picked; «طلبات الفريق» works it, التسويق lists it
+  // 0120 + 0319: a plan's step is a request of its owner assistant's kind (design / dev / media for the marketing three, the
+  // assistant's own id for the rest) — the server checks ai_agent_can(p_kind) and tickets.manage F; the page only offers what it read
   const REQ_KINDS = ['design', 'dev', 'media'];
+  let reqKinds = REQ_KINDS.slice();
+  const requestKinds = () => reqKinds.slice();
+  const setRequestKinds = (ids) => { reqKinds = ['design', 'dev', 'media'].concat((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9_]{1,30}$/.test(x))); };
   async function createRequest(kind, f) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
-    if (!REQ_KINDS.includes(kind)) return { ok: false, reason: 'invalid', message: MESSAGES.invalid };
+    if (!reqKinds.includes(kind)) return { ok: false, reason: 'invalid', message: MESSAGES.invalid };
     if (!can().manage) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
     const input = { title: f.title, description: f.description, priority: f.priority || 'normal', followUp: f.followUp || null, attachments: files(f.attachments).slice(0, MAX_FILES) };
     if (f.assigneeRole) input.assigneeRole = f.assigneeRole;
@@ -337,6 +342,6 @@
   // the ticket roles of a member's role (the owner 11 Nov — «مين اكتر حد عنده شغل» on the overview)
   const rolesOf = (roleId) => labelsOf(roleId);
   window.IBTickets = { load, clear, loadEvents, subscribe, unsubscribe, check, state: () => st, can, myRoles, rolesOf, actor, canWork, canClose, canReopen: canClose, isMine, assignedToMe, membersOf, inGroup, canAddMembers, canRemoveMember, addable, nameOf, addMembers, removeMember, isVoice,
-    all, get, events, bell, markSeen, forOrder, forVendor, forCustomer, forConversation, create, createRequest, requests, REQ_KINDS, setStatus, resolve, close, reopen, update, reply, upload, fileUrl, checkFile,
+    all, get, events, bell, markSeen, forOrder, forVendor, forCustomer, forConversation, create, createRequest, requests, requestKinds, setRequestKinds, REQ_KINDS, setStatus, resolve, close, reopen, update, reply, upload, fileUrl, checkFile,
     MAX_FILES, MAX_BYTES, MIME, AUDIO, tid, dbIdOf, _test: { toTicket, toEvent, safeName, files, fail } };
 })();

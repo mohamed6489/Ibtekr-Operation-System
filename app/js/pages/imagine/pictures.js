@@ -28,8 +28,9 @@
 
   const toolSelect = (id, list, cur, first) => { const l = [...list].sort((a, b) => Number(usable(b)) - Number(usable(a))); return `<select class="inp" id="${id}">${first}${l.map((t) => { const s = stateOf(t); return `<option value="${t}" ${cur === t ? 'selected' : ''} ${usable(t) || cur === t ? '' : 'disabled'}>${esc(IT.tool(t).name)}${s ? ' — ' + s : ''}</option>`; }).join('')}</select>`; };
   function modelSelect(id, x) {
-    const l = modelsOf(x.tool), gone = x.model && !l.some((m) => m.id === x.model);
-    return `<select class="inp" id="${id}">${gone ? `<option value="${esc(x.model)}" selected>${esc(x.model)} — مابقاش موجود</option>` : ''}${l.map((m) => { const p = priceText(priceOf(x.tool, m)); return `<option value="${esc(m.id)}" ${x.model === m.id ? 'selected' : ''}>${esc(m.name)}${p ? ' — ' + p : ''}${news(x.tool, m.id) ? ' — جديد' : ''}</option>`; }).join('')}</select>`;
+    // Safwat 27 Dec: every model of the tool — the ones that take no photo of the pieces shown disabled with why, never hidden
+    const all = IT.modelsOf(x.tool), l = modelsOf(x.tool), gone = x.model && !all.some((m) => m.id === x.model);
+    return `<select class="inp" id="${id}">${gone ? `<option value="${esc(x.model)}" selected>${esc(x.model)} — مابقاش موجود</option>` : ''}${all.map((m) => { const ok = l.includes(m); const p = priceText(priceOf(x.tool, m)); return `<option value="${esc(m.id)}" ${x.model === m.id ? 'selected' : ''} ${ok ? '' : 'disabled'}>${esc(m.name)}${ok ? (p ? ' — ' + p : '') + (news(x.tool, m.id) ? ' — جديد' : '') : ' — مابياخدش صور مرجعية'}</option>`; }).join('')}</select>`;
   }
   // a tool that is not linked: where its key goes (the system's own page — never here)
   function trouble(tool) {

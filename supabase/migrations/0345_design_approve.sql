@@ -1,4 +1,4 @@
--- 0915 — approving a design: the moment a print file goes to a maker (PLAN §9 «قواعد على مستوى قاعدة البيانات» and §13).
+-- 0345 — approving a design: the moment a print file goes to a maker (PLAN §9 «قواعد على مستوى قاعدة البيانات» and §13).
 --
 -- The files are drawn in the reviewer's browser with the same render.js the customer's page draws with, at the product's own dpi, and
 -- uploaded to «design-print». The approval is where a file can go wrong in a way nobody notices until the mug is printed, so the guards
@@ -130,7 +130,7 @@ end $$;
 revoke execute on function public.design_approve(uuid, integer, jsonb, boolean) from public, anon;
 grant execute on function public.design_approve(uuid, integer, jsonb, boolean) to authenticated, service_role;
 
--- 0310's trigger, now that a design has a document: «اطلب تاني» and the same design in a second line take a whole copy — the drawing, its
+-- 0330's trigger, now that a design has a document: «اطلب تاني» and the same design in a second line take a whole copy — the drawing, its
 -- place, the notes and the picture — or the reviewer would open an empty design. And the day it became an order is written.
 create or replace function public.order_items_take_design() returns trigger
 language plpgsql security definer set search_path = public as $$

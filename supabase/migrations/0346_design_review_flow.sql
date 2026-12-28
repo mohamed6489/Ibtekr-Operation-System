@@ -1,4 +1,4 @@
--- 0916 — the review's other moves (PLAN §5, «تصميمات العملاء»): ask the customer for a change, edit it ourselves, print it as it is,
+-- 0346 — the review's other moves (PLAN §5, «تصميمات العملاء»): ask the customer for a change, edit it ourselves, print it as it is,
 -- take an approval back — and the customer's side of them: his edit comes back for review, his answer to our edit approves it.
 -- Every member's move asks design_can('review'); the customer's are called by the Edge Function only. Safe to run twice.
 alter table public.design_links drop constraint if exists design_links_kind_check;

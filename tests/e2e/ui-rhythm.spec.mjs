@@ -17,7 +17,7 @@ const MORE = { ...MORE_2B, tracking: [
   { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'delivered', carrier_state: 'Delivered', stage_at: day(0), started_at: day(1), finished_at: day(0) }] };
 // the side menu's pages and «ملفي», and every section of «الإعدادات» (each its own address, its own tabs)
 const SETTINGS = ['general', 'team', 'integrations', 'ai', 'hr', 'makers', 'inventory', 'notifications', 'lists', 'payments', 'activity', 'security', 'docs', 'brand', 'data', 'quick'].map((x) => 'settings-' + x);
-const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory'], ['products', 'design', 'cs', 'autoreply'], ['tickets', 'reports'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
+const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory'], ['products', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
   SETTINGS.slice(0, 8), SETTINGS.slice(8)];
 const fmt = (f) => f.rule + ' · ' + f.at + ' · ' + f.where + ' — ' + f.what + (process.env.UI_AUDIT_DBG && f.dbg ? '\n      ' + f.dbg : '');
 // a desktop with a mouse, a tablet and a phone with a finger (their touch rules — mobile.css — only answer a coarse pointer);

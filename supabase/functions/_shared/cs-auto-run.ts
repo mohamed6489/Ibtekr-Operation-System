@@ -85,7 +85,7 @@ const BASE_NUMBERS: Record<string, Json> = { wa1: { id: 'wa1', audience: 'custom
 // order (the alert's own, then its kind's default — settings «notif_wa»); `use` the job the number has to do
 export type Asked = string | null | Array<string | null>;
 export type Pick = { prefer?: Asked; use?: 'alerts' | 'auto' };
-export type SendOpt = { prefer?: Asked };
+export type SendOpt = { prefer?: Asked; short?: string }; // `short`: what a template's one variable carries when the text is too long for it (a report)
 export async function numbersOf(deps: Deps): Promise<Nums> {
   const out: Nums = new Map(); for (const r of waRows(rows(await deps.db.from('cs_channels').select('id, audience, kind, status, cap_per_day, uses')))) out.set(String(r.id), r);
   for (const [id, r] of Object.entries(BASE_NUMBERS)) if (!out.has(id)) out.set(id, r);
@@ -219,7 +219,7 @@ export async function teamSend(deps: Deps, links: Links, member: Json, text: str
   const link = links.wa[t.channel]; if (!link) return await fail('not_linked');
   const waId = t.phone ? waIdOfPhone(t.phone) : null; if (!waId) return await fail('no_phone');
   try {
-    const body = mode === 'template' ? templateBody(waId, template, lang, [text]) : textBody(waId, text);
+    const body = mode === 'template' ? templateBody(waId, template, lang, [opt.short || text]) : textBody(waId, text);
     const externalId = sentIdOf(await graphPost(deps, waPath.send(link.phone_id), link.token, body));
     const { error: e2 } = await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: externalId }).eq('id', m.id);
     if (e2 && e2.code !== '23505') throw new Error('cs_messages: ' + e2.code);

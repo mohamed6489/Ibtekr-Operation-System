@@ -16,7 +16,7 @@
 // with a key, no token in any answer or log.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secretOf, secretSet } from '../_shared/secrets.js';
-import { CARDS, SECRET_NAMES, fieldsOf, nameOk, parseSecret, probeCode, probesOf, secretPublic } from '../_shared/settings-link.js';
+import { CARDS, MG_LOW, SECRET_NAMES, fieldsOf, nameOk, parseSecret, probeCode, probesOf, secretPublic } from '../_shared/settings-link.js';
 import { McpError, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
 import { PLATFORMS as AD_PLATFORMS, LINK_FIELDS as AD_FIELDS, linkReady as adReady } from '../_shared/mkt-ads-link.js';
 
@@ -273,6 +273,8 @@ async function secretTest(deps: Deps, admin: string, args: Json) {
   const stored = (await secretOf(deps.db, name)) ?? ((name === 'woo' || SERVER_KEYS[name]) && (await offAll(deps))[offKey(name)] !== true ? serverLink(deps.env, name) : null);
   if (!stored) return json(404, { error: 'not_linked' });
   const test = await runProbes(deps, name, stored, { email: await callerEmail(deps, admin) });
+  // Magnific's list read never says the credits: the last image it refused for them does (ai-images keeps sync_state «magnific_api_state»)
+  if (test && test.ok && name === 'magnific_api') { try { const { data } = await deps.db.from('sync_state').select('value').eq('key', 'magnific_api_state').maybeSingle(); if (isObj(data?.value) && data.value.low === true) test.account = MG_LOW; } catch { /* the key's own result stands */ } }
   if (test) await metaPut(deps, name, { test });
   await log(deps, admin, 'settings.integration.test', name, { result: test ? (test.ok ? 'ok' : test.error) : 'untested' });
   return json(200, { test });

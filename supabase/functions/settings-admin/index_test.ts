@@ -262,3 +262,13 @@ Deno.test('ز2: the Gemini test names the Veo models on the key and keeps their 
   const f3 = await call(three.deps, { action: 'secret_set', name: 'fal', fields: { key: 'fal-id:fal-secret-0123456789' } });
   assertEquals([f3.body.test.ok, f3.body.test.error, f3.body.test.step], [false, 'unauthorized', 'pricing']);
 });
+
+// Safwat 27 Dec («اختبار ربط ب magnific بيفشل»): a wrong key is 401, a working key with no tasks on the list is 404
+Deno.test('Magnific\'s test: 404 = a working key; 401 = refused; its credits spent (402, or the last image refused for them) said beside it', async () => {
+  const url = 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro';
+  const run = async (status: number, low?: boolean) => { const s = setup({ routes: { [url]: { status, body: {} } } }); s.deps.env = { ...s.deps.env, MAGNIFIC_API_KEY: 'm'.repeat(24) } as any; if (low !== undefined) await s.db.from('sync_state').insert({ key: 'magnific_api_state', value: { low } }); return (await call(s.deps, { action: 'secret_test', name: 'magnific_api' })).body.test; };
+  const ok = await run(404); assertEquals([ok.ok, ok.account], [true, 'المفتاح شغّال']);
+  assertEquals((await run(404, true)).account, 'المفتاح شغّال — بس رصيده خلص');
+  assertEquals((await run(402)).account, 'المفتاح شغّال — بس رصيده خلص');
+  const bad = await run(401); assertEquals([bad.ok, bad.error], [false, 'unauthorized']);
+});

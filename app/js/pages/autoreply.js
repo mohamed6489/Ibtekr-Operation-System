@@ -1198,6 +1198,7 @@
     ['from', 'to', 'outside', 'outsideText', 'notifyOn', 'payMethods'].forEach((k) => { if (typeof x[k] === 'string') ST[k] = x[k]; });
     ['timeout', 'gapMin', 'gapMax', 'silenceH', 'maxChain'].forEach((k) => { if (x[k] != null && x[k] !== '') ST[k] = String(x[k]); });
     ['apprDefault', 'voice', 'image', 'lang'].forEach((k) => { if (typeof x[k] === 'boolean') ST[k] = x[k]; });
+    ST.bdayAsk = x.bdayAsk === true;
     if (Array.isArray(x.handoff)) ST.handoff = x.handoff.filter((w) => typeof w === 'string' && w.trim());
     if (Array.isArray(x.dict)) ST.dict = x.dict.filter(Array.isArray).map((r) => [String(r[0] || ''), String(r[1] || ''), String(r[2] || '')]);
     const u = x.unk; if (u && typeof u === 'object') {
@@ -1751,7 +1752,9 @@
       d.close(); openForm(null, { to, kind: sg.kind, el: sg.el || '', d: sg.d, name: sg.name, keys: sg.words, keysEn: sg.wordsEn || [], text: sg.text, forRoles: sg.role ? [sg.role] : undefined, lid: x[4] && x[4].lid }); };
     const draw = () => {
       const u = UNM[to] || [];
-      d.set(h('div', { class: 'drawer-h' }, h('div', { class: 'row1' }, h('div', { class: 'ids' }, K.Tag('orange', u.length + ' اقتراح'), K.Tag('neutral', TO[to])), IconButton({ icon: 'close', label: 'إغلاق', onClick: () => d.close() })),
+      d.set(h('div', { class: 'drawer-h' }, h('div', { class: 'row1' }, h('div', { class: 'ids' }, K.Tag('orange', u.length + ' اقتراح'), K.Tag('neutral', TO[to])),
+          h('span', { class: 'sp' }), AR().review && AR().review() && AR().review().md ? Button({ size: 'sm', icon: 'sheet', label: 'ملف المراجعة', attrs: { 'data-ar-review': to }, onClick: reviewFile }) : null,
+          IconButton({ icon: 'close', label: 'إغلاق', onClick: () => d.close() })),
           h('h2', { class: 't-h4' }, 'السيستم اتعلّم'), h('div', { class: 'meta t-small' }, h('span', null, 'من الرسايل اللي مالهاش كلمة مفتاحية وردود الفريق عليها — «' + brainName() + '» شاف الناقص في مكانه. مفيش حاجة بتشتغل غير لما تدوس «ضيف»، واللي بتشيله مابيتقترحش تاني.'))),
         h('div', { class: 'drawer-b' }, u.length ? u.map((x, i) => { const sg = sgOf(to, x); const kt = LEARN_T[sgKind(sg)]; const why = x[4] && x[4].reply;
           return U.DrawerCard({ title: '«' + x[0] + '»', cls: 'ar-unm', attrs: { 'data-ar-unm-row': String(i) } }, null,
@@ -1759,7 +1762,10 @@
             why ? h('blockquote', { class: 'ar-learn-ans' }, h('b', null, 'رد ' + (x[4].who || 'الفريق') + ':'), ' ' + x[4].reply) : null,
             h('div', { class: 'ar-learn', 'data-ar-learn': sgKind(sg) }, h('span', { class: 'ar-learn-h' }, Icon('sparkle', 'sm'), h('b', null, 'السيستم اقترح'), K.Tag(kt[0], kt[1])),
               h('p', null, sgText(to, sg)), sg.t !== 'kw' ? h('p', { class: 'ar-learn-txt' + (sgGap(sg) ? ' gap' : '') }, withVars(sg.text)) : null,
-              sgGap(sg) ? h('p', { class: 't-small help' }, 'فيه معلومة مش في السيستم بين [ ] — «ضيف» هيفتحه تكمّله الأول.') : null),
+              sgGap(sg) ? h('p', { class: 't-small help' }, 'فيه معلومة مش في السيستم بين [ ] — «ضيف» هيفتحه تكمّله الأول.') : null,
+              // 0318: the batch's own reading of the case — how sure, and why it stopped short (the page's own guess has neither)
+              sg.sure != null ? h('p', { class: 't-small help ar-sure', 'data-ar-sure': String(sg.sure) },
+                'ثقة السيستم: ' + Math.round(Number(sg.sure) * 100) + '%' + (arr(sg.whyAr).length ? ' — ' + arr(sg.whyAr).join(' · ') : '') + (sg.times > 1 ? ' · اتكرر ' + sg.times + ' مرة' : '')) : null),
             h('div', { class: 'ar-unm-acts' },
               Button({ size: 'sm', type: 'primary', icon: 'check', label: 'ضيف', attrs: { 'data-ar-learn-ok': String(i) }, onClick: () => take(i) }),
               Button({ size: 'sm', icon: 'edit', label: 'عدّل', attrs: { 'data-ar-learn-edit': String(i) }, onClick: () => edit(i) }),
@@ -1767,6 +1773,18 @@
           : K.Empty('مفيش حاجة مستنياك', 'أول ما رسالة تيجي من غير كلمة مفتاحية، السيستم هيتعلّم منها ويقترح هنا.')));
     };
     draw();
+  }
+  // «ملف المراجعة» (0318 — Safwat 27 Dec): the batch writes it once a week; the page hands it over as a .md for a person or Claude to
+  // answer. Nothing here writes a thing — the answers come back through «ضيف» / «عدّل» below.
+  function reviewFile() {
+    const rv = AR().review && AR().review(); const md = rv && typeof rv.md === 'string' ? rv.md : '';
+    if (!md) { K.toast('ملف المراجعة بيتكتب أول أسبوع — لسه مفيش', 'error'); return; }
+    try {
+      const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = 'ar-review-' + String(rv.at || '').slice(0, 10) + '.md';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      K.toast('نزّل ملف المراجعة — ' + (rv.n || 0) + ' حالة', 'success');
+    } catch (e) { K.toast('مش عارف أنزّله — جرّب تاني', 'error'); }
   }
   function keyToItem(to, i, redraw, sg) {
     const x = UNM[to][i]; const opts = RL.filter((r) => r.to === to).map((r) => ({ value: r.id, label: KIND1[r.kind] + ' › ' + elNameOf(r) + ' › ' + r.name }));
@@ -2773,6 +2791,10 @@
       if (v) { liveAsk(A, now.concat(a), [a]); return; }
       const next = now.filter((x) => x !== a); liveWrite(A, next, next.length ? null : now, next.length ? 'الرد الآلي اتقفل لـ«' + TO[a] + '»' : 'الرد الآلي اتقفل');
     };
+    const bdaySet = (v) => { const A = liveAdmin(); if (!A) return;
+      const go = () => write(A.saveSettings({ bdayAsk: !!v }), () => { ST.bdayAsk = !!v; K.toast(v ? 'سؤال تاريخ الميلاد اشتغل' : 'سؤال تاريخ الميلاد اتقفل', v ? 'success' : undefined); RS(); });
+      if (!v) { go(); return; }
+      K.confirm({ title: 'تشغيل سؤال تاريخ الميلاد', text: 'من دلوقتي أول رد آلي لأي عميل جديد هيكون في آخره سطر بيسأله عن تاريخ ميلاده (مرة واحدة بس، ويقدر يتجاهله). تقدر تقفله في أي وقت من نفس المفتاح.', okLabel: 'شغّل', onOk: go }); RS(); };
     const LIVE_WHERE = { customers: 'أرقام العملاء وماسنجر وإنستجرام', makers: 'أرقام المبتكرين', team: 'أرقام الفريق' };
     // the lines the reply goes out on (Safwat 22 Dec — «اختار الخطوط اللي يحصل منها الرد … مع امكانية اني اختار اكتر من خط»): under each
     // kind's switch its own numbers and channels, each with its own switch (`chans.<id>.on` — the draft the page's «حفظ» writes). The kind's
@@ -2805,6 +2827,8 @@
               h('div', { class: 'ars-live-chans', 'data-ars-live-chans': a }, chs.length ? [chanGroup('أرقام واتساب', chs.filter(isWaCh), a, adm), chanGroup('قنوات الصفحة', chs.filter((c) => !isWaCh(c)), a, adm)].filter(Boolean)
                 : h('p', { class: 't-small help ar-p' }, 'مفيش خطوط للنوع ده لسه — ضيف رقم من «الربط بالمنصات»'),
                 a === 'team' && chs.length ? h('p', { class: 't-small help ar-p' }, 'المساعدين والموافقات بتوصل على أرقام الفريق في كل الأحوال — المفاتيح دي للرد الآلي بس.') : null)); })),
+        // the birth date question (Safwat 27 Dec — 0317): a new message to the customers, off till the admin turns it on; written at once
+        K.Switch({ id: 'ars-bday', label: 'سؤال تاريخ الميلاد', help: 'سطر واحد اختياري في آخر أول رد للعميل — مرة واحدة في عمره — بيسأله عن يوم وشهر ميلاده، واللي يبعته بيتسجل في ملفه. التشغيل والقفل على طول من غير «حفظ».', checked: ST.bdayAsk === true, disabled: !adm, onChange: bdaySet }),
         h('p', { class: 't-small help ar-p', 'data-ars-chans-note': '' }, 'مفاتيح الأنواع بتتحفظ على طول، والخطوط بتتحفظ لما تدوس «حفظ» فوق. والرقم بيرد لما شغله يسمح (من «الربط بالمنصات») والمفتاح هنا يبقى شغّال.')]; };
     // «حفظ»: the settings row and the items that followed a default changed on this page (the approval's timeout / channels / after)
     let savingST = false;

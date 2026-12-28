@@ -73,7 +73,7 @@ test('save: the product_save body (fields, ar, variations), logged with field na
   const { P, stub, logs } = load({ responses: { 'fn:woo-sync': (o) => ({ data: { action: o.body.action, result: 'ok', counts: { saved: 2 } }, error: null }) } });
   await P.load();
   const r = await P.save(501, { fields: { regular_price: '1600' }, ar: { name: 'لمبة 2' }, variations: [] });
-  assert.deepEqual(plain(r), { ok: true, result: 'ok', reason: null, counts: { saved: 2 }, brandAttr: null });
+  assert.deepEqual(plain(r), { ok: true, result: 'ok', reason: null, counts: { saved: 2 }, brandAttr: null, arFailed: false });
   const inv = stub.calls.filter((c) => c.op === 'invoke').at(-1).args;
   assert.deepEqual(inv, ['woo-sync', { body: { action: 'product_save', id: 501, fields: { regular_price: '1600' }, ar: { name: 'لمبة 2' } } }]);
   assert.deepEqual(logs.at(-1).slice(0, 2), ['product.save', '#501 · regular_price, ar.name']);
@@ -86,11 +86,11 @@ test('the brand in both places (comments plan decision 81): a save and a batch p
   const one = load({ responses: { 'fn:woo-sync': (o) => ({ data: { action: o.body.action, result: 'ok', counts: { saved: 1 }, brand_attr: 'no_attribute' }, error: null }) } });
   await one.P.load();
   assert.equal((await one.P.save(501, { fields: { brands: [4] } })).brandAttr, 'no_attribute');
-  let n = 0; const states = ['ok', 'failed', 'same'];
+  let n = 0; const states = ['ok', 'failed', 'same', 'same', 'same', 'same'];
   const many = load({ responses: { 'fn:woo-sync': (o) => ({ data: { action: o.body.action, result: 'ok', counts: { updated: o.body.update.length }, failed_ids: [], brand_attr: states[n++] }, error: null }) } });
   await many.P.load();
   const r = await many.P.batch(Array.from({ length: 60 }, (_, i) => ({ id: 1000 + i, brands: [4] })));
-  assert.deepEqual([r.ok, r.updated, r.brandAttr, n], [true, 60, 'failed', 3]);
+  assert.deepEqual([r.ok, r.updated, r.brandAttr, n], [true, 60, 'failed', 6]);
   const plainBatch = load({ responses: { 'fn:woo-sync': (o) => ({ data: { action: o.body.action, result: 'ok', counts: { updated: 1 }, failed_ids: [] }, error: null }) } });
   await plainBatch.P.load();
   assert.equal((await plainBatch.P.batch([{ id: 501, status: 'draft' }])).brandAttr, null);
@@ -110,14 +110,15 @@ test('the reasons: 401 forbidden, 400 invalid with the field, 409 no_translation
   assert.equal(logs.length, 0);
 });
 
-test('batch / trash / restore: 25 a request one after the other with progress, failed ids collected, one activity row with the ids', async () => {
+test('batch (10 a request — 27 Dec) / trash / restore: one after the other with progress, failed ids collected, one activity row with the ids', async () => {
   const { P, stub, logs } = load({ responses: { 'fn:woo-sync': (o) => ({ data: { result: 'ok', counts: { updated: o.body.update ? o.body.update.length - 1 : 0, done: o.body.ids ? o.body.ids.length : 0 }, failed_ids: o.body.update ? [o.body.update[0].id] : [] }, error: null }) } });
   const updates = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, status: 'publish' }));
   const progress = [];
   const r = await P.batch(updates, (done, total) => progress.push(done + '/' + total));
-  assert.deepEqual(plain([r.updated, r.failedIds]), [144, [1, 26, 51, 76, 101, 126]]);
-  assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args[1].body.update.length), [25, 25, 25, 25, 25, 25]);
-  assert.deepEqual(progress, ['25/150', '50/150', '75/150', '100/150', '125/150', '150/150']);
+  assert.deepEqual(plain([r.updated, r.failedIds]), [135, Array.from({ length: 15 }, (_, i) => i * 10 + 1)]);
+  assert.deepEqual(plain(r.failedUpdates.slice(0, 2)), [{ id: 1, status: 'publish' }, { id: 11, status: 'publish' }], 'what is left, with the same values');
+  assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args[1].body.update.length), Array(15).fill(10));
+  assert.deepEqual(progress, Array.from({ length: 15 }, (_, i) => (i + 1) * 10 + '/150'));
   assert.equal(logs.at(-1)[0], 'product.bulk');
   const t = await P.trashIds([501, 502]);
   assert.deepEqual([t.ok, t.done], [true, 2]);
@@ -232,4 +233,12 @@ test('load: 2,500 rows = 3 requests, the first one with count=exact, the other t
   assert.deepEqual(a.reads.filter((r) => r[0] >= 0 && r[1] - r[0] === 999).map((r) => r[0]).filter((v, i, l) => l.indexOf(v) === i).sort((x, y) => x - y).slice(0, 3), [0, 1000, 2000]);
   const b = await run(false);
   assert.equal(b.P.list().length, 2500);
+});
+
+test('batch (27 Dec): the Arabic copy that did not follow is left too (arFailedIds), and a request that never came back leaves its products with the same values', async () => {
+  let n = 0;
+  const { P } = load({ responses: { 'fn:woo-sync': (o) => (++n === 2 ? { data: null, error: { context: { status: 502, json: async () => ({ error: 'woo_error' }) } } } : { data: { result: 'ok', counts: { updated: o.body.update.length }, failed_ids: [], ar_failed_ids: [o.body.update[1].id] }, error: null }) } });
+  const r = await P.batch(Array.from({ length: 12 }, (_, i) => ({ id: i + 1, status: 'draft' })));
+  assert.deepEqual(plain([r.ok, r.updated, r.failedIds, r.arFailedIds]), [true, 10, [11, 12], [2]]);
+  assert.deepEqual(plain(r.failedUpdates), [{ id: 2, status: 'draft' }, { id: 11, status: 'draft' }, { id: 12, status: 'draft' }]);
 });

@@ -89,9 +89,9 @@ test('the seed is files, not a migration', () => {
   for (const f of ['templates.page.json', 'occasions.json', 'fonts.json', 'products.page.json', 'seed.mjs']) assert.ok(files.includes(f), f);
   assert.doesNotMatch(read('tools/design-seed/seed.mjs'), /insert into|create table/i, 'no SQL of its own');
   const migrations = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).map(String);
-  const editor = migrations.filter((m) => /^0900_/.test(m));
-  assert.deepEqual(editor, ['0900_design_editor.sql']);
-  assert.doesNotMatch(read('supabase/migrations/0900_design_editor.sql'), /mug-party|بلالين/, 'the templates are not in the migration');
+  const editor = migrations.filter((m) => /^0331_/.test(m));
+  assert.deepEqual(editor, ['0331_design_editor.sql']);
+  assert.doesNotMatch(read('supabase/migrations/0331_design_editor.sql'), /mug-party|بلالين/, 'the templates are not in the migration');
 });
 
 // ---------------------------------------------------------------- P3: the six board-backed shapes, from rows alone

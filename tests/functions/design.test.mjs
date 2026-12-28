@@ -112,7 +112,7 @@ test('P7: the design’s picture is drawn by the page, kept once per design, and
   // a design with no picture yet is a line with no picture, not a broken one
   assert.match(fn, /if \(!row\.preview_path\) return null;/);
   // the column, in a migration that runs twice
-  const sql = readFileSync('supabase/migrations/0913_design_preview.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/0343_design_preview.sql', 'utf8');
   assert.match(sql, /add column if not exists preview_path text/);
   assert.match(sql, /drop constraint if exists designs_preview_path_check/);
   assert.match(sql, /preview_path ~ '\^\[0-9a-f-\]\{36\}\/preview\\\.png\$'/);
@@ -132,7 +132,7 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   // the split is the shared file's own, not a copy of it in the function
   assert.match(fn, /import \{[^}]*cartLines[^}]*\} from '\.\.\/_shared\/design-doc\.js';/);
   assert.match(fn, /const split = cartLines\(d\.doc\);/);
-  // the rows are written in one call that locks the design's own row (0911), and each one is keyed by its variant's own id — so a
+  // the rows are written in one call that locks the design's own row (0341), and each one is keyed by its variant's own id — so a
   // second press finds them instead of making a second set, and a variant keeps its row whatever the order or the count
   assert.match(fn, /db\.rpc\('design_cart_rows', \{ p_id: d\.id, p_hash: d\.token_hash, p_rows: rows \}\)/);
   assert.match(fn, /key: String\(v\.id\)/);
@@ -158,9 +158,9 @@ test('P5: the cart takes one line per variant, one token, and a second press add
   assert.match(php, /'_ibtekr_design_label'/);
   assert.match(php, /\$value = 'D-' \. absint\( \$line\['ibtekr_design'\]\['no'\] \) \. \( '' !== \$label \? ' · ' \. \$label : '' \);/);
   // the columns and the locked write, in migrations that can run twice
-  const sql = readFileSync('supabase/migrations/0909_design_cart_lines.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/0339_design_cart_lines.sql', 'utf8');
   assert.match(sql, /add column if not exists lines jsonb/);
-  const rows = readFileSync('supabase/migrations/0911_design_cart_rows.sql', 'utf8');
+  const rows = readFileSync('supabase/migrations/0341_design_cart_rows.sql', 'utf8');
   assert.match(rows, /add column if not exists variant_key text/);
   assert.match(rows, /add column if not exists price integer/);
   assert.match(rows, /for update/);

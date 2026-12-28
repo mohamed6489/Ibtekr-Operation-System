@@ -439,7 +439,7 @@
     const low = (id) => !!(ITS.r && (ITS.r.low || []).includes(id)); // decision 3: Magnific API's last 402 — still picked, said
     const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || (low(t.id) ? 'رصيده خلص' : 'مربوط') }; });
     tools.sort((a, b) => Number(a.locked) - Number(b.locked));
-    const L = tool ? I.modelsFor(tool, type) : [];
+    const L = tool ? I.modelsOf(tool) : []; // Safwat 27 Dec: every model of the tool — the unfit locked with its reason (I.whyNot)
     const res = md ? md.res || [] : []; const q = md ? I.resOf(tool, md.id, o.res) : null;
     return [
       opt && opt.type === false ? null : U.Select({ id: idp + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: type, search: false,
@@ -447,14 +447,19 @@
         onChange: (v) => set({ type: v, tool: tool && I.modelsFor(tool, v).length ? tool : itFirst(kind, v), model: o.model, res: o.res }) }),
       U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: tool || '', search: false, placeholder: ITS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', options: tools,
         onChange: (v) => { const t = I.tool(v); if (!t) return; if (itWhy(t, kind, type)) { if (itState(t.link) !== 'on') linkOff(t.name, t.link); else K.toast(t.name + ' مابتعملش «' + (I.TYPES[kind].find((x) => x.id === type) || {}).name + '» — اختار نوع تاني أو أداة تانية', 'info'); return; } set({ type, tool: v, model: null, res: o.res }); } }),
-      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name + newOf(ITS.r, tool, x.id), hint: imgPriceWords(tool, x) || null })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
+      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => { const no = I.whyNot(tool, x.id, type); return { value: x.id, label: x.name + newOf(ITS.r, tool, x.id), locked: !!no, hint: no || imgPriceWords(tool, x) || null }; }), onChange: (v) => { const no = I.whyNot(tool, v, type); if (no) { K.toast(no + ' — اختار موديل تاني أو غيّر النوع', 'info'); return; } set({ type, tool, model: v, res: o.res }); } }) : null,
       md && res.length > 1 ? U.Select({ id: idp + '-q', label: 'الجودة', value: q, search: false, options: res.map((x) => ({ value: x, label: x === '2k' ? '2k (الافتراضي)' : x })), onChange: (v) => set({ type, tool, model: md.id, res: v }) }) : null];
   }
   // step 1 (decisions 12–13): the media type's type → tool → model → quality; before the list arrives a line; an old campaign (no tool
   // written — Magnific API as before ي2) says so above the menus
   function itModel1(t, m) {
     const kind = IKIND(t);
-    const I = ITL(); const type = I.typeOf(kind, m.type); const set = (x) => { itWrite(m, kind, x.tool, x.model, x.res, x.type); (camp.pieces || []).forEach((p) => { if (IKIND(p.kind === 'كاروسيل' ? 'carousel' : 'post') === kind && !p.tool && p.kind !== 'ملف إضافي' && p.kind !== 'فيديو') p.model = m.model; }); persist(); R(); };
+    const I = ITL(); const type = I.typeOf(kind, m.type);
+    // Safwat 27 Dec («كل حاجة فيهم حالة مختلفة واعدادات مختلفة»): each type keeps its own tool, model and quality — switching back finds
+    // them as they were (m.byType)
+    const set = (x) => { if (x.type && x.type !== type) { m.byType = Object.assign({}, m.byType, { [type]: { tool: m.tool, model: m.model, res: m.res } }); const b = m.byType[x.type];
+        if (b && b.tool && I.modelsFor(b.tool, x.type).length) x = Object.assign({}, x, { tool: b.tool, model: b.model, res: b.res }); }
+      itWrite(m, kind, x.tool, x.model, x.res, x.type); (camp.pieces || []).forEach((p) => { if (IKIND(p.kind === 'كاروسيل' ? 'carousel' : 'post') === kind && !p.tool && p.kind !== 'ملف إضافي' && p.kind !== 'فيديو') p.model = m.model; }); persist(); R(); };
     const tp = I.TYPES[kind].find((x) => x.id === type);
     return [h('div', { 'data-cw-it1': m.tool || 'none', 'data-cw-it-md': m.tool ? m.model : null, 'data-cw-it-type': type }, fgrid({ 'data-cw-tool-row': 'cw-it-' + t }, ...itSelects('cw-it-' + t, kind, m, set))),
       notes(tp ? noteRow('sparkle', { 'data-cw-it-note': type }, h('b', null, tp.name), ': ' + tp.note) : null,
@@ -484,6 +489,7 @@
   }
   // the cost before «ولّد» (decision 14): the tool's own price for one image, times the images; a test campaign spends nothing
   async function ipay(p, slide, what, n, run, pano, edit) {
+    { const fx = fpick(p); if (fx && fx.need) { framePop(p, () => ipay(p, slide, what, n, run, pano, edit)); return; } } // Safwat 27 Dec: his model first
     if (camp.test) { run(); return; }
     if (!(await ensureCampaign())) return; persist(0);
     const x = ipick(p); if (x && x.tool === 'space') { run(); return; }
@@ -506,7 +512,24 @@
   }
   // Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video's frames on the image side of its own video tool
   // (IBImageTools.framePickOf — the server's imagePickOf the same); the Space / an old tool = null, the old image API as before
-  const fpick = (p) => { const I = ITL(); if (!I || !I.framePickOf || p.kind !== 'فيديو') return null; const vt = vtool(); return vt && vt === vmedia().tool ? I.framePickOf(vt, ((camp.w || {}).media || {}).post) : null; }; // the campaign's own tool (the server's campaignTool own)
+  const fpick = (p) => { const I = ITL(); if (!I || !I.framePickOf || p.kind !== 'فيديو') return null; const vt = vtool(); return vt && vt === vmedia().tool ? I.framePickOf(vt, ((camp.w || {}).media || {}).post, vmedia().frame) : null; }; // the campaign's own tool (the server's campaignTool own)
+  // Safwat 27 Dec («الموديل ده انا مخترتوش» · «يسألني الأول»): the frames' model is his pick — w.media.video.frame { tool, model, res };
+  // nothing picked = this popup before any «ولّد» (every model of the tool, the ones taking no reference locked with the reason)
+  function framePop(p, then) {
+    const I = ITL(); const x = fpick(p); if (!I || !x) return;
+    const tl = I.tool(x.tool); const o = { tool: x.tool, model: x.model, res: x.res };
+    const box = h('div', { class: 'cw-fgrid', 'data-cw-frame-pop': x.tool });
+    const draw = () => { const L = I.modelsOf(x.tool); const cur = L.find((m) => m.id === o.model && !I.whyNot(x.tool, m.id, 'ref'));
+      box.replaceChildren(U.Select({ id: 'cw-frame-model', label: 'الموديل', value: cur ? cur.id : '', placeholder: 'اختار موديل', options: L.map((m) => { const no = I.whyNot(x.tool, m.id, 'ref'); return { value: m.id, label: m.name + newOf(ITS.r, x.tool, m.id), locked: !!no, hint: no || imgPriceWords(x.tool, m) || null }; }),
+        onChange: (v) => { if (I.whyNot(x.tool, v, 'ref')) { K.toast(I.whyNot(x.tool, v, 'ref'), 'info'); return; } o.model = v; o.res = I.resOf(x.tool, v, o.res || '2k'); draw(); } })); };
+    draw();
+    const md = U.Modal({ title: 'موديل صور المشاهد', body: [h('p', { class: 't-small help', style: 'margin:0 0 8px' }, 'صور المشاهد بتتعمل على ' + (tl ? tl.short : x.tool) + ' (أداة الفيديو نفسها) — اختار الموديل اللي تتعمل بيه.'), box],
+      footer: [Button({ label: 'إلغاء', onClick: () => md.close() }), Button({ type: 'primary', label: then ? 'احفظ وكمّل' : 'احفظ', attrs: { 'data-cw-frame-ok': '' }, onClick: () => {
+        if (!o.model || I.whyNot(x.tool, o.model, 'ref')) { K.toast('اختار موديل', 'error'); return; }
+        vmedia().frame = { tool: x.tool, model: o.model, res: o.res || null }; persist(0); md.close(); R(); if (then) then(); } })] });
+  }
+  const frameLine = (p) => { const x = fpick(p); if (!x) return null; const I = ITL();
+    return Button({ size: 'sm', type: 'text', icon: 'image', label: 'موديل صور المشاهد: ' + (x.need ? 'لسه ماتختارش' : mdLabel(x.tool, x.model)), attrs: { 'data-cw-frame-model': x.need ? '' : x.model }, onClick: () => framePop(p) }); };
   // a frame's button: on the video's tool its price asked of the tool (`imgs` images), else the old credits (W.cost per frame)
   // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made on the Space with it («ابعت لـ Magnific») — no «ولّد»
   // here: it went to the image API on its credits (the old model) and the Space made them again (the server refuses it too — 409 space)
@@ -1020,17 +1043,20 @@
   // the others one list as before
   // phase ز: a way given = its models only (the companies that have one, then theirs)
   function modelSelects(ids, tool, value, pick, help, way) {
-    const V = VTL(); const t = V.tool(tool); const md = V.model(tool, value); const cos = V.companies(tool, way);
-    const models = way ? V.modelsFor(tool, way) : t.models;
+    const V = VTL(); const md = V.model(tool, value);
+    // Safwat 27 Dec («هنا مش ظاهر كل الموديلز اللي موجودة»): every model of the tool — the ones that make the way first, the rest
+    // locked with what they make instead (IBVideoTools.menuFor); every company too
+    const menu = V.menuFor(tool, way); const cos = V.companies(tool);
     // Safwat 7 Dec: a model with no sound of its own says so next to its name («من غير صوت») — the only words left in the list
     const mute = (x) => (V.audio(tool, x.id) ? '' : ' (من غير صوت)');
     // 2026-12-23-ai-models-live.md decision 2 (changes decision 25's «names only»): each model's price a second under its name, «جديد» beside it
-    const opt = (x, name) => ({ value: x.id, label: name + mute(x) + newOf(VTS.r, tool, x.id), hint: vidPriceWords(tool, x) || null });
-    if (!cos.length) return [U.Select({ id: ids.model, label: 'الموديل', value: md.id, search: false, options: models.map((x) => opt(x, x.name)), help, onChange: (v) => pick(v) })];
-    const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id; const list = models.filter((x) => x.co === co);
-    return [U.Select({ id: ids.co, label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })),
-      onChange: (v) => { const next = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (next) pick(next.id); } }),
-    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((x) => opt(x, V.shortLabel(x, list))), help, onChange: (v) => pick(v) })];
+    const opt = (e, name) => ({ value: e.m.id, label: name + mute(e.m) + newOf(VTS.r, tool, e.m.id), locked: !!e.why, hint: e.why || vidPriceWords(tool, e.m) || null });
+    const choose = (v) => { const e = menu.find((x) => x.m.id === v); if (e && e.why) { K.toast(e.m.name + ' ' + e.why + ' — غيّر «نوع الفيديو» أو اختار موديل تاني', 'info'); return; } pick(v); };
+    if (!cos.length) return [U.Select({ id: ids.model, label: 'الموديل', value: md.id, search: false, options: menu.map((e) => opt(e, e.m.name)), help, onChange: choose })];
+    const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id; const list = menu.filter((e) => e.m.co === co); const ms = list.map((e) => e.m);
+    return [U.Select({ id: ids.co, label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name, hint: menu.some((e) => e.m.co === c.id && !e.why) ? null : 'مالهاش موديل بيعمل النوع ده' })),
+      onChange: (v) => { const ok = menu.filter((e) => e.m.co === v && !e.why).map((e) => e.m); const next = ok.find((x) => x.name === md.name) || ok[0]; if (next) pick(next.id); else K.toast('الشركة دي مالهاش موديل بيعمل «نوع الفيديو» ده — غيّر النوع أو اختار شركة تانية', 'info'); } }),
+    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((e) => opt(e, V.shortLabel(e.m, ms))), help, onChange: choose })];
   }
   // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط و لما يتربط يبان مربوط — لو ضيفت
   // اداة جديدة او حاجة تتضاف لو ليها علاقة بالفلو ده»): every video tool of the catalog as a card — IBVideoTools.TOOLS, so a tool added
@@ -1429,12 +1455,25 @@
     if (pill) { if (ok === todo.length) pill.done('اتكتب محتوى ' + K.n0(ok) + ' قطعة — راجعه'); else if (camp !== mine) pill.close(); else pill.fail(ok ? 'اتكتب ' + K.n0(ok) + ' من ' + K.n0(todo.length) + ' — كمّل الباقي من «املأ بالـ AI»' : 'المحتوى ماتكتبش — جرّب «املأ بالـ AI» على القطعة'); }
     if (camp === mine && st.view === 'campaign') R();
   }
+  // Safwat 27 Dec («صورة فقط ولا تصميم بكلام — كل حاجة فيهم حالة مختلفة واعدادات مختلفة» · «الكلام اختياري»): a post of «صورة فقط»
+  // has no words on it (no fields — what was written stays on the piece for «تصميم بكلام»); «تصميم بكلام» its headline, sub, badge and
+  // where the words sit, all optional. A carousel's fields as before.
+  const OPT = ' (اختياري)';
+  const TEXT_POS = [['', 'تلقائي'], ['top', 'فوق'], ['middle', 'في النص'], ['bottom', 'تحت']];
+  const postType = (p) => (p.kind === 'بوست' ? itype(p) : null);
+  function wordFields(p, t, id, ctx) {
+    const ty = postType(p); if (ty === 'ref') return [h('p', { class: 't-small help', 'data-cw-no-words': p.id, style: 'margin:0' }, '«صورة فقط» — صورة المنتج من غير كلام عليها. عايز عنوان أو عرض؟ غيّر «نوع البوست» لـ «تصميم بكلام» من «تفاصيل الكامبين».')];
+    const o = ty === 'text' ? OPT : '';
+    return [K.two(txt(id + '-t', 'عنوان رئيسي' + o, t.title, (v) => { t.title = v; }, false, ctx), txt(id + '-s', 'عنوان فرعي' + o, t.sub, (v) => { t.sub = v; }, false, ctx)),
+      ty === 'text' ? K.two(txt(id + '-b', 'بادج / عرض' + o, t.badge, (v) => { t.badge = v; }, false, ctx),
+        U.Select({ id: id + '-pos', label: 'مكان الكلام' + o, value: t.textPos || '', search: false, options: TEXT_POS.map(([v, l]) => ({ value: v, label: l })), onChange: (v) => { if (v) t.textPos = v; else delete t.textPos; p.approved = false; persist(0); } }))
+        : txt(id + '-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx)];
+  }
   function fieldsFor(p, pre, o) {
     o = o || {}; const id = pre + p.id + (o.k != null ? '-' + o.k : ''); const t = o.target || p; const ctx = { piece: p.id, slide: o.k != null ? o.k : null };
     return [txt(id + '-idea', o.ideaLabel || 'فكرة الصورة', t.idea, (v) => { t.idea = v; }, true, ctx),
       o.caption === false ? null : txt(id + '-cap', 'الكابشن المقترح', t.caption, (v) => { t.caption = v; }, true, ctx),
-      K.two(txt(id + '-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt(id + '-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx)),
-      txt(id + '-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx),
+      ...wordFields(p, t, id, ctx),
       Files(id + '-ref', 'مثال للمطابقة', t.ref, null, p.kind === 'كاروسيل' ? 'carousel' : 'post'), Files(id + '-use', 'صور أو لينكات للاستخدام', t.use)];
   }
   // the video scenes by Claude (decision 59): the ideas, the on-screen text, the camera, the voice-over — the images stay where the count did not change
@@ -1583,7 +1622,7 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id, title: replan ? REPLAN : null }, replan, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), spaceFrames(p), videoOnSpace(p) ? null : frameLine(p), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id, title: replan ? REPLAN : null }, replan, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // ===== phase ط2 — «فيديو كامل» (Safwat 6 Dec — «فيديو كامل "من غير ما ارفع مشاهد" … يديني الاول ستوري بورد شيت»; decisions 69–72) =====
   // the storyboard = the piece's scenes (a shot each: its moment, its camera, the words on the screen, its frame); approved = p.board.ok
@@ -1654,7 +1693,7 @@
           U.Select({ id: 'b-' + p.id + '-fd', label: 'مدة الفيديو', value: String(dur), search: false, options: durs.map((d) => ({ value: String(d), label: d + ' ث' })), onChange: (v) => { p.dur = Number(v); p.assembled = false; p.video = null; p.approved = false; persist(); R(); } })),
         lost ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-refs-lost': String(lost) }, 'الموديل بياخد ' + K.n0(rmax) + ' صورة: صور الستوري بورد الأول وبعدها صور المنتج — ' + K.n0(lost) + ' من صور المنتج مش هتتبعت') }) : null,
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'اعمل الستوري بورد تاني' : 'اعمل الستوري بورد', async () => { const a = await window.IBAIAsk({ title: 'الستوري بورد بالـ AI', intro: 'لقطات فيديو واحد متصل: كل لقطة بتوري إيه وزاوية الكاميرا والكلام على الشاشة' + (p.refText ? ' — على طريقة الفيديو المرجعي.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتعمل الستوري بورد ' + K.n0(p.scenes.length) + ' لقطات — ولّد صورة كل لقطة', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id, title: W.scenesPending(p) ? REPLAN_SHOTS : null }, W.scenesPending(p), allN) : null),
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), spaceFrames(p), videoOnSpace(p) ? null : frameLine(p), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id, title: W.scenesPending(p) ? REPLAN_SHOTS : null }, W.scenesPending(p), allN) : null),
         h('div', { class: 'cw-scenes cw-board' }, sc.map(shot)), approve] : null);
   }
   // the one clip of an approved storyboard (decision 70): its cost first (the tool's own price), then «ولّد» — one call
@@ -1707,6 +1746,7 @@
     const imgsOf = (x) => x.jobs.length - x.texts; // the images and frames beyond the texts
     return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI' + (camp.test ? '‏ · اختبار' : Object.keys(g.tools).length || !g.cost ? '' : '‏ · ' + K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
+        { const vp = (camp.pieces || []).find((p) => p.kind === 'فيديو' && !isBuilt(p) && !videoOnSpace(p) && (fpick(p) || {}).need); if (vp) { framePop(vp, () => { const b = document.querySelector('[data-cw-genall]:not([disabled])'); if (b) b.click(); }); return; } } // Safwat 27 Dec: the frames' model is his pick, asked first
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
         let plan = g; if (g.texts) { const then = !imgsOf(g) ? '' : camp.test ? '، وبعدها الصور (اختبار — من غير صرف)' : '، وبعدها الصور (هتأكد التكلفة الأول)';
           const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي' + then + '.' }); if (!a) return; plan = genAllPlan(a.notes); }
@@ -1777,7 +1817,7 @@
       m.setBody(h('div', { class: 'cw-grid cw-edit-grid' }, h('div', { class: 'cw-pin-col' }, stage, h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'plus', type: adding ? 'brand' : 'default', label: adding ? 'بتحط تعليقات — دوس على الصورة' : 'حط تعليق على الصورة', attrs: { 'aria-pressed': String(adding), 'data-pin-mode': '' }, onClick: () => { adding = !adding; draw(); } }))),
         h('div', { class: 'cw-fields' }, h('div', { class: 't-label' }, 'التعليقات على الصورة' + (pins.length ? ' (' + pins.length + ')' : '')), list,
           U.Textarea({ id: 'cw-edit', label: 'تعديل عام (اختياري)', rows: 2, value: note, placeholder: 'مثلًا: خلي الإضاءة أدفى', onInput: (v) => { note = v; } }),
-          vid ? null : [txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx)])));
+          vid || postType(p) === 'ref' ? null : [txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx)])));
     };
     draw();
     const keep = () => { t.pins = pins.filter((x) => String(x.text || '').trim()); persist(0); };
@@ -1987,7 +2027,9 @@
       text: 'الفيديو الحالي هيتشال وهتتولّد ' + (full ? 'نسخة تانية' : 'المقاطع من الأول') + (camp.test ? ' — اختبار: مفيش صرف.' : ' — وده بيصرف تاني (السعر بيظهر قبل «ولّد»).'),
       onOk: () => { p.assembled = false; p.video = null; p.approved = false; camp.vjobs[p.id] = null; persist(0); genClips(); } });
     const genBar = h('div', { class: 'cw-gen top' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المقاطع جاهزة — التجميع على Magnific، ومش مربوط' : (full ? ['الفيديو لسه ما اتولدش' + (boardOk(p) ? '' : ' — وافق على الستوري بورد في «البناء» الأول'), 'الفيديو اتولد — دوس «خلّص الفيديو»' + (mixWords ? ' يحطه' + mixWords : ''), 'الفيديو جاهز — شوفه ووافق عليه'] : ['مقاطع الفيديو لسه ما اتولدتش', 'المقاطع جاهزة — جمّعها', 'الفيديو جاهز — شوفه ووافق عليه'])[step - 1]),
-        busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
+        // Safwat 27 Dec («اي حدث دي — هاتلي لودر»): no «حدّث» — the logo worm while the tool works; the page reads it again by itself
+        // every VPOLL_MS (vpoll). The span keeps data-cw-vpoll (a click there reads now — the tests' quick way, no button on screen)
+        busy ? h('span', { class: 'cw-vwait', role: 'status', 'aria-live': 'polite', 'data-cw-vpoll': p.id, 'data-cw-vwait': p.id, onClick: () => vpoll(p, true) }, window.IBLoader ? window.IBLoader.mark(18) : null, h('span', null, 'شغّال — بيتحدّث لوحده'))
           : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: full ? 'توليد الفيديو' : 'ولّد مقاطع الفيديو', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
           : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
             : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => musicFirst(() => vrun(p, () => MK().videoAssemble(camp.id, p.id), !mixOnMg ? (full ? 'الفيديو جاهز — شوفه ووافق عليه' : 'المشاهد اتجمعت على السيستم في فيديو واحد' + mixWords) : full ? 'الفيديو بيخلص' + mixWords : 'بيتجمّع' + mixWords + ' على Magnific')) }))
@@ -2994,9 +3036,9 @@
       const cid = catId(s.category); if (!cid) return { ok: false, message: 'القسم لسه ماتعملش — نفّذ خطوة القسم الأول' };
       const ups = recs.map((p) => { const cur = p.categoryIds || []; const nx = s.mode === 'set' ? [cid] : s.mode === 'remove' ? cur.filter((x) => x !== cid) : [...new Set(cur.concat([cid]))]; return nx.length && nx.join() !== cur.join() ? { id: p.id, categories: nx } : null; }).filter(Boolean);
       if (!ups.length) return { ok: true, message: 'مفيش حاجة تتغيّر' };
-      const r = await P.batch(ups); return r.ok ? { ok: true, message: 'اتعدّل ' + K.n0(r.updated) + ' منتج' + (r.failedIds.length ? ' · ' + K.n0(r.failedIds.length) + ' ماتعدّلش' : '') } : { ok: false, message: 'ماتعدّلش (' + (r.reason || 'error') + ')' };
+      const r = await P.batch(ups); return r.ok ? { ok: true, message: 'اتعدّل ' + K.n0(r.updated) + ' منتج' + (r.failedUpdates && r.failedUpdates.length ? ' · ' + K.n0(r.failedUpdates.length) + ' ماكملش — جرّبه تاني' : '') } : { ok: false, message: 'ماتعدّلش (' + (r.reason || 'error') + ')' };
     }
-    if (s.op === 'status') { const r = await P.batch(recs.map((p) => ({ id: p.id, status: s.status }))); return r.ok ? { ok: true, message: 'اتغيّرت حالة ' + K.n0(r.updated) + ' منتج' } : { ok: false, message: 'ماتغيّرتش (' + (r.reason || 'error') + ')' }; }
+    if (s.op === 'status') { const r = await P.batch(recs.map((p) => ({ id: p.id, status: s.status }))); return r.ok ? { ok: true, message: 'اتغيّرت حالة ' + K.n0(r.updated) + ' منتج' + (r.failedUpdates && r.failedUpdates.length ? ' · ' + K.n0(r.failedUpdates.length) + ' ماكملش (بالعربي أو بالاتنين) — جرّبه تاني' : '') } : { ok: false, message: 'ماتغيّرتش (' + (r.reason || 'error') + ')' }; }
     if (s.op === 'move_maker') { if (!s.toMaker) return { ok: false, message: 'المبتكر مش معروف' }; const r = await P.moveVendor(s.ids, s.toMaker.id); return r.ok ? { ok: true, message: r.result === 'skipped' ? 'الموقع موقف الكتابة دلوقتي' : 'اتنقل ' + K.n0(r.moved) + ' منتج' } : { ok: false, message: r.reason === 'no_store' ? 'المبتكر ده مالوش متجر على الموقع' : 'ماتنقلش (' + (r.reason || 'error') + ')' }; }
     if (s.op === 'trash') { const r = await P.trashIds(s.ids); return r && r.ok ? { ok: true, message: 'اتحطّوا في المهملات' } : { ok: false, message: 'ماتحطّوش (' + ((r && r.reason) || 'error') + ')' }; }
     return { ok: false, message: 'الخطوة دي مش معروفة' };
@@ -3220,6 +3262,49 @@
     const ins = I.build({ objects: r.objects, stats: r.stats, orders, from, to });
     return { type: 'ads', text: I.answer(kind, ins, window.IB_LANG === 'en') + (kind === 'best_creative' || kind === 'tired' ? '\n' + 'التفاصيل والصور في «التسويق › التقارير › الأعمال الفنية».' : '') };
   }
+  // the money's name and its line (0312): the figure the server counted, in the period the question named
+  const MONEY_NAME = { sales: ['المبيعات', 'sales'], expenses: ['المصروفات', 'expenses'], net: ['الصافي', 'net'], ads_spend: ['صرف الإعلانات', 'ad spend'], share: ['حصة إبتكر', 'Ibtekr’s share'], orders_cancelled: ['أوردرات ملغية', 'cancelled orders'], bank_balance: ['رصيد الحساب', 'account balance'] };
+  // the HR answers (0314 — the live test 26 Dec, cause 3): a name only where the read gave one, never a figure with no door.
+  // one order's line (the orders page's own row, and the «التتبع» row when there is one)
+  const orderLine = (oa, o, sh, en) => {
+    const n = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (!o) return (en ? 'I do not hold order #' : 'مش لاقي أوردر #') + oa.id + (en ? ' — the number may be wrong.' : ' في الأوردرات اللي عندي — يمكن الرقم غلط.');
+    const head = (en ? 'Order #' : 'أوردر #') + oa.id;
+    if (oa.what === 'ship') {
+      if (!sh) return head + (en ? ': no shipment recorded for it yet (the order is ' + (o.status || '—') + ').' : ': مفيش شحنة مسجلة ليه لسه (الأوردر ' + (o.status || '—') + ').');
+      return head + (en ? ': shipment ' : ': الشحنة ') + (sh.stageName || sh.stage || '—') + (sh.company ? (en ? ' with ' + sh.company : ' — ' + sh.company) : '')
+        + (sh.days != null ? (en ? ', ' + sh.days + ' day(s) in this stage' : '، بقالها ' + sh.days + ' يوم في المرحلة دي') : '') + (sh.done ? (en ? ' (finished)' : ' (خلصت)') : '');
+    }
+    return head + (en ? ': ' + (o.status || '—') : ': ' + (o.status || '—')) + (o.confirm ? (en ? ' · confirmation ' : ' · التأكيد ') + o.confirm : '')
+      + (o.ageDays != null ? (en ? ' · ' + n(o.ageDays) + ' day(s) old' : ' · عمره ' + n(o.ageDays) + ' يوم') : '')
+      + (o.total != null ? (en ? ' · ' : ' · الإجمالي ') + n(o.total) + (en ? ' EGP' : ' ج.م') : '');
+  };
+  // the makers' answer (the accounts page's own net): what stands for him, and what he already asked for
+  const makerLine = (v, en) => {
+    const n = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (v.name) return (en ? 'Balance of ' + v.name : 'رصيد ' + v.name) + ': ' + n(v.owed) + (en ? ' EGP' : ' ج.م')
+      + (v.requested ? (en ? ' — a withdrawal of ' : ' — وفيه طلب سحب مستني بـ ') + n(v.requested) + (en ? ' EGP is waiting' : ' ج.م') : '');
+    return (en ? 'Owed to the makers' : 'المستحق للمبتكرين') + ': ' + n(v.total) + (en ? ' EGP — ' : ' ج.م — ') + n(v.owedCount) + (en ? ' of ' + n(v.count) + ' makers' : ' من ' + n(v.count) + ' مبتكر')
+      + (v.onThem ? (en ? ', ' + n(v.onThem) + ' owe us' : '، و' + n(v.onThem) + ' عليهم') : '');
+  };
+  const HR_NAME = { on_duty: ['في الدوام النهارده', 'on duty today'], missing_out: ['انصرافهم ناقص', 'no clock-out yet'],
+    payroll: ['كشف مرتبات الشهر', 'the month’s payroll'], ot_hours: ['الإضافي الشهر ده', 'overtime this month'],
+    top_score: ['أعلى تقييم الشهر ده', 'the top rating this month'], leave_left: ['رصيد الإجازات', 'leave balance'] };
+  const hrLine = (k, d, en) => {
+    const n = HR_NAME[k] || [k, k]; const v = d && typeof d === 'object' ? d : {};
+    const names = Array.isArray(v.names) ? v.names.filter(Boolean).slice(0, 6) : []; const who = names.length ? ' — ' + names.join(en ? ', ' : '، ') : '';
+    const num = (x) => Number(x || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn');
+    if (k === 'on_duty') return (en ? n[1] : n[0]) + ': ' + num(v.count) + (en ? ' checked in, ' : ' سجلوا حضور، ') + num(v.in) + (en ? ' still in' : ' لسه موجودين') + who;
+    if (k === 'missing_out') return (en ? n[1] : n[0]) + ': ' + num(v.count) + who;
+    if (k === 'payroll') return (en ? n[1] : n[0]) + ': ' + (v.status || (en ? 'not opened yet' : 'لسه ما اتفتحش')) + ' — ' + num(v.lines) + (en ? ' members — ' : ' موظف — إجمالي ') + num(v.total) + (en ? ' EGP' : ' ج.م');
+    if (k === 'ot_hours') { const m = Number(v.approved_minutes || 0);
+      return (en ? n[1] : n[0]) + ': ' + (m >= 60 ? Math.floor(m / 60) + (en ? ' h ' : ' ساعة ') + (m % 60) + (en ? ' m' : ' دقيقة') : m + (en ? ' min' : ' دقيقة')) + ' — ' + num(v.waiting) + (en ? ' waiting' : ' طلب مستني'); }
+    if (k === 'top_score') return v.name ? (en ? n[1] : n[0]) + ': ' + v.name + ' — ' + num(v.score) + (v.rated ? (en ? ' (of ' + num(v.rated) + ' rated)' : ' (من ' + num(v.rated) + ' متقيّم)') : '') : (en ? 'No ratings this month yet.' : 'مفيش تقييمات الشهر ده لسه.');
+    if (k === 'leave_left') return (en ? n[1] : n[0]) + ': ' + num(v.days) + (en ? ' days' : ' يوم') + (v.year ? ' (' + v.year + ')' : '');
+    return (en ? n[1] : n[0]) + ': —';
+  };
+  const moneyLine = (k, v, when, en) => { const n = MONEY_NAME[k] || [k, k]; const count = k === 'orders_cancelled';
+    return (en ? n[1] + ' (' + when + '): ' : n[0] + ' (' + when + '): ') + Number(v || 0).toLocaleString(en ? 'en-US' : 'ar-EG-u-nu-latn') + (count ? '' : (en ? ' EGP' : ' ج.م')); };
   async function agSystem(a, q) {
     const B = window.IBBrain; const en = window.IB_LANG === 'en'; let res = null; let forms = null;
     // «إزاي…» (2026-11-28-faults-howto.md, phase B — Safwat 28 Nov): a «how do I» = the ready answer with the system's screens (IBHowTo),
@@ -3264,27 +3349,78 @@
     const ta = (a === 'designer' || a === 'buyer') && W.trendAsk ? W.trendAsk(q) : null;
     if (ta) { await agTrends(a, q, ta); return true; }
     if (a === 'buyer') { try { res = await agAds(q); } catch (e) { res = null; } }
+    // one order by its number (the live test 26 Dec, المدير 5 «أوردر 184458 حالته إيه؟» · التشغيل 5 «أوردر 184458 اتشحن ولا لأ؟»): the row the
+    // chat already holds — no read, no approval step, no model call. An order the pages do not hold is said plainly, not guessed.
+    if (!res && (a === 'manager' || a === 'stock') && window.IBAgentBrain && window.IBAgentBrain.orderAsk && window.IBAgentDetails) {
+      const oa = window.IBAgentBrain.orderAsk(q, B && B.norm);
+      if (oa) { const src = window.IBAgentDetails.gather(); const o = window.IBAgentDetails.orderOf(src, oa.id); const sh = window.IBAgentDetails.shipOf(src, oa.id);
+        res = { type: 'order', text: orderLine(oa, o, sh, en) }; }
+    }
+    // the money a question names, and the period it names (0312 — the live test 26 Dec, causes 3 and 4: «مبيعات الشهر ده كام؟»، «صرف الإعلانات
+    // امبارح كام؟»): one read on demand with the member's own rights. Nothing of it is counted in the tick.
+    if (!res && window.IBAgentBrain && window.IBAgentBrain.moneyAsk && MK().agentNumber) {
+      const mk = window.IBAgentBrain.moneyAsk(q, B && B.norm);
+      if (mk) { const pr = window.IBAgentBrain.periodOf(q, B && B.norm, TODAY()) || { from: TODAY(), to: TODAY(), label: 'النهارده' };
+        const acc = mk === 'bank_balance' && window.IBAgentBrain.balanceAccount ? window.IBAgentBrain.balanceAccount(q, B && B.norm) : null;
+        const got = await MK().agentNumber({ metric: mk, from: pr.from, to: pr.to, account: acc }).catch(() => null);
+        if (got && got.ok) res = { type: 'money', text: moneyLine(mk, got.value, pr.label, en) }; }
+    }
+    // the makers' ledger (the live test 26 Dec, المبتكرين 2 · 9 and المحاسب 7): the accounts page's own ledger, asked for by name or for all
+    // of them. The money a question names comes first, so «رصيد حساب البنك» is the account's and never a maker's.
+    if (!res && (a === 'makers' || a === 'accountant' || a === 'manager') && window.IBAgentBrain && window.IBAgentBrain.makerBalanceAsk && MK().agentMakerBalance) {
+      const Vs = window.IBVendors; const names = Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name) : [];
+      const mb = window.IBAgentBrain.makerBalanceAsk(q, B && B.norm, names);
+      if (mb) { const got = await MK().agentMakerBalance(mb).catch(() => null);
+        if (got && got.ok && got.value && got.value.found === false) res = { type: 'maker', text: en ? 'No maker called ' + mb.name + '.' : 'مفيش مبتكر بالاسم ده: ' + mb.name + '.' };
+        else if (got && got.ok && got.value) res = { type: 'maker', text: makerLine(got.value, en) };
+        else if (got && got.reason === 'forbidden') res = { type: 'maker', text: en ? 'The makers\u2019 accounts need a permission your account does not have.' : 'حسابات المبتكرين محتاجة صلاحية مش عند حسابك.' }; }
+    }
+    // the HR numbers (0314 — the live test 26 Dec, cause 3: «مين في الدوام النهارده؟» · «مين انصرافه ناقص؟» · «رصيد إجازاتي كام؟»): the HR
+    // desk and the general manager, on demand with the member's own rights. Nothing of it is counted in the tick.
+    if (!res && (a === 'hr' || a === 'manager') && window.IBAgentBrain && window.IBAgentBrain.hrAsk && MK().agentHr) {
+      const hk = window.IBAgentBrain.hrAsk(q, B && B.norm);
+      if (hk) { const got = await MK().agentHr({ metric: hk.metric }).catch(() => null);
+        if (got && got.ok) res = { type: 'hr', text: hrLine(hk.metric, got.value, en) };
+        else if (got && got.reason === 'forbidden') res = { type: 'hr', text: en ? 'This number needs a permission your account does not have.' : 'الرقم ده محتاج صلاحية مش عند حسابك.' }; }
+    }
     // chat-flows phase 4 (Safwat 25 Nov — «يجيب خطوات اي حاجة بطلبها … لو كانت اضافة او تعديل او حذف في شكل اختيارات جوه الشات … بحسب الدور»):
     // an add / edit / delete the system knows, said without what its popup needs, is that popup's questions in the chat (IBChatFlow)
     // the ask popups (2026-11-28-ask-popups.md, phase A — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup
-    if (!res && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
-    if (!res && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
+    // the owner 26 Dec (the live test, cause 5 — «كام عميل جديد» opened «إضافة عميل»): a question about how many is a number question,
+    // never an action — no entry popup and no flow opens under it; what the system does not count goes on to the assistant as it is
+    const count = !res && window.IBAgentBrain && window.IBAgentBrain.isCount ? window.IBAgentBrain.isCount(q, B && B.norm) : false;
+    if (!res && !count && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
+    if (!res && !count && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
       if (flowMay(fl.id) && window.IBSmartActions) smartRecord(a, window.IBSmartActions.fromFlow(fl.id)); await agFlowStart(a, q, fl); return true; } }
+    // who is late, and how many for one maker (the live test 26 Dec, questions المدير 6 · التشغيل 7 · المبتكرين 4): from the orders page's own
+    // late list that the chat already holds — no read, no model
+    if (!res && window.IBAgentDetails && window.IBAgentBrain && window.IBAgentBrain.lateMakerAsk) {
+      try {
+        // only from a late list the orders page has actually loaded for this member — an unloaded page is never «no one is late»
+        const src = window.IBAgentDetails.gather(); const LV = Array.isArray(src.lateVendors) ? window.IBAgentDetails.lateVendorsOf(src) : null;
+        let all = []; try { all = (window.IBVendors && window.IBVendors.store ? window.IBVendors.store.all() : []).map((v) => v && v.name).filter(Boolean); } catch (e) { all = []; }
+        const ask = LV ? window.IBAgentBrain.lateMakerAsk(q, B && B.norm, LV.map((v) => v.vendor).concat(all)) : null;
+        if (ask && ask.list) { res = LV.length ? { type: 'late', text: (en ? 'Makers with late orders:' : 'المبتكرين اللي عندهم تأخير:') + '\n' + LV.slice(0, 5).map((v) => '• ' + v.vendor + ': ' + v.count).join('\n') }
+          : { type: 'late', text: en ? 'No maker has a late order right now.' : 'مفيش مبتكر عنده أوردرات متأخرة دلوقتي.' }; }
+        else if (ask && ask.name) { const m = window.IBAgentDetails.makerLate(ask.name, src);
+          res = { type: 'late', text: m ? (en ? 'Late orders at ' + m.vendor + ': ' + m.count : 'الأوردرات المتأخرة عند ' + m.vendor + ': ' + m.count) : (en ? 'Nothing late at ' + ask.name + ' right now.' : 'مفيش أوردرات متأخرة عند ' + ask.name + ' دلوقتي.') }; }
+      } catch (e) { res = null; }
+    }
     const facts = !res && window.IBAgentBrain ? await agFactsNow() : null;
     if (facts) { let when = ''; try { when = new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(new Date(facts.at)); } catch (e) { when = ''; }
       res = window.IBAgentBrain.answer(a, q, { facts, norm: B && B.norm, thinks: B && B.thinks, when, en }); }
-    if (!res && window.IBSystemEntry) { const e = window.IBSystemEntry(q); if (e) { const f0 = e.forms && e.forms[0] ? e.forms[0].form : ''; if (f0 && await scopeGate(a, q, { form: f0 })) return true;
+    if (!res && !count && window.IBSystemEntry) { const e = window.IBSystemEntry(q); if (e) { const f0 = e.forms && e.forms[0] ? e.forms[0].form : ''; if (f0 && await scopeGate(a, q, { form: f0 })) return true;
       res = { type: 'entry', text: e.text }; forms = e.forms; } }
     // the ask popups, phase B (Safwat 28 Nov): an add / edit / delete in a few words that no flow took = «املا البيانات دي من اللينك ده»
     // — the kind and the element both said («ضيف منتجات», «امسح مبتكر») = what it is, with no popup between
-    if (!res && window.IBRequestAsk && window.IBRequestAsk.detect(q)) { const pre = window.IBRequestAsk.preOf(q);
+    if (!res && !count && window.IBRequestAsk && window.IBRequestAsk.detect(q)) { const pre = window.IBRequestAsk.preOf(q);
       if (window.IBRequestAsk.complete(pre)) { await rqaRun(a, pre, q); return true; }
       await agLocalTurn(a, q, RQ_INTRO, { rqa: { ask: pre } }); return true; }
     if (!res) return false;
     // chat-flows phase 2 (Safwat 25 Nov — «يقول بالرقم في الشات و يجيبلي لينك لبوب اب افتح فيه البيانات و اعملها مشاركة»): a number
     // answered from the system carries its «افتح التفاصيل» (the rows behind it, IBAgentDetails) and its page's link
     const dets = res.type === 'metric' ? [{ key: res.key, label: res.label }] : res.type === 'status' ? (res.keys || []) : [];
-    await agLocalTurn(a, q, res.text, { handoff: res.type === 'handoff' ? { agent: res.agent, question: res.question } : null, forms, dets }); return true;
+    await agLocalTurn(a, q, res.text, { handoff: res.type === 'handoff' ? { agent: res.agent, question: res.question } : res.next ? { agent: res.next, question: q } : null, forms, dets }); return true;
   }
   // ---- chat-flows phase 4: the steps of a popup in the chat (js/pages/chat-flow.js). Which flows a member has = the popup's own rule
   // (the same rights as by hand); the last step opens the system's popup over the chat — its own button is the confirmation.

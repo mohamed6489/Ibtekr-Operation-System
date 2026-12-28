@@ -1,4 +1,4 @@
--- 0911–0918: the cart's lines, the review and its moves, the customer's answers, what the reviewer reads, and what the clean-up may take.
+-- 0341–0348: the cart's lines, the review and its moves, the customer's answers, what the reviewer reads, and what the clean-up may take.
 \set ON_ERROR_STOP 1
 begin;
 create function pg_temp.ok(p boolean, m text) returns void language plpgsql as $$ begin if p is not true then raise exception 'case % failed', m; end if; end $$;

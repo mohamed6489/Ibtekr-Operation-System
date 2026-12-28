@@ -70,7 +70,7 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
   // the new menus once the list says tools are linked — the type first, the first linked tool (Magnific) by default
   await expect(pg(page).locator('[data-cw-grp="model"]')).toContainText('نوع البوست والأداة');
   await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
-  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'ref');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text'); // 27 Dec: no type picked = «تصميم بكلام»
   const groups = await pg(page).locator('[data-cw-media="post"] [data-cw-grp]').evaluateAll((l) => l.map((x) => x.getAttribute('data-cw-grp')));
   expect(groups.slice(0, 2)).toEqual(['model', 'counts']); // the type and tool first, like the video (phase ي1)
   await expect(pg(page).locator('#cw-it-post-q')).toContainText('2k');
@@ -83,8 +83,12 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
   expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['Magnific (بكريدت الحساب)', 'Magnific (الـ Space — من غير كريدت)', 'Higgsfield', 'OpenAI (GPT Image)', 'Google Gemini (Nano Banana)']));
   expect(tools.find((t) => t.name === 'Google Gemini (Nano Banana)')).toMatchObject({ locked: true, hint: 'مش مربوط' });
   expect(tools.find((t) => t.name === 'OpenAI (GPT Image)')).toMatchObject({ locked: false, hint: 'مربوط' });
-  // «تصميم بكلام»: the models good at words only
-  await pick(page, 'cw-it-post-type', 'تصميم بكلام');
+  // Safwat 27 Dec: «صورة فقط» (was «بمراجع») and «تصميم بكلام»; every model of the tool in the menu — the weak at words locked with why
+  expect((await options(page, 'cw-it-post-type')).map((t) => t.name)).toEqual(['صورة فقط', 'تصميم بكلام']);
+  const ms = await options(page, 'cw-it-post-model');
+  expect(ms.length).toBe(await page.evaluate(() => window.IBImageTools.modelsOf('magnific').length));
+  expect(ms.filter((m) => m.locked).length).toBeGreaterThan(0);
+  expect(ms.filter((m) => m.locked).every((m) => m.hint === 'مش قوي في الكلام جوه الصورة')).toBe(true);
   await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text');
   await expect(pg(page).locator('[data-cw-it-note="text"]')).toBeVisible();
   // OpenAI: its one model, no quality menu (none of its own)
@@ -124,7 +128,10 @@ test('2026-12-23-ai-models-live.md decisions 1–3: the campaign\'s image menus 
     .toMatchObject({ name: 'Marketing Studio Image 2.5 Sunburst — جديد', hint: '\u2066$0.04\u2069 للصورة' });
   // Magnific API: our estimate, said so
   await pick(page, 'cw-it-post-tool', 'Magnific API (بمفتاح الـ API)');
-  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ hint: '≈ 75 كريدت (تقدير)' });
+  // 27 Dec: on «تصميم بكلام» (a new post's type) Seedream is weak at words — shown locked with why; on «صورة فقط» its price
+  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ locked: true, hint: 'مش قوي في الكلام جوه الصورة' });
+  await pick(page, 'cw-it-post-type', 'صورة فقط');
+  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ locked: false, hint: '≈ 75 كريدت (تقدير)' });
   expect(mock.priceCalls.map((c) => [c.kind, c.tool])).toEqual(expect.arrayContaining([['image', 'magnific'], ['image', 'higgsfield']]));
 });
 
@@ -286,7 +293,7 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   await expect(pgS.getByRole('tab', { name: 'الأدوات والافتراضي' }).first()).toHaveAttribute('aria-selected', 'true');
   await expect(pgS.getByRole('button', { name: 'احفظ التعليمات' })).toHaveCount(0);
   const tools = page.locator('[data-is-tools]');
-  expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'magnific_api', 'openai', 'gemini']); // Magnific API a platform with its state (2026-12-23 decision 3)
+  expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'magnific_api', 'cloudflare', 'openai', 'gemini']); // Magnific API a platform with its state (2026-12-23 decision 3)
   await expect(tools.locator('[data-is-tool="gemini"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
   await expect(tools.locator('[data-is-tool="magnific_api"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
   await expect(tools.locator('[data-is-tool="openai"] [data-is-state]')).toHaveAttribute('data-is-state', 'on');
@@ -604,4 +611,41 @@ test('2026-12-23-ai-models-live.md decision 12: a campaign image refused for the
   const tools = await options(page, 'cw-it-post-tool');
   expect(tools.find((t) => t.name === 'Magnific (بكريدت الحساب)')).toMatchObject({ locked: false, hint: 'رصيده خلص' });
   expect(tools.find((t) => t.name === 'Magnific (الـ Space — من غير كريدت)')).toMatchObject({ hint: 'مربوط' });
+});
+
+// Safwat 27 Dec («صورة فقط ولا تصميم بكلام — كل حاجة فيهم حالة مختلفة واعدادات مختلفة» · «نفس الكلام بس الكلام اختياري»)
+test('27 Dec: «تصميم بكلام» its optional words and «مكان الكلام»; «صورة فقط» no words; each type keeps its own tool and model', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text');
+  await pick(page, 'cw-it-post-tool', 'OpenAI (GPT Image)');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  // each type its own tool: «صورة فقط» on Higgsfield, «تصميم بكلام» back on OpenAI as it was
+  await pick(page, 'cw-it-post-type', 'صورة فقط');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'ref');
+  await pick(page, 'cw-it-post-tool', 'Higgsfield');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'higgsfield');
+  await pick(page, 'cw-it-post-type', 'تصميم بكلام');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await pick(page, 'cw-it-post-type', 'صورة فقط');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'higgsfield');
+  await pick(page, 'cw-it-post-type', 'تصميم بكلام');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  // the words: optional, with where they sit
+  await expect(pg(page).locator('#b-P1-t')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-piece="P1"]')).toContainText('عنوان رئيسي (اختياري)');
+  await pick(page, 'b-P1-pos', 'تحت');
+  await expect.poll(() => piece('P1').textPos).toBe('bottom');
+  await pg(page).locator('#b-P1-t').fill('دفا الشتا'); await pg(page).locator('#b-P1-t').blur();
+  await expect.poll(() => piece('P1').title).toBe('دفا الشتا');
+  // «صورة فقط»: no word fields — what was written stays on the piece for «تصميم بكلام»
+  await pg(page).locator('.wstepper .stp-b').first().click();
+  await pick(page, 'cw-it-post-type', 'صورة فقط');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('[data-cw-no-words="P1"]')).toBeVisible();
+  await expect(pg(page).locator('#b-P1-t')).toHaveCount(0);
+  expect(piece('P1').title).toBe('دفا الشتا');
 });

@@ -14,6 +14,9 @@ export const IMAGE_PROVIDERS = Object.freeze({
   magnific: { name: 'Magnific', env: 'MAGNIFIC_API_KEY', secret: 'magnific_api', models: ['seedream-5-pro', 'seedream-5-lite', 'gemini-2-5-flash', 'gpt-image-2'], unit: 'credits' },
   openai: { name: 'OpenAI gpt-image', env: 'OPENAI_API_KEY', secret: 'openai', models: ['gpt-image-2'], unit: 'usd' },
   gemini: { name: 'Gemini (Nano Banana)', env: 'GEMINI_API_KEY', secret: 'gemini', models: ['gemini-3-pro-image', 'gemini-nano-banana-3', 'gemini-2.5-flash-image'], unit: 'usd' },
+  // images-01 (Safwat 27 Dec): the free engine — 10,000 neurons a day on the account, so its USD price is 0 (the cap it has to
+  // respect is Cloudflare's own daily one, not the content cap). klein draws and edits; schnell draws only.
+  cloudflare: { name: 'Cloudflare (FLUX)', env: 'CLOUDFLARE_API_TOKEN', secret: 'cloudflare', models: ['flux-2-klein-4b', 'flux-1-schnell'], unit: 'usd' },
 });
 export const VOICE_PROVIDERS = Object.freeze({
   magnific: { name: 'Magnific (ElevenLabs عبر الجسر)', env: null, secret: null },
@@ -36,7 +39,10 @@ export const IMAGE_TOOL_OF = Object.freeze({ generate: 'studio', edit: 'studio',
 // the non-Claude text prices (USD / 1M tokens: input, output, cached input)
 export const TEXT_PRICES = Object.freeze({ 'gpt-5.2': [1.25, 10, 0.125], 'gpt-5.2-mini': [0.25, 2, 0.025], 'gemini-3-pro': [2, 12, 0.2], 'gemini-3-flash': [0.3, 2.5, 0.03] });
 // a direct image (USD each, by provider and model — conservative)
-export const IMAGE_USD = Object.freeze({ 'gpt-image-2': 0.17, 'gemini-3-pro-image': 0.13, 'gemini-nano-banana-3': 0.034, 'gemini-2.5-flash-image': 0.04 });
+export const IMAGE_USD = Object.freeze({ 'gpt-image-2': 0.17, 'gemini-3-pro-image': 0.13, 'gemini-nano-banana-3': 0.034, 'gemini-2.5-flash-image': 0.04,
+  // images-01: nothing is billed in dollars — the free daily neurons are the only ceiling (0321). A missing id here would fall to
+  // the 0.2 default in ai-images and charge the content cap for a free picture, so both ids are priced explicitly.
+  'flux-2-klein-4b': 0, 'flux-1-schnell': 0 });
 export const VOICE_USD_PER_1K = 0.3; // ElevenLabs ≈ $0.30 per 1,000 characters on the creator tiers
 // a second at 720p (video tools decision 39 — the secondary sources found by search, Oct 2026: Google's own page could not be read from here)
 export const VEO_USD_PER_SECOND = Object.freeze({ 'veo-3.1-generate-preview': 0.4, 'veo-3.1-fast-generate-preview': 0.1, 'veo-3.1-lite-generate-preview': 0.05 });

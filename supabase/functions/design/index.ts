@@ -12,7 +12,7 @@
 //     { action: 'confirm', id, token, version, notes } → { confirmed }               the copy that gets printed
 //     { action: 'photo_start', id, token, mime, bytes } → { url, path }              one file, straight to its own link
 //     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides; the photo
-//                                                       becomes one of the eight in the same moment it is written (migration 0902)
+//                                                       becomes one of the eight in the same moment it is written (migration 0333)
 //     { action: 'to_cart', id, token }                 → { url }                     the store's page + a number that works once, 10 minutes
 //   the review's popup (the system's own address, a member's JWT, design_can('review')):
 //     { action: 'team_ways', id }                      → { mail } does the order have an e-mail (never the address)
@@ -608,7 +608,7 @@ async function photoRefuse(db: Db, row: Json, now: () => string): Promise<void> 
 }
 
 /** The one place a photo becomes active: the design's own row is locked while it is counted and written, so two finishes at the same
- *  moment cannot both be the eighth (P3 · the photo cap, migration 0902). */
+ *  moment cannot both be the eighth (P3 · the photo cap, migration 0333). */
 async function photoTake(db: Db, d: Json, asset: string, size: { w?: number; h?: number } | null, max: number): Promise<{ ok: true; n: number } | { ok: false; reason: string }> {
   const { data, error } = await db.rpc('design_photo_set', { p_id: d.id, p_hash: d.token_hash, p_asset: asset,
     p_w: size?.w ?? null, p_h: size?.h ?? null, p_on: true, p_max: max });

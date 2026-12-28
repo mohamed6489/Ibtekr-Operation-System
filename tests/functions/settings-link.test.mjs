@@ -49,7 +49,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 34); // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 36); // + Cloudflare (images-01, 27 Dec) // + Azure voice (Safwat 27 Dec) // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
@@ -171,3 +171,55 @@ test('GitHub\'s card: the key and the backups repository beside it; its test say
   const card = CARDS.find((c) => c.id === 'github'); assert.deepEqual([card.secret, card.used, card.kind], ['github', true, 'site']); assert.match(card.name, /^GitHub/);
 });
 
+test('azure (Safwat 27 Dec — brief-azure-voice.md): the key and its region; the probe reads the region\'s voices and never the key back', () => {
+  const key = 'a'.repeat(32);
+  assert.deepEqual(parseSecret('azure', { key, region: 'uaenorth' }, null).link, { key, region: 'uaenorth' });
+  assert.equal(linkReady('azure', { key, region: 'uaenorth' }), true);
+  assert.equal(linkReady('azure', { key }), false, 'the region is required');
+  assert.deepEqual(parseSecret('azure', { key: 'short', region: 'uaenorth' }, null), { error: 'invalid', field: 'key' });
+  assert.deepEqual(parseSecret('azure', { key, region: 'UAE North' }, null), { error: 'invalid', field: 'region' });
+  assert.deepEqual(parseSecret('azure', { key, region: 'uaenorth', extra: 'x' }, null), { error: 'invalid', field: 'extra' });
+  // what the page may see: the key as its tail, the region as it is — and the key itself is nowhere in it
+  const pub = secretPublic('azure', { key, region: 'uaenorth' }, { linked_at: 't', linked_by: 'u' });
+  assert.equal(pub.fields.key, '••••aaaa');
+  assert.equal(pub.fields.region, 'uaenorth');
+  assert.equal(JSON.stringify(pub).includes(key), false);
+  // the one read that proves it: the voices of the region (no generation, no spend), the key in its own header
+  const pr = probesOf('azure', { key, region: 'uaenorth' })[0];
+  assert.equal(pr.method, 'GET');
+  assert.equal(pr.url, 'https://uaenorth.tts.speech.microsoft.com/cognitiveservices/voices/list');
+  assert.equal(pr.headers['Ocp-Apim-Subscription-Key'], key);
+  assert.deepEqual(pr.ok(200, [{ ShortName: 'ar-EG-SalmaNeural' }, { ShortName: 'ar-EG-ShakirNeural' }, { ShortName: 'en-US-AriaNeural' }]), { account: 'مربوط · 3 صوت منهم 2 عربي' });
+  assert.deepEqual(pr.ok(200, [{ ShortName: 'en-US-AriaNeural' }]), { account: 'مربوط · 1 صوت — مفيش صوت عربي في المنطقة دي' });
+  assert.equal(pr.ok(401, { error: { code: '401' } }), null);
+  assert.equal(pr.ok(403, {}), null);
+  // its card is one of the AI ones, and it is not «used» until the line audio is built
+  const card = CARDS.find((c) => c.id === 'azure');
+  assert.ok(card); assert.equal(card.kind, 'ai'); assert.equal(card.secret, 'azure'); assert.equal(card.used, true);
+  assert.ok(nameOk('azure'));
+});
+
+test('Cloudflare (images-01): the account id and the token — the token kept as its tail, the account id shown back; the test proves the token, then the account, and lists the image models it reaches', () => {
+  const link = { account_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', token: 'cfut_' + 'x'.repeat(40) };
+  assert.deepEqual(parseSecret('cloudflare', link, null).link, link);
+  assert.equal(linkReady('cloudflare', link), true);
+  assert.equal(linkReady('cloudflare', { account_id: link.account_id }), false, 'the token is required');
+  assert.deepEqual(parseSecret('cloudflare', { account_id: 'not-hex' }, null), { error: 'invalid', field: 'account_id' });
+  assert.deepEqual(parseSecret('cloudflare', { account_id: link.account_id, token: 'has space' }, null), { error: 'invalid', field: 'token' });
+  assert.equal(parseSecret('cloudflare', { token: 'cfk_' + 'y'.repeat(40) }, link).link.token, 'cfk_' + 'y'.repeat(40), 'a new token keeps the stored account id');
+  assert.equal(linkReady('cloudflare', { account_id: link.account_id, token: 'z'.repeat(40) }), true, 'an older 40-character token still passes');
+  assert.equal(linkReady('cloudflare', { account_id: link.account_id, token: 'z'.repeat(20) }), false);
+  assert.deepEqual(secretPublic('cloudflare', link, {}).fields, { account_id: link.account_id, token: '\u2022\u2022\u2022\u2022' + link.token.slice(-4) });
+  const [verify, models] = probesOf('cloudflare', link);
+  assert.equal(verify.url, 'https://api.cloudflare.com/client/v4/user/tokens/verify');
+  assert.equal(verify.headers.Authorization, 'Bearer ' + link.token);
+  assert.deepEqual(verify.ok(200, { result: { status: 'active' } }), { account: '\u0627\u0644\u062a\u0648\u0643\u0646 \u0634\u063a\u0651\u0627\u0644' });
+  assert.equal(verify.ok(200, { result: { status: 'disabled' } }), null);
+  assert.equal(models.url, 'https://api.cloudflare.com/client/v4/accounts/' + link.account_id + '/ai/models/search?task=Text-to-Image&per_page=50');
+  const answer = models.ok(200, { result: [{ name: '@cf/black-forest-labs/flux-1-schnell' }, { name: '@cf/black-forest-labs/flux-2-klein-4b' }, { name: '@cf/meta/llama-3.1-8b-instruct' }] });
+  assert.deepEqual(answer.models, ['@cf/black-forest-labs/flux-1-schnell', '@cf/black-forest-labs/flux-2-klein-4b']);
+  assert.match(answer.account, /^3 .*flux-1-schnell \u2713 \u00b7 flux-2-klein-4b \u2713$/);
+  assert.match(models.fail, /Workers AI/);
+  assert.equal(models.ok(403, { errors: [{ message: 'no' }] }), null);
+  assert.ok(CARDS.some((c) => c.id === 'cloudflare' && c.secret === 'cloudflare' && c.kind === 'ai' && c.used === true));
+});

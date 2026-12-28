@@ -4,6 +4,7 @@ import {
   costOf, usageOf, aiConfig, aiSettings, categoryLines, colorLines, line, paras, htmlText, MAX_IMAGE_B64,
   parsePrompts, promptsSchema, promptsRequest, cleanPrompts, shotPromptRows, FLOW_MODEL, SHOT_NAMES,
   parseExtract, extractRequest, cleanExtract, extractSchema, EXTRACT_MAX_SHOTS, memberNotes, notesText, NOTES_MAX, siteStyles, styleOf, STYLES_MAX,
+  parseSellerLine, sellerLineRequest, cleanSellerLine, SELLER_LINE_MAX, SELLER_FACT_KEYS,
 } from '../../supabase/functions/_shared/ai-content.js';
 // The AI content (phase 5.3, docs/superpowers/plans/2026-10-29-phase-5-3-ai-content.md decisions 2 / 3 / 5): the request
 // checks, the Claude request, the answer's cleaning (the WooCommerce limits; never a price or a SKU) and the cost.
@@ -349,4 +350,39 @@ test('the shop\'s styles: the list the page sends is short plain names only; the
   assert.ok(!('style' in none.fields) && none.missing.includes('style')); assert.equal(none.fields.material, 'Wood');
   // «بوهيمى» and «بوهيمي» are one style (the Arabic letter forms fold)
   assert.deepEqual(styleOf([{ en: 'Boho', ar: 'بوهيمى' }], '', 'بوهيمي'), { en: 'Boho', ar: 'بوهيمى' });
+});
+
+test('parseSellerLine: one line asked for, in one language, from the piece\'s own facts; a price and a SKU never go in', () => {
+  assert.deepEqual(parseSellerLine(null), { error: 'bad_request', field: 'body' });
+  assert.deepEqual(parseSellerLine({ lang: 'fr', name: 'x', facts: { size: 'M' } }), { error: 'bad_request', field: 'lang' });
+  assert.deepEqual(parseSellerLine({ lang: 'ar', facts: { size: 'M' } }), { error: 'bad_request', field: 'name' });
+  assert.deepEqual(parseSellerLine({ lang: 'ar', name: '   ', facts: { size: 'M' } }), { error: 'bad_request', field: 'name' });
+  assert.deepEqual(parseSellerLine({ lang: 'ar', name: 'مرآة', facts: {} }), { error: 'bad_request', field: 'facts' });
+  const r = parseSellerLine({ lang: 'ar', name: ' مرآة بامبو ', facts: { size: ['M', 'L', 'M'], colors: 'بيج', material: 'بامبو', brand: 'Alaa Anas', style: 'بوهو', price: 900, sku: 'IBTAA0999' } });
+  assert.equal(r.req.lang, 'ar'); assert.equal(r.req.name, 'مرآة بامبو');
+  assert.deepEqual(Object.keys(r.req.facts), ['size', 'colors', 'material', 'brand', 'style']);
+  assert.equal(r.req.facts.size, 'M · L', 'a list is joined once, in order');
+  assert.equal(parseSellerLine({ lang: 'en', name: 'Mirror', facts: { material: 'Bamboo' } }).req.lang, 'en');
+  assert.equal(parseSellerLine({ lang: 'ar', name: 'x', facts: { brand: '' } }).error, 'bad_request', 'an empty fact is no fact');
+  assert.deepEqual(parseSellerLine({ lang: 'ar', name: 'x', facts: { size: 'M' } }).req.facts, { size: 'M' });
+});
+
+test('sellerLineRequest: the piece\'s name and facts in the ask, the language said, the line asked for as JSON', () => {
+  const req = parseSellerLine({ lang: 'en', name: 'Bamboo Mirror', facts: { material: 'Bamboo', size: 'M' } }).req;
+  const r = sellerLineRequest(req, CTX);
+  assert.equal(r.model, CTX.model); assert.equal(r.output_config.format.schema.required[0], 'line');
+  const ask = r.messages[0].content[0].text;
+  assert.match(ask, /Bamboo Mirror/); assert.match(ask, /material: Bamboo/); assert.match(ask, /size: M/);
+  assert.match(ask, /Write the line in English/);
+  assert.doesNotMatch(ask, /price|EGP|جنيه/i, 'a price is never part of the ask');
+  assert.match(r.system[0].text, /price/i, 'and the system says it is read live, never said');
+});
+
+test('cleanSellerLine: a plain line comes back; a price word or nothing comes back empty', () => {
+  assert.deepEqual(cleanSellerLine({ line: 'قطعة بامبو مصنوعة بالإيد، ومقاسها مريح.' }), { line: 'قطعة بامبو مصنوعة بالإيد، ومقاسها مريح' });
+  assert.deepEqual(cleanSellerLine({ line: '  ' }), { line: '' });
+  assert.deepEqual(cleanSellerLine(null), { line: '' });
+  assert.deepEqual(cleanSellerLine({ line: 'مرآة بامبو بـ 900 جنيه' }), { line: '' }, 'a price is never in a line');
+  assert.deepEqual(cleanSellerLine({ line: 'Bamboo mirror for 900 EGP' }), { line: '' });
+  assert.equal(cleanSellerLine({ line: 'x'.repeat(900) }).line.length, 600, 'the line is capped');
 });

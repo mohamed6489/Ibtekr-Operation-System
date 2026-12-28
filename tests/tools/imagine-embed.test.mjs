@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { BUTTONS, FILES, OUT, build, buildButtons, cssFor } from '../../tools/imagine/embed.mjs';
+import { BUTTONS, FILES, OUT, SELLER, build, buildButtons, buildSeller, cssFor } from '../../tools/imagine/embed.mjs';
 // app/imagine-embed.js (decision 25 in docs/superpowers/plans/2026-12-23-imagine.md) is made from the customer page's own files and committed:
 // nothing is built at deploy time, so a change in those files without «node tools/imagine/embed.mjs» would leave the store on the old page.
 const app = (p) => readFileSync(new URL('../../app/' + p, import.meta.url), 'utf8');
@@ -18,4 +18,8 @@ test('the page asks the frame, never the store\'s document: its own boxes are in
 test('cssFor keeps what the page writes (a class made in the code by its family) and drops the rest', () => {
   const css = cssFor('.a{x:1}.b,.a .c{y:2}@media (max-width:9px){.b{z:3}.ban-green{k:1}}@keyframes sk{0%{o:0}}.a:not(.on){q:1}', "class=\"a\" `ban-${tone}`");
   assert.match(css, /\.a\{x:1\}/); assert.ok(!/\.b\b/.test(css)); assert.match(css, /@media \(max-width:9px\)\{\.ban-green\{k:1\}/); assert.match(css, /@keyframes sk/); assert.match(css, /\.a:not\(\.on\)/);
+});
+test('app/smart-seller.js — «البائع الذكي» on every page of the store (task 2 of 2026-12-26-smart-seller.md) — is made from its files, small, no key, no eval', () => {
+  const js = app(SELLER); assert.ok(js === buildSeller(), 'old: run node tools/imagine/embed.mjs'); assert.ok(js.length < 32 * 1024, 'every visitor downloads it: ' + (js.length / 1024).toFixed(1) + ' KB');
+  assert.ok(!/anon|service_role|sb_|apikey/i.test(js)); assert.ok(!/\beval\b|new Function|document\.write/.test(js)); new Function(js);
 });

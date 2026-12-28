@@ -37,6 +37,8 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  *   membersActive number       the team's active accounts (counted by the database, never a name)
  *   newCustomers number        the customers whose row was created this month (a count by the database — no name, no phone)
  *   checks   [{ kind, data }]
+ *   seo      { no_copy, off_base, no_translation, broken, noindex_live, missing_meta, dupe_titles, rank_drop, clicks_drop, thin, orphans }
+ *            — one RPC (seo_counts, 0324) for the merged content-and-SEO assistant's eleven numbers
  * } — any part null / absent = not read.
  * today = the Cairo day (YYYY-MM-DD), nowMs = the moment.
  */
@@ -99,6 +101,14 @@ export function countFacts(d, today, nowMs) {
   const ck = list(x.checks); const check = (kind) => (ck || []).find((c) => c.kind === kind); const sp = check('pagespeed'); const wp = check('wp_updates');
   f.site_speed = sp && sp.data && Number.isFinite(sp.data.score) ? sp.data.score : null;
   f.site_updates = wp && wp.data && Number.isFinite(wp.data.updates) ? wp.data.updates : null;
+  // the merged content-and-SEO assistant (Safwat 27 Dec — 0324): one read counts them all (`seo_counts`), and a part the database did
+  // not answer stays null — never zero, so a rule on it keeps its note instead of clearing it on a failed read.
+  const so = x.seo && typeof x.seo === 'object' && !Array.isArray(x.seo) ? x.seo : null;
+  const cnt = (k) => (so && Number.isInteger(so[k]) && so[k] >= 0 ? so[k] : null);
+  f.content_no_copy = cnt('no_copy'); f.content_off_base = cnt('off_base'); f.content_no_translation = cnt('no_translation');
+  f.seo_broken = cnt('broken'); f.seo_noindex_live = cnt('noindex_live'); f.seo_missing_meta = cnt('missing_meta');
+  f.seo_dupe_titles = cnt('dupe_titles'); f.seo_rank_drop = cnt('rank_drop'); f.seo_clicks_drop = cnt('clicks_drop');
+  f.seo_thin = cnt('thin'); f.seo_orphans = cnt('orphans');
   return f;
 }
 

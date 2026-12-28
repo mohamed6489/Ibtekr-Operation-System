@@ -26,7 +26,7 @@ insert into public.mkt_agent_messages (chat_id, role, text) values ('00000000-00
 
 do $$ begin
   if (select count(*) from public.ai_agents where builtin) <> 11 then raise exception 'case the eleven built-ins failed'; end if; -- 0129: + content, 0150: + manager, 0322: + legal
-  if (select string_agg(id, ',' order by sort) from public.ai_agents where builtin) <> 'manager,buyer,designer,dev,stock,cs,makers,accountant,hr,content,legal' then raise exception 'case their order failed'; end if;
+  if (select string_agg(id, ',' order by sort) from public.ai_agents where builtin) <> 'manager,buyer,designer,content,dev,stock,cs,makers,accountant,hr,legal' then raise exception 'case their order failed'; end if;
   begin insert into public.mkt_agent_chats (member_id, agent) values ('00000000-0000-4000-8000-0000000120a2', 'robot'); raise exception 'case a chat is with a known assistant failed';
   exception when foreign_key_violation then null; end;
   if has_function_privilege('anon', 'public.ai_agents_list()', 'execute') or has_function_privilege('anon', 'public.ai_agent_save(jsonb)', 'execute')

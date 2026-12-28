@@ -1,13 +1,13 @@
 // «اعمل تصميمك» › «تصميمات العملاء» — the review of the designs that came with orders (docs/superpowers/plans/2026-12-23-design-editor.md §5),
 // drawn as the owner's prototype draws it: the four lists as cards, one design's popup (its faces, what to know, what to decide), «اطلب
 // تعديل», «عدّله إنت», «اطبعه زي ما هو», «رجّعه للمراجعة». The data and every write are IBDesigns' (app/js/adapter/designs.js).
-// The other tabs of the prototype (overview, products, templates, fonts, settings) are phase 6 and are not here yet.
+// The page's other tabs — overview, products, templates, fonts, settings — are drawn by js/pages/design-setup.js (IBDesignTabs), hosted here.
 (function () {
   'use strict';
   const U = window.IBUI, K = window.IBKit; if (!U || !K || !window.IBPages) return;
   const { h, Icon, Button } = U, n = K.Num, D = () => window.IBDesigns, cfg = () => D().settings();
   const st = { list: 'wait', q: '' }, again = new Set(); // again: a link sent a second time since the page opened
-  const R = () => window.IBPages.render('design');
+  const R = () => { if (window.IBPages.current === 'design') window.IBPages.render('design'); };
 
   // ---------------------------------------------------------------- words and numbers (the prototype's own)
   const MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -25,16 +25,17 @@
   const STATE = { wait: ['gold', 'مستني المراجعة', 'clock'], fix: ['orange', 'مستني العميل', 'edit'], ok: ['success', 'جاهز للطباعة', 'check'], printed: ['brand', 'اتطبع', 'check'] };
   const of = (d) => ST[d.status] || 'wait', tag = (d) => K.Tag(...STATE[of(d)]), held = (d) => of(d) === 'ok' && !d.paid, late = (d) => of(d) === 'wait' && hours(d.status_at) >= cfg().late, who = (d) => d.who || 'العميل', maker = (d) => d.maker || 'المبتكر';
   const inState = (s) => D().list().filter((d) => of(d) === s), waiting = () => inState('wait'); // the server's order is the oldest first
-  const MONEY = { deposit: ['مستني العربون يتسجّل على الأوردر', 'أول ما العربون يتسجّل'], paid: ['مستني الأوردر يتدفع', 'أول ما الأوردر يتدفع'], confirmed: ['مستني الأوردر يتأكد', 'أول ما الأوردر يتأكد'] }, money = (i) => (MONEY[cfg().after] || MONEY.deposit)[i];
+  const MONEY = { deposit: ['مستني العربون يتسجّل على الأوردر', 'أول ما العربون يتسجّل'], paid: ['مستني الأوردر يتدفع', 'أول ما الأوردر يتدفع'], confirmed: ['مستني الأوردر يتأكد', 'أول ما الأوردر يتأكد'] }, money = (i, d) => (MONEY[(d && d.rule && d.rule.after) || cfg().after] || MONEY.deposit)[i]; // the rule of the day its order came
   const VIA = { wa: 'واتساب', mail: 'إيميل' }, viaText = (l) => l.map((k) => VIA[k]).join(' و');
   // the notes the customer saw before he ordered, in the team's words: what is wrong, and why it matters
-  const FLAG = { weak: ['الصورة هتطلع مش واضحة', 'دقتها قليلة على مكانها في الطباعة.'], cut: ['جزء هيتقص', 'فيه حاجة طالعة برّه مساحة الطباعة.'], unreadable: ['الكلام صغير على الطباعة', 'أو الخط مش متاح للمنتج ده.'], empty: ['فيه وش فاضي', 'مفيش عليه أي حاجة.'], untouched: ['القالب زي ما هو', 'العميل ماغيّرش فيه حاجة.'] };
+  const FLAG = { weak: ['الصورة هتطلع مش واضحة', 'دقتها قليلة على مكانها في الطباعة.'], cut: ['جزء هيتقص', 'فيه حاجة طالعة برّه مساحة الطباعة.'], unreadable: ['الكلام صغير على الطباعة', 'أو الخط مش متاح للمنتج ده.'], empty: ['فيه وش فاضي', 'مفيش عليه أي حاجة.'], hole: ['مكان صورة فاضي', 'القالب فيه مكان صورة ماتحطش فيه حاجة.'], untouched: ['القالب زي ما هو', 'العميل ماغيّرش فيه حاجة.'],
+    edge: ['كلام ممكن يتقص', 'طالع برّه مساحة الأمان.'], sample: ['الكلام لسه زي ما هو', 'سايب الكلام اللي جاي مع القالب.'], blank: ['فيه كلام فاضي', 'سطر من غير كلام.'], hidden: ['كلام مستخبي ورا صورة', 'ممكن مايتقريش بعد الطباعة.'], onart: ['الكلام راكب على الرسمة', 'ممكن مايتقريش بعد الطباعة.'] };
   const flags = (d) => [...new Set((d.notes || []).map((x) => x && x.k))].map((k) => FLAG[k] && [k, ...FLAG[k]]).filter(Boolean);
   // his choices in words («أسود · L»), from the product's own fields
   const optsOf = (d) => (Array.isArray(d.fields) ? d.fields : []).map((f) => { const o = d.opts || {}, v = o[f.key]; if (v == null || v === '' || v === false || v === '1') return ''; const x = (f.choicesBy && f.by ? f.choicesBy[o[f.by]] || [] : f.choices || []).find((c) => String(c.value) === String(v)); return (x && x.ar) || String(v); }).filter(Boolean).join(' · ');
   const standing = (d) => { const s = of(d); if (s === 'wait') return null;
     if (s === 'fix') return d.wait === 'team' ? 'مفتوح عندنا للتعديل، ولسه ماتبعتش لـ' + who(d) + '.' : (d.wait === 'agree' ? 'عدّلناه وبعتناه يتوافق عليه' + (d.sent.length ? ' على ' + viaText(d.sent) : '') + ' ' : 'طلبنا تعديل ') + ago(d.status_at) + '. ' + (again.has(d.id) ? 'اللينك اتبعت تاني دلوقتي.' : !d.sent.length ? 'اللينك لسه ماوصلوش.' : d.opened_at ? 'اللينك اتفتح، ولسه مفيش رد.' : 'اللينك لسه ماتفتحش.');
-    return s === 'printed' ? maker(d) + ' طبعه ' + when(d.printed_at || d.status_at) : held(d) ? 'الملف جاهز، و' + money(0) + '.' : d.got_at ? maker(d) + ' نزّل الملف ' + when(d.got_at) : 'الملف وصل لـ' + maker(d) + '، ولسه مانزلش.'; };
+    return s === 'printed' ? maker(d) + ' طبعه ' + when(d.printed_at || d.status_at) : held(d) ? 'الملف جاهز، و' + money(0, d) + '.' : d.got_at ? maker(d) + ' نزّل الملف ' + when(d.got_at) : 'الملف وصل لـ' + maker(d) + '، ولسه مانزلش.'; };
 
   // ---------------------------------------------------------------- small pieces
   const rc = (t, body, act) => h('section', { class: 'da-rc' }, h('header', null, h('h3', { class: 't-label' }, t), act || null), h('div', { class: 'da-rc-b' }, ...[].concat(body).filter(Boolean)));
@@ -98,7 +99,7 @@
       busy = true; const b = m.el.querySelector('.modal-f .btn-primary'); if (b) { b.disabled = true; b.textContent = 'بنجهّز ملف الطباعة…'; }
       const r = await D().approve(x); busy = false;
       if (!r.ok) { fail(r); await D().load(); R(); if (m.el.isConnected) { const now = D().list().find((y) => y.id === one.id); if (now && of(now) === 'wait') show(now); else next(); } return; }
-      did.ok++; const now = (await fresh(one.id)) || one, text = held(now) ? 'اتوافق على تصميم ' + who(one) + '. هيوصل للمبتكر ' + money(1) + '.' : 'اتوافق على تصميم ' + who(one) + '، والملف وصل لـ' + maker(one) + '.';
+      did.ok++; const now = (await fresh(one.id)) || one, text = held(now) ? 'اتوافق على تصميم ' + who(one) + '. هيوصل للمبتكر ' + money(1, now) + '.' : 'اتوافق على تصميم ' + who(one) + '، والملف وصل لـ' + maker(one) + '.';
       if (!m.el.isConnected) { R(); K.toast(text, 'success'); } else if (queue) next({ text, undo: undo(one.id) }); else { m.close(); R(); K.toast(text, 'success'); }
     }
     const asked = (text) => { did.fix++; if (queue && m.el.isConnected) next({ text }); else { m.close(); R(); K.toast(text, 'success'); } }, out = (text) => { m.close(); R(); K.toast(text, 'success'); };
@@ -113,7 +114,7 @@
       const look = h('div', { class: 'da-rv-s' }, h('div', { class: 'da-rv-t' }, views.length > 1 ? K.SubTabs({ items: views, active: view, label: 'شكل العرض', onChange: (v) => { view = v; draw(); } }) : h('b', { class: 't-label' }, 'اللي هيتطبع'), sub(dim(z.w, z.h), x.sheets.length > 1 && x.sheets.every((y) => y.w === z.w && y.h === z.h) ? ' للواحد' : '')), facesBox(list, { name: d.name, flat: view !== 'real', wide: z.w / z.h > 1.35 }));
       // ---- what to know
       const f = flags(d), has = (k) => f.some((y) => y[0] === k), objs = x.sheets.flatMap((y) => (y.doc.objs || []).filter((o) => o && o.off !== true).map((o) => [o, y])), words = objs.filter(([o]) => o.k === 'text' && String(o.t || '').trim()), photos = objs.filter(([o]) => o.p).length, font = (id) => x.fonts.find((y) => y.id === id) || {};
-      const ink = words.length ? ['الكلام', h('div', { class: 'da-words' }, words.map(([o, y]) => h('p', null, h('span', { style: "font-family:'" + (font(o.f).family || 'Cairo') + "',Cairo;font-weight:700" }, o.t), h('small', null, [x.sheets.length > 1 ? y.ar : '', font(o.f).ar].filter(Boolean).join(' · '))))), has('unreadable') ? alas('صغير') : has('cut') ? alas('راجع الأطراف') : okay('جوه المساحة')] : null;
+      const ink = words.length ? ['الكلام', h('div', { class: 'da-words' }, words.map(([o, y]) => h('p', null, h('span', { style: "font-family:'" + (font(o.f).family || 'Cairo') + "',Cairo;font-weight:700" }, o.t), h('small', null, [x.sheets.length > 1 ? y.ar : '', font(o.f).ar].filter(Boolean).join(' · '))))), has('onart') ? alas('راكب على الرسمة') : has('hidden') ? alas('ورا صورة') : has('unreadable') ? alas('صغير') : has('edge') ? alas('راجع الأطراف') : okay('جوه المساحة')] : null;
       const HAP = { asked: 'اتطلب منه تعديل', team_edit: 'اتعدّل وراح للعميل', back: 'رجع بعد التعديل', change: 'العميل عايز يغيّر حاجة', agreed: 'العميل وافق على الشكل الجديد', approved: 'اتوافق عليه', as_is: 'هيتطبع زي ما هو', undo: 'رجع للمراجعة', got: maker(d) + ' نزّل الملف', printed: maker(d) + ' طبعه', unprinted: maker(d) + ' رجّعه قبل الطباعة' };
       const lastOk = x.events.map((e) => e.what).lastIndexOf('approved'), events = [d.confirmed_at ? ['العميل راجعه ووافق', d.confirmed_at] : null, ...x.events.map((e, i) => (HAP[e.what] ? [e.what === 'approved' && i === lastOk && d.approved_by ? 'وافق عليه ' + d.approved_by : HAP[e.what], e.at] : null))].filter(Boolean).sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]));
       const seeWas = was && view !== 'was' ? lk('شوفه قبل التعديل', () => { view = 'was'; draw(); }) : null, names = (d.files || []).map((y) => y.path).filter((y, i, a) => a.indexOf(y) === i).map((y) => y.split('/').pop());
@@ -141,7 +142,7 @@
   function takeBack(d, after) { K.confirm({ title: 'ترجّعه للمراجعة؟', text: d.got_at ? maker(d) + ' نزّل الملف ' + when(d.got_at) + '. الملف هيتشال من عنده، وده مايلحقش لو كان طبع. كلّمه يوقف.' : 'الملف هيتشال من عند ' + maker(d) + '، ولسه مانزلش.', okLabel: 'رجّعه', okType: d.got_at ? 'danger' : 'primary', onOk: async () => { const r = await D().act(d.id, 'back'); if (!r.ok) fail(r); if (after) after(); await D().load(); R(); if (r.ok) K.toast('رجع للمراجعة'); } }); }
   function asIs(d, after) { K.confirm({ title: 'تطبعه زي ما هو؟', text: d.wait === 'agree' ? 'هيتطبع بتعديلنا من غير رد من ' + who(d) + '. اللينك هيتقفل.' : 'هيتطبع من غير التعديل اللي طلبناه من ' + who(d) + '. اللينك هيتقفل.', okLabel: 'اطبعه', onOk: async () => {
     const b = K.busy('بنجهّز ملف الطباعة…'); let r = await D().act(d.id, 'as_is'), now = null; if (r.ok) { now = await fresh(d.id); const x = now && await whole(now); r = x && x.ok ? await D().approve(x) : x || r; } b.close();
-    const at = (await fresh(d.id)) || now || d; if (!r.ok) { fail(r); R(); return; } const t = held(at) ? 'اتوافق عليه، والملف ' + money(0) + '.' : 'الملف وصل لـ' + maker(d); if (after) after(t); else { R(); K.toast(t, 'success'); } } }); }
+    const at = (await fresh(d.id)) || now || d; if (!r.ok) { fail(r); R(); return; } const t = held(at) ? 'اتوافق عليه، والملف ' + money(0, at) + '.' : 'الملف وصل لـ' + maker(d); if (after) after(t); else { R(); K.toast(t, 'success'); } } }); }
 
   // ---------------------------------------------------------------- «يتبعت على»: the settings say which ways are open, the order's email (or one typed here) whether it can go by email
   const chans = (v) => (v === 'both' ? ['wa', 'mail'] : [v]), mailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
@@ -157,10 +158,10 @@
   async function ask(d, after) {
     const has = await hasMail(d), f0 = flags(d).map((x) => x[0]);
     const WHY = [['weak', 'الصورة جودتها ضعيفة', 'الصورة هتطلع مش واضحة في الطباعة. ممكن ترفع نفس الصورة بجودة أعلى؟'], ['over', 'الكلام راكب على الرسمة', 'الكلام داخل على الرسمة شوية. ممكن تصغّره أو تكتبه في سطر واحد؟'], ['typo', 'كلمة شكلها مكتوبة غلط', 'فيه كلمة حابين نتأكد من إملائها قبل ما نطبع. ممكن تراجعها؟'], ['cut', 'جزء هيتقص', 'جزء من التصميم برّه مساحة الطباعة وهيتقص. ممكن تدخّله لجوه؟'], ['other', 'حاجة تانية', '']], say = (id) => (WHY.find((w) => w[0] === id) || [])[2] || '';
-    const x = Number(d.faces) > 1 ? await whole(d) : null, first = f0.includes('weak') ? 'weak' : f0.includes('cut') ? 'cut' : 'typo', piece = x && x.ok ? [{ value: '', label: 'التصميم كله' }].concat(x.sheets.filter((s) => s.ar).map((s) => ({ value: s.ar, label: s.ar }))) : null;
+    const x = Number(d.faces) > 1 ? await whole(d) : null, first = f0.includes('weak') ? 'weak' : f0.includes('onart') || f0.includes('hidden') ? 'over' : f0.includes('cut') || f0.includes('edge') ? 'cut' : 'typo', piece = x && x.ok ? [{ value: '', label: 'التصميم كله' }].concat(x.sheets.filter((s) => s.ar).map((s) => ({ value: s.ar, label: s.ar }))) : null;
     K.form({ title: 'اطلب تعديل من ' + who(d), submitLabel: (f) => (f.how === 'team' ? 'التالي' : 'ابعت اللينك'), values: { how: 'customer', why: first, piece: '', text: say(first), via: defVia(has), mail: '' },
       fields: (f, e, set) => [cfg().edits === 'both' ? K.Radios({ label: 'مين هيعدّل؟', name: 'how', value: f.how, onChange: (v) => set('how', v, true), options: [{ value: 'customer', label: 'العميل', hint: 'بيوصله لينك يفتح تصميمه هو بس، شغّال ' + many(cfg().link, 'يوم', 'يومين', 'أيام', 'يوم') }, { value: 'team', label: 'إحنا', hint: 'بيفتح تصميمه هنا تعدّل عليه، ' + (cfg().agree ? 'وبعدها هو يوافق على الشكل الجديد' : 'ويتطبع على طول') }] }) : null,
-        ...(f.how === 'customer' ? [K.field.select('why', 'السبب', WHY.map(([value, label]) => ({ value, label })), f, e, (k, v) => { set('text', say(v)); set(k, v, true); }, { search: false }), piece && piece.length > 2 ? K.field.select('piece', 'في أنهي وش؟', piece, f, e, set, { search: false }) : null, K.field.area('text', 'الرسالة اللي هتوصل', f, e, set, { required: true, rows: 3, maxlength: 250 }), viaField(f.via, (id) => set('via', id, true)), chans(f.via).includes('mail') ? mailField(f.mail, (v) => set('mail', v), e.mail, has) : null] : [])].filter(Boolean),
+        ...(f.how === 'customer' ? [K.field.select('why', 'السبب', WHY.map(([value, label]) => ({ value, label })), f, e, (k, v) => { set('text', say(v)); set(k, v, true); }, { search: false }), piece && piece.length > 2 ? K.field.select('piece', 'في أنهي وش؟', piece, f, e, set, { search: false }) : null, h('div', { class: 'da-ai-f' }, K.field.area('text', 'الرسالة اللي هتوصل', f, e, set, { required: true, rows: 3, maxlength: 250 }), T.aiWrite('ask', () => ({ why: (WHY.find((w) => w[0] === f.why) || [])[1] || '', product: d.name, piece: f.piece || '', have: [f.text].filter(Boolean) }), (v) => set('text', v.slice(0, 250), true))), viaField(f.via, (id) => set('via', id, true)), chans(f.via).includes('mail') ? mailField(f.mail, (v) => set('mail', v), e.mail, has) : null] : [])].filter(Boolean),
       validate: (f) => (f.how !== 'customer' ? null : !String(f.text).trim() ? { text: 'اكتب المطلوب تعديله' } : mailErr(f.via, f.mail, has) ? { mail: mailErr(f.via, f.mail, has) } : null),
       submit: (f, m) => { if (f.how === 'team') { teamEdit(d, after); return true; } if (m._busy) return false; m._busy = true; const b = m.el.querySelector('.modal-f .btn-primary'); if (b) { b.disabled = true; b.textContent = 'بنبعت…'; }
         (async () => { const r = await D().act(d.id, 'ask', (f.piece ? f.piece + ': ' : '') + f.text.trim()); m._busy = false; if (!r.ok) { m.close(); fail(r); await D().load(); R(); return; }
@@ -199,7 +200,7 @@
       if (!m.el.isConnected) return; if (!ways().includes(at)) at = ways()[0]; const box = m.el.querySelector('.modal-b'), y = box.scrollTop;
       m.setBody(h('div', { class: 'da-te-g' }, h('ol', { class: 'da-two' },
         h('li', null, h('span', { class: 'dot' + (done ? ' ok' : '') }, done ? Icon('check', 'sm') : n(1)), h('div', null, h('b', null, done ? 'التصميم اتعدّل' : 'عدّل التصميم'), done ? h('div', { class: 'da-ba' }, h('figure', null, old(), h('figcaption', null, 'قبل')), Icon('chevL'), h('figure', { class: 'on' }, now(), h('figcaption', null, 'بعد'))) : sub('بيفتح تصميم ' + who(d) + ' نفسه زي ما عمله، في نفس صفحة العميل.'), Button({ size: 'sm', icon: 'edit', label: done ? 'عدّله تاني' : 'افتح تصميم ' + who(d), attrs: { id: 'te-o' }, onClick: open }), err.edit ? h('div', { class: 'err-msg', role: 'alert' }, err.edit) : null)),
-        h('li', null, h('span', { class: 'dot' }, n(2)), h('div', null, h('b', null, ag ? 'ابعته لـ' + who(d) + ' يوافق' : 'ابعت الشكل الجديد لـ' + who(d)), U.Textarea({ id: 'te-t', label: 'غيّرت إيه؟', required: true, rows: 3, maxlength: 300, value: text, error: err.text, placeholder: 'مثلًا: صغّرت الكلام عشان مايدخلش على الرسمة', onInput: (v) => { text = v; m.el.querySelectorAll('[data-te-w]').forEach((q) => { q.textContent = words(); q.classList.toggle('ph', !text.trim()); }); } }),
+        h('li', null, h('span', { class: 'dot' }, n(2)), h('div', null, h('b', null, ag ? 'ابعته لـ' + who(d) + ' يوافق' : 'ابعت الشكل الجديد لـ' + who(d)), h('div', { class: 'da-ai-f' }, U.Textarea({ id: 'te-t', label: 'غيّرت إيه؟', required: true, rows: 3, maxlength: 300, value: text, error: err.text, placeholder: 'مثلًا: صغّرت الكلام عشان مايدخلش على الرسمة', onInput: (v) => { text = v; m.el.querySelectorAll('[data-te-w]').forEach((q) => { q.textContent = words(); q.classList.toggle('ph', !text.trim()); }); } }), T.aiWrite('changed', () => ({ product: d.name, have: [text].filter(Boolean) }), (v) => { text = v.slice(0, 300); delete err.text; draw(); })),
           viaField(via, (id) => { via = id; draw(); }), ways().includes('mail') ? mailField(mail, (v) => { mail = v; }, err.mail, has) : null, ag ? sub('مايتطبعش غير لما ' + who(d) + ' يشوف الشكل الجديد والموافقة توصل.') : null))),
         h('div', { class: 'da-te-p' }, h('div', { class: 'da-te-h' }, h('b', null, 'اللي هيوصل لـ' + who(d)), ways().length > 1 ? seg([['wa', 'واتساب'], ['mail', 'إيميل']], at, (v) => { at = v; draw(); }, 'شكل الرسالة') : sub(VIA[ways()[0]])), bubble())));
       m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', icon: 'send', label: ag ? 'ابعته للموافقة' : 'ابعته واعتمده', onClick: send })); box.scrollTop = y;
@@ -207,17 +208,34 @@
     draw();
   }
 
-  // ---------------------------------------------------------------- the page
-  function view() {
-    const A = D(), l = A.state() === 'ready' ? waiting() : [];
-    if (A.can() && A.state() === 'idle') A.load();
-    const body = A.state() === 'ready' ? designs() : A.state() === 'error' ? [K.Empty('التصميمات ماتحمّلتش', A.SAY.network), Button({ label: 'جرّب تاني', onClick: () => A.load() })] : [U.InlineNote({ children: 'بنحمّل التصميمات…' })];
-    return [K.PageHead('اعمل تصميمك', 'كل أوردر عليه تصميم، من المراجعة لحد ما يتطبع', l.length ? [Button({ type: 'primary', label: 'ابدأ المراجعة', onClick: () => openDesign(waiting()[0]) })] : []),
-      K.MainTabs({ items: [{ id: 'designs', label: 'تصميمات العملاء', count: l.length || undefined }], active: 'designs', label: 'أقسام اعمل تصميمك', onChange: () => {} }), h('div', { class: 'panel da-panel', role: 'tabpanel' }, body)];
+  // ---------------------------------------------------------------- «اللي عليه ملاحظة بس»: a design with nothing to look at goes on by itself. Its print file is drawn here, so it goes the moment anyone of the team has the page open
+  const tried = new Set(); let going = false;
+  async function onItsOwn() {
+    if (going || !D().may('review')) return; const l = waiting().filter((d) => d.rule && d.rule.review === 'flags' && !d.back && !flags(d).length && !tried.has(d.id)); if (!l.length) return; going = true; let done = 0;
+    for (const d of l) { tried.add(d.id); const x = await whole(d), r = x && x.ok ? await D().approve(x) : { ok: false }; if (r.ok) done++; } going = false;
+    if (done) { await D().load(); K.toast(many(done, 'تصميم سليم راح للطباعة لوحده', 'تصميمين سليمين راحوا للطباعة لوحدهم', 'تصميمات سليمة راحت للطباعة لوحدها', 'تصميم سليم راحوا للطباعة لوحدهم'), 'success'); R(); }
   }
+
+  // ---------------------------------------------------------------- the page
+  const T = window.IBDesignTabs({ st, R, waiting, inState, held, late, ago: (at) => ago(at), who, pic, openDesign }), S = window.IBDesignSetup;
+  function designsTab() { const A = D(); return A.state() === 'ready' ? designs() : A.state() === 'error' ? [K.Empty('التصميمات ماتحمّلتش', A.SAY.network), Button({ label: 'جرّب تاني', onClick: () => A.load() })] : [U.InlineNote({ children: 'بنحمّل التصميمات…' })]; }
+  function view() {
+    const A = D(), cf = T.cfg, seen = T.TABS.filter((t) => t[2]()), lib = ['home', 'products', 'ready', 'looks', 'settings'];
+    if (!seen.length) return [K.PageHead('اعمل تصميمك', 'كل أوردر عليه تصميم، من المراجعة لحد ما يتطبع'), A.can() === null ? U.InlineNote({ children: 'بنحمّل الصفحة…' }) : K.Empty('الصفحة دي مش مفتوحة لفريقك', 'الأدمن بيفتحها من «الإعدادات › الفريق والرسايل» اللي جوه الصفحة نفسها.')];
+    if (!seen.some((t) => t[0] === st.tab)) st.tab = seen[0][0]; if (st.tab !== 'settings' && !T.dirty()) st.draft = null; if (!['ready', 'products'].includes(st.tab)) T.fresh.clear();
+    if (A.may('review') && A.state() === 'idle') A.load(); if (lib.some((k) => seen.some((t) => t[0] === k)) && S.state() === 'idle') S.load(); if (T.isAdmin() && !st.asked) { st.asked = true; T.readAll(); }
+    const l = A.state() === 'ready' ? waiting() : [], ready = S.state() === 'ready', on = ready ? cf.on : null;
+    const acts = [st.tab === 'designs' && l.length ? Button({ type: 'primary', label: 'ابدأ المراجعة', onClick: () => openDesign(waiting()[0]) }) : !ready ? null : st.tab === 'products' || st.tab === 'home' ? Button({ icon: 'plus', label: 'منتج للتصميم', onClick: () => T.addProduct() }) : st.tab === 'ready' ? Button({ icon: 'plus', label: 'إضافة قالب', onClick: () => T.addTpl() }) : st.tab === 'looks' ? Button({ icon: 'plus', label: 'خط جديد', onClick: () => T.addFont() }) : null, ready ? Button({ icon: 'eye', label: 'معاينة على الموقع', onClick: () => T.siteView() }) : null].filter(Boolean);
+    const SAYS = { home: 'اللي محتاج منك دلوقتي، وأرقام الصفحة', designs: 'كل أوردر عليه تصميم، من المراجعة لحد ما يتطبع', products: 'المنتجات اللي العميل يقدر يصمّمها، وصفحة وطباعة كل واحد', ready: 'التصميمات اللي العميل بيبدأ منها. المتثبّت بيظهر الأول، وبعده الأكتر استخدامًا', looks: 'الخطوط اللي العميل يختار منها وهو بيكتب', settings: 'بتمشي على كل المنتجات' };
+    const strip = st.as ? h('div', { class: 'da-strip as' }, Icon('eye', 'sm'), h('span', null, 'إنت شايف الصفحة زي ما فريق «' + (T.ROLES()[st.as] || '') + '» بيشوفها.'), Button({ size: 'sm', label: 'ارجع لشكل الأدمن', onClick: () => { st.as = null; st.tab = 'settings'; st.set = 'team'; R(); } })) : on === false ? h('div', { class: 'da-strip off' }, Icon('alert', 'sm'), h('span', null, 'الصفحة مقفولة للعملاء. المنتجات بتتباع من غير تصميم.'), T.isAdmin() ? Button({ size: 'sm', label: 'شغّلها', onClick: T.open }) : null) : null;
+    const body = st.tab === 'designs' ? designsTab() : ready ? T.draws[st.tab]() : S.state() === 'error' ? [K.Empty('الصفحة ماتحمّلتش', S.SAY.network), Button({ label: 'جرّب تاني', onClick: () => S.load() })] : [U.InlineNote({ children: 'بنحمّل الصفحة…' })];
+    return [K.PageHead(on === null ? 'اعمل تصميمك' : h('span', { class: 'da-title' }, 'اعمل تصميمك', on ? K.Tag('success', 'شغّالة') : K.Tag('neutral', 'مقفولة')), SAYS[st.tab], acts), strip,
+      T.inView(K.MainTabs({ items: seen.map(([id, label]) => ({ id, label, count: id === 'designs' && l.length ? l.length : undefined })), active: st.tab, label: 'أقسام اعمل تصميمك', onChange: (id) => T.go(id) })), h('div', { class: 'panel da-panel', role: 'tabpanel' }, body), T.dirty() ? T.saveBar() : null].filter(Boolean);
+  }
+  function route(hs) { const m = /^design(?:-(home|designs|review|products|ready|looks|settings))?$/.exec(hs); if (!m) return false; const to = m[1] === 'review' ? 'designs' : m[1] || st.tab; if (to !== st.tab && T.dirty()) { try { history.replaceState(null, '', '#design-' + st.tab); } catch (e) { /* sandboxed */ } setTimeout(() => T.go(to)); return true; } if (to === 'settings' && st.tab !== to) T.readAll(); st.tab = to; return true; }
   const openId = async (id, order) => { let d = D().list().find((x) => x.id === id); if (!d && order) d = (await D().forOrder(order)).find((x) => x.id === id); if (d) openDesign(d); else K.toast(D().SAY.design, 'error'); };
-  window.IBPages.register('design', { title: 'اعمل تصميمك', hash: (hs) => /^design(?:-(?:designs|review))?$/.test(hs), defaultHash: () => 'design-designs', view, api: { st, openDesign, openId } });
-  document.addEventListener('ib:designs', () => { if (window.IBPages.current === 'design') R(); });
+  window.IBPages.register('design', { title: 'اعمل تصميمك', hash: route, defaultHash: () => 'design-' + st.tab, view, canLeave: (proceed) => T.leave(proceed), api: { st, openDesign, openId, menuFor: T.menuFor, railCard: T.railCard, tabs: T } });
+  document.addEventListener('ib:designs', () => { R(); onItsOwn(); }); document.addEventListener('ib:design-setup', R);
   // the order's popup (block 29): the design opens over it, and its file downloads from there
   window.addEventListener('ib:design-open', (e) => { const x = e.detail || {}; if (!x.id) return; if (x.what === 'file') D().forOrder(x.order).then((l) => { const d = l.find((y) => y.id === x.id); if (d) download(d); }); else openId(x.id, x.order); });
 })();

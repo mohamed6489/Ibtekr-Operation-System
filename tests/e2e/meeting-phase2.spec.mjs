@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, XSS_NAME, IMG, SITE } from './supabase-mock.mjs';
+import { openDrawer, orderDrawer } from './orders-ui.mjs';
 // The orders page (block 29) on the orders of the last 12 months (phase 2 Task 6): hydrated from IBOrders, every edit written
 // through IBOrdersStore (a refused write puts the old value back), site strings rendered as text, no prototype seed left.
 // Mock only: the cases assert the mock's seed (3 orders of the last days + one older than 12 months) and the writes it
@@ -33,13 +34,8 @@ async function openOrders(page, email = ADMIN) {
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(page.locator('#orders')).toBeVisible();
   await expect(cards(page)).toHaveCount(3);
-  await openFirst(page);
 }
 const cards = (page) => page.locator('#orders #list .card');
-// decision 48: every order starts closed — the tests open the first two the way a member does (the fold button)
-async function openFirst(page, n = 2) {
-  for (let i = 0; i < n; i++) { const b = cards(page).nth(i).locator('[data-tg]').first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); await expect(cards(page).nth(i).locator('[data-tg]').first()).toHaveAttribute('aria-label', 'طي'); }
-}
 const card = (page, id) => page.locator(`#orders .card[data-o="${id}"]`);
 // resize event, after setViewportSize resolves — so a locator read right after can hit a card about to be replaced (CI run 146:
 const dlg = (page, text) => page.locator('.modal[role=dialog]', { hasText: text });
@@ -49,11 +45,16 @@ const dlg = (page, text) => page.locator('.modal[role=dialog]', { hasText: text 
 
 test('[#12] the card counts the sub-orders by maker and the pieces beside them (181668: two makers, 2 + 1 pieces)', async ({ page }) => {
   await openOrders(page);
-  await expect(card(page, '181668').locator('[data-subn]').first()).toHaveText('2 أوردر فرعي · 3 ق'); // Safwat 2 Dec: «ق» on the card
+  await expect(card(page, '181668').locator('.oc-meta .oc-mi').first()).toHaveText('2 أوردر فرعي · 3 قطع');
+  // its drawer: the same count in the money strip, and each maker's row by his own pieces
+  await openDrawer(page, '181668');
+  await expect(orderDrawer(page).locator('.dsum .ds.sub b')).toHaveText('2 أوردر فرعي · 3 قطع');
+  await expect(orderDrawer(page).locator('.omk .orow-s')).toHaveText(['2 قطعة', '1 قطعة']);
 });
 
 test('[#15] «تم الشحن للمخزن» by a ride: the app and the amount on the maker as «مواصلات» from the account picked, then the shipment', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption('تم الشحن للمخزن');
   const m = dlg(page, 'اتشحن للمخزن — إزاي؟');
   await expect(m).toBeVisible();
@@ -73,6 +74,7 @@ test('[#15] «تم الشحن للمخزن» by a ride: the app and the amount o
 
 test('[#15] «تم الشحن للمخزن» by Bosta asks the pickup amount; by the maker himself records only', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption('تم الشحن للمخزن');
   let m = dlg(page, 'اتشحن للمخزن — إزاي؟');
   await m.getByRole('radio', { name: 'بوسطة' }).click();
@@ -92,6 +94,7 @@ test('[#15] «تم الشحن للمخزن» by Bosta asks the pickup amount; by
 
 test('[#15] «تم الشحن للعميل» by a ride: the company pays = an «المصروفات» expense; the customer pays = his shipping charges on the order', async ({ page }) => {
   await openOrders(page);
+  await openDrawer(page, '181668');
   await page.locator('#orders select[data-ss="5001"]').selectOption('تم الشحن للعميل');
   let m = dlg(page, 'اتشحن للعميل — إزاي؟');
   await m.getByRole('radio', { name: 'توصيلة' }).click();

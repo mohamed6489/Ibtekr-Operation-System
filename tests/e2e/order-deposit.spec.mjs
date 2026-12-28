@@ -23,7 +23,7 @@ async function openOrders(page, email) {
 test('decision 4 — «قيمة العربون» opens «عربون IB-…»: amount + account + day → one order_deposit_set; the card shows the deposit', async ({ page }) => {
   await openOrders(page, 'admin.dev@ibtekr.local');
   const dep = page.locator('#orders [data-depop="180686"]').first();
-  await expect(dep).toHaveAttribute('readonly', '');
+  await expect(dep).toHaveJSProperty('tagName', 'BUTTON'); // the card's «العربون» cell: read there, written in its popup only
   await dep.click();
   const m = page.locator('.modal').filter({ hasText: 'عربون IB-180686' });
   await expect(m).toBeVisible();
@@ -37,7 +37,7 @@ test('decision 4 — «قيمة العربون» opens «عربون IB-…»: am
   expect(call.p_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   const mv = mock.acc.acc_account_moves.find((x) => x.order_id === 180686);
   expect([mv.direction, mv.beneficiary_kind, mv.amount]).toEqual(['deposit', 'customer', 500]);
-  await expect(page.locator('#orders [data-depop="180686"]').first()).toHaveValue(/500/);
+  await expect(page.locator('#orders [data-depop="180686"]').first()).toContainText('500 ج.م');
 });
 
 // Safwat 15 Dec (0262) and 19 Dec (0265 — InstaPay is the bank account): the deposit goes into «حساب البنك · محفظة إلكترونية» only.
@@ -142,7 +142,7 @@ for (const [name, openPopup] of Object.entries(POPUPS)) {
     await expect.poll(() => [serverOrder().confirm, serverOrder().note]).toEqual([DEP, 'هيحوّل العربون بكرة']);
     // each thing written once: one deposit (one live move in the account), one confirm, one comment — and never a deposit from this form
     await expect(page.locator(`#orders select[data-cf="${ID}"]`).first()).toHaveValue(DEP);
-    await expect(page.locator(`#orders [data-depop="${ID}"]`).first()).toHaveValue(/300/);
+    await expect(page.locator(`#orders [data-depop="${ID}"]`).first()).toContainText('300 ج.م');
     expect(mock.depositCalls.map((x) => [x.p_order, x.p_amount, x.p_account])).toEqual([[ID, 300, 'حساب البنك']]);
     expect(mock.acc.acc_account_moves.filter((x) => x.order_id === ID && !x.voided_at).length).toBe(1);
     expect(mock.patches.map(({ table, id, ...f }) => f)).toEqual([{ confirm: DEP }, { note: 'هيحوّل العربون بكرة' }]);

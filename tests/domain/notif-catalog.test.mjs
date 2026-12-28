@@ -512,3 +512,11 @@ test('«اعمل تصميمك»: five states in the catalogue, the late one with
   assert.equal(t.states.find((s) => s.id === 'late').param.def, 24, 'the same 24 hours the review page says «متأخر» for');
   assert.equal(C.stateOf('designs', 'status', 'approved', null).label, 'جاهز للطباعة');
 });
+
+// P8: the customer's design message is a type of the catalogue's customer messages, and its variable is the design's own link — the same
+// words the function composes (_shared/design-msg.js), so the editor shows what actually goes out.
+test('the design message: its own type and the «رابط_التصميم» variable', () => {
+  assert.ok(C.CUSTOMER_MSG.design, 'the message is in the catalogue');
+  assert.match(C.CUSTOMER_MSG.design, /\{رابط_التصميم\}/);
+  assert.ok(C.CUSTOMER_MSG_VARS.includes('رابط_التصميم'), 'the editor offers the variable');
+});

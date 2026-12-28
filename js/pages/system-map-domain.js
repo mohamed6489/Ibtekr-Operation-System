@@ -92,16 +92,18 @@
     const imgParts = [P('Magnific API', 'API', 'توليد وتعديل الصور بالكريدت', 'الاتجاهين', { key: 'magnific', state: mgApi }),
       P('Magnific (الجسر)', 'MCP', 'الـ Spaces والفلوهات بحسابك (Unlimited)', 'الاتجاهين', { state: bridge ? (bridge.linked ? (pausedTill(raw.paused, 'magnific', now) ? 'paused' : 'on') : 'unlinked') : 'idle' }),
       P('OpenAI gpt-image', 'API', 'بديل للصور', 'الاتجاهين', { key: 'openai', state: keyState(raw, 'openai') }),
-      P('Gemini Nano Banana', 'API', 'بديل للصور', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') })];
+      P('Gemini Nano Banana', 'API', 'بديل للصور', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') }),
+      // images-01 (Safwat 27 Dec): the free engine — 10,000 neurons a day on a Cloudflare account, its card in «الربط بالمنصات»
+      P('Cloudflare (FLUX)', 'API Key', 'صور المنتجات والكامبينات مجانًا — 10,000 neuron في اليوم', 'الاتجاهين', { key: 'cloudflare', state: keyState(raw, 'cloudflare') })];
     const imgUse = (k) => (k === 'magnific' ? imgParts[0].state === 'on' || imgParts[1].state === 'on' ? 'on' : imgParts[0].state : (imgParts.find((p) => p.key === k) || { state: 'unlinked' }).state);
     const toolNames = { studio: 'الاستوديو', campaign: 'الكامبين', tool: 'أداة الصور' };
     const offTools = Object.keys(toolNames).filter((t) => imgUse(String(tools[t] || imgCur)) !== 'on');
-    const nameOf = (k) => ({ magnific: 'Magnific', openai: 'OpenAI gpt-image', gemini: 'Gemini Nano Banana' })[k] || k;
+    const nameOf = (k) => ({ magnific: 'Magnific', openai: 'OpenAI gpt-image', gemini: 'Gemini Nano Banana', cloudflare: 'Cloudflare (FLUX)' })[k] || k;
     sys.push({ id: 'image', glyph: 'image', name: 'الصور', now: nameOf(imgCur) + (Object.keys(toolNames).some((t) => tools[t] && tools[t] !== imgCur) ? ' + غيره' : ''), job: 'صور المنتجات والكامبينات', imp: 2,
-      state: offTools.length === 3 ? groupState(imgParts, null) === 'on' ? 'err' : groupState(imgParts, null) : offTools.length ? 'err' : 'on', pauseKeys: ['magnific'], link: 'ai', swap: 'image',
+      state: offTools.length === 3 ? groupState(imgParts, null) === 'on' ? 'err' : groupState(imgParts, null) : offTools.length ? 'err' : 'on', pauseKeys: ['magnific', 'cloudflare'], link: 'ai', swap: 'image',
       err: offTools.length ? 'المزوّد المختار لـ ' + offTools.map((t) => toolNames[t] + ' (' + nameOf(String(tools[t] || imgCur)) + ')').join(' و') + ' مش مربوط — غيّره من «المزوّدين» أو اربطه' : '',
       stops: 'توليد الصور (الرفع اليدوي شغّال)', parts: imgParts,
-      alts: [['magnific', 'Magnific'], ['openai', 'OpenAI gpt-image'], ['gemini', 'Gemini Nano Banana']].map(([k, n]) => ({ id: k, name: n, sub: imgUse(k) === 'on' ? 'مربوط' : 'مش مربوط', linked: imgUse(k) === 'on' })), cur: imgCur });
+      alts: [['magnific', 'Magnific'], ['openai', 'OpenAI gpt-image'], ['gemini', 'Gemini Nano Banana'], ['cloudflare', 'Cloudflare (FLUX)']].map(([k, n]) => ({ id: k, name: n, sub: imgUse(k) === 'on' ? 'مربوط' : 'مش مربوط', linked: imgUse(k) === 'on' })), cur: imgCur });
     // ---- the video and the voice
     const vidParts = [P('Higgsfield', 'API Key', 'مقاطع فيديو الكامبينات', 'الاتجاهين', { key: 'higgsfield', state: keyState(raw, 'higgsfield') }),
       P('Veo (Gemini)', 'API', 'بديل للفيديو', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') }),

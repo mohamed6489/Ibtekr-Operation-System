@@ -953,6 +953,9 @@
     :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) :is(.btn,.date-field,.select,.sort-btn,.icon-btn,.tq-btn))::after{
     content:'';position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;
     inset-block:min(0px,calc((100% - var(--ctl-lg)) / 2));inset-inline:min(0px,calc((100% - var(--ctl-lg)) / 2))}
+  /* «كلام المنتجات» in the smart seller: the Arabic and English lines' buttons stand under each other — room for both areas */
+  #pg-seller .sel-say{gap:12px}
+  #pg-seller .sel-voice{row-gap:12px}
   /* a row in «مهامي» and the dashboard's automatic tasks: the whole line is the link, as tall as a touch */
   .dash-task-auto{min-height:var(--ctl-lg)}
   .task.auto{position:relative;min-height:var(--ctl-lg)}

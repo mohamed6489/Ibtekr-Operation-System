@@ -16,7 +16,7 @@
 //   .addSub(aud, kind, name) · .renameSub(id, name) · .removeSub(id) · .orderSubs(ids)
 //   .hide(aud, kind, box) · .unhide(aud, kind, box)
 //   .saveSettings(patch)  the admin's (IBSettings.save('ar', …) — the same stamp rule)
-//   .decideLearned(id, 'added' | 'dismissed')
+//   .decideLearned(id, 'added' | 'dismissed') · .review()  the week's review file (0318 ar_review — { at, md, n, sure, unsure, added })
 // The writes follow 0222's rules (cs.manage = F for the customers and the makers, the admin for the team). Every change dispatches
 // ib:autoreply. activity_log: cs.ar.* with ids, kinds and counts — never a text, a keyword, a choice or a name.
 (function () {
@@ -42,7 +42,7 @@
   const mayWrite = (aud) => (aud === 'team' ? can().admin : can().manage || can().admin);
 
   let st = 'idle'; let gen = 0; let pending = null;
-  const D = { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], missing: false, win: null };
+  const D = { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], review: null, missing: false, win: null };
   const ITEM_COLS = 'id, aud, kind, name, sub_id, spec, active, sort, updated_at';
   // the engine's log — numbers and codes only (no message, no phone); `lang` = meta.lang ('en' = answered in English)
   const RUN_COLS = 'id, at, aud, channel, conversation_id, item_id, what, result, code, lang:meta->>lang';
@@ -69,7 +69,7 @@
     // «بنحمّل الردود…» for good (Safwat 7 Dec — «الرد الالي مش بتحمل»)
     if (!me()) return Promise.resolve();
     if (pending && !opt.force) return pending;
-    if (!can().view) { D.rows = []; D.subs = []; D.hidden = []; D.settings = null; D.approvals = []; D.learned = []; D.runs = []; D.win = null; st = 'ready'; emit({ loaded: true }); return Promise.resolve(); }
+    if (!can().view) { D.rows = []; D.subs = []; D.hidden = []; D.settings = null; D.approvals = []; D.learned = []; D.runs = []; D.review = null; D.win = null; st = 'ready'; emit({ loaded: true }); return Promise.resolve(); }
     const g = ++gen; if (!opt.quiet || st === 'idle') st = st === 'ready' ? 'ready' : 'loading';
     const win = D.win || { from: addDays(cairoToday(), -30), to: cairoToday() };
     pending = Promise.all([
@@ -80,17 +80,19 @@
       read(cl, cl.rpc('ar_approvals_list', { p_status: null })),
       read(cl, cl.from('ar_learned').select('id, aud, message, how, reply, suggestion, status, created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(300)),
       readRuns(cl, win.from, win.to),
-    ]).then(([items, subs, hid, set, appr, learned, runs]) => {
+      read(cl, cl.rpc('ar_review')), // 0318: the week's review file — the questions the system could not answer alone
+    ]).then(([items, subs, hid, set, appr, learned, runs, review]) => {
       if (g !== gen) return;
       D.missing = !!(items.error && reasonOf(items.error) === 'missing');
       if (items.error && !D.missing) { if (!opt.quiet || st !== 'ready') st = 'error'; return; }
       D.rows = (items.data || []).filter(okRow); D.subs = subs.data || []; D.hidden = hid.data || [];
       D.settings = set.data && typeof set.data === 'object' && !Array.isArray(set.data) ? set.data : null;
-      D.approvals = appr.data || []; D.learned = learned.data || []; if (!runs.error) { D.runs = runs.data || []; D.win = win; } st = 'ready';
+      D.approvals = appr.data || []; D.learned = learned.data || []; if (!runs.error) { D.runs = runs.data || []; D.win = win; }
+      D.review = !review.error && review.data && typeof review.data === 'object' && !Array.isArray(review.data) ? review.data : null; st = 'ready';
     }).then(() => { if (g === gen) { pending = null; emit({ loaded: true }); } });
     return pending;
   }
-  const clear = () => { gen += 1; pending = null; runsP = null; Object.assign(D, { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], missing: false, win: null }); st = 'idle'; };
+  const clear = () => { gen += 1; pending = null; runsP = null; Object.assign(D, { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], review: null, missing: false, win: null }); st = 'idle'; };
   // the reports' period: its runs read when the window read so far does not cover it (ar_runs lives 90 days — 0222's data_cleanup)
   let runsP = null;
   function ensureRuns(from, to) {
@@ -205,6 +207,6 @@
   { const L = window.IBLive; if (L && L.on) L.on('autoreply', () => (st === 'ready' ? load({ quiet: true, force: true }) : null)); }
 
   window.IBAutoReply = { load, clear, state: () => st, can, mayWrite, missing: () => D.missing, ensureRuns, runsWindow: () => D.win,
-    rows: () => D.rows.slice(), subs: () => D.subs.slice(), hidden: () => D.hidden.slice(), settings: () => D.settings, approvals: () => D.approvals.slice(), learned: () => D.learned.slice(), runs: () => D.runs.slice(),
+    rows: () => D.rows.slice(), subs: () => D.subs.slice(), hidden: () => D.hidden.slice(), settings: () => D.settings, approvals: () => D.approvals.slice(), learned: () => D.learned.slice(), runs: () => D.runs.slice(), review: () => D.review,
     saveItem, saveSpecs, removeItems, setActive, moveItems, addSub, renameSub, removeSub, orderSubs, hide, unhide, saveSettings, decideLearned, decide, MESSAGES };
 })();

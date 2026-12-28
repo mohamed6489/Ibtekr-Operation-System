@@ -1082,13 +1082,28 @@
     }
     return out;
   }
+  // ---------- the order's record (Instinct's drawer — docs/superpowers/plans/2026-12-26-order-drawer.md) ----------
+  // events(orderId) → { ok, rows: [{ at, kind, source, actor, item, old, nu }] } newest first, 200 at most: order_events as the member reads
+  // it (orders.view — RLS). Kinds and values only: a note's text, a phone and an address never come back (the kinds that hold them are
+  // shown by their kind alone — note / phone).
+  const QUIET_KIND = new Set(['note', 'phone']);
+  async function events(orderId) {
+    const cl = c(); const id = Number(orderId);
+    if (!cl || !uid() || !Number.isFinite(id)) return { ok: false, reason: 'unavailable', rows: [] };
+    try {
+      const r = await cl.from('order_events').select('at, kind, source, actor, item_id, old_value, new_value').eq('order_id', id).order('at', { ascending: false }).limit(200);
+      if (r.error) return { ok: false, reason: r.error.code === '42501' ? 'forbidden' : 'failed', rows: [] };
+      return { ok: true, rows: (r.data || []).map((e) => ({ at: e.at || '', kind: e.kind || '', source: e.source || '', actor: e.actor || null, item: e.item_id == null ? null : String(e.item_id),
+        old: QUIET_KIND.has(e.kind) ? null : (e.old_value == null ? null : String(e.old_value).slice(0, 120)), nu: QUIET_KIND.has(e.kind) ? null : (e.new_value == null ? null : String(e.new_value).slice(0, 120)) })) };
+    } catch (e) { return { ok: false, reason: 'failed', rows: [] }; }
+  }
   const imageOf = (sku) => (sku && images[sku]) || '';
   function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); want.clear(); screenOn = true; setState('idle'); }
   // 0244 (Safwat 12 Dec — docs/superpowers/plans/2026-12-12-returns-split.md): an order cancelled after its Bosta shipment went out and
   // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
-  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
+  window.IBOrders = { load, data, isBack, backIds, events, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaPrep, bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickupAgain, bostaSays, bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch, batches: () => screenOn,

@@ -311,6 +311,25 @@
   }
   // ---------- decision 12: one Space, a flow a batch, the category prompts ----------
   // the categories of the prompts library (shot_prompts): [{ category, shots: n }] sorted by name
+  // Safwat 27 Dec (2026-12-27-products-fixes.md decision 4): the images tool's flow on the Magnific Space — bridge_tool { photos (the
+  // product's links on the site) | image | none, product, shots { category, sizes, shape, prompt, edit, notes }, count, size }; the member's
+  // last flow; its results → his folder, cropped to the size the flow was sent with
+  const toolFlow = (x) => (x ? { url: typeof x.url === 'string' && /^https:\/\//.test(x.url) ? x.url : null, label: String(x.label || ''), productId: x.product_id == null ? null : Number(x.product_id), size: x.size && x.size.w > 0 ? x.size : null, shots: Number(x.shots) || 0, at: x.made_at || null } : null);
+  async function bridgeTool(q) {
+    const body = Object.assign({ action: 'bridge_tool', source: q.source, shots: q.shots, count: q.count || 1 }, sizeArgs(q));
+    if (q.image) body.image = { media_type: q.image.media_type, data: q.image.data }; else if (q.photos && q.photos.length) body.photos = q.photos;
+    if (q.productId) body.product_id = Number(q.productId);
+    const r = await invoke(body); if (!r.ok) return r;
+    log(['tool bridge', (Number(r.body.shots) || 0) + ' shots', (Number(r.body.images) || 0) + ' images'].join(' · '), 'products', q.productId || null);
+    return { ok: true, flow: toolFlow(r.body), images: Number(r.body.images) || 0 };
+  }
+  async function bridgeToolLast() { const r = await invoke({ action: 'bridge_tool_last' }); return r.ok ? { ok: true, flow: toolFlow(r.body.flow) } : r; }
+  async function bridgeToolFetch() {
+    const r = await invoke({ action: 'bridge_tool_fetch' }); if (!r.ok) return r;
+    const f = toolFlow(r.body); const out = await webpAll({ ok: true, result: 'ok', bucket: TOOL_BUCKET, paths: Array.isArray(r.body.paths) ? r.body.paths.filter((p) => typeof p === 'string') : [] }, f.size);
+    log('tool bridge results · ' + out.paths.length + ' images', 'products', f.productId);
+    return Object.assign(out, { found: Number(r.body.found) || 0, failed: Number(r.body.failed) || 0, left: Number(r.body.left) || 0, productId: f.productId, label: f.label });
+  }
   async function shotCategories() {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
@@ -578,7 +597,7 @@
     return a.result === 'ok' ? await webpAll(a, frame || null) : a;
   }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, bridgeTool, bridgeToolLast, bridgeToolFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

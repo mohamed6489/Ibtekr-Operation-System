@@ -292,7 +292,7 @@
     if (S.tab !== 'edit' && mp) mp.check(); // a custom size typed: the exact price asked again
   }
   const costText = () => { const I = IM(); const n = credits(); return 'التكلفة ≈ ' + n + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') بموديل ' + ((I.modelOf(model()) || {}).name || model()); };
-  const skuField = () => U.TextInput({ id: 'ig-sku', label: 'SKU المنتج على الموقع', required: S.tab === 'edit' || S.tab === 'size', value: S.sku, dir: 'ltr', help: skuHelp(), onInput: (v) => { S.sku = v; hints(); if (S.tab === 'size') readSizes(product()); } });
+  const skuField = () => U.TextInput({ id: 'ig-sku', label: 'SKU المنتج على الموقع', required: S.tab === 'edit' || S.tab === 'size', value: S.sku, dir: 'ltr', help: skuHelp(), onInput: (v) => { const was = (product() || {}).id; S.sku = v; hints(); const p = product(); if (S.tab === 'size') readSizes(p); if ((p || {}).id !== was && mgOn('tool')) R(); } }); // the Magnific card follows the product (its photos, its category)
   function sourceFields() {
     const I = IM();
     if (S.tab === 'i2i') return [S.photo ? h('div', { class: 'ig-src' }, h('img', { src: S.photo.preview, alt: S.photoName }), h('div', null, h('b', null, S.photoName), h('small', { class: 'help' }, 'الـ AI بياخد المنتج من الصورة دي ويحطه في الشكل اللي تختاره'), Button({ size: 'sm', type: 'text', label: 'شيلها', onClick: () => { S.photo = null; S.photoName = ''; R(); } })))
@@ -330,6 +330,109 @@
         Button({ type: 'primary', label: S.running ? 'بيتعمل…' : S.tab === 'edit' ? 'عدّل الصورة' : S.tab === 'size' ? 'اعمل صورة المقاس' : 'اعمل الصور', icon: 'sparkle', disabled: S.running || !IM(), attrs: { class: 'btn btn-primary block', 'data-igrun': '' }, onClick: run }),
         S.running ? null : h('p', { class: 't-small help', style: 'margin:0', 'data-igprob': '' }, bad)]);
   }
+  // ---------------- «ابعت لـ Magnific» (Safwat 27 Dec — 2026-12-27-products-fixes.md decision 4) ----------------
+  // the studio's Magnific flow for one product, in every tab: one button sends the photos and builds the flow on the Space (nothing runs
+  // and nothing is charged here), «افتح الـ Space» to run it there, «هات النتائج» brings them to «الناتج». The member's last flow only.
+  const MG = { on: { category: true, size: false, shape: false, words: false }, cat: '', catHand: false, words: '', edit: '', cats: undefined, photos: [], sel: [], of: null, busy: '', last: undefined };
+  // the category of the product → the library's (the shop's names are English, the library's Arabic): the first that fits, by the product's
+  // categories then its name; only a category the library has is suggested, and the member changes it
+  const CAT_WORDS = [['سرير أطفال', /baby bed|crib/], ['كرسي هزاز أطفال', /kids? rocking/], ['كرسي هزاز', /rocking/], ['أرجوحة', /hammock|swing/], ['أبليك حائط', /wall la(m[pb])|sconce/], ['نجفة سقف', /chandel|pendant|ceiling/], ['فري ستاندنج', /free ?standing|floor lamp/], ['أباجورة', /lamp ?shade|table lamp|\blamp/],
+    ['حامل نباتات', /plant/], ['رف كتب', /shel(f|ves)/], ['خزانة', /cabinet|wardrobe|storage|comodino/], ['سجادة كليم', /\brugs?\b|kilim|runner|door mat/], ['طاولة تلفزيون', /\btv\b/], ['طاولة زينة', /dressing table|vanity/], ['طقم السفرة', /dining/], ['كونسول', /console/], ['طاولة قهوة', /coff?ee? table|side table|\btables?\b/],
+    ['مرآة', /mirror/], ['وسادة', /cushion|pillow/], ['كنبة', /sofa|chaise|couch/], ['كرسي', /chair|pouf/], ['سرير', /\bbeds?\b/], ['شماعة ملابس', /hanger|coat rack/], ['عباية', /abaya/], ['شنط جلد', /leather.*bag|bag.*leather/], ['طبق رمضان', /ramadan/], ['الصورة', /tableau|photo display|papyrus|string art|\bframe/], ['مكرمية', /macram/], ['ديكور', /decor|accessor|dream catcher/]];
+  function catGuess(p) {
+    const has = (c) => (MG.cats || []).some((x) => x.category === c); if (!p) return '';
+    const leaf = (p.cats || []).map((c) => c.split(' › ').pop()); const tries = [leaf.join(' | '), p.nameEn || '', (p.cats || []).join(' | ')];
+    for (const t of tries) { const f = CAT_WORDS.find(([c, re]) => has(c) && re.test(t.toLowerCase())); if (f) return f[0]; }
+    const ar = (MG.cats || []).find((x) => x.category.length > 3 && (p.nameAr || '').includes(x.category)); return ar ? ar.category : has('منتج') ? 'منتج' : '';
+  }
+  function mgRead() {
+    const I = IM(); if (!I) return;
+    if (MG.cats === undefined) { MG.cats = null; I.shotCategories().then((r) => { MG.cats = r.ok ? r.rows : []; R(); }); }
+    if (MG.last === undefined) { MG.last = null; I.bridgeToolLast().then((r) => { MG.last = r.ok ? r.flow : null; if (MG.last) R(); }); }
+    const p = S.tab === 't2i' || (S.tab === 'i2i' && S.photo) ? null : product(); const id = p ? p.id : null;
+    if (id === MG.of) return;
+    MG.of = id; MG.photos = []; MG.sel = []; if (!MG.catHand) MG.cat = '';
+    if (p && PR().fetchLive) PR().fetchLive(p.id).then((r) => {
+      if (!r.ok || MG.of !== p.id) return;
+      MG.photos = (Array.isArray(r.product.images) ? r.product.images : []).map((x) => x.src).filter((x) => /^https:\/\//.test(x || '')).slice(0, 12); MG.sel = MG.photos.slice(0, 1);
+      if (!S.sizes.trim() && Array.isArray(r.product.sizes) && r.product.sizes.length) { S.sizes = r.product.sizes.join(', '); S.sizesFor = p.id; }
+      MG.on.size = sizeList().some(numericSize); R();
+    });
+  }
+  const shapeName = () => ((IM().SHAPES.find((x) => x.id === S.shape) || {}).label || '');
+  // what goes on the flow, by the tab → { shots, bad }
+  function mgShots() {
+    const notes = S.prompt.trim();
+    if (S.tab === 't2i') return { shots: S.shape === 'custom' ? { prompt: notes } : { shape: S.shape, notes }, bad: notes ? '' : 'اكتب وصف الصورة' };
+    if (S.tab !== 'i2i' && !product()) return { bad: 'اكتب SKU منتج موجود على الموقع' };
+    if (S.tab === 'size') return { shots: { sizes: sizeList(), notes }, bad: sizeList().some(numericSize) ? '' : 'اكتب المقاس بالأرقام: عرض × ارتفاع (× عمق)' };
+    if (S.tab === 'edit') return { shots: { edit: MG.edit.trim() }, bad: MG.edit.trim() ? '' : 'اكتب التعديل اللي عايزه' };
+    const o = MG.on; const shots = {}; if (!S.photo && !product()) return { bad: 'ارفع صورة أو اكتب SKU منتج على الموقع' };
+    if (o.category) { if (!MG.cat) return { bad: 'اختار فئة المنتج' }; shots.category = MG.cat; }
+    if (o.size) { if (!sizeList().some(numericSize)) return { bad: 'اكتب المقاس بالأرقام: عرض × ارتفاع (× عمق)' }; shots.sizes = sizeList(); }
+    if (o.shape && S.shape !== 'custom') { shots.shape = S.shape; shots.notes = notes; }
+    if (o.shape && S.shape === 'custom') { if (!notes) return { bad: 'الشكل المخصص محتاج وصف' }; shots.prompt = notes; }
+    if (o.words) { if (!MG.words.trim()) return { bad: 'اكتب البرومبت بتاعك' }; shots.prompt = [shots.prompt, MG.words.trim()].filter(Boolean).join('. '); }
+    return Object.keys(shots).length ? { shots, bad: '' } : { bad: 'اختار لقطة واحدة على الأقل' };
+  }
+  const mgWhy = (r) => (r.reason === 'not_linked' ? 'حساب Magnific مش مربوط بالسيستم — الأدمن يربطه من «الإعدادات › الربط بالمنصات»' : r.reason === 'busy' ? 'Magnific مشغول دلوقتي — جرّب كمان دقيقة' : r.reason === 'done' ? 'مفيش فلو مبعوت — ابعت لـ Magnific الأول'
+    : r.reason === 'invalid' && r.field === 'photos' ? 'صورة من الصور المختارة ماتفتحتش من الموقع — شيلها أو اختار غيرها' : r.reason === 'ai_error' ? 'Magnific ماردّش كويس — جرّب تاني' : errText(r));
+  async function mgSend() {
+    const I = IM(); if (!I || MG.busy) return; const q = mgShots(); if (q.bad) { K.toast(q.bad, 'error'); return; }
+    if (S.size === 'custom' && problem()) { K.toast(problem(), 'error'); return; }
+    const p = S.tab === 'i2i' && S.photo ? null : product();
+    if (q.shots.category && !(MG.cats || []).some((x) => x.category === q.shots.category)) { // a new category: the AI writes its prompts into the library first
+      const A = window.IBAI; MG.busy = 'prompts'; R(); const w = A && A.shotPrompts ? await A.shotPrompts(q.shots.category) : { ok: false, reason: 'forbidden' };
+      if ((!w.ok && w.reason !== 'exists') || (w.ok && (w.result !== 'ok' || w.rows < 3))) { MG.busy = ''; K.toast(!w.ok && w.reason === 'forbidden' ? 'فئة جديدة محتاجة صلاحية «إضافة منتجات» — اختار فئة موجودة' : 'الـ AI ماكتبش برومبتات الفئة دي — جرّب تاني أو اختار فئة موجودة', 'error'); R(); return; }
+      MG.cats = undefined;
+    }
+    MG.busy = 'send'; R();
+    const r = await I.bridgeTool({ source: S.tab === 't2i' ? 'text' : 'image', image: S.tab === 'i2i' && S.photo ? S.photo : null, photos: p && S.tab !== 't2i' ? MG.sel : [], productId: p ? p.id : null, shots: q.shots, count: S.tab === 'edit' ? 1 : S.count, size: S.size, width: S.width, height: S.height });
+    MG.busy = '';
+    if (!r.ok) { K.toast(mgWhy(r), 'error'); R(); return; }
+    MG.last = r.flow; K.toast('الفلو جاهز على Magnific بـ ' + K.n0(r.images) + ' صورة — افتح الـ Space ودوس Run', 'success'); R();
+  }
+  async function mgFetch() {
+    const I = IM(); if (!I || MG.busy) return; MG.busy = 'fetch'; R();
+    const r = await I.bridgeToolFetch(); MG.busy = '';
+    if (!r.ok) { K.toast(mgWhy(r), 'error'); R(); return; }
+    if (!r.paths.length) { K.toast(r.failed ? 'النتائج موجودة بس ماقدرناش ننزّلها — جرّب تاني' : 'مفيش نتائج جديدة لسه — شغّل الفلو (Run) على الـ Space الأول', 'warning'); R(); return; }
+    S.err = ''; S.result = { bucket: r.bucket, paths: r.paths, credits: 0, model: '', source: 'import', productId: r.productId, productName: r.label, tab: S.tab, at: new Date().toISOString() }; S.sel = new Set(r.paths);
+    K.toast('نزلت ' + r.paths.length + ' صورة من Magnific' + (r.failed ? ' · ' + r.failed + ' ماتنزّلتش' : '') + (r.left ? ' · لسه ' + r.left + ' — دوس «هات النتائج» تاني' : '') + ' — راجعها قبل ما تحفظها', r.failed ? 'warning' : 'success'); R();
+  }
+  function mgNewCat() {
+    K.form({ title: 'فئة منتجات جديدة', submitLabel: 'اختار الفئة', values: { catName: '' },
+      fields: (f, e, set) => [K.field.text('catName', 'اسم الفئة', f, e, set, { required: true, placeholder: 'مثال: مزهرية', help: 'الـ AI بيكتب برومبتات لقطاتها مرة واحدة وقت الإرسال، وبتفضل في المكتبة للمرات الجاية.' })],
+      validate: (f) => { const v = String(f.catName || '').trim(); return v.length < 2 || v.length > 80 || /[<>%]/.test(v) ? { catName: 'اكتب اسم الفئة (من حرفين لـ 80، من غير < > %)' } : {}; },
+      submit: (f) => { MG.cat = String(f.catName).trim(); MG.catHand = true; R(); } });
+  }
+  function magnificCard() {
+    const I = IM(); if (!I || !mgOn('tool')) return null; mgRead();
+    if (!MG.cat && !MG.catHand) MG.cat = catGuess(S.tab === 'i2i' && S.photo ? null : product());
+    const i2i = S.tab === 'i2i'; const kids = [];
+    const pickable = !(i2i && S.photo) && S.tab !== 't2i' && MG.photos.length > 1;
+    if (pickable) kids.push(U.FieldShell({ id: 'mg-photos', label: 'صور المنتج اللي تتبعت مرجع (لحد 4)' }, h('div', { class: 'mg-photos' }, MG.photos.map((src, i) => { const on = MG.sel.includes(src);
+      return h('button', { type: 'button', class: 'mg-ph' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': 'صورة ' + (i + 1), 'data-mg-photo': String(i), onClick: () => { if (on) { if (MG.sel.length > 1) MG.sel = MG.sel.filter((x) => x !== src); } else if (MG.sel.length < 4) MG.sel = MG.sel.concat(src); else K.toast('4 صور بالكتير', 'warning'); R(); } }, h('img', { src, alt: '', loading: 'lazy' }), on ? Icon('check', 'sm') : null); }))));
+    if (i2i) {
+      const box = (k, label) => h('div', { 'data-mg-shot': k }, K.Checkbox({ label, checked: MG.on[k], onChange: (v) => { MG.on[k] = v; R(); } }));
+      const cats = MG.cats || []; const opts = cats.map((x) => ({ value: x.category, label: x.category + (x.shots < 3 ? ' (' + x.shots + ' لقطات)' : '') }));
+      if (MG.cat && !cats.some((x) => x.category === MG.cat)) opts.unshift({ value: MG.cat, label: MG.cat + ' (جديدة — البرومبتات بالـ AI)' });
+      opts.push({ value: '__new__', label: '+ فئة جديدة…' });
+      kids.push(U.FieldShell({ id: 'mg-shots', label: 'اللقطات اللي تتحط في الفلو' }, h('div', { class: 'mg-shots' },
+        box('category', 'لقطات الفئة (المنتج · البيئة · التفاصيل)'),
+        MG.on.category ? U.Select({ id: 'mg-cat', label: 'الفئة', placeholder: 'اختار الفئة', options: opts, value: MG.cat, help: MG.catHand || !MG.cat || !product() ? null : 'مقترحة من قسم المنتج — غيّرها لو مش مظبوطة', onChange: (v) => { if (v === '__new__') { mgNewCat(); return; } MG.cat = v; MG.catHand = true; R(); } }) : null,
+        box('size', 'صورة المقاس'), MG.on.size ? U.TextInput({ id: 'mg-sizes', label: 'المقاس (عرض × ارتفاع × عمق)', value: S.sizes, placeholder: '40×50', onInput: (v) => { S.sizes = v; } }) : null,
+        box('shape', 'الشكل المختار فوق — ' + shapeName()),
+        box('words', 'برومبت مكتوب مني'), MG.on.words ? U.Textarea({ id: 'mg-words', label: 'البرومبت', value: MG.words, rows: 2, placeholder: 'مثال: المنتج على ترابيزة خشب جنب شباك ونور عصاري', onInput: (v) => { MG.words = v; } }) : null)));
+    }
+    if (S.tab === 'edit') kids.push(U.Textarea({ id: 'mg-edit', label: 'التعديل المطلوب', value: MG.edit, rows: 2, placeholder: 'مثال: غيّر الخلفية لبيج فاتح وسيب المنتج زي ما هو', onInput: (v) => { MG.edit = v; } }));
+    kids.push(Button({ icon: 'upload', label: MG.busy === 'prompts' ? 'بنكتب برومبتات الفئة…' : MG.busy === 'send' ? 'بنبعت ونجهّز الفلو…' : 'ابعت لـ Magnific', disabled: !!MG.busy, attrs: { class: 'btn btn-default block', 'data-mg-tool-send': '' }, onClick: mgSend }));
+    const f = MG.last;
+    if (f) kids.push(h('div', { class: 'mg-last', 'data-mg-last': '' }, h('div', null, h('b', null, 'آخر فلو — ' + (f.label || 'صورة')), h('small', { class: 'help' }, whenText(f.at) + ' · ' + f.shots + ' لقطة')), h('div', { class: 'acts-inline start' },
+      f.url ? h('a', { class: 'btn btn-default sm', href: f.url, target: '_blank', rel: 'noopener', 'data-mg-tool-open': '' }, 'افتح الـ Space') : null,
+      Button({ size: 'sm', type: 'primary', icon: 'download', label: MG.busy === 'fetch' ? 'بنجيب…' : 'هات النتائج', disabled: !!MG.busy, attrs: { 'data-mg-tool-fetch': '' }, onClick: mgFetch }))));
+    return Card('ابعت لـ Magnific', S.tab === 't2i' ? 'الوصف والشكل اللي فوق بيروحوا فلو جاهز على الـ Space — شغّله هناك بباقتك وهات النتائج هنا.' : 'السيستم بيرفع الصورة ويجهّز الفلو على الـ Space — شغّله هناك بباقتك وهات النتائج هنا.', [h('div', { class: 'ig-fields', 'data-mg-tool': '' }, kids)]);
+  }
   function outCard() {
     const I = IM();
     if (S.running) return Card('الناتج', null, [U.InlineNote({ children: 'Magnific بيعمل الصور… ممكن ياخد لحد دقيقتين.' })]);
@@ -354,7 +457,7 @@
     if (!I || !I.can().tool) return [top, K.Empty('مش مسموحلك تستخدم أداة الصور', 'محتاج صلاحية «إضافة منتجات» أو «تعديل المنتجات».')];
     readSettings(); readImports();
     const tabs = K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label })), active: S.tab, onChange: (id) => { S.tab = id; S.result = null; S.err = ''; R(); }, label: 'نوع الصورة' });
-    return [top, importsCard(), tabs, h('div', { class: 'cols2-wide' }, inputCard(), outCard())];
+    return [top, importsCard(), tabs, h('div', { class: 'cols2-wide' }, h('div', { class: 'ig-col' }, inputCard(), magnificCard()), outCard())];
   }
   document.addEventListener('ib:images', () => { if (window.IBPages && window.IBPages.current === 'products') R(); });
 

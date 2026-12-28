@@ -15,6 +15,7 @@
 (function () {
   'use strict';
   const PAGE = 1000; // PostgREST max_rows
+  const WRITE_BATCH = 10; // a bulk edit's request (Safwat 27 Dec — 25 with their Arabic copies ran past the site's 30 s): woo-sync checks each on the site
   const BATCH = 25; // the owner (28 Oct): bulk writes go 25 products a request, one request after the other, with progress
   const COLS = 'id, sku, name, image_url, vendor_id, price, status, permalink, lang, translation_ids, type, regular_price, sale_price, stock_quantity, stock_status, manage_stock, backorders, low_stock_amount, total_sales, category_ids, brand_ids, image_count, weight, featured, desc_filled, short_desc_filled, woo_modified_at, trashed_at';
   const AR_COLS = 'id, name, translation_ids, status'; // the Arabic copy's status too (2026-12-26-dashboard-roles-tiles.md decision 1: a product is on the site when either copy is published)
@@ -202,7 +203,7 @@
     if (!r.ok) return r;
     if (r.body.result === 'ok') { logged('product.save', [Number(id)], Object.keys(body.fields).concat(body.ar ? Object.keys(body.ar).map((k) => 'ar.' + k) : [], body.variations ? ['variations'] : [])); await refresh([Number(id)]); }
     // brandAttr: how the «Product Brand» attribute followed a brand change (the brand in both places — comments plan decision 81)
-    return { ok: true, result: r.body.result, reason: r.body.reason || null, counts: r.body.counts || {}, brandAttr: r.body.brand_attr || null };
+    return { ok: true, result: r.body.result, reason: r.body.reason || null, counts: r.body.counts || {}, brandAttr: r.body.brand_attr || null, arFailed: r.body.ar_failed === true };
   }
   // phase 5.4 (T8): the images tool's results (bucket ai-images, the member's own paths) onto a product — woo-sync
   // product_images_add (products.edit = F, WOO_PUSH_ENABLED); first = ahead of the current images; logged as product.images.add
@@ -267,22 +268,24 @@
     await refresh(list);
     return { ok: true, result: 'ok', moved: (r.body.counts && r.body.counts.moved) || 0, failedIds: r.body.failed_ids || [] };
   }
-  // onProgress(done, total) after every request; a request the site did not answer (woo_down / network) marks its 25 as failed
+  // onProgress(done, total) after every request; a request the site did not answer (woo_down / network) marks its products as failed
+  // (failedUpdates = the same absolute values, for «جرّب الناقص تاني» — never computed again; arFailedIds = the English copy took it, the Arabic did not)
   // and the next ones still go; a refusal (forbidden / invalid) or the push gate stops there
   async function batch(updates, onProgress) {
-    const out = { ok: true, result: 'ok', updated: 0, failedIds: [], reason: null, brandAttr: null };
-    for (let i = 0; i < updates.length; i += BATCH) {
-      const part = updates.slice(i, i + BATCH);
+    const out = { ok: true, result: 'ok', updated: 0, failedIds: [], arFailedIds: [], failedUpdates: [], reason: null, brandAttr: null };
+    for (let i = 0; i < updates.length; i += WRITE_BATCH) {
+      const part = updates.slice(i, i + WRITE_BATCH);
       const r = await invoke({ action: 'products_batch', update: part });
       if (!r.ok && (r.reason === 'woo_down' || r.reason === 'network')) { out.failedIds.push(...part.map((u) => Number(u.id))); out.reason = r.reason; }
       else if (!r.ok) return Object.assign(out, { ok: i > 0 && out.updated > 0, partial: i > 0, reason: r.reason, field: r.field || null });
       else if (r.body.result === 'skipped') return Object.assign(out, { result: 'skipped', reason: r.body.reason });
-      else { out.updated += (r.body.counts && r.body.counts.updated) || 0; out.failedIds.push(...(r.body.failed_ids || []));
+      else { out.updated += (r.body.counts && r.body.counts.updated) || 0; out.failedIds.push(...(r.body.failed_ids || [])); out.arFailedIds.push(...(r.body.ar_failed_ids || []).map(Number).filter((id) => !(r.body.failed_ids || []).includes(id)));
         // the worst answer of the parts stands (the brand in both places): failed / partial / no_attribute over ok / same
         const ba = r.body.brand_attr || null; const rank = { failed: 4, partial: 3, no_attribute: 2, ok: 1, same: 1 };
         if (ba && (rank[ba] || 0) > (rank[out.brandAttr] || 0)) out.brandAttr = ba; }
-      if (onProgress) quiet(() => onProgress(Math.min(i + BATCH, updates.length), updates.length));
+      if (onProgress) quiet(() => onProgress(Math.min(i + WRITE_BATCH, updates.length), updates.length));
     }
+    out.arFailedIds = [...new Set(out.arFailedIds)]; const again = new Set(out.failedIds.concat(out.arFailedIds).map(Number)); out.failedUpdates = updates.filter((u) => again.has(Number(u.id)));
     const ids = updates.map((u) => Number(u.id));
     logged('product.bulk', ids, [...new Set(updates.flatMap((u) => Object.keys(u).filter((k) => k !== 'id')))]);
     await refresh(ids);

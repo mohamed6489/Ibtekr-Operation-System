@@ -48,7 +48,7 @@ function probe() {
   return out;
 }
 
-const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller']];
+const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller', 'thirdparty', 'thirdparty-amazon-products']]; // «-» = a shop of «الطرف التالت» by its address (0329)
 for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 } }]) {
   test.describe(S.name, () => {
     test.use({ viewport: S.viewport, hasTouch: true, isMobile: true });
@@ -59,7 +59,8 @@ for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, {
         const res = [];
         const take = async (where) => { await page.waitForTimeout(400); (await page.evaluate(probe)).forEach((f) => res.push(where + ' · ' + f)); };
         for (const pid of G) {
-          await openPage(page, pid); await page.waitForTimeout(700);
+          if (pid.includes('-')) await page.evaluate((h) => { location.hash = h; }, pid); else await openPage(page, pid);
+          await page.waitForTimeout(700);
           const L0 = (await lists(page))[0];
           if (!L0) { await take(pid); continue; }
           for (const t of L0) { if (await clickTab(page, 0, t)) await take(pid + ' › ' + t); }

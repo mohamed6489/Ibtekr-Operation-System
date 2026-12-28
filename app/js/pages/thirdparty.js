@@ -1,0 +1,219 @@
+/* «الطرف التالت» — the shops beside the site (Safwat 27–28 Dec; brief-bundles-thirdparty-seller-28-dec.md §2.2 and his decisions there).
+   Not a block: IBPages.register('thirdparty'). On IBThirdParty (the RPCs of 0329) and IBThirdPartyRules (the pure rules — the same file
+   the server runs). Two screens, no third:
+   - the list: the four shops, each with its state, its products, its review queue, its orders, its commission and its last sync — and the
+     numbers above them. The shops are four and fixed: there is no «+ ربط قناة».
+   - one shop: «المنتجات والأقسام» (the matching: SKU → barcode → name, a name alone is «محتاجة مراجعة», and the price on the shop computed
+     from the share Ibtekr keeps), «الأوردرات» and «التقرير». The keys are NOT here: they are saved in «الإعدادات › الربط بالمنصات»
+     (Safwat 14 Nov — 0099), and this page only says the state and the way there.
+   The price is never copied from the site: it is computed backwards (rules.platformPriceFromSite), kept with its numbers in tp_prices, and
+   shown beside what it leaves Ibtekr. Nothing here calls a shop: the keys are the Vault's, and the pull / push are the server's. */
+(function () {
+  'use strict';
+  const U = window.IBUI, K = window.IBKit;
+  const { h, Button, Icon } = U;
+  const T = () => window.IBThirdParty, R = () => window.IBThirdPartyRules;
+  const st = { key: null, tab: 'products', head: null, shop: null, rows: null, err: '', busy: false, q: '', filter: 'all' };
+  const money = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+  // C7: the day is the member's day, not the UTC date of the server's timestamp — yyyy-mm-dd in the browser's own zone
+  const localDay = (v) => { const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA'); };
+  const when = (v) => (v ? K.dlabel(localDay(v)) : '—');
+  // «منتج / منتجين / ٣ منتجات» — the system's own counting, not «2 منتج»
+  const count = (n, one, two, many) => { const v = Number(n) || 0; return v === 1 ? one : v === 2 ? two : K.n0(v) + ' ' + many; };
+  const rerender = () => { if (window.IBPages && window.IBPages.current === 'thirdparty') window.IBPages.render('thirdparty'); };
+  const say = (m, kind) => K.toast(m, kind);
+  const TABS = [{ id: 'products', label: 'المنتجات والأقسام' }, { id: 'orders', label: 'الأوردرات' }, { id: 'report', label: 'التقرير' }];
+  const STATE_TONE = { connected: 'success', needs_link: 'orange', errors: 'error', unsupported: 'neutral' };
+  const openSettings = () => { location.hash = '#settings-integrations'; };
+
+  function parse(hs) {
+    const m = /^thirdparty(?:-([a-z]+))?(?:-([a-z]+))?$/.exec(String(hs || ''));
+    if (!m) return null;
+    const key = R() && R().isPlatform(m[1]) ? m[1] : null;
+    const tab = TABS.some((t) => t.id === m[2]) ? m[2] : 'products';
+    return { key, tab };
+  }
+  async function load() {
+    if (!T()) return; st.busy = true; st.err = '';
+    const s = await T().state();
+    if (!s.ok) { st.busy = false; st.err = s.message; rerender(); return; }
+    st.head = s;
+    if (st.key) {
+      const [c, p] = await Promise.all([T().store(st.key), T().products(st.key, { state: st.filter === 'all' ? null : st.filter, q: st.q || null })]);
+      st.shop = c.ok ? c.store : null; if (!c.ok) st.err = c.message;
+      st.rows = p.ok ? p.rows : null; if (!p.ok) st.err = p.message;
+    }
+    st.busy = false; rerender();
+  }
+
+  // ---------------------------------------------------------------- the list
+  function shopCard(c) {
+    const can = T().can(); // «العمولة» is the commission's (review H1-8) — the card asks the same as the shop's own commission card
+    const tone = STATE_TONE[c.state] || 'neutral';
+    return h('div', { class: 'card sec thp-card', 'data-thp-store': c.key },
+      h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, R().soldOnLabel(c.key)),
+        h('div', { class: 't-small sub' }, c.last_sync_at ? 'آخر مزامنة: ' + when(c.last_sync_at) : 'لسه ما اتزامنتش')), h('div', { class: 'acts' }, K.Tag(tone, R().tpStateLabel(c.state)))),
+      h('div', { class: 'sec-b' },
+        h('div', { class: 'thp-facts' },
+          fact('المنتجات', K.n0(c.products || 0)), fact('محتاجة مراجعة', K.n0(c.review || 0)),
+          fact('الأوردرات', K.n0(c.orders || 0)), can.commission ? fact('العمولة', c.rate == null ? 'مش مسجلة' : money(c.rate) + '%') : null),
+        c.last_error ? h('p', { class: 't-small thp-err', role: 'alert' }, Icon('alert', 'sm'), c.last_error) : null,
+        h('div', { class: 'thp-acts' }, Button({ type: c.state === 'connected' ? 'default' : 'primary', label: 'ادخل المتجر', onClick: () => go(c.key) }))));
+  }
+  const fact = (label, value) => h('span', { class: 'thp-fact' }, h('small', null, label), h('b', null, value));
+  function listView() {
+    const k = (st.head && st.head.kpis) || {};
+    const cards = (st.head && st.head.stores) || [];
+    return [
+      K.PageHead('الطرف التالت', 'المتاجر اللي بتبيع جنب الموقع: أمازون · نون · جوميا · Etsy. المنتجات والأوردرات والعمولة في مكان واحد.', null),
+      h('div', { class: 'cards' },
+        K.Stat('متاجر متصلة', k.stores_connected || 0, 'من 4'),
+        K.Stat('أوردرات المتاجر', K.n0(k.orders_30 || 0), 'آخر 30 يوم'),
+        K.Stat('منتجات مربوطة', K.n0(k.products || 0), ''),
+        K.Stat('محتاجة مراجعة', K.n0(k.review || 0), k.faults ? K.n0(k.faults) + ' عطل' : '')),
+      st.err ? h('p', { class: 't-small thp-err', role: 'alert' }, st.err) : null,
+      h('div', { class: 'thp-grid', 'data-teach-skip': '' }, cards.map(shopCard)), // the four shop cards are data — one «كارت المتجر» in the map
+      h('p', { class: 't-small sub' }, 'مفاتيح المتاجر بتتحفظ في «الإعدادات › الربط بالمنصات»، ومفيش نسخة منها هنا.'),
+    ];
+  }
+
+  // ---------------------------------------------------------------- one shop
+  function statusCard() {
+    const can = T().can();
+    const c = st.shop || {};
+    const rate = (c.rates || [])[0];
+    return h('div', { class: 'card sec' },
+      h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'حالة الربط'), h('div', { class: 'acts' }, K.Tag(STATE_TONE[c.state] || 'neutral', R().tpStateLabel(c.state)))),
+      h('div', { class: 'sec-b' },
+        h('div', { class: 'thp-facts' }, fact('آخر مزامنة', c.last_sync_at ? when(c.last_sync_at) : 'لسه ما اتزامنتش'),
+          can.commission ? fact('العمولة', rate ? money(rate.pct) + '%' : 'مش مسجلة') : null),
+        c.last_error ? h('p', { class: 't-small thp-err', role: 'alert' }, Icon('alert', 'sm'), c.last_error) : null,
+        h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'الربط من الإعدادات', onClick: openSettings })),
+        h('p', { class: 't-small sub' }, 'مفاتيح ' + R().soldOnLabel(st.key) + ' مكانها في «الإعدادات › الربط بالمنصات» وبس. الصفحة دي بتقول الحالة وبتقرا اللي جاي من المتجر.')));
+  }
+  function rateDialog() {
+    const input = h('input', { class: 'input', type: 'number', min: '0', max: '99.99', step: '0.01', placeholder: '15' });
+    const m = U.Modal({ title: 'نسبة عمولة ' + R().soldOnLabel(st.key), body: [h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'النسبة %'), input),
+      h('p', { class: 't-small help' }, 'بتتسجل بتاريخ النهارده، والسعر على المتجر بيتحسب بيها من أول لحظة.')],
+      footer: [Button({ type: 'default', label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'حفظ', onClick: async () => {
+        const r = await T().rateSet(st.key, null, input.value); m.close(); say(r.ok ? 'اتحفظت' : r.message, r.ok ? 'ok' : 'error'); if (r.ok) load();
+      } })] });
+  }
+  function priceDialog(row) {
+    const can = T().can(); const rates = (st.shop && st.shop.rates) || [];
+    const commission = R().rateOf(rates, st.key, null);
+    const maker = h('input', { class: 'input', type: 'number', min: '0', step: '1', value: row.maker == null ? '' : row.maker, placeholder: 'سعر المبتكر' });
+    const margin = h('input', { class: 'input', type: 'number', min: '0', max: '99', step: '0.1', value: row.margin == null ? '' : row.margin, placeholder: 'نسبة ابتكر' });
+    const out = h('div', { class: 'thp-out' });
+    const calc = () => {
+      const M = Number(maker.value), mg = margin.value === '' ? null : Number(margin.value);
+      const r = R().platformPrice({ makerPrice: M, commissionPct: commission, marginPct: mg == null ? (M > 0 ? 20 : 0) : mg });
+      out.replaceChildren(...(r.unknown
+        ? [h('p', { class: 't-small thp-err' }, 'مش ممكن يتحسب: ' + (r.reason === 'commission' ? 'العمولة مش مسجلة' : r.reason === 'margin' ? 'الهامش + العمولة عدّوا 100%' : 'سعر المبتكر مطلوب'))]
+        : [fact('السعر على ' + R().soldOnLabel(st.key), money(r.price) + ' ج.م'), fact('نصيب ابتكر', money(r.ibtekr) + ' ج.م'), fact('الهامش الفعلي', money(r.marginPct) + '%'), fact('العمولة', money(r.commission) + '%')]));
+      return r;
+    };
+    maker.addEventListener('input', calc); margin.addEventListener('input', calc);
+    const m = U.Modal({ title: 'سعر «' + (row.product_name || row.product_sku || '') + '» على ' + R().soldOnLabel(st.key),
+      body: [h('p', { class: 't-small sub' }, 'السعر مش بيتنقل من الموقع: بيتحسب عكسيًا من نصيب المبتكر + عمولة المتجر، والفرق كله على نصيب ابتكر.'),
+        h('div', { class: 'g2' }, h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'سعر المبتكر'), maker), h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'نسبة ابتكر %'), margin)), out],
+      footer: [Button({ type: 'default', label: 'إغلاق', onClick: () => m.close() }), Button({ type: 'primary', label: 'احفظ السعر', onClick: async () => {
+        const r = calc(); if (r.unknown) { say('الحساب مش مكتمل', 'error'); return; }
+        const res = await T().priceSet(st.key, row.product_id, { price: r.price, commission: commission, margin: r.marginPct, maker: Number(maker.value) });
+        m.close(); say(res.ok ? 'اتحفظ في سجل المنتج' : res.message, res.ok ? 'ok' : 'error'); if (res.ok) load();
+      } })] });
+    if (!can.commission) say('نسب العمولة مش ظاهرة ليك — الحساب هيقف على «مش معروفة».', 'error');
+    calc();
+  }
+  function productsTab() {
+    const rows = st.rows || [];
+    const can = T().can();
+    const chip = (s) => K.Tag(s === 'matched' ? 'success' : s === 'review' ? 'orange' : 'neutral', s === 'matched' ? 'مطابق' : s === 'review' ? 'محتاجة مراجعة' : 'مش متطابق');
+    const METHOD = { sku: 'SKU', barcode: 'باركود', name: 'الاسم', manual: 'يدوي' }; // the match's way in words — never the stored key
+    const head = ['منتجنا', 'SKU المتجر', 'ASIN', 'الطريقة', 'الحالة', 'السعر على المتجر'];
+    if (can.commission) head.push('الهامش');
+    head.push('');
+    const body = st.rows == null ? h('p', { class: 't-small' }, 'بنحمّل منتجات المتجر…')
+      : rows.length ? h('div', { class: 'thp-scroll' }, U.Table({ cls: 'dt', headers: head, rows: rows.map((r) => {
+        const line = [
+          h('button', { type: 'button', class: 'link-btn', onClick: () => { location.hash = 'products-edit-' + r.product_id + '-data'; } }, r.product_name || r.product_sku || ('#' + r.product_id)),
+          r.channel_sku || '—', r.asin || '—', METHOD[r.method] || '—', chip(r.state), r.price == null ? '—' : money(r.price) + ' ج.م'];
+        if (can.commission) line.push(r.margin_pct == null ? '—' : money(r.margin_pct) + '%');
+        line.push(h('span', { class: 'thp-row-acts' },
+          can.manage && can.commission ? Button({ type: 'text', label: 'السعر', onClick: () => priceDialog(r) }) : null,
+          can.manage ? Button({ type: 'text', label: 'فك', onClick: () => unlinkAsk(r) }) : null));
+        return line;
+      }) }))
+      : h('p', { class: 't-small sub' }, 'لسه مفيش منتجات اتسحبت من ' + R().soldOnLabel(st.key) + ' — بتوصل لما مطابقة المنتجات تشتغل بعد ما الحساب يتربط.');
+    return [
+      h('div', { class: 'thp-bar with-bar' },
+        K.SubTabs({ items: [{ id: 'all', label: 'الكل' }, { id: 'matched', label: 'مطابق' }, { id: 'review', label: 'مراجعة' }, { id: 'unmatched', label: 'مش متطابق' }], active: st.filter, onChange: (id) => { st.filter = id; st.rows = null; load(); }, label: 'حالة المطابقة' }),
+        h('input', { class: 'input thp-q', type: 'search', placeholder: 'ابحث بـ SKU أو الاسم', value: st.q,
+          onInput: (e) => { st.q = e.target.value; clearTimeout(st.qT); st.qT = setTimeout(() => { st.rows = null; load(); }, 350); } }),
+        Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع مطابقة المنتجات', 'aria-disabled': 'true' } }),
+        h('span', { class: 't-small sub' }, 'المزامنة بتشتغل مع مطابقة المنتجات'),
+        Button({ type: 'default', label: 'حمّل شيت المتجر', onClick: exportSheet })),
+      K.TableSection({ title: 'المنتجات', sub: R().soldOnLabel(st.key) + ' · ' + (rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف'), body, cls: 'thp-products', noun: ['منتج', 'المنتجات'] }),
+      h('p', { class: 't-small sub' }, 'المطابقة بالترتيب: SKU ← باركود ← الاسم. الاسم لوحده ما بياكّدش مطابقة، بيروح لمراجعتك. الصور مقاساتها من صفحة كل متجر.'),
+    ];
+  }
+  function unlinkAsk(r) {
+    K.confirm({ title: 'تفك الربط؟', text: '«' + (r.product_name || r.product_sku) + '» هيتشال من ' + R().soldOnLabel(st.key) + '. السعر المسجل في سجله بيفضل.', cancelLabel: 'سيبها', okLabel: 'فك الربط', okType: 'danger',
+      onOk: async () => { const res = await T().unlink(st.key, r.product_id); say(res.ok ? 'اتفك' : res.message, res.ok ? 'ok' : 'error'); if (res.ok) load(); } });
+  }
+  async function exportSheet() {
+    const rows = st.rows || [];
+    if (!rows.length) { say('مفيش منتجات مربوطة تتحول', 'error'); return; }
+    const aoa = [R().sheetHeaders(st.key)].concat(rows.map((r) => R().sheetRow({ sku: r.product_sku || r.channel_sku, asin: r.asin, listing_id: r.asin, channel_sku: r.channel_sku, name: r.product_name || r.channel_name, images: r.product_image ? [r.product_image] : [], qty: '' }, st.key, r.price)));
+    K.xlsxExport('thirdparty-' + st.key + '-' + localDay(new Date()) + '.csv', R().soldOnLabel(st.key), aoa);
+    say('الشيت اتحمّل — ' + K.n0(rows.length) + ' صف');
+  }
+  function ordersTab() {
+    return [K.TableSection({ title: 'الأوردرات', sub: R().soldOnLabel(st.key) + ' · الأوردرات اللي جاية من المتجر بتدخل السيستم بأوردر كامل، وعمود «المتجر» هو اللي بيفرّقها.',
+      body: h('p', { class: 't-small sub' }, 'لسه ما اتسحبتش أوردرات من المتجر ده — السحب بيتفعّل لما سحب الأوردرات يشتغل بعد الربط.') }),
+      h('div', { class: 'thp-acts' }, Button({ type: 'default', label: 'اسحب الأوردرات', disabled: true, attrs: { title: 'بيشتغل مع سحب الأوردرات', 'aria-disabled': 'true' } }),
+        h('span', { class: 't-small sub' }, 'السحب بيشتغل مع سحب الأوردرات من المنصة'))];
+  }
+  function reportTab() {
+    return [K.TableSection({ title: 'التقرير', sub: R().soldOnLabel(st.key) + ' · المبيعات والصافي بعد عمولة المتجر', body: h('p', { class: 't-small sub' }, 'التقرير بيتفتح بعد أول سحب أوردرات — الأرقام من أوردرات المتجر نفسها، مش تقدير.') })];
+  }
+  function shopView() {
+    const c = st.shop || {};
+    const can = T().can();
+    const body = st.tab === 'products' ? productsTab() : st.tab === 'orders' ? ordersTab() : reportTab();
+    const rates = h('div', { class: 'card sec' },
+      h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'العمولة'), h('div', { class: 't-small sub' }, 'لكل متجر، ولكل قسم لو حبيت — بتاريخ سريان زي نسب المبتكرين')),
+      h('div', { class: 'sec-b' }, can.commission
+        ? h('div', null, U.Table({ cls: 'dt', headers: ['القسم', 'النسبة', 'من تاريخ'], rows: (c.rates || []).length ? (c.rates || []).map((r) => [r.category_id == null ? 'كل المتجر' : '#' + r.category_id, money(r.pct) + '%', when(r.since)]) : [['—', 'لسه ما اتسجلتش', '—']] }),
+          can.manage ? h('div', { class: 'thp-acts' }, Button({ type: 'default', label: '+ نسبة', onClick: rateDialog })) : null)
+        : h('p', { class: 't-small sub' }, 'نسب العمولة بتظهر وتتعدل للي عنده «تعديل نسب العمولة».')));
+    return [
+      h('div', { class: 'thp-head' }, K.PageHead(R().soldOnLabel(st.key),
+        R().tpStateLabel(c.state) + (c.counts ? ' · ' + count(c.counts.products, 'منتج', 'منتجين', 'منتج') + ' · ' + count(c.counts.orders, 'أوردر', 'أوردرين', 'أوردر') : ''),
+        Button({ type: 'text', label: '→ كل المتاجر', onClick: () => go(null) }))),
+      statusCard(),
+      K.MainTabs({ items: TABS, active: st.tab, onChange: (id) => { st.tab = id; st.rows = null; load(); }, label: 'أقسام المتجر' }),
+      st.err ? h('p', { class: 't-small thp-err', role: 'alert' }, st.err) : null,
+      ...(st.tab === 'products' ? [rates] : []), // an element is not iterable: the card goes in a list of its own
+      ...body,
+    ];
+  }
+  function view() {
+    if (st.busy && !st.head) return [h('p', { class: 't-small' }, 'بنحمّل…')];
+    return st.key ? shopView() : listView();
+  }
+  function go(key) {
+    st.key = key || null; st.tab = 'products'; st.rows = null; st.shop = null; st.filter = 'all'; st.q = '';
+    location.hash = key ? 'thirdparty-' + key + '-products' : 'thirdparty';
+    if (key) load(); else rerender();
+  }
+  function route(hs) {
+    const p = parse(hs); if (!p) return false;
+    const changed = p.key !== st.key || p.tab !== st.tab;
+    st.key = p.key; st.tab = p.tab;
+    if (changed || !st.head) { st.rows = null; st.shop = null; load(); }
+    return true;
+  }
+  window.IBPages.register('thirdparty', { title: 'الطرف التالت', hash: route, defaultHash: () => (st.key ? 'thirdparty-' + st.key + '-' + st.tab : 'thirdparty'), view });
+  document.addEventListener('ib:thirdparty', () => load());
+})();

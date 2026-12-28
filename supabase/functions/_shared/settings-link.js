@@ -6,7 +6,7 @@
 import { START_WORKFLOW, linkOf } from './backup-start.js';
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure', 'cloudflare']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -49,6 +49,14 @@ export const SECRET_FIELDS = Object.freeze({
   runway: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
   // Kling direct (video tools phase E): its API key from kling.ai/dev/api-key (the new design — Bearer, no AK/SK) — the same lenient shape
   kling: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
+  // Azure Speech (Safwat 27 Dec — «البائع الذكي»'s voice, brief-azure-voice.md): the key of a Speech resource in Azure Portal, and the
+  // region it lives in (a region identifier such as westeurope or uaenorth — the endpoint is <region>.tts.speech.microsoft.com)
+  azure: { key: { ...KEY, re: /^[A-Za-z0-9]{32,100}$/ }, region: { kind: 'id', re: /^[a-z0-9]{3,30}$/ } },
+  // Cloudflare Workers AI (Safwat 27 Dec — «Cloudflare يبقى كارت في ربط المنصات زي Search Console، والتوكن يتلزق هناك مرة
+  // واحدة»): the account id — 32 hex characters, an identifier and not a secret, so it is shown back — and an API token made
+  // with one permission, Workers AI · Read. Since 2026 Cloudflare prefixes tokens cfut_/cfat_/cfk_ + 40 characters + a checksum;
+  // older 40-character tokens still work, so both shapes pass. No spaces in either.
+  cloudflare: { account_id: { kind: 'id', re: /^[a-f0-9]{32}$/i }, token: { ...KEY, re: /^(cf(ut|at|k)_)?[A-Za-z0-9_-]{38,80}$/ } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -147,7 +155,10 @@ export function probesOf(name, link, ctx) {
         return { account: safeText(b.models.length + ' موديل · ' + (veo.length ? 'Veo على المفتاح: ' + veo.map(veoName).join(' · ') : 'مفيش Veo على المفتاح ده')), models: veo };
       } }];
     case 'elevenlabs': return [{ id: 'user', method: 'GET', url: 'https://api.elevenlabs.io/v1/user/subscription', headers: { 'xi-api-key': L.key }, ok: acct((b) => [b?.tier, b?.character_limit != null ? b.character_limit + ' حرف' : ''].filter(Boolean).join(' · ')) }];
-    case 'magnific_api': return [{ id: 'tasks', method: 'GET', url: 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro', headers: { 'x-magnific-api-key': L.key }, ok: acct(() => 'ok') }];
+    case 'magnific_api': return [{ id: 'tasks', method: 'GET', url: 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro', headers: { 'x-magnific-api-key': L.key },
+      // Safwat 27 Dec («اختبار ربط ب magnific بيفشل»): Magnific checks the key first (a wrong one = 401) and answers 404 when the key has
+      // no tasks on the list — so 404 is a working key; 402 = working with its credits spent
+      ok: (status) => (status === 402 ? { account: MG_LOW } : (status >= 200 && status < 300) || status === 404 ? { account: 'المفتاح شغّال' } : null) }];
     case 'resend': {
       const from = typeof L.from === 'string' && L.from ? L.from : RESEND_FROM_DEFAULT;
       if (typeof C.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(C.email)) {
@@ -206,9 +217,39 @@ export function probesOf(name, link, ctx) {
           return { account: safeText(packs.length ? 'باقي ' + left + ' Unit في ' + packs.length + ' باقة شغّالة على Kling' : 'Kling شغّال — مفيش باقة Units شغّالة دلوقتي') };
         } }];
     }
+    // Azure Speech: its voices list for the region (a read — nothing is generated, nothing is billed): the key works, the region matches it,
+    // and the Arabic voices it has are counted (the page's list comes from here). A wrong key or a key of another region answers 401.
+    case 'azure': return [{ id: 'voices', method: 'GET', url: 'https://' + String(L.region ?? '') + '.tts.speech.microsoft.com/cognitiveservices/voices/list', headers: { 'Ocp-Apim-Subscription-Key': L.key },
+      ok: (status, b) => {
+        if (status < 200 || status >= 300) return null;
+        const all = Array.isArray(b) ? b : Array.isArray(b && b.voices) ? b.voices : null;
+        if (!all) return { account: 'مربوط' };
+        const ar = all.filter((v) => /^ar-[A-Z]{2}-/i.test(String((v && v.ShortName) || ''))).length;
+        return { account: safeText('مربوط · ' + all.length + ' صوت' + (ar ? ' منهم ' + ar + ' عربي' : ' — مفيش صوت عربي في المنطقة دي')) };
+      } }];
+    // Cloudflare (images-01, Safwat 27 Dec): two reads and no neuron spent. The first proves the token itself; the second proves
+    // the account id beside it, proves the token carries Workers AI · Read, and lists the image models the account can call.
+    case 'cloudflare': {
+      const account = String(L.account_id ?? '');
+      const OURS = ['@cf/black-forest-labs/flux-1-schnell', '@cf/black-forest-labs/flux-2-klein-4b'];
+      return [
+        { id: 'token', method: 'GET', url: 'https://api.cloudflare.com/client/v4/user/tokens/verify', headers: bearer('token'),
+          ok: (status, b) => (status >= 200 && status < 300 && b?.result?.status === 'active' ? { account: 'التوكن شغّال' } : null) },
+        { id: 'models', method: 'GET', url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/models/search?task=Text-to-Image&per_page=50', headers: bearer('token'),
+          fail: 'التوكن شغّال بس مش شايف الحساب ده — راجع Account ID، أو ضيف صلاحية Workers AI · Read على الحساب في التوكن',
+          ok: (status, b) => {
+            if (status < 200 || status >= 300) return null;
+            const ids = Array.isArray(b?.result) ? b.result.map((m) => String(m?.name ?? '')).filter(Boolean) : [];
+            const mine = OURS.filter((n) => ids.includes(n));
+            const say = mine.length === OURS.length ? 'flux-1-schnell ✓ · flux-2-klein-4b ✓' : mine.length ? mine.join(' ✓ ') : 'مفيش FLUX على الحساب';
+            return { account: safeText((ids.length ? ids.length + ' موديل صور على الحساب · ' : '') + say), models: mine };
+          } },
+      ];
+    }
     default: return null; // sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
+export const MG_LOW = 'المفتاح شغّال — بس رصيده خلص';
 export const RESEND_FROM_DEFAULT = 'alerts@ibtekr.club';
 const safeText = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'ok';
 // a Veo model's id as people say it: veo-3.1-fast-generate-preview → «Veo 3.1 Fast» (ز2 decision 47)
@@ -254,4 +295,10 @@ export const CARDS = Object.freeze([
   { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true },
   { id: 'fal', kind: 'ai', name: 'fal.ai (فيديو)', secret: 'fal', used: true }, // video tools phase B
   { id: 'runway', kind: 'ai', name: 'Runway (فيديو)', secret: 'runway', used: true }, // video tools phase D
-  { id: 'kling', kind: 'ai', name: 'Kling (فيديو)', secret: 'kling', used: true }]); // video tools phase E
+  { id: 'kling', kind: 'ai', name: 'Kling (فيديو)', secret: 'kling', used: true }, // video tools phase E
+  // Safwat 27 Dec (brief-azure-voice.md): the «البائع الذكي»'s voice — linked, tested and paused like the rest; the system starts using it
+  // with the line-audio generation (the next package), and `used` flips to true there
+  { id: 'azure', kind: 'ai', name: 'Azure (صوت)', secret: 'azure', used: true },
+  // Safwat 27 Dec: the image engine — the free Workers AI account (10,000 neurons a day), linked and tested from here like the
+  // rest; ai-images reads it as CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN (0321), never from a setting
+  { id: 'cloudflare', kind: 'ai', name: 'Cloudflare (توليد الصور)', secret: 'cloudflare', used: true }]);

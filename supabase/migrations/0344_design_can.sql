@@ -1,4 +1,4 @@
--- 0914 — «اعمل تصميمك»: the settings row «design» and «مين يعمل إيه» (PLAN §5 — «الإعدادات» و«مين يعمل إيه»).
+-- 0344 — «اعمل تصميمك»: the settings row «design» and «مين يعمل إيه» (PLAN §5 — «الإعدادات» و«مين يعمل إيه»).
 -- One place for the defaults (the page, the function and the RPCs read them here); the row keeps only what the admin changed.
 -- design_can(what): review / products / library — the admin always; a member by his role × level in the settings, an extra role at
 -- «موظف» (the shape of imagine_can_edit, 0291). Safe to run twice. Depends on 0001, 0002, 0081, 0096, 0111.

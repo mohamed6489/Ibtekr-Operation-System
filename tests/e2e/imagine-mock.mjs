@@ -3,6 +3,7 @@
 // on mock.imagine's own rows, through the same pure rules (_shared/imagine.js: cleanQuery · scoreLook · publicItem · publicLook ·
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
 // GET ?buttons=1 = which of the store's product pages carry which button (decision 34 — buttonList, over the same rows).
+import '../../supabase/functions/_shared/seller-say.js';
 import { buttonList, cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, smallOf, trackInput } from '../../supabase/functions/_shared/imagine.js';
 // the settings that open the shoppers' pictures (decision 33): their own tool, and the week's number
 export const SHOP_OPEN = { room_week: 5, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' } };
@@ -44,6 +45,7 @@ const P = (id, name, ar, price, extra = {}) => ({ id, name, price, regular_price
 export function imagineState() {
   return {
     on: true, busy: false, calls: [], counts: [],
+    seller: { on: false, cfg: {}, info: {} }, // «البائع الذكي» (task 2 of 2026-12-26-smart-seller.md): GET ?seller — the settings and each piece's answer
     products: [
       P(173671, 'Honey Bamboo Sofa', 'كنبة بامبو عسلي', 18500, { category_ids: [4482], attrs: { size: ['200*90*80 cm'], style: ['Bohemian'], material: ['Bamboo'], colors: ['Beige'] } }), P(170494, 'Rattan Coffee Table', 'طاولة قهوة خيزران', 4200, { category_ids: [5015], attrs: { size: ['90*60*45 cm'], style: ['Bohemian'], material: ['Rattan'] } }), P(132414, 'Round Halfa Rug', 'سجادة حلفا دائرية', 2600, { category_ids: [4041], attrs: { size: ['160*160 cm'], material: ['Fiber'] } }),
       P(133025, 'Macrame Chandelier', 'نجفة مكرمية', 3100, { category_ids: [4106], attrs: { size: ['50*50*60 cm'], style: ['Bohemian'], material: ['Cotton macrame cord'] } }), P(173669, 'Linen Sofa', 'كنبة كتان', 21000, { category_ids: [4482], attrs: { size: ['220*90*80 cm'], style: ['Modern'], material: ['Wood'] } }), P(165226, 'Wood Floor Lamp', 'أباجورة خشب', 2900, { stock_status: 'outofstock', category_ids: [4112], attrs: { size: ['40*40*150 cm'], material: ['Wood'] } }),
@@ -71,6 +73,12 @@ export function imagineRoute(c) {
     const cfg = Object.assign({ on: !!I.on }, I.cfg || {}); I.calls.push({ action: 'buttons' }); if (!cfg.on) return json(200, { on: false });
     const twins = I.products.filter((p) => (p.translation_ids || {}).ar).map((p) => ({ id: p.translation_ids.ar, lang: 'ar', translation_ids: { en: p.id, ar: p.translation_ids.ar }, name: p._ar, price: p._arPrice || p.price, status: p._arOff ? 'draft' : 'publish', stock_status: 'instock', category_ids: p.category_ids }));
     return json(200, buttonList(cfg.buttons, [...I.products, ...twins], CATS, roomOpen(cfg)));
+  }
+  if (method === 'GET' && path === '/functions/v1/imagine' && c.url.searchParams.has('seller')) {
+    const id = Number(c.url.searchParams.get('seller')), lang = c.url.searchParams.get('lang') === 'en' ? 'en' : 'ar', S = I.seller || {};
+    I.calls.push({ action: 'seller', id, lang }); if (!S.on) return json(200, { on: false });
+    const one = (S.info || {})[id] || { line: lang === 'en' ? 'This piece is 200 by 90 by 80 cm. You can check it before you accept delivery.' : 'القطعة دي مقاسها ٢٠٠ في ٩٠ في ٨٠ سم. وتقدر تعاينها قبل ما تستلمها.', ready: false, eta: { ar: 'من 13 لـ 18 يوم عمل', en: '13 to 18 working days' } };
+    return json(200, { on: true, say: globalThis.IBSellerSay.clean({ ...(S.cfg || {}), on: true }), ...one });
   }
   if (!(method === 'POST' && path === '/functions/v1/imagine')) return null;
   const b = c.body() || {}; const action = String(b.action || '');

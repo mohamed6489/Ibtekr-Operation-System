@@ -53,11 +53,12 @@ import { planProducts, resolvePlan } from '../_shared/product-plan.js';
 import '../_shared/ads-insight.js';
 import { competitorQueries, dataReadBlock, liveAdsBlock, liveAdsRows, liveAdsUrl, researchBlock, researchOut, researchRequest } from '../_shared/agent-need.js';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseStudio, parseWrite, promptsRequest, readAnswer, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
+import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanSellerLine, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseSellerLine, parseStudio, parseWrite, promptsRequest, readAnswer, sellerLineRequest, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { AGENT_NAME } from '../_shared/campaign-draft.js';
 import { LEGACY_AGENTS, agentBase, dataBlock, kbFor, seesOf } from '../_shared/ai-agents.js';
 import { sourcesBlock, sourcesOf } from '../_shared/agent-sources.js';
+import { figureRefusal, figureUnbacked, LINES, libraryBlock, needsDraft, needsHandoff, route as legalRoute } from '../_shared/legal.js';
 import { OPEN as TEAM_OPEN, teamBlock, teamSummary } from '../_shared/agent-team.js';
 import { cleanKbRewrite, kbRewriteRequest, parseKbRewrite } from '../_shared/agent-kb.js';
 import { alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../_shared/alert-write.js';
@@ -67,10 +68,12 @@ import { SUGGEST_DAYS, buyerRules, windowOf } from '../_shared/mkt-ads.js';
 import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
-import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
+import { noteAssistantGap } from '../_shared/ar-learn-run.ts'; // 0318: an assistant's unsure answer, counted (never the member's words)
+import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
+import { planCode } from '../_shared/plan-work.js';
 import { testScenes, testWriting } from '../_shared/test-mode.js'; // phase ط3: a test campaign's writing
 
 // deno-lint-ignore no-explicit-any
@@ -84,7 +87,7 @@ export type Deps = {
   text?: (provider: string, params: Json) => Promise<Json>; // phase 11: OpenAI / Gemini (the Claude dep stays the Claude path)
 };
 
-const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name'];
+const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name', 'seller_line'];
 const STUDIO_BUCKET = 'studio';
 const THROTTLE = 60; // calls of one member in THROTTLE_MINUTES (the studio fills a batch one item at a time)
 const THROTTLE_MINUTES = 10;
@@ -151,6 +154,8 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
   // 0185 («صلاحية الطلبات الذكية» — Safwat 30 Nov): an assistant's own tools work with who works with the assistant (ai_agent_can — the
   // admin, or its page's permission and its roles × levels): the designer's trends, the buyer's competitor research and his old chat
   const agentCan = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
+  // Safwat 27 Dec: the «البائع الذكي»'s lines are «تخيّل»'s own (0310 / 0311 — imagine_can_edit), so its page asks for a line with the same door
+  const sellerCan = async () => { const { data, error } = await member.rpc('imagine_can_edit'); return !error && data === true; };
   const ok = action === 'write' ? (await admin()) || (await perm('products.add')) || (await perm('products.edit'))
     : action === 'studio' || action === 'prompts' || action === 'extract' || action === 'category_name' ? (await admin()) || (await perm('products.add'))
     : action === 'marketing' ? (await admin()) || (await perm('marketing.create'))
@@ -159,6 +164,7 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
     : action === 'agent' ? true // 0120: any active member — agent() checks the assistant is theirs (ai_agent_can, the member's own client)
     : action === 'brains' ? true // ids of the linked text companies — brains() checks the member is active
     : action === 'assistant' ? true // any signed-in member: the data they read is theirs by RLS, the actions run on their screen
+    : action === 'seller_line' ? (await admin()) || (await sellerCan())
     : await admin();
   return ok ? await deps.userId(jwt) : null;
 }
@@ -384,6 +390,17 @@ async function prompts(deps: Deps, uid: string, args: Json) {
 // «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم»: a new category's name in the other language while the member types it in
 // «قسم جديد» (the admin or products.add = F — who makes a category); the light model (the `translate` command), the house style of
 // the products like the studio's translation. ai_runs studio / studio, label «قسم · <name>»; nothing written here (the page's box).
+// the «البائع الذكي»'s line, written again by the model (Safwat 27 Dec — the same page that makes its voice): the team reads it, edits it
+// if it wants, and saves it — this action writes nothing (seller_lines_put is the only door to a line). Reserved, throttled and capped by
+// ai_run_start like every other text call, and logged in ai_runs with the product's label (no line text beyond what the run keeps).
+async function sellerLine(deps: Deps, uid: string, args: Json) {
+  const parsed = parseSellerLine(args);
+  if ('error' in parsed) return json(400, parsed);
+  const { req } = parsed;
+  const cfg = await configOf(deps, 'write');
+  const base = { created_by: uid, action: 'write', source: 'product', label: line('سطر البائع · ' + req.name, 200) || null };
+  return await runAi(deps, base, cfg, sellerLineRequest(req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanSellerLine(answer));
+}
 async function categoryName(deps: Deps, uid: string, args: Json) {
   const parsed = parseCategoryName(args);
   if ('error' in parsed) return json(400, parsed);
@@ -649,8 +666,18 @@ async function brains(deps: Deps, uid: string, jwt: string) {
   return json(200, { result: 'ok', text: { linked, default: cfg.provider, assistant: linked.includes('claude') ? ['claude'] : [] } });
 }
 /** The line that tells an assistant it holds the message alone, and how to ask for the system's data (the member approves each kind). */
+/** A read that came back as data — not `{ failed }`, `{ forbidden }` or `{ error }`. */
+const META_KEYS = new Set(['period', 'vendor', 'status', 'q', 'from', 'to', 'note', 'didYouMean', 'found']);
+export const gotData = (r: Json): boolean => {
+  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.found === false) return false;
+  // a composite read (the summary, a maker) is data only when one of its parts came back — not when every part was refused
+  const parts = Object.entries(r).filter(([k]) => !META_KEYS.has(k)).map(([, v]) => v);
+  const objs = parts.filter((v) => v && typeof v === 'object' && !Array.isArray(v));
+  return !(parts.length && objs.length === parts.length && objs.every((v: Json) => v.forbidden || v.failed));
+};
 const shareRule = (agentId: string, share: string[]) => `
 Privacy (the admin's rule): this message carries the member's words and only the blocks of the system's data you can see in it${share.length ? ' (approved for this message: ' + share.join(', ') + ')' : ' — none this time'}. Never guess a number of the system or say you have data you do not see.
+Every figure in your answer must be one the message already carries — the member's own words or a block of the system's data. If you do not have it, say no number at all: ask for its kind in need.data and say in one line what you want to read (the answer is refused and the member is asked, so a number you did not read never reaches them). A number the member typed is theirs only as a name — «أوردر 184458», «رقم التتبع …» — never as a price, an amount or a date.
 When the answer needs data of the system that is not in the message, ask for it in need.data (its kinds)${agentId === 'buyer' ? ' — the ads\' numbers (<ads_data>) with need.ads (level campaign, days 7)' : ''}${agentId === 'dev' ? ' — the site\'s checks (<site_status>) with a need.data read of kind "site"' : ''} and say in text, in one line, what you want to check; the member is asked to approve each kind first. When the answer needs no data of the system (writing, an idea, a how-to), just answer.`;
 async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: AbortSignal) {
   const parsed = parseAgent(args);
@@ -708,7 +735,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   // ش45 decision 2: the developer reads the site's last checks (PageSpeed, the WordPress updates) — numbers and versions only
   const site = req.agent === 'dev' && may('site') ? ((await deps.db.from('site_checks').select('kind, data, checked_at').in('kind', ['pagespeed', 'wp_updates'])).data ?? []) : null; if (site && sharing) give('site');
   // 0120: any other assistant reads its kinds of data with the member's own client (their RLS), the last 30 days
-  let dataText = '';
+  let dataText = ''; let readOk = false; // readOk: at least one kind came back as data (not failed / forbidden / an error)
   if (!LEGACY_AGENTS.includes(req.agent)) {
     const today = cairoParts(Date.parse(deps.now())).day;
     const from = new Date(Date.parse(today + 'T00:00:00Z') - 29 * 86_400_000).toISOString().slice(0, 10);
@@ -718,7 +745,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
       const dq = dataQuery({ kind, from, to: today, limit: 20 }, { today });
       if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today); } catch { parts[kind] = { failed: true }; } }
     }
-    dataText = dataBlock(parts);
+    dataText = dataBlock(parts); readOk = Object.values(parts).some(gotData);
   }
   const cfg = await configOf(deps, req.agent === 'designer' ? 'marketing' : 'buyer', req.agent === 'buyer' ? 'buyer' : 'agent', company, req.agent); // the designer writes with the house style
   // the company is given what it already has of this chat — never the system's own answers nor another company's (turns from
@@ -727,6 +754,16 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   const rows = (Array.isArray(rows0) ? rows0 : []).filter((r: Json) => (r.source ?? defaultCo) === cfg.provider);
   const run0 = { created_by: uid, action: 'marketing', source: 'agent', label: line(req.question, 200) };
   const base = LEGACY_AGENTS.includes(req.agent) ? '' : agentBase(row) + REQ_RULE;
+  // «الشؤون القانونية» (Safwat 27 Dec: «المساعد مش بيحفظ القانون — بنعمله مكتبة مصادر ثابتة… ويرد منها ويقولك مصدره»): its knowledge is
+  // the fixed library, read only for the question asked — no table, no crawl, no tick. The block is the only law it is given, so an
+  // answer that names a figure outside it is refused below instead of reaching the member (figureUnbacked). Nothing else is read for it.
+  const legalDay = cairoParts(Date.parse(deps.now())).day;
+  // 0322 review: a follow-up («طب ونسبتها كام؟») names no family of its own — the member's last turns go with the question to the route
+  const legalCtx = req.agent === 'legal' ? (Array.isArray(rows0) ? rows0 : []).filter((t: Json) => t.role === 'user').slice(0, 3).reverse().map((t: Json) => String(t.text ?? '')).join(' ') : '';
+  const legalText = req.agent === 'legal' ? libraryBlock(req.question, legalDay, legalCtx) : '';
+  // 0322 review: the two refusals the library already words were never said. A request to write legal paper is refused before any
+  // model call — the assistant never drafts — and a question that needs a person carries the handoff line after its answer.
+  if (req.agent === 'legal' && needsDraft(req.question)) return json(200, { result: 'ok', text: LINES.draft + '\n\n' + LINES.notSub, actions: [], tools: [], report: [], model: cfg.model, cost_usd: 0 });
   const team = await teamOf(member, legacy, req.agent); const teamIds = team.map((a) => a.id);
   // the owner 17 Nov: the warehouse assistant knows the makers' and categories' exact names (the member's reads) to plan product work
   let plan: { vendors: Json[]; products: Json[]; categories: Json[] } | null = null; let catalog = '';
@@ -751,8 +788,14 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
       if (!tk.error) teamText = teamBlock(row.role, teamSummary(Array.isArray(tk.data) ? tk.data : [], people, today));
     } catch { teamText = ''; }
   }
+  // the owner 26 Dec (the live test of the 70 questions, cause 1): did this message travel with any block of the system's data? The
+  // three of marketing read their own (the ads' numbers, the site's checks); every other assistant reads `dataText` with the member's
+  // own client. An answer that names a figure while nothing was given is refused below, before it is shown or kept.
+  // (security review 26 Dec: the buyer's ads numbers and the developer's site checks count for every agent row, not only before 0120;
+  // a read that failed or was refused is no data; the team's requests block carries counts)
+  let hadData = !!data || (Array.isArray(site) && site.length > 0) || readOk || !!teamText || !!legalText; // the legal library is its data
   const past = (Array.isArray(rows) ? rows : []).slice().reverse();
-  const ctx0: Json = { model: cfg.model, effort: cfg.effort, history: agentHistory(past), cfg: agentCfg, data, site, base, dataText, teamText, team, catalog, shareRule: sharing ? shareRule(req.agent, share) : '', sources: cfg.sources ?? '' };
+  const ctx0: Json = { model: cfg.model, effort: cfg.effort, history: agentHistory(past), cfg: agentCfg, data, site, base, dataText, teamText, team, catalog, shareRule: sharing ? shareRule(req.agent, share) : '', sources: cfg.sources ?? '', legalText };
   const clean = (answer: Json) => cleanAgent(answer, req.agent, teamIds);
   // decision 9: the message's level first (a message with files keeps the assistant's own level — the light model does not see them)
   const size = (req.files ?? []).length ? undefined : { turns: past.map((r: Json) => ({ role: r.role, text: r.text })), question: req.question, build: (k: Cfg) => agentRequest(req, { ...ctx0, model: k.model, effort: k.effort }) };
@@ -771,7 +814,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   }
   if (need) {
     const extra: string[] = [];
-    if (need.research.length) { const r = await research(deps, uid, { ...await configOf(deps, 'buyer', 'research'), sources: await refsOf(deps, req.agent) }, need.research, req.question); cost += r.cost; sources = r.sources; extra.push(researchBlock(r)); }
+    if (need.research.length) { const r = await research(deps, uid, { ...await configOf(deps, 'buyer', 'research'), sources: await refsOf(deps, req.agent) }, need.research, req.question); cost += r.cost; sources = r.sources; extra.push(researchBlock(r)); if (r.sources.length) hadData = true; }
     // the owner 17 Nov: each member reads by his role and level — Meta's live numbers only for whoever sees marketing (his own has_perm)
     // the owner 18 Nov: the system's own data (a maker's account, orders …) read with the member's own client — answered in the chat
     if (Array.isArray(need.data) && need.data.length) {
@@ -784,19 +827,37 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
         if ('error' in dq) result = { error: dq.error };
         else if (!member) result = { forbidden: true };
         else { try { result = await readData(member, uid, dq as DQ, today); } catch { result = { failed: true }; } }
-        reads.push({ kind: d.kind, q: d.q, result });
+        reads.push({ kind: d.kind, q: d.q, result }); if (gotData(result)) hadData = true;
       }
       extra.push(dataReadBlock(reads));
     }
-    if (need.ads) { if (sharing) give('ads'); const { data: mv } = member ? await member.rpc('has_perm', { key: 'marketing.view' }) : { data: 'N' }; extra.push(String(mv ?? 'N') !== 'N' ? liveAdsBlock(await liveAds(deps, need.ads), need.ads) : '<ads_live>\nThis member does not see the ads — say it is outside his permissions.\n</ads_live>'); }
+    if (need.ads) { if (sharing) give('ads'); const { data: mv } = member ? await member.rpc('has_perm', { key: 'marketing.view' }) : { data: 'N' }; const seesAds = String(mv ?? 'N') !== 'N'; if (seesAds) hadData = true; extra.push(seesAds ? liveAdsBlock(await liveAds(deps, need.ads), need.ads) : '<ads_live>\nThis member does not see the ads — say it is outside his permissions.\n</ads_live>'); }
     if (await stopped()) return halt();
     const c2 = await aiCall(deps, { ...run0, label: line('↻ ' + req.question, 200) }, ran, agentRequest(req, { ...ctx0, model: ran.model, effort: ran.effort, extra: extra.join('\n\n') }), clean);
     if ('res' in c2) return c2.res;
     c = c2; cost += c2.cost;
   }
   const out = c.out; out.need = null; out.sources = sources;
+  // the legal guard, in the same spirit as the figure guard below: a number the library never gave is not shown, and no turn is kept
+  if (req.agent === 'legal' && out.text && figureUnbacked(out.text, legalText).length) out.text = figureRefusal(legalRoute(req.question, legalDay, legalCtx).entries);
+  if (req.agent === 'legal' && out.text && needsHandoff(req.question)) out.text = out.text.trimEnd() + '\n\n' + LINES.handoff; // «دي حاجة محتاجة محامي أو محاسب»
   if (Array.isArray(out.plan) && out.plan.length && plan) out.plan = resolvePlan(out.plan, plan); else out.plan = [];
   if (await stopped()) return halt(); // the answer came after the member stopped it: nothing is kept
+  // the owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): an answer that names a figure
+  // while the message carried no block of the system's data is not shown. The member is asked to approve a kind — the same `need` path
+  // the page already asks on — and when there is nothing left to ask for the answer is replaced by one line saying what has to be read.
+  // A figure the system did not give never reaches the member, and no turn is written for it. A number the member typed is his only as a
+  // name (an order or a tracking number), never as a price, an amount or a date — unbackedFigures decides that.
+  const readable = shareKinds(seesOf(row).concat(req.agent === 'buyer' ? ['ads'] : req.agent === 'dev' ? ['site'] : []), SHARE_MORE);
+  if (!hadData && readable.length && unbackedFigures(out.text, req.question).length) {
+    const want = askKinds(readable, share, SHARE_MORE);
+    if (want.length) return json(200, { result: 'ok', need_data: want, shared: [], model: c.model, cost_usd: Math.round(cost * 1e6) / 1e6, run_id: c.runId });
+    out.text = 'محتاج أقرا البيانات الأول قبل ما أقول رقم — قوللي أفتح إيه وأنا أجاوب.';
+    // Safwat 27 Dec (0318): the one case an assistant is unsure of is counted for the week's review file — which assistant and which
+    // kinds it would have needed. Never the member's question, never his name (a count and a date only); a failure here never stops
+    // the answer (the member's line is already decided above)
+    try { await noteAssistantGap(deps, req.agent, readable, deps.now()); } catch { /* the file's own line is the next week's */ }
+  }
   const now = deps.now();
   if (!chat) {
     const { data: made, error } = await deps.db.from('mkt_agent_chats').insert({ member_id: uid, agent: req.agent, title: agentTitle(req.question), created_at: now, updated_at: now }).select('id, agent, title, created_at, updated_at').single();
@@ -906,7 +967,7 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
   const orders = async () => { const [r, dl] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay()]); return r ? ordersData(r, dq, today, dl) : FORBIDDEN; };
-  const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
+  const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, project, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
   const tasks = async () => { const r = await rows(member.from('hr_tasks').select('id, member_id, title, status, day, until, deleted_at').is('deleted_at', null).limit(500)); return r ? tasksData(r, dq, uid) : FORBIDDEN; };
   // 0250: a maker's expense that came back («مصاريف مستردة») is no expense — before 0250 the read goes on without the column
   const expQ = (rec: boolean) => { const q = member.from('acc_expenses').select('id, on_date, direction, category, beneficiary, amount, sub_name, voided_at').is('voided_at', null); return (rec ? q.is('recovered_at', null) : q).gte('on_date', dq.from).limit(2000); };
@@ -1098,10 +1159,13 @@ async function assistant(deps: Deps, uid: string, args: Json, jwt: string) {
         results.push({ id: use.id, content: data });
       } else {
         const act = cleanAction(use.name, use.input, teamIds);
+        // 0319: one code per plan, made here once (the Cairo day + a random tail) and kept on the action — the card reuses it,
+        // so re-opening the card neither makes a new code nor sends a step twice, and two plans of one day never share a code
+        if (act && use.name === 'plan') (act.input as Json).code = planCode(today, 1, Math.random().toString(36).slice(2, 5));
         if (act && use.name === 'propose_entry' && !typedAmounts.includes(Number((act.input as Json).amount))) { results.push({ id: use.id, content: 'refused: the amount is not in the user\'s own message — ask them for it', error: true }); continue; }
         if (act && ((use.name === 'ask_agent' && !teamIds.includes(String((act.input as Json).agent))) || (use.name === 'open_campaign' && !mkt.create))) { results.push({ id: use.id, content: 'refused: not allowed for this member', error: true }); continue; }
         if (act && use.name === 'open_form') { const vals = (act.input as Json).values as Json; if (vals.amount != null && !typedAll.includes(Number(vals.amount))) delete vals.amount; }
-        if (act) { actions.push(act); results.push({ id: use.id, content: use.name === 'propose_entry' ? 'the confirm card will be shown to the user after your answer — not recorded yet' : use.name === 'open_form' ? 'a link «افتح البوب أب» is shown under your answer; the popup opens when the user clicks it, filled with these values — nothing is saved until they press its button' : use.name === 'offer_file' ? 'a download link is shown under your answer' : use.name === 'plan_categories' ? 'a link «راجع الأقسام» is shown under your answer; the user reviews and edits the tree and presses «نشر» himself — nothing is created yet' : use.name === 'ask_choice' ? 'the options show as buttons (or the fields as a popup link) under your answer — end your answer now and wait for the user\'s pick' : 'will run on the user\'s screen after your answer' }); }
+        if (act) { actions.push(act); results.push({ id: use.id, content: use.name === 'propose_entry' ? 'the confirm card will be shown to the user after your answer — not recorded yet' : use.name === 'open_form' ? 'a link «افتح البوب أب» is shown under your answer; the popup opens when the user clicks it, filled with these values — nothing is saved until they press its button' : use.name === 'offer_file' ? 'a download link is shown under your answer' : use.name === 'plan_categories' ? 'a link «راجع الأقسام» is shown under your answer; the user reviews and edits the tree and presses «نشر» himself — nothing is created yet' : use.name === 'ask_choice' ? 'the options show as buttons (or the fields as a popup link) under your answer — end your answer now and wait for the user\'s pick' : use.name === 'plan' ? 'a «راجع الخطة» card is shown under your answer: the member reads the goal, the moves and the ordered steps and sends each one himself — nothing is sent, nothing runs' : 'will run on the user\'s screen after your answer' }); }
         else results.push({ id: use.id, content: 'invalid input for ' + line(use.name, 40), error: true });
       }
     }
@@ -1128,7 +1192,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     return action === 'write' ? await write(deps, uid, args) : action === 'prompts' ? await prompts(deps, uid, args) : action === 'marketing' ? await marketing(deps, uid, args) : action === 'buyer' ? await buyer(deps, uid, args) : action === 'agent' ? await agent(deps, uid, args, jwtOf(req), req.signal)
-      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : await studio(deps, uid, args);
+      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : action === 'seller_line' ? await sellerLine(deps, uid, args) : await studio(deps, uid, args);
   } catch (e) {
     console.error('ai-content failed', e instanceof Error ? e.name : typeof e);
     return json(500, { error: 'failed' });

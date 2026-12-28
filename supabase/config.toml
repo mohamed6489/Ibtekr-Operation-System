@@ -53,3 +53,6 @@ verify_jwt = false
 
 [functions.design]
 verify_jwt = false
+
+[functions.seller-voice]
+verify_jwt = false

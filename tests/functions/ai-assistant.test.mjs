@@ -3,6 +3,7 @@ import {
   parseAssistant, assistantRequest, readTurn, toolResults, cleanAction, dataQuery, ordersData, vendorsData, customersData, ticketsData, tasksData, expensesData, salesData, summaryData, cleanAnswer,
   toolsOf, reportOf, REPORT_MAX, ASSISTANT_TURNS, Q_MAX, ANSWER_MAX, PAGES, deliveryOf, ageDays, amountsIn,
   FORMS, AI_ORDER_STATUSES, vendorData, filesData, pickVendor, fileRefOk, DATA_KINDS, CLIENT_TOOLS, CAT_PLAN_DEPTH, CAT_PLAN_MAX,
+  figuresIn, unbackedFigures, askKinds,
 } from '../../supabase/functions/_shared/ai-assistant.js';
 // The header's assistant (phase 12 T1, decision 8): the body checks, Claude's tools and request, reading a turn, the client
 // actions' cleaning and the data shaping with the member's rows — never a phone or an address.
@@ -35,7 +36,7 @@ test('assistantRequest: the cached base + the screen block, the turns as message
   assert.deepEqual(p.system[0].cache_control, { type: 'ephemeral' }); assert.match(p.system[0].text, /get_data/); assert.match(p.system[0].text, /expense_add/); assert.match(p.system[0].text, /إيداع ولا سحب/); assert.match(p.system[0].text, /حط المعلومات هنا/); // decision 41 assert.doesNotMatch(p.system[0].text, /propose_entry/); assert.match(p.system[0].text, /متعرضش أرقام تليفونات/);
   assert.equal(p.system[1].text, 'النهارده (القاهرة): 2026-11-08\nالمستخدم: منى (خدمة العملاء)\nالصفحة المفتوحة: الحسابات / expenses\nالفترة المعروضة: 2026-11-01 → 2026-11-08');
   assert.deepEqual(p.messages.map((m) => [m.role, m.content[0].text]), [['user', 'أهلًا'], ['assistant', 'أهلًا بيك'], ['user', 'افتح الأوردرات']]);
-  assert.deepEqual(p.tools.map((t) => t.name), ['get_data', 'navigate', 'filter_orders', 'set_period', 'sort_vendors', 'offer_file', 'open_form', 'plan_categories', 'plan_requests', 'ask_choice']); // decision 40 / 42: the money entries are open_form popups; + plan_categories (15 Nov)
+  assert.deepEqual(p.tools.map((t) => t.name), ['get_data', 'navigate', 'filter_orders', 'set_period', 'sort_vendors', 'offer_file', 'open_form', 'plan_categories', 'plan', 'plan_requests', 'ask_choice']); // decision 40 / 42 · + plan (0319, 27 Dec): the money entries are open_form popups; + plan_categories (15 Nov)
   assert.equal(p.tool_choice, undefined);
   assert.deepEqual(p.tools[1].input_schema.properties.page.enum, PAGES);
   const f = assistantRequest(parseAssistant({ mode: 'filter', turns: [{ role: 'user', text: 'المتأخر بتاع Art Craft' }], context: { vendors: ['Art Craft'], statuses: ['مكتمل', 'ملغي'] } }).req, CTX);
@@ -43,7 +44,7 @@ test('assistantRequest: the cached base + the screen block, the turns as message
   assert.deepEqual(f.tools.map((t) => t.name), ['set_filter']); assert.deepEqual(f.tool_choice, { type: 'auto' });
   assert.deepEqual(assistantRequest(parseAssistant({ mode: 'filter', turns: [{ role: 'user', text: 'المكتمل' }] }).req, { ...CTX, model: 'claude-haiku-5-5' }).tool_choice, { type: 'tool', name: 'set_filter' });
   assert.equal(f.system[1].text, 'المبتكرين المتاحين: Art Craft\nحالات الأوردر: مكتمل، ملغي');
-  assert.deepEqual(toolsOf('chat').length, 10); // + ask_choice (18 Nov) // + open_form (decision 36), − propose_entry (decision 40: the money entries are popups), + offer_file (decision 42), + plan_categories (15 Nov)
+  assert.deepEqual(toolsOf('chat').length, 11); // + plan (0319) // + ask_choice (18 Nov) // + open_form (decision 36), − propose_entry (decision 40: the money entries are popups), + offer_file (decision 42), + plan_categories (15 Nov)
 });
 
 test('readTurn: text, tool uses (ids kept for the results), a refusal, a cut-off without text; toolResults shapes the next user message', () => {
@@ -83,7 +84,7 @@ test('cleanAction: each client tool to what the page executes — unknown pages,
 
 test('dataQuery: the kind, the period (the input\'s, else the screen\'s, else this month), the limit capped at 20; an unknown kind is an error the model reads', () => {
   const ctx = { today: TODAY, period: { from: '2026-10-01', to: '2026-10-31' } };
-  assert.deepEqual(dataQuery({ kind: 'orders', q: ' Art ', limit: 99, status: 'مكتمل' }, ctx), { kind: 'orders', q: 'art', status: 'مكتمل', delivery: '', from: '2026-10-01', to: '2026-10-31', limit: 20, all: false });
+  assert.deepEqual(dataQuery({ kind: 'orders', q: ' Art ', limit: 99, status: 'مكتمل' }, ctx), { kind: 'orders', q: 'art', status: 'مكتمل', delivery: '', project: '', from: '2026-10-01', to: '2026-10-31', limit: 20, all: false });
   assert.deepEqual(dataQuery({ kind: 'expenses' }, { today: TODAY, period: null }).from, '2026-11-01');
   assert.deepEqual([dataQuery({ kind: 'sales', from: '2026-11-05', to: '2026-11-01' }, ctx).from, dataQuery({ kind: 'sales', from: '2026-11-05', to: '2026-11-01' }, ctx).to], ['2026-11-01', '2026-11-05']);
   assert.deepEqual([dataQuery({ kind: 'sales', from: '2026-11-05' }, ctx).from, dataQuery({ kind: 'sales', from: '2026-11-05' }, ctx).to], ['2026-11-05', TODAY]);
@@ -312,4 +313,93 @@ test('plan_requests: the requests the manager split, cleaned; the team in the re
   assert.equal(cleanAction('plan_requests', { items: [] }), null);
   const p = assistantRequest({ mode: 'chat', turns: [{ role: 'user', text: 'وزّع' }], context: { page: '', tab: '', period: null, vendors: [], statuses: [] } }, { model: 'm', effort: 'low', today: '2026-11-17', people: '<team>\nخدمة العملاء: منى\n</team>' });
   assert.ok(p.system.some((b) => /خدمة العملاء: منى/.test(b.text)));
+});
+
+// the owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): the figures an answer names, the
+// Arabic-Indic digits read as Latin and a link's own digits left out; the kinds still to ask the member for
+test('figuresIn / askKinds: every figure of an answer, a link\'s digits aside; the kinds still to approve', () => {
+  assert.deepEqual(figuresIn('أوردرك 184458 الإجمالي 1,145 ج.م'), ['184458', '1145']);
+  assert.deepEqual(figuresIn('الشحن ٥٠ جنيه'), ['50'], 'Arabic-Indic digits read as Latin');
+  assert.deepEqual(figuresIn('التوصيل من ٣ ل ٥ أيام'), ['3', '5']);
+  assert.deepEqual(figuresIn('خد ٢٠٪ على المنتج'), ['20']);
+  assert.deepEqual(figuresIn('السعر 11.45 جنيه'), ['11.45'], 'a decimal stays one figure');
+  assert.deepEqual(figuresIn('شوف https://ibtekr.club/orders/184458?x=2'), [], 'a link is a link, not a figure');
+  assert.deepEqual(figuresIn('تمام، هبعتلك'), [], 'no figure at all');
+  assert.deepEqual(figuresIn(''), []);
+  assert.deepEqual(figuresIn(null), []);
+  // what is left to ask for: the assistant's own kinds (its row's sees + its own), minus what the member already approved
+  assert.deepEqual(askKinds(['inventory'], [], []), ['inventory']);
+  assert.deepEqual(askKinds(['inventory', 'orders'], ['inventory'], []), ['orders']);
+  assert.deepEqual(askKinds(['inventory'], ['inventory'], []), [], 'nothing left to ask');
+  assert.deepEqual(askKinds(['ads'], [], ['ads']), ['ads'], 'the buyer\'s own kind is asked for like the row\'s');
+  assert.deepEqual(askKinds(['inventory', 'phone'], ['inventory'], ['ads']), [], 'a kind the system does not know is never asked for');
+});
+
+// the owner 26 Dec (his answer to question 2): a figure the member typed is his only as a name — an order or a tracking number — never as a
+// price, an amount or a date; every other figure the data does not stand on is returned and the answer is refused
+test('unbackedFigures: his own number as a name passes, the same number as a price does not', () => {
+  assert.deepEqual(unbackedFigures('أوردرك 184458 لسه في التصنيع', 'أوردر 184458 اتشحن؟'), [], 'his order number, named by «أوردر»');
+  assert.deepEqual(unbackedFigures('رقم التتبع 1234567890 اتسجل', 'تتبع 1234567890'), [], 'a tracking number');
+  assert.deepEqual(unbackedFigures('أوردرك ١٨٤٤٥٨ لسه في التصنيع', 'أوردر ١٨٤٤٥٨ اتشحن؟'), [], 'Arabic-Indic digits read the same');
+  assert.deepEqual(unbackedFigures('الشحن 90 جنيه', 'الشحن 90؟'), ['90'], 'his own number as a price is not data');
+  assert.deepEqual(unbackedFigures('أوردر 184458 الإجمالي 2,180 جنيه', 'أوردر 184458 اتشحن؟'), ['2180'], 'the name passes, the price does not');
+  assert.deepEqual(unbackedFigures('أوردرك 184458 هيوصل بكره', 'أوردر 184458 اتشحن؟'), [], 'no other figure in the line');
+  assert.deepEqual(unbackedFigures('الإجمالي 1,145 جنيه', ''), ['1145'], 'nothing of his to stand on');
+  assert.deepEqual(unbackedFigures('عندك 3 قطع', 'كام قطعة؟'), ['3'], 'a count he did not give');
+  assert.deepEqual(unbackedFigures('شوف https://ibtekr.club/orders/184458', 'أوردر 184458'), [], 'a link is still not a figure');
+});
+
+// ── 0319 «المدير يخطط»: the plan tool, and the tickets read by its code
+test('the plan tool is in the chat of every assistant', () => {
+  assert.equal(toolsOf('chat', {}, []).some((t) => t.name === 'plan'), true);
+  assert.equal(toolsOf('filter', {}, []).some((t) => t.name === 'plan'), false, 'the filter mode is one call, not a plan');
+});
+
+test('a plan is cleaned against the assistants the member can open — and dropped owners are counted', () => {
+  const act = cleanAction('plan', {
+    goal: 'نبيع ٢٠٠ قطعة في ٣ أسابيع',
+    moves: [{ what: 'more', line: 'نزوّد الإنفاق' }, { what: 'cut', line: 'نوقف السجاد' }],
+    steps: [{ title: 'تصوير ٣ فيديوهات', brief: '٩:١٦، ١٥ ثانية', agent: 'designer', done: 'مرفوعة' },
+      { title: 'إطلاق الحملة', brief: 'على المجموعة', agent: 'buyer', after: 1 },
+      { title: 'خطوة بلا صاحب متاح', brief: 'x', agent: 'seo' }],
+    needs: ['الميزانية'],
+  }, ['designer', 'buyer', 'manager']);
+  assert.ok(act);
+  assert.equal(act.name, 'plan');
+  assert.equal(act.input.plan.steps.length, 2);
+  assert.equal(act.input.dropped, 1);
+  assert.deepEqual(act.input.plan.steps.map((s) => s.agent), ['designer', 'buyer']);
+  assert.equal(act.input.plan.steps[1].after, 1);
+});
+
+test('no team read = no plan; no usable step = no plan', () => {
+  assert.equal(cleanAction('plan', { steps: [{ title: 't', brief: 'b', agent: 'designer' }] }, []), null);
+  assert.equal(cleanAction('plan', { steps: [{ title: 't', brief: 'b', agent: 'designer' }] }, undefined), null);
+  assert.equal(cleanAction('plan', { steps: [{ title: 't', brief: 'b', agent: 'nobody' }] }, ['designer']), null);
+  assert.equal(cleanAction('plan', {}, ['designer']), null);
+});
+
+test('a plan step is not a heading: title and brief are required', () => {
+  assert.equal(cleanAction('plan', { steps: [{ title: 'بس عنوان', agent: 'designer' }] }, ['designer']), null);
+  assert.equal(cleanAction('plan', { steps: [{ brief: 'بس تفاصيل', agent: 'designer' }] }, ['designer']), null);
+});
+
+test('get_data takes a plan code and lowercases it', () => {
+  const dq = dataQuery({ kind: 'tickets', project: 'خطة-271226-1' }, { today: '2026-12-27' });
+  assert.equal(dq.project, 'خطة-271226-1');
+  assert.equal(dataQuery({ kind: 'tickets' }, { today: '2026-12-27' }).project, '');
+});
+
+test('the tickets read is filtered by the plan code and shows it on every row', () => {
+  const rows = [
+    { id: 1, title: 'تصوير', status: 'open', priority: 'normal', assignee_role: 'التصميم', project: 'خطة-271226-1', created_at: '2026-12-27T10:00:00Z', last_update: '2026-12-27T10:00:00Z' },
+    { id: 2, title: 'تصوير تاني', status: 'open', priority: 'normal', assignee_role: 'التصميم', project: 'خطة-271226-2', created_at: '2026-12-27T10:00:00Z', last_update: '2026-12-27T10:00:00Z' },
+    { id: 3, title: 'بدون خطة', status: 'open', priority: 'normal', assignee_role: 'التصميم', project: null, created_at: '2026-12-27T10:00:00Z', last_update: '2026-12-27T10:00:00Z' },
+  ];
+  const dq = dataQuery({ kind: 'tickets', project: 'خطة-271226-1', status: 'all' }, { today: '2026-12-27' });
+  const out = ticketsData(rows, dq);
+  assert.equal(out.total, 1);
+  assert.equal(out.rows[0].no, 'TKT-0001');
+  assert.equal(out.rows[0].project, 'خطة-271226-1');
+  assert.equal(ticketsData(rows, dataQuery({ kind: 'tickets', status: 'all' }, { today: '2026-12-27' })).total, 3, 'no code = every open request as before');
 });

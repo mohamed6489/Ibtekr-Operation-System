@@ -1,4 +1,4 @@
--- 0900_design_editor — «اعمل تصميمك»، المرحلة 2أ: المج السحري كامل (PLAN القسم 9، INSTRUCTIONS الجزء P2).
+-- 0331_design_editor — «اعمل تصميمك»، المرحلة 2أ: المج السحري كامل (PLAN القسم 9، INSTRUCTIONS الجزء P2).
 -- أماكن الطباعة والقوالب والمناسبات والخطوط وصور العملاء وحد الطلبات، والمستند المحفوظ بنسخته. آمنة إنها تتطبّق مرتين.
 -- بيعتمد على 0001 (has_perm) و0104 (المزامنة اللحظية) و0117 (مسح البيانات) و0132/0257 (المسح بعد المدة) و0310 (الربط).
 
@@ -304,7 +304,7 @@ grant all on public.design_areas, public.design_templates, public.design_product
 grant select (area_id, doc_version, confirmed_version) on public.designs to authenticated;
 
 -- ---------------------------------------------------------------- المزامنة اللحظية
--- كل جدول الفريق بيشوفه بيبعت إشارة (0104). التصميمات نفسها بتنبّه «orders» من 0310.
+-- كل جدول الفريق بيشوفه بيبعت إشارة (0104). التصميمات نفسها بتنبّه «orders» من 0330.
 do $$
 declare t text;
 begin
@@ -324,7 +324,7 @@ begin
   if d is null or d like '%design_templates%' then return; end if;
   d := replace(d, '(''orders'', ''designs'')', '(''orders'', ''design_assets''), (''orders'', ''designs'')');
   d := replace(d, '(''products'', ''design_products'')', '(''products'', ''design_product_templates''), (''products'', ''design_templates''), (''products'', ''design_areas''), (''products'', ''design_products''), (''products'', ''design_occasions''), (''products'', ''design_fonts'')');
-  if d not like '%design_assets%' or d not like '%design_templates%' then raise exception '0900: data_wipe_map has no designs / design_products to sit next to'; end if;
+  if d not like '%design_assets%' or d not like '%design_templates%' then raise exception '0331: data_wipe_map has no designs / design_products to sit next to'; end if;
   execute d;
 end $$;
 do $$
@@ -344,6 +344,6 @@ begin
   select pg_get_functiondef('public.wipe_file_buckets()'::regprocedure) into d;
   if d is null or d like '%''design-lib''%' then return; end if;
   d := replace(d, '''order-files''', '''order-files'', ''designs'', ''design-print'', ''design-lib''');
-  if d not like '%''design-lib''%' then raise exception '0900: wipe_file_buckets has no order-files to sit next to'; end if;
+  if d not like '%''design-lib''%' then raise exception '0331: wipe_file_buckets has no order-files to sit next to'; end if;
   execute d;
 end $$;

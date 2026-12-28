@@ -151,7 +151,7 @@
         if (kind === 'prices' || kind === 'state') {
           const r = await P.batch(p.items.map((it) => Object.assign({ id: it.id }, it.change)), (d, t) => { if (b && b.set) b.set('بنحدّث ' + d + ' من ' + t + '…'); });
           if (!r.ok) throw Object.assign(new Error(r.reason || 'failed'), { r }); if (r.result === 'skipped') throw Object.assign(new Error('skipped'), { r });
-          done = r.updated || 0; failed.push(...arr(r.failedIds));
+          done = r.updated || 0; failed.push(...arr(r.failedIds), ...arr(r.arFailedIds));
         } else {
           for (const it of p.items) {
             const r = await P.save(it.id, { fields: it.change, ar: it.ar && Object.keys(it.ar).length ? it.ar : undefined });

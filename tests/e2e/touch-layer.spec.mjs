@@ -231,7 +231,7 @@ for (const [name, size] of [['a phone', { width: 390, height: 844 }], ['a tablet
     const { ctx, page } = await open(browser, baseURL, size, true);
     await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('181668'));
     await page.evaluate(() => window.OrdersApp.peek('181668')); // over the page the member is on
-    const dlg = page.locator('#orders #cdlg'); await dlg.locator('[data-dtab="subs"]').tap();
+    const dlg = page.locator('#orders #cdlg'); for (const g of await dlg.locator('[data-grp][aria-expanded="false"]').all()) await g.tap(); // the drawer: every maker's row open
     const btn = dlg.locator('[data-more="s:5001"]'); await btn.tap(); const menu = page.locator('#orders #mpop'); await expect(menu).toBeVisible();
     await expect.poll(() => page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const m = R.getElementById('mpop'); return [...m.querySelectorAll('[role=menuitem]')].filter((x) => { const b = x.getBoundingClientRect(); return !m.contains(R.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }).map((x) => x.textContent.trim()); }), { message: 'items under the popup' }).toEqual([]);
     const m = await menu.boundingBox(); const b = await btn.boundingBox();

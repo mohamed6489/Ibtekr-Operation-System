@@ -12,6 +12,7 @@ import { liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfi
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
 import { GEMINI_IMAGE_MODELS, geminiImage } from './providers/gemini-image.ts';
+import { CLOUDFLARE_IDS, cloudflareImage, mimeOf, neuronsOf } from './providers/cloudflare.ts';
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
@@ -2311,7 +2312,7 @@ Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an 
 // phase ط3: the test runs go through ai_run_start (the throttle kept, nothing reserved) — the fake answers it with a pending row
 const runStart = (deps: any) => { (deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); const { data } = await deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((deps.db as any).rpc); return deps; };
 Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on the test tools; no real tool asked, no credit, test: true', async () => {
-  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true; Object.assign(st.w.media.video, { tool: 'magnific', type: 'apart', way: 'image' });
+  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true; Object.assign(st.w.media.video, { frame: { tool: 'magnific', model: 'imagen-nano-banana-2-1' }, tool: 'magnific', type: 'apart', way: 'image' });
   st.pieces[0].music = { src: 'none' }; st.pieces[0].voice = { mode: 'none' };
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, replies: [] });
   runStart(deps);
@@ -2564,7 +2565,19 @@ Deno.test('Safwat 12 Dec: «تعديل» reads Magnific\'s live list too — the
 });
 
 Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video\'s scene frame on the image side of its video tool — Higgsfield\'s video = a Higgsfield image at the video\'s ratio, Magnific\'s = the linked account\'s images; the Space = the old path', async () => {
-  const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
+  // Safwat 27 Dec: the frames' model is the one picked (w.media.video.frame) — none picked = 409 frame_model, never the list's first
+  const FRAME: Record<string, any> = { higgsfield: { tool: 'higgsfield', model: 'marketing-studio/image' }, magnific: { tool: 'magnific', model: 'imagen-nano-banana-2-1' } };
+  const none = structuredClone(VID_SEED) as any; Object.assign(none.mkt_campaigns[0].state.w.media, { video: { ...none.mkt_campaigns[0].state.w.media.video, tool: 'higgsfield' }, post: {} });
+  const N = imgMount(none, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  for (const action of ['image_quote', 'campaign']) { const r = await call(N.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'frame_model'], action + ' ' + JSON.stringify(r.body)); }
+  assertEquals([N.asked.length, N.db.rows('ai_runs').length], [0, 0], 'nothing asked, nothing reserved');
+  // a frame model not in the tool's catalog (the page's state) = 409 model_gone, nothing estimated or submitted (security review 27 Dec)
+  const gone = structuredClone(none) as any; gone.mkt_campaigns[0].state.w.media.video.frame = { tool: 'higgsfield', model: 'gone/model' };
+  const G = imgMount(gone, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } }); let est = 0;
+  (G.deps as any).higgsfield = { estimate: async () => { est++; return 0.04; }, submit: async () => { est++; return 'x'; }, status: async () => ({ done: false }) };
+  for (const action of ['image_quote', 'campaign']) { const r = await call(G.deps, { action, campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt'); assertEquals([r.res.status, r.body.error], [409, 'model_gone'], action + ' ' + JSON.stringify(r.body)); }
+  assertEquals([est, G.db.rows('ai_runs').length], [0, 0], 'nothing estimated, submitted or reserved');
+  const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool, frame: FRAME[tool] }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
   const H = imgMount(vidImg('higgsfield'), { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
   const sent: any[] = [];
   (H.deps as any).higgsfield = { estimate: async () => 0.04, submit: async (m: string, b: any) => { sent.push({ m, b }); return 'req-1'; }, status: async () => ({ done: true, url: 'https://d8j0ntlcm91z4.cloudfront.net/out.png' }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
@@ -3391,4 +3404,71 @@ Deno.test('2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec —
   // the admin's read with credits takes a state away
   balance = { credits: { available: 0 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), ['magnific']);
   balance = { credits: { available: 120 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), []);
+});
+
+// ---------------- Safwat 27 Dec (docs/superpowers/plans/2026-12-27-products-fixes.md decision 4): the images tool's flow on Magnific
+Deno.test('bridge_tool: one product, the shots picked → its photos up once, a generator a shot with its copies and the asked ratio on the tool\'s page; the member\'s last flow; its results into his folder, each once', async () => {
+  const F = flowBridge(); const ups = campaignBridge(F);
+  const seed = { ...MKT_SEED, shot_prompts: [{ id: 1, category: 'كرسي', shot: 1, name: 'كرسي 1', prompt: 'CHAIR FOCUS', negative: 'people' }, { id: 2, category: 'كرسي', shot: 2, name: 'كرسي 2', prompt: 'CHAIR ENV', negative: null }] };
+  const { deps, db } = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: F.bridge });
+  const ask = (extra: any, jwt = 'jwt-add') => call(deps, { action: 'bridge_tool', source: 'image', product_id: 4001, size: '1080x1080', count: 2, shots: { category: 'كرسي' }, ...extra }, jwt);
+  assertEquals((await ask({}, 'jwt-mkt')).res.status, 401);
+  for (const [x, field] of [[{ shots: {} }, 'shots'], [{ shots: { category: 'مش موجودة' } }, 'category'], [{ count: 9 }, 'count'], [{ size: 'x' }, 'size'], [{ photos: ['https://evil.test/wp-content/uploads/a.jpg'] }, 'photos'], [{ product_id: null }, 'image']] as any[]) assertEquals((await ask(x)).body.field, field, field);
+  assertEquals(ups.length, 0, 'a refused ask sends nothing');
+  const r = await ask({ shots: { category: 'كرسي', sizes: ['40×50'], shape: 'home', prompt: 'on a wooden table' } });
+  assertEquals([r.res.status, r.body.shots, r.body.images], [200, 5, 10]);
+  const gens = F.created.filter((n) => n.nodeType === 'image-generator');
+  assertEquals(gens.map((g) => [g.data.numberOfGenerations, g.data.aspectRatio]), Array(5).fill([2, '1:1']));
+  assert(gens[0].data.prompt.startsWith('CHAIR FOCUS')); assertEquals([gens[0].data.negativePrompt, gens[1].data.negativePrompt], ['people', undefined]); assert(gens[4].data.prompt.includes('on a wooden table'));
+  assertEquals([ups.length, F.pages.map((p) => p.name), F.bridge.calls.filter((c: any) => c.name === 'spaces_run').length], [1, ['أداة الصور'], 0]);
+  const last = await call(deps, { action: 'bridge_tool_last' }, 'jwt-add'); assertEquals([last.body.flow.shots, last.body.flow.product_id, last.body.flow.url], [5, 4001, r.body.url]);
+  assertEquals((await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add')).body.found, 0, 'not run yet');
+  const outs = F.created.filter((n) => n.nodeType === 'list').map((n) => n.nodeId); F.outputs[outs[0]] = ['RES1', 'RES2']; F.outputs[outs[2]] = ['OFF'];
+  const got = await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add');
+  assertEquals([got.body.paths.length, got.body.failed, got.body.product_id, got.body.size.w, got.body.bucket], [2, 1, 4001, 1080, 'ai-images']);
+  assertEquals(db.rows('ai_runs').at(-1).credits, 0);
+  assertEquals((await call(deps, { action: 'bridge_tool_fetch' }, 'jwt-add')).body.paths, [], 'each result once');
+  const words = await ask({ source: 'text', product_id: null, shots: { prompt: 'a macrame bag' } }); assertEquals([words.body.shots, ups.length], [1, 1], 'words alone: no photo');
+});
+
+// images-01 (Safwat 27 Dec): Cloudflare Workers AI — the card's two env vars, klein multipart for text and for an edit, schnell
+// JSON, the picture's type from its own bytes, the neuron arithmetic of the free daily pool, and the probe that is the account's
+// image catalogue. The shape is Cloudflare's own: POST /accounts/{id}/ai/run/@cf/… → { success, result: { image: "<base64>" } }.
+Deno.test('Cloudflare (providers/cloudflare.ts): klein takes multipart for text and for an edit, schnell takes JSON, the type comes from the bytes, and the probe lists the account catalogue', async () => {
+  const seen: any[] = []; let next: any = { success: true, result: { image: btoa('\x89PNG\r\n\x1a\n') } }; let status = 200;
+  const f = ((url: string, init: any) => { seen.push({ url, headers: init.headers, body: init.body }); return Promise.resolve(new Response(JSON.stringify(next), { status })); }) as any;
+  const ACCOUNT = 'a'.repeat(32), TOKEN = 'cfut_' + 't'.repeat(40);
+  const C = cloudflareImage({ CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN }, f);
+  const out = await C.generate({ model: 'flux-2-klein-4b', prompt: 'a copper lamp on a white table', width: 1024, height: 1024, count: 1, references: [] } as any);
+  assertEquals([out.images.length, out.images[0].mime, out.credits], [1, 'image/png', null]);
+  assertEquals(seen[0].url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/run/' + CLOUDFLARE_IDS['flux-2-klein-4b']);
+  assertEquals(seen[0].headers.Authorization, 'Bearer ' + TOKEN);
+  assert(seen[0].body instanceof FormData, 'klein is multipart even for a prompt alone');
+  assertEquals([seen[0].body.get('prompt'), seen[0].body.get('width'), seen[0].body.get('height')], ['a copper lamp on a white table', '1024', '1024']);
+  // an edit: the same route with one input image, each under 512×512 as Cloudflare asks
+  await C.edit({ model: 'flux-2-klein-4b', op: 'instruction', prompt: 'put it on a wooden shelf', image: { bytes: new Uint8Array([1, 2, 3]), mime: 'image/jpeg' }, options: {} } as any);
+  assert(seen[1].body instanceof FormData); assertEquals(seen[1].body.get('input_image_0').size, 3); assertEquals(seen[1].body.get('prompt'), 'put it on a wooden shelf');
+  // schnell: text only, JSON, its own frame
+  await C.generate({ model: 'flux-1-schnell', prompt: 'a shelf', width: 512, height: 512, count: 1, references: [] } as any);
+  assertEquals(seen[2].url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/run/' + CLOUDFLARE_IDS['flux-1-schnell']);
+  assertEquals(seen[2].headers['Content-Type'], 'application/json'); assertEquals(JSON.parse(seen[2].body), { prompt: 'a shelf', steps: 4 });
+  // the answer's type from its own bytes, and what a call costs the day's pool
+  assertEquals([mimeOf('iVBORw0KGgo'), mimeOf('/9j/4AAQ'), mimeOf('UklGRiQAAABXRUJQ')], ['image/png', 'image/jpeg', 'image/webp']);
+  assertEquals([neuronsOf('flux-2-klein-4b', 1024, 1024), neuronsOf('flux-2-klein-4b', 1024, 1024, 1), neuronsOf('flux-1-schnell')], [104.2, 109.57, 172.8]);
+  // the probe: the account's image catalogue, the same read the card's «اختبار الاتصال» makes
+  next = { success: true, result: [{ name: '@cf/black-forest-labs/flux-2-klein-4b' }] };
+  const pr = await C.probe();
+  assertEquals(seen.at(-1).url, 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/ai/models/search?task=Text-to-Image&per_page=50');
+  assertEquals(pr.result[0].name, '@cf/black-forest-labs/flux-2-klein-4b');
+  // no card, no call; and what Cloudflare's statuses mean to the handler
+  const none = cloudflareImage({}, f);
+  const kind = async (fn: () => Promise<any>) => { try { await fn(); return 'ok'; } catch (e) { return (e as ProviderError).kind; } };
+  assertEquals(await kind(() => none.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'not_configured');
+  assertEquals(await kind(() => cloudflareImage({ CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN }, ((_u: string, _i: any) => Promise.resolve(new Response('{}', { status: 403 }))) as any).probe()), 'not_configured');
+  next = { success: false, errors: [{ message: 'Account is out of neurons for today' }] }; status = 429;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'busy');
+  next = { success: false, errors: [{ message: 'prompt blocked by safety policy' }] }; status = 400;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'refused');
+  next = { success: true, result: {} }; status = 200;
+  assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'ai_error');
 });

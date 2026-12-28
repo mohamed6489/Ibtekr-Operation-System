@@ -114,11 +114,14 @@
       const L = tools().map((t) => { const s = stateOf(t); return { value: t.id, label: t.name, icon: 'sparkle', locked: !(s === 'on' || s === 'low'), hint: STATE_W[s] }; });
       L.sort((a, b) => Number(a.locked) - Number(b.locked));
       const nw = news(S.tool);
-      const ms = S.tool ? modelsOf(S.tool).map((m) => { const p = IM() && IM().priceOf ? IM().priceOf(S.tool, 'image', m.id) : null; const words = priceWords(S.tool, m, p);
-        return { value: m.id, label: m.name + (nw.includes(m.id) ? ' — جديد' : ''), hint: [words, m.note].filter(Boolean).join(' · ') || null, locked: !!(p && p.none && S.tool === 'higgsfield' && !(p.upto)), }; }) : [];
+      // Safwat 27 Dec («فين باقي الموديلز»): every model of the platform — one that takes no reference photo while the page sends some
+      // shows locked with why, never hidden
+      const ms = S.tool ? ((IT() && IT().modelsOf(S.tool)) || []).map((m) => { const p = IM() && IM().priceOf ? IM().priceOf(S.tool, 'image', m.id) : null; const words = priceWords(S.tool, m, p);
+        const noRef = need() && !(m.refs > 0); const noPrice = !!(p && p.none && S.tool === 'higgsfield' && !(p.upto));
+        return { value: m.id, label: m.name + (nw.includes(m.id) ? ' — جديد' : ''), hint: noRef ? 'مابياخدش صور مرجعية' : [words, m.note].filter(Boolean).join(' · ') || null, locked: noRef || noPrice }; }) : [];
       box.replaceChildren(
         u.Select({ id: id + '-tool', label: 'المنصة', value: S.tool || '', search: false, placeholder: 'مفيش منصة مربوطة', options: L, onChange: (v) => { if (v === S.tool) return; S.tool = v; S.model = (modelsOf(v)[0] || {}).id || null; S.firstDone = true; changed(); loadPrices(v); } }),
-        ms.length ? u.Select({ id: id + '-model', label: 'الموديل', value: S.model || '', options: ms, onChange: (v) => { if (v === S.model) return; S.model = v; S.firstDone = true; changed(); } })
+        ms.some((o) => !o.locked) ? u.Select({ id: id + '-model', label: 'الموديل', value: S.model || '', options: ms, onChange: (v) => { if (v === S.model) return; S.model = v; S.firstDone = true; changed(); } })
           : h('p', { class: 't-small help', style: 'margin:0' }, need() ? 'المنصة دي مالهاش موديل بياخد صورة مرجعية' : 'المنصة دي مالهاش موديلات دلوقتي'),
         h('p', { class: 't-small help mpick-price', 'data-mp-price': '', style: 'margin:0' }, exactLine()));
     }

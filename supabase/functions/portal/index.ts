@@ -433,7 +433,7 @@ async function ledger(deps: Deps, who: Who, args: Json) {
 // not in the archive, the sub-order open; one conditional write on the status he saw (a team change in the same second wins).
 // P8: «اتطبع» — the maker says he printed it. Only his own line's design, only when it is approved with the deposit in, only with the
 // print file of the reviewed version on the row, and never on a closed order. The status is the design's own (approved → printed), and
-// the trigger of 0914 gives the change its time.
+// the trigger of 0344 gives the change its time.
 // the order as the design's rules read it: its money too, and the settings' «الملف يوصل للمبتكر بعد»
 const ORDER_DSN = 'id, number, status, confirm, payment_method, raw->>date_paid_gmt, deleted_at, archived_at';
 async function dsnAfter(deps: Deps): Promise<string> {

@@ -29,10 +29,11 @@ import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tab
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
 import { settingsState, settingsRoute } from './settings-mock.mjs';
 import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — the shipping companies
-import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
+import { photoState, photoRoute } from './photo-mock.mjs';
+import { sellerState, sellerRoute } from './seller-mock.mjs'; // 0310 — «البائع الذكي»: the seller's line on each product // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
-import { designState, designRoute } from './design-mock.mjs'; // 0914–0918: «اعمل تصميمك» for the team
+import { designState, designRoute } from './design-mock.mjs'; // 0344–0348: «اعمل تصميمك» for the team
 import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
@@ -380,7 +381,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 5.4 decision 11: magnific — the bridge's state on the server (configured = the OAuth client in Vault; linked / account = the
   // tokens; results = the project's creations the site would list: { id, name, family, tool, url, lineage? }); bridgeCalls: every bridge_* call;
   // oauthStates: the PKCE states handed out
-  const mock = { aiRuns: [], aiCalls: [], aiFail: null, aiAnswer: null, imgCalls: [], webpCalls: [], importCalls: [], imageImports: [], shareCalls: [], imageShares: [], imgFail: null,
+  const mock = { orderEvents: [{ order_id: 181668, at: new Date(Date.now() - 864e5).toISOString(), kind: 'item_status', source: 'user', actor: null, item_id: 5002, old_value: '', new_value: 'قيد التنفيذ' }, { order_id: 181668, at: new Date(Date.now() - 2 * 864e5).toISOString(), kind: 'confirm', source: 'woo', old_value: 'في انتظار الرد', new_value: 'غير مؤكد' }, { order_id: 181668, at: new Date(Date.now() - 3 * 864e5).toISOString(), kind: 'note', source: 'user', old_value: 'secret', new_value: 'secret' }], aiRuns: [], aiCalls: [], aiFail: null, aiAnswer: null, imgCalls: [], webpCalls: [], importCalls: [], imageImports: [], shareCalls: [], imageShares: [], imgFail: null,
     magnific: { configured: true, linked: false, account: null, results: [], space: null, pages: {}, flows: [], flowResults: {} }, bridgeCalls: [], oauthStates: [],
     // phase 6.2: the Meta channel (cs-channel) — configured: the app secrets on the server; pages: what /me/accounts answers (one page = linked at once); metaCalls: each member action
     meta: { configured: true, verify: true, linked: false, page: null, candidates: [], pages: [{ id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } }], igProbe: null }, metaCalls: [], // igProbe: the admin's Instagram DMs check (2026-11-29-cs-phase-2.md decision 6)
@@ -475,10 +476,10 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 9.5.1 (0049): the marketing rows (mkt-mock.mjs mktState: opts.mktCampaigns / mktPosts / mktTemplates / mktObjects / mktCap / mktUsed), mkt.calls / mkt.writes
   mock.mkt = mktState(opts);
   // phase 11 (0056): the settings page's server side (settings-mock.mjs settingsState: opts.vault / companyDocs / settingsObjects / sessions / probeOk), st.calls / st.writes; the roles copy of this install
-  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
+  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.seller = sellerState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
   mock.imagine = imagineState(); // 0291
-  mock.design = designState(); // 0914–0918
+  mock.design = designState(); // 0344–0348
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
   mock.ar = arState(opts); if (mock.ar && !mock.settings.some((x) => x.section === 'ar')) mock.settings.push({ section: 'ar', data: mock.ar.settings, updated_at: new Date(Date.now() - 864e5).toISOString(), updated_by: null });
   mock.thumbs = []; mock.thumbsDown = false; // comments decision 10: woo-sync thumbs
@@ -571,6 +572,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const mk = mktRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (mk) return mk; } // phase 9.5.1 (0049)
     { const nt = notifRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (nt) return nt; } // 0157 (opts.notifTree)
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
+    { const sl = sellerRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sl) return sl; } // 0310 — «البائع الذكي»
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
@@ -2341,6 +2343,13 @@ export async function installSupabaseMock(page, opts = {}) {
           archived: ids ? null : live.filter((o) => o.archived_at).length,
         });
       }
+      // order_events (0007 — orders.view reads; the drawer's «سجل الأوردر», docs/superpowers/plans/2026-12-26-order-drawer.md)
+      if (path === '/rest/v1/order_events' && method === 'GET') {
+        if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
+        const oid = Number((url.searchParams.get('order_id') || '').replace(/^eq\./, ''));
+        const rows = (mock.orderEvents || []).filter((e) => e.order_id === oid).sort((x, z) => String(z.at).localeCompare(String(x.at)));
+        return json(200, rows.map((e) => ({ at: e.at, kind: e.kind, source: e.source, actor: e.actor || null, item_id: e.item_id || null, old_value: e.old_value ?? null, new_value: e.new_value ?? null })));
+      }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
       const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
       if (ot && OT_METHODS[ot[1]].includes(method)) {
@@ -2552,7 +2561,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
       const add = isAdmin(u) || hasPerm(u, 'products.add') === 'F'; const edit = isAdmin(u) || hasPerm(u, 'products.edit') === 'F';
-      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_tool', 'bridge_tool_last', 'bridge_tool_fetch'].includes(action)) return json(400, { error: 'unknown_action' });
       if (action.startsWith('bridge_')) {
         // decision 11: the system as the Magnific site's MCP client — the mock keeps the account's state in mock.magnific and answers
         // like the server: status (the tool's members; the admin sees the account), link (the admin → an https sign-in url with a state),
@@ -2570,6 +2579,20 @@ export async function installSupabaseMock(page, opts = {}) {
         if (action === 'bridge_link') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.configured) return json(503, { error: 'not_configured', configured: false }); const state = 'st' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now() }); return json(200, { result: 'ok', url: 'https://auth.mock/realms/mcp/auth?client_id=client-1&state=' + state + '&code_challenge=c&redirect_uri=' + encodeURIComponent('https://operation-system.ibtekr.club/magnific-callback.html') }); }
         if (action === 'bridge_callback') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); const st = mock.oauthStates.find((x) => x.state === b.state); if (!/^[A-Za-z0-9._~-]{8,2048}$/.test(String(b.code || ''))) return json(400, { error: 'bad_request', field: 'code' }); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true; if (String(b.code).startsWith('bad')) return json(400, { error: 'refused', status: 400, detail: 'invalid_grant' }); M.linked = true; M.account = M.account || 'owner@ibtekr.club'; return json(200, { result: 'ok', linked: true, account: M.account }); }
         if (action === 'bridge_unlink') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); M.linked = false; M.account = null; return json(200, { result: 'ok', linked: false }); }
+        // 27 Dec (products-fixes decision 4): the images tool's flow — bridge_tool keeps the member's last flow (M.tool[uid]), bridge_tool_fetch
+        // answers M.toolResults (how many new images; none = not run yet) once
+        if (action.startsWith('bridge_tool')) {
+          if (!add && !edit) return json(401, { error: 'unauthorized' }); M.tool = M.tool || {}; const last = M.tool[u.id] || null;
+          if (action === 'bridge_tool_last') return json(200, { result: 'ok', flow: last });
+          if (!M.linked) return json(503, { error: 'not_linked' });
+          if (action === 'bridge_tool') { const w = b.shots || {}; const n = (w.category ? mock.shotPrompts.filter((x) => x.category === w.category).length : 0) + (w.sizes && w.sizes.length ? 1 : 0) + (w.shape ? 1 : 0) + (w.prompt ? 1 : 0) + (w.edit ? 1 : 0); if (!n) return json(400, { error: 'bad_request', field: 'shots' });
+            const p = mock.products.find((x) => x.id === b.product_id); const [sw, sh] = String(b.size || '700x800').split('x').map(Number);
+            M.tool[u.id] = { url: 'https://www.magnific.com/app/spaces/tool', label: p ? p.name : 'صورة', product_id: b.product_id || null, size: { w: b.width || sw, h: b.height || sh }, shots: n, made_at: new Date().toISOString() };
+            return json(200, { result: 'ok', ...M.tool[u.id], images: n * (b.count || 1) }); }
+          if (!last) return json(409, { error: 'no_flow' });
+          const paths = Array.from({ length: M.toolResults || 0 }, (_, i) => u.id + '/mgtool-' + (++mock.imgSeq) + '-' + (i + 1) + '.png'); M.toolResults = 0; paths.forEach((k) => mock.imgObjects.set(k, { type: 'image/png', size: PNG_1PX.length, by: 'import' }));
+          return json(200, { result: 'ok', bucket: 'ai-images', found: paths.length, paths, failed: 0, left: 0, product_id: last.product_id, label: last.label, size: last.size });
+        }
         if (action === 'bridge_prompts_sync') {
           // decision 12: the owner's template read → shot_prompts (the mock adds one category and refreshes the chair's first prompt)
           if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });
@@ -3591,9 +3614,12 @@ export async function installSupabaseMock(page, opts = {}) {
           return json(200, { action, result: 'ok', counts: { saved: ar ? 2 : 1, variations: (b.variations || []).length, variations_failed: 0 }, ...('brands' in (b.fields || {}) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
         }
         if (action === 'products_batch') {
-          const ids = (b.update || []).map((x) => Number(x.id));
-          for (const it of b.update || []) { const [p] = withAr(it.id); if (p) { const { id: _i, ...rest } = it; apply(p, rest); } }
-          return json(200, { action, result: 'ok', counts: { updated: ids.length, failed: 0, translations: 0 }, failed_ids: [], ...((b.update || []).some((x) => 'brands' in x) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
+          // 27 Dec: the shared fields go to the Arabic copy too; mock.batchLeft / mock.arLeft = the ids the site leaves (the English / the
+          // Arabic copy) — once, then a second try takes them
+          const ids = (b.update || []).map((x) => Number(x.id)); const take = (k) => { const hit = ids.filter((i) => (mock[k] || []).includes(i)); mock[k] = (mock[k] || []).filter((i) => !hit.includes(i)); return hit; };
+          const left = take('batchLeft'); const arLeft = take('arLeft'); const SH = ['status', 'regular_price', 'sale_price', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders', 'low_stock_amount'];
+          for (const it of b.update || []) { if (left.includes(Number(it.id))) continue; const [p, ar] = withAr(it.id); if (p) { const { id: _i, ...rest } = it; apply(p, rest); if (ar && !arLeft.includes(Number(it.id))) apply(ar, Object.fromEntries(Object.entries(rest).filter(([k]) => SH.includes(k)))); } }
+          return json(200, { action, result: 'ok', counts: { updated: ids.length - left.length, failed: left.length, translations: 0 }, failed_ids: left, ar_failed_ids: arLeft, ...((b.update || []).some((x) => 'brands' in x) ? { brand_attr: mock.brandAttr || 'ok' } : {}) });
         }
         for (const id of b.ids || []) { const [p, ar] = withAr(id); for (const x of [p, ar].filter(Boolean)) { x.status = action === 'products_trash' ? 'trash' : 'draft'; x.trashed_at = action === 'products_trash' ? new Date().toISOString() : null; } }
         return json(200, { action, result: 'ok', counts: { done: (b.ids || []).length, failed: 0 }, failed_ids: [] });

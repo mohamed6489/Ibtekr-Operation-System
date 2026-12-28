@@ -9,6 +9,7 @@ import { confirmAge, delayRules, orderDelayOf, orderElapsed } from './delay.js';
 import { FALLBACK, line, paras } from './ai-content.js';
 import { forcedToolOk } from './ai-routing.js';
 import { AGENT_IDS, AGENT_NAME, ASK_MAX, DRAFT_DUR, DRAFT_GOALS, DRAFT_IDEA, DRAFT_MAX, agentAsk, campaignDraft } from './campaign-draft.js';
+import { PLAN_MAX_MOVES, PLAN_MAX_NEEDS, PLAN_MAX_STEPS, planClean } from './plan-work.js';
 
 export const ASSISTANT_TURNS = 12; // the last turns the page sends back (the server keeps no chat)
 export const Q_MAX = 1000;
@@ -129,7 +130,7 @@ export const SERVER_TOOL = {
   name: 'get_data',
   description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
   input_schema: { type: 'object', properties: {
-    kind: S('نوع البيانات', { enum: DATA_KINDS }), q: S('بحث'), status: S('الحالة'), delivery: S('حالة التسليم', { enum: DELIVERY }),
+    kind: S('نوع البيانات', { enum: DATA_KINDS }), q: S('بحث'), status: S('الحالة'), delivery: S('حالة التسليم', { enum: DELIVERY }), project: S('كود الخطة (tickets.project) لمتابعة خطة'),
     from: S('YYYY-MM-DD'), to: S('YYYY-MM-DD'), limit: { type: 'integer', description: 'عدد الصفوف (لحد 20)' }, all: { type: 'boolean', description: 'tasks: كل المهام اللي أشوفها مش بتاعتي بس' },
   }, required: ['kind'] },
 };
@@ -165,6 +166,26 @@ CLIENT_TOOL_DEFS.push({ name: 'plan_categories',
 // page lists them and each goes only on the member's «ابعت» (IBTickets.create: the server checks his tickets.manage by role and level,
 // and the role's bell rings as for any request)
 export const REQ_PLAN_MAX = 15;
+// Safwat 27 Dec (his voice — «المدير العام ينفع يبقى planner. تقوله «عايز كامبين» فيقسمها: المصمم هيعمل إيه، الميديا باير هيعمل إيه،
+// التسويق هيعمل إيه، والخطوات بترتيبها وبمين مسؤول عن كل خطوة»): a plan is ordered, each step has ONE owner from the assistants
+// the member can open (the ask_agent list), and the plan's code rides every request it sends (tickets.project) so it is followed
+// there. The cleaning is plan-work.js's; the page draws the card and sends nothing by itself.
+export const PLAN_TOOL = { name: 'plan',
+  description: 'اعمل خطة لطلب كبير (كامبين، إطلاق مجموعة، تحريك مبيعات، تشغيل شهر) بدل ما ترد بفقرة: goal سطر فيه الرقم اللي المفروض يتحرك، '
+    + 'وبعده moves (لحد ' + PLAN_MAX_MOVES + '): more = نزوّد الإنفاق/الجهد فين وليه، cut = نلغي إيه وليه، order = نبدأ بإيه وليه. '
+    + 'وبعدهم steps مرتّبة (لحد ' + PLAN_MAX_STEPS + '): كل خطوة لمساعد واحد من اللي في ask_agent (agent = الـ id)، وفيها brief بالمطلوب بالظبط '
+    + 'وdone بعلامة خلاص (رقم أو حالة) وdue لو ليها ميعاد وafter = رقم الخطوة اللي مستنياها (0 = تبدأ على طول). '
+    + 'اللي محتاج قرار منه يتحط في needs (لحد ' + PLAN_MAX_NEEDS + ') مش خطوة. مفيش حاجة بتتبعت ولا بتتنفّذ من الأداة: بيظهر له كارت «راجع الخطة» تحت ردك وهو بيبعت كل خطوة بنفسه.',
+  input_schema: { type: 'object', properties: {
+    goal: S('الهدف في سطر: الرقم اللي المفروض يتحرك'),
+    moves: { type: 'array', items: { type: 'object', properties: { what: S('نوع الحركة', { enum: ['more', 'cut', 'order', 'keep'] }), line: S('الحركة وليه، بالرقم لو فيه') }, required: ['what', 'line'] } },
+    steps: { type: 'array', items: { type: 'object', properties: { title: S('عنوان الخطوة (قصير)'), brief: S('المطلوب بالظبط من صاحب الخطوة'),
+      agent: S('المساعد المسؤول — id من اللي في ask_agent'), member: S('اسم عضو من فريقه لو الخطوة لحد معيّن، وإلا ""'),
+      after: { type: 'integer', description: 'رقم الخطوة اللي دي مستنياها (0 = تبدأ على طول)' }, priority: S('الأولوية', { enum: ['urgent', 'high', 'normal', 'low'] }),
+      due: S('YYYY-MM-DD لو ليها ميعاد'), done: S('تخلص إزاي: رقم أو حالة تشوفها') }, required: ['title', 'brief', 'agent'] } },
+    needs: { type: 'array', items: S('قرار أو معلومة محتاجها منه قبل ما الخطة تبدأ') },
+  }, required: ['steps'] } };
+CLIENT_TOOL_DEFS.push(PLAN_TOOL);
 CLIENT_TOOL_DEFS.push({ name: 'plan_requests',
   description: 'وزّع مجموعة مهام على الفريق كطلبات (طلب لكل مهمة): role = اسم الدور زي ما هو في <team> بالظبط، member = اسم عضو من نفس الدور لو المهمة لحد معيّن وإلا ""، priority = urgent | high | normal | low، title قصير و details فيها المطلوب بالظبط والميعاد. قسّم المهمة الكبيرة لأجزاء كل جزء لدوره، ووزّع على الأعضاء بالعدل حسب أدوارهم. مفيش حاجة بتتبعت — العضو بيراجع ويبعت كل طلب بنفسه.',
   input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { title: S('عنوان الطلب'), details: S('التفاصيل والميعاد'), role: S('الدور'), member: S('العضو أو فاضي'), priority: S('الأولوية', { enum: ['urgent', 'high', 'normal', 'low'] }) }, required: ['title', 'role'] } } }, required: ['items'] } });
@@ -225,6 +246,7 @@ const CHAT_BASE = `أنت «مساعد AI» جوه نظام إبتكر للأو�
 - المبلغ في البوب أب بس لما المستخدم نفسه كتبه في رسالته؛ متحطش مبلغ من بيانات قريتها.
 - الإجراءات (إضافة مبتكر/عضو/عميل، طلب للفريق، طلب إجازة أو سُلفة أو شغل عن بُعد، مهمة، تحديث حالة أو تأكيد أوردر) بـ open_form على طول من غير ما تسأل على البيانات: حط القيم اللي المستخدم قالها بس (لو قال حاجة) — متخترعش إيميل ولا تليفون ولا مبلغ — وردّك سطر واحد زي «حط المعلومات هنا» (لينك فتح البوب أب بيظهر تحت ردك والمستخدم بيملا الباقي ويضغط زراره)؛ متقولش إنه اتسجّل. تحديث الأوردر لازم رقمه، فلو ماقالوش اسأله عليه بس.
 - أقسام المنتجات الجديدة (قسم رئيسي وتحته أقسام فرعية بأي مستويات، أو أقسام فرعية تحت قسم موجود): استخدم plan_categories بالشجرة زي ما وصفها بالظبط — كل قسم بالإنجليزي والعربي (لو قال لغة واحدة ترجم التانية) — وردّك سطر واحد زي «راجع الأقسام من هنا واضغط نشر» (لينك المراجعة بيظهر تحت ردك وهو اللي بيعدّل وينشر). متسألش على تفاصيل إلا لو ماقالش اسم أي قسم، ومتقولش إنها اتعملت.
+- إنت المدير: لو الطلب كبير (كامبين، إطلاق مجموعة، تحريك مبيعات، تشغيل شهر) اعمل أداة plan: هدف بالرقم، وبعده moves (نزوّد فين / نشيل إيه / نبدأ بإيه)، وبعدهم خطوات مرتّبة كل واحدة لمساعد واحد بالـ id بتاعه من ask_agent. اللي محتاج قرار منه في needs. مفيش حاجة بتتبعت من الخطة — هو بيبعت كل خطوة بنفسه من الكارت.
 - إنت المدير: لو الأداة ask_agent موجودة وسؤاله برمجة أو سرعة الموقع أو تحديثاته أو مشكلة / خطأ في السيستم أو طلب تطوير → ask_agent للمبرمج (dev)، تصميم أو أفكار محتوى → الديزاينر (designer)، إعلانات ممولة أو فتح / قفل حملة → الميديا باير (buyer)، وأي مساعد تاني في قايمة ask_agent على حسب اختصاصه (المخزن، خدمة العملاء، المبتكرين، الحسابات، الموارد البشرية…) — بسؤاله كامل، وردّك سطر واحد زي «ده شغل المصمم — بعتله طلبك وهو هيبدأ معاك على طول» (الصفحة بتفتحه لوحدها وطلبك بيتبعتله). متجاوبش إنت على سؤال تبع حد فيهم، ومتحوّلش لمساعد مش في القايمة.
 - لو محتاج المستخدم يختار (حالة، نوع، أيوه / لأ، أنهي واحد…) استخدم ask_choice بالاختيارات — زراير جوه الشات — ولو محتاج منه كذا معلومة مالهاش بوب أب في open_form استخدم ask_choice بـ fields (بوب أب يملاه). متكتبش الاختيارات ليه يكتبها ومتبعتوش لصفحة يختار منها.
 - لو عايز يعمل محتوى (بوست، كاروسيل، ريل، كامبين لمنتج أو عرض) والأداة open_campaign موجودة: اسأله في رسالة واحدة على الناقص بس (عن إيه، الهدف، الأنواع وعددها)، ولما تعرف استخدم open_campaign وقوله «فتحتلك الكامبين متملّية — راجعها واضغط توليد».
@@ -268,6 +290,46 @@ export function amountsIn(text) {
   const t = String(text ?? '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/٬/g, ',').replace(/٫/g, '.');
   return [...new Set((t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, ''))).filter((n) => Number.isFinite(n) && n > 0))];
 }
+
+/**
+ * The owner 26 Dec (the live test of the assistants, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): every figure a line names, the
+ * Arabic-Indic digits read as Latin, and a link's own digits left out (a link is a link, not a figure an answer stands on). The
+ * assistants' chat refuses an answer that names one while the message carried no block of the system's data — ai-content, agent().
+ */
+const flat = (text) => String(text ?? '')
+  .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
+  .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))
+  .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
+  .replace(/٫/g, '.').replace(/[٬,]/g, '');
+export function figuresIn(text) {
+  return [...new Set(flat(text).match(/\d+(?:\.\d+)?/g) ?? [])];
+}
+
+// the words that name a thing rather than measure it — a figure right after one of them is an identifier, not a fact
+const IDENT_WORD = 'أوردر|اوردر|طلب|رقم|بوليصة|بوليصه|تتبع|شحنة|شحنه|order|tracking|waybill|#';
+/**
+ * The owner 26 Dec (his answer to question 2 of this package): a figure the member typed himself may be answered from — but only as an
+ * identifier, an order or a tracking number («أوردر 184458», «رقم التتبع 1234…»). It never licenses a price, an amount, a delivery
+ * date or any other figure the assistant would have had to read. So the answer's figure is his when it is one of his own AND the answer
+ * places it right after the word that names it; every other figure the data does not stand on is returned here, and the answer is refused.
+ */
+const namesIt = (text, figure) => {
+  const esc = String(figure).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?:' + IDENT_WORD + ')[^\\d\\n]{0,12}' + esc + '(?!\\d)', 'i').test(flat(text));
+};
+export function unbackedFigures(text, memberText) {
+  const mine = new Set(figuresIn(memberText));
+  return figuresIn(text).filter((f) => !(mine.has(f) && namesIt(text, f)));
+}
+
+/**
+ * The kinds still to ask the member for: what the assistant reads (its registry row's `sees`, plus its own `more`), minus the kinds
+ * the member already approved for this message. `[]` = nothing left to ask, so an answer with a figure has no data to stand on.
+ */
+export const askKinds = (readable, approved, more = []) => {
+  const yes = Array.isArray(approved) ? approved : [];
+  return shareKinds(readable, more).filter((k) => !yes.includes(k));
+};
 
 // ---------------------------------------------------------------- the client actions
 
@@ -329,6 +391,11 @@ export function cleanAction(name, input, teamIds) {
         role: str(x.role, 60), member: str(x.member, 80), priority: ['urgent', 'high', 'normal', 'low'].includes(x.priority) ? x.priority : 'normal' })).filter((x) => x.title && x.role).slice(0, REQ_PLAN_MAX);
       return items.length ? { name, input: { items } } : null;
     }
+    case 'plan': { // a plan for the member to read: owners checked against the assistants he can open, nothing sent
+      if (!Array.isArray(teamIds) || !teamIds.length) return null; // no team read for this member = no owner to name
+      const r = planClean(i, teamIds);
+      return r ? { name, input: { plan: r.plan, dropped: r.dropped } } : null;
+    }
     case 'plan_categories': { // an outline the page can build: names without < > %, the first a main one, a level never jumps down more than one
       const nm = (v) => str(String(v ?? '').replace(/[<>%]/g, ' '), CAT_NAME_MAX);
       const items = []; let prev = 0;
@@ -362,7 +429,7 @@ export function dataQuery(input, ctx) {
   let from = dateOk(i.from) ? i.from : null; let to = dateOk(i.to) ? i.to : null;
   if (!from && !to) { if (ctx.period) { from = ctx.period.from; to = ctx.period.to; } else { from = today.slice(0, 8) + '01'; to = today; } }
   from = from || to; to = to || today; if (from > to) [from, to] = [to, from];
-  return { kind: i.kind, q: str(i.q, 80).toLowerCase(), status: str(i.status, 40), delivery: DELIVERY.includes(i.delivery) ? i.delivery : '', from, to, limit: posInt(i.limit, 10, DATA_LIMIT), all: i.all === true };
+  return { kind: i.kind, q: str(i.q, 80).toLowerCase(), status: str(i.status, 40), delivery: DELIVERY.includes(i.delivery) ? i.delivery : '', project: str(i.project, 60).toLowerCase(), from, to, limit: posInt(i.limit, 10, DATA_LIMIT), all: i.all === true };
 }
 export const ageDays = (iso, today) => { const t = Date.parse(iso); const d = Date.parse(today + 'T00:00:00Z'); return Number.isFinite(t) && Number.isFinite(d) ? Math.max(0, Math.floor((d - t) / 86_400_000)) : 0; };
 /** status + the days since the confirmation (null = not confirmed) → done | late | risk | ok */
@@ -455,8 +522,8 @@ export function customersData(rows, dq) {
 /** tickets rows → the open ones by default. */
 export function ticketsData(rows, dq) {
   const want = dq.status === 'all' ? null : dq.status ? [dq.status] : TICKET_OPEN;
-  const all = (Array.isArray(rows) ? rows : []).filter((t) => (!want || want.includes(t.status)) && hasQ(dq.q, t.title, t.order_number, t.vendor, t.customer, t.id))
-    .map((t) => ({ id: t.id, no: 'TKT-' + String(t.id).padStart(4, '0'), type: t.type, title: t.title, priority: t.priority, role: t.assignee_role, status: t.status, order: t.order_number || null, vendor: t.vendor || null, reason: t.reason || null, created: String(t.created_at || '').slice(0, 10), updated: String(t.last_update || '').slice(0, 10), followUp: t.follow_up || null }));
+  const all = (Array.isArray(rows) ? rows : []).filter((t) => (!want || want.includes(t.status)) && (!dq.project || String(t.project || '').toLowerCase() === dq.project) && hasQ(dq.q, t.title, t.order_number, t.vendor, t.customer, t.id))
+    .map((t) => ({ id: t.id, no: 'TKT-' + String(t.id).padStart(4, '0'), type: t.type, title: t.title, priority: t.priority, role: t.assignee_role, status: t.status, order: t.order_number || null, vendor: t.vendor || null, reason: t.reason || null, project: t.project || null, created: String(t.created_at || '').slice(0, 10), updated: String(t.last_update || '').slice(0, 10), followUp: t.follow_up || null }));
   return { total: all.length, byStatus: count(all, (t) => t.status), byRole: count(all, (t) => t.role), rows: all.slice(0, dq.limit) };
 }
 /** hr_tasks rows (mine, or every one I see) → the open ones by default. */

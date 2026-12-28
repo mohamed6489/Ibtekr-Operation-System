@@ -1,4 +1,4 @@
--- 0918 — what the reviewer reads: the design he approves, where it prints, the notes the customer went past, the pictures and the files.
+-- 0348 — what the reviewer reads: the design he approves, where it prints, the notes the customer went past, the pictures and the files.
 -- Never the token's hash and never a price. A team that reviews (design_can) reads the designs even where the orders page is closed to it.
 drop policy if exists designs_select on public.designs;
 create policy designs_select on public.designs for select to authenticated

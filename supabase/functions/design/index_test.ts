@@ -34,7 +34,7 @@ function setup({ env = {}, now = NOW, limit = true, storage = {} }: { env?: Reco
         if (l.kind !== 'edit') db.patch('design_links', p_hash, { used_at: at.now }, 'hash');
         return l.design_id;
       },
-      // the sentence that fixes the copy (0900): the version on the screen must be the one that is saved
+      // the sentence that fixes the copy (0331): the version on the screen must be the one that is saved
       design_confirm: ({ p_id, p_hash, p_version, p_notes }: any) => {
         const row = db.row('designs', p_id);
         if (!row || row.token_hash !== p_hash) return { ok: false, reason: 'design' };

@@ -72,7 +72,7 @@ export function scenePrompt(scene, piece, w, ctx = {}) {
     q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
     q(s.idea, 300) ? 'This scene (in Arabic): ' + q(s.idea, 300) + '.' : '',
     CAM_EN[s.cam] ? 'Camera: ' + CAM_EN[s.cam] + '.' : s.cam === 'تلقائي' ? 'Camera: the move that shows the product best in this scene.' : 'Camera: slow, smooth, steady.', // «اختيار تلقائي» (phase ط1 — decision 67)
-    q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
+    instrWords('', q(ctx.notes, 600)), // Safwat 27 Dec: binding (the templates are in notes on Magnific's path — notesOf)
     ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''];
   return parts.filter(Boolean).join(' ');
 }
@@ -89,6 +89,11 @@ const JOIN = 'Join the shots with smooth, motivated transitions in the same take
  * last, else the scene's natural sounds steady to the end (a clip's sound fading in and out left a second of silence at a cut);
  * `audio` false = a silent clip, nothing said.
  */
+/** The member's instructions in a clip's words (Safwat 27 Dec) — '' when there are none. */
+export function instrWords(tpl, own) {
+  const parts = [tpl ? 'the team\'s templates ' + tpl : '', own ? 'this video\'s instructions ' + own : ''].filter(Boolean);
+  return parts.length ? 'MANDATORY instructions (in Arabic) — follow them exactly, they win over the rest: ' + parts.join('; ') + '.' : '';
+}
 export function toolPrompt(scene, piece, w, ctx = {}, max = 2500) {
   const s = isObj(scene) ? scene : {}; const p = isObj(piece) ? piece : {}; const c = isObj(w) ? w : {};
   const board = Array.isArray(s.board) ? s.board.filter(isObj).slice(0, MAX_SCENES) : null;
@@ -100,10 +105,11 @@ export function toolPrompt(scene, piece, w, ctx = {}, max = 2500) {
   const parts = [ // most needed first
     BASE, board ? FROM.full : FROM[ctx.way] || FROM.image, NO_TEXT + ' Never write any Arabic or English words on the screen' + WORDS_OUT,
     board && board.length > 1 ? JOIN : '',
+    // Safwat 27 Dec («التعليمات … يلتزم بيها»): the team's templates and the video's own instructions — binding, and high in the words
+    instrWords(q(ctx.tpl, 600), q(ctx.notes, 300)),
     board ? (shots ? 'The storyboard (the ideas in Arabic): ' + shots : '') : q(s.idea, 300) ? 'This scene (in Arabic): ' + q(s.idea, 300) + '.' : '',
     board ? '' : 'Camera: ' + camEn(s.cam) + '.',
     sound,
-    q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
     board && q(s.refText, 1200) ? 'A reference video, described (in Arabic) — follow its camera, pacing and feel: ' + q(s.refText, 1200) + '.' : '',
     q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
     GOAL_EN[c.goal] ? 'The campaign is about ' + GOAL_EN[c.goal] + '.' : '',
@@ -130,7 +136,7 @@ export function boardPrompt(s, p, c, ctx = {}) {
     q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
     lines.length ? 'The storyboard (the ideas in Arabic): ' + lines.join(' ') : '',
     q(s.refText, 1200) ? 'A reference video, described (in Arabic) — follow its camera, pacing and feel: ' + q(s.refText, 1200) + '.' : '',
-    q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
+    instrWords('', q(ctx.notes, 600)), // Safwat 27 Dec: binding (the templates are in notes on Magnific's path — notesOf)
     ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''].filter(Boolean).join(' ');
 }
 /** Phase ط2 (decision 70): «فيديو كامل» as the one scene its clip is made from — the storyboard's shots (`board`), the piece's seconds, its

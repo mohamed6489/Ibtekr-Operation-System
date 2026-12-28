@@ -1,4 +1,4 @@
-// «اعمل تصميمك» for the team (0914–0918) emulated for supabase-mock.mjs — not a test file itself. The rows are the shape of
+// «اعمل تصميمك» for the team (0344–0348) emulated for supabase-mock.mjs — not a test file itself. The rows are the shape of
 // design_review_list(); the moves follow design_review_act / design_approve and the «design» function's team_* actions. With no
 // designs seeded the page is there and empty. mock.design.calls keeps every call, mock.design.uploads the print files' bytes.
 export const DEF = { late_h: 24, edits: 'both', agree: true, link_days: 7, after: 'deposit', chan: { wa: true, mail: true } };

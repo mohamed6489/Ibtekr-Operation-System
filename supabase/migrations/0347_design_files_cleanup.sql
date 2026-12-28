@@ -1,4 +1,4 @@
--- 0917 — what may be deleted, and what never is.
+-- 0347 — what may be deleted, and what never is.
 --   · a design that became an order's line is never deleted (the maker's file and the customer's remake point at it) — «امسح كل حاجة»
 --     (data_wipe) is the one exception: it takes the orders and their designs together.
 --   · a design nobody ordered goes 30 days after its last change (PLAN §5). Not while another line of the same group is an order's, or
@@ -75,6 +75,6 @@ declare d text := pg_get_functiondef('public.data_wipe_map()'::regprocedure);
 begin
   if d not like '%design_events%' then d := replace(d, '(''orders'', ''design_links'')', '(''orders'', ''design_links''), (''orders'', ''design_events'')'); end if;
   if d not like '%order_phones%' then d := replace(d, '(''orders'', ''design_links'')', '(''orders'', ''order_phones''), (''orders'', ''design_links'')'); end if;
-  if d not like '%design_events%' or d not like '%order_phones%' then raise exception '0917: data_wipe_map has no design_links to sit next to'; end if;
+  if d not like '%design_events%' or d not like '%order_phones%' then raise exception '0347: data_wipe_map has no design_links to sit next to'; end if;
   execute d;
 end $$;

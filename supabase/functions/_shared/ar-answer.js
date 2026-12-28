@@ -319,3 +319,36 @@ export function offersLine(p, count, en) {
   const n = Math.round(Number(count)); if (!(n > 0)) return '';
   return en ? n.toLocaleString('en-US') + ' products are on sale right now' : 'دلوقتي فيه ' + n.toLocaleString('en-US') + ' منتج عليهم خصم على الموقع';
 }
+
+// ---- the customer's birth date (Safwat 27 Dec — one optional question at the end of the welcome, kept on his profile)
+// The profile keeps the shape the site's seller already writes for a visitor's birthday (`seller-say.js` memOf, `site-seller.js`
+// bd-save): 'MM-DD'. The day and the month only — a greeting needs nothing more, and a year is a thing he was never asked for.
+const BDAYS_AR = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر']; // as norm() writes them
+const BDAYS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const BDAYS_NO = /^(?:لا|لأ|لاء|بلاش|مش عايز|مش عايزه|مش عايزة|مش دلوقتي|لا شكرا|مش مهم|no|nope|not now|skip|no thanks)$/;
+const pad2 = (n) => String(n).padStart(2, '0');
+const bdDigits = (s) => str(s).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+const bdDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; // the 29th of February is a date
+const bdMonth = (w) => { const a = BDAYS_AR.indexOf(w); if (a >= 0) return a + 1; const e = BDAYS_EN.indexOf(w); return e >= 0 ? e + 1 : 0; };
+/** the birth date a message gives — 'MM-DD', or '' when it gives none («15 سبتمبر» · «١٥/٩» · «سبتمبر 15») */
+export function bdayOf(text) {
+  const t = norm(bdDigits(text)).replace(/[،؛.,]/g, ' ').split(/\s+/).filter((w) => w && w !== 'من' && w !== 'شهر' && w !== 'يوم').join(' ').trim().slice(0, 60);
+  if (!t) return '';
+  const num = /(?:^|\s)(\d{1,2})\s*[/\-]\s*(\d{1,2})(?=\s|$|[/\-.])/.exec(t); // 15/9 · 15-9 · 15-9-1990 — the day first, as he writes it here
+  if (num) { const d = Number(num[1]); const m = Number(num[2]); return m >= 1 && m <= 12 && d >= 1 && d <= bdDays[m - 1] ? pad2(m) + '-' + pad2(d) : ''; }
+  const w = t.split(' ');
+  for (let i = 0; i < w.length; i++) {
+    const m = bdMonth(w[i]); if (!m) continue;
+    const d = /^\d{1,2}$/.test(w[i - 1] || '') ? Number(w[i - 1]) : /^\d{1,2}$/.test(w[i + 1] || '') ? Number(w[i + 1]) : 0;
+    if (d >= 1 && d <= bdDays[m - 1]) return pad2(m) + '-' + pad2(d);
+  }
+  return '';
+}
+/** he said no to the question — a no is kept as no birthday, never as one */
+export const bdayNo = (text) => BDAYS_NO.test(norm(bdDigits(text)).replace(/[!،.]/g, '').trim());
+/** 'MM-DD' → the day in words, for the line that says we saved it */
+export function bdayWords(bday, en) {
+  const m = /^(\d{2})-(\d{2})$/.exec(str(bday)); if (!m) return '';
+  const mo = Number(m[1]); const d = Number(m[2]); if (!(mo >= 1 && mo <= 12)) return '';
+  return en ? BDAYS_EN[mo - 1].replace(/^./, (c) => c.toUpperCase()) + ' ' + d : d + ' ' + BDAYS_AR[mo - 1];
+}

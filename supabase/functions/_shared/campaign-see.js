@@ -44,7 +44,7 @@ export function seeParts(ctx) {
   ];
   const n = (k) => (k === 1 ? 'the first image is' : 'the first ' + k + ' images are');
   const lines = [];
-  if (style.length || descr.length) lines.push((style.length ? n(style.length) + ' examples to match' : 'The design templates above are examples to match') + ' («أمثلة للمطابقة»): a reference for your description only — take their layout, where and how big the words sit, the kind of shot and the mood; never their content, never their colours and never their words, prices, brands or offers. The colours are always Ibtekr\'s palette and its design rules (above).');
+  if (style.length || descr.length) lines.push((style.length ? n(style.length) + ' examples to match' : 'The design templates above are examples to match') + ' («أمثلة للمطابقة»): a reference for your description only — describe something in the same style: their layout and composition, where and how big the words sit, the kind of shot and the angle, the light and the mood; never their product or content, never their colours and never their words, prices, brands or offers. The colours are always Ibtekr\'s palette and its design rules (above).');
   if (use.length || products.length) lines.push((use.length ? (style.length ? 'the next ' + use.length : n(use.length).replace(/ (is|are)$/, '')) + ' ' + (use.length > 1 ? 'are' : 'is') + ' ' : 'The site products above are ') + 'items to use inside the design as they are («فايلز للاستخدام» — a product, the logo, a pattern …): describe the image around them, showing each one as it really is.');
   const text = lines.length ? '\n' + lines.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join('\n') : '';
   return { blocks, rows, text, style: style.length, use: use.length };

@@ -61,6 +61,7 @@ import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
 import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
 import { TEAM_LOG, TEAM_SNAP, diff as teamDiff, logWith as teamLogWith, snapshotOf as teamSnapshotOf } from '../_shared/team-changes.js';
 import { AR_LOG, AR_SNAP, arLiveOf, diff as arDiff, logWith as arLogWith, snapshotOf as arSnapshotOf } from '../_shared/ar-changes.js';
+import { GAPS_KEY, LEARN_KEY, learnBatch } from '../_shared/ar-learn-run.ts'; // «السيستم يتعلّم من المحادثات» (0318 — once a week, in this round)
 import { sendReports } from './reports.ts';
 import { sameValue } from '../_shared/same-value.js';
 
@@ -94,7 +95,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta']), // «notif_wa»: the default numbers (sendOutside)
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'ar']), // «notif_wa»: the default numbers (sendOutside)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -178,7 +179,12 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
   }
   for (const x of was) {
     const m = people.get(String(x.member)); if (!m || !links) { counts.no_contact++; continue; }
-    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null }).catch(() => ({ status: 'failed', channel: null }));
+    // «تقرير» (package report-01): the report goes out as itself — the long shape on a free text, the short one inside a template —
+    // never cut to the 900 characters of an alert's line
+    const text = x.report === true ? String(x.body || '') : waText(String(x.title), String(x.body ?? ''));
+    // «قالب واتساب للتقرير» (notif_rules.wa_tpl): the report's own approved template when it names one, else the system's alert template
+    const tpl = typeof x.tpl === 'string' && x.tpl ? x.tpl : template;
+    const r = await teamSend(deps, links, m, text, String(x.rule), tpl, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null, ...(typeof x.short === 'string' ? { short: x.short } : {}) }).catch(() => ({ status: 'failed', channel: null }));
     if ((r.status === 'sent' || r.status === 'queued') && r.channel) used.set(r.channel, (used.get(r.channel) ?? 0) + 1);
     if (r.status === 'sent' || r.status === 'queued') { counts.whatsapp++; if (r.status === 'queued') counts.queued++; } else counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
@@ -407,7 +413,7 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // customer's «أوردر جديد» while he has just ordered (Safwat 26 Dec — «على طول دايمًا»; below)
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
   // decision 21: a round's memory rows in one request (a poke's run reads only the wait's)
-  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire']);
+  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire', LEARN_KEY, GAPS_KEY]);
   const heldRow = await keptRow(deps, kept, 'notify_held');
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
@@ -436,12 +442,13 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const ready = await readyActionNotes(deps, ctx, ctx.nowMs); // decision 7 / T7: the assistant prepares the action (a late reply written)
   const dev = await devCheckNotes(deps, ctx, kept).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; });
-  const dsnClean = await designCleanup(deps, ctx, kept).catch((e) => { console.error('notify design cleanup: ' + quiet(e)); return null; }); // P8 (0917) // the owner 18 Nov: the clean-up every 48 hours (0132)
+  const dsnClean = await designCleanup(deps, ctx, kept).catch((e) => { console.error('notify design cleanup: ' + quiet(e)); return null; }); // P8 (0347) // the owner 18 Nov: the clean-up every 48 hours (0132)
   const media = await mediaExpire(deps, ctx, kept).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
+  const learn = await learnBatch(deps, ctx, kept).catch((e) => { console.error('notify ar learn: ' + quiet(e)); return null; }); // Safwat 27 Dec: the week's questions the system could not answer (0318)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -455,7 +462,7 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   if (!agents || !agents.length) return null; // before 0120: no registry = no rules
   const closed = '(' + (ORDER_CLOSED as string[]).map((x) => '"' + x + '"').join(',') + ')';
   const weekAgo = addDays(ctx.cairo.day, -6);
-  const [st, orders, vendors, bank, lots, tickets, convs, wd, subs, hrq, ot, sg, ads, posts, checks, ships] = await Promise.all([
+  const [st, orders, vendors, bank, lots, tickets, convs, wd, subs, hrq, ot, sg, ads, posts, checks, ships, newCust] = await Promise.all([
     got(aiSettingsRead(deps, ctx)),
     got(deps.db.from('orders').select('id, status, confirm, confirm_at, placed_at').not('status', 'in', closed).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(LIMIT)),
     got(deps.db.from('vendors').select('id, status, lead_days').limit(LIMIT)),
@@ -474,6 +481,9 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
     got(deps.db.from('site_checks').select('kind, data').in('kind', ['pagespeed', 'wp_updates'])),
     // task 8: the open shipments to the customers — the stage and its day only (before 0236 the table is not there: unread)
     got(deps.db.from('order_tracking').select('stage, stage_at, started_at, finished_at').is('finished_at', null).limit(LIMIT)),
+    // the owner 27 Dec (the live test, cause 3 — «كام عميل جديد الشهر ده؟»): a count of this month's new customers, the merged ones
+    // not among them. A count, never a row: no name, no phone, nothing of a customer leaves the database.
+    (async () => { try { const r = await deps.db.from('cs_customers').select('id', { count: 'exact', head: true }).is('merged_into', null).gte('created_at', ctx.cairo.day.slice(0, 7) + '-01'); return r.error || typeof r.count !== 'number' ? null : r.count as number; } catch { return null; } })(),
   ]);
   const O = orders ?? [];
   const items = orders ? (O.length ? await got(deps.db.from('order_items').select('order_id, vendor_id, product_id, status, removed, expected_at').in('order_id', O.map((o) => o.id)).eq('removed', false).limit(10_000)) : []) : null;
@@ -484,7 +494,8 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   const single = singleOf(sec.store) as boolean;
   const design = agents.find((a) => a.id === 'designer' && !a.archived_at);
   const facts = countFacts({ delay: (ctx.settings.makers ?? {}).delay, orders, items, vendors, productLead, bankless: bank, lots, tickets, designRole: design ? String(design.role ?? '') : '',
-    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships }, ctx.cairo.day, ctx.nowMs) as Json;
+    convs, withdrawals: wd, subs, hrRequests: hrq, overtime: ot, suggestions: sg, adStats: ads, posts, checks, ships,
+    membersActive: Array.isArray(ctx.members) ? ctx.members.length : null, newCustomers: newCust }, ctx.cairo.day, ctx.nowMs) as Json; // the team the tick already read (context) — no second look
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;
 }
@@ -756,14 +767,14 @@ async function autoCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | nu
   await deps.db.from('sync_state').upsert({ key: 'cleanup', value, updated_at: ctx.now }, { onConflict: 'key' });
   return value;
 }
-// P8 (0917): the design's own files — a customer's photo the design no longer names, and a print file whose design is gone — go the same
+// P8 (0347): the design's own files — a customer's photo the design no longer names, and a print file whose design is gone — go the same
 // road as every other file: the Storage API first (SQL may not delete an object), then the rows. A design that never left the cart and
-// sat 90 days goes with them; one that took an order is never deleted (0916's trigger). Once every 48 hours, its own key in sync_state.
+// sat 90 days goes with them; one that took an order is never deleted (0346's trigger). Once every 48 hours, its own key in sync_state.
 async function designCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | null> {
   const last = await keptRow(deps, kept, 'design_cleanup');
   if (!cleanupDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
   const { data: plan, error } = await deps.db.rpc('design_files_plan', { p_limit: CLEANUP_LIMIT });
-  if (error) return null; // 0917 not applied yet
+  if (error) return null; // 0347 not applied yet
   const work = cleanupWork(plan, CLEANUP_LIMIT) as unknown as { buckets: Record<string, string[]>; rows: Json[]; full: boolean };
   const failed = new Set<string>(); let files = 0;
   for (const [bucket, list] of Object.entries(work.buckets)) {
@@ -816,8 +827,16 @@ async function mediaExpire(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | nu
 // the admin's status: the last tick's counts and the rules' catalogue (the channels: the bell only for now — Safwat 24 Nov)
 async function status(deps: Deps): Promise<Response> {
   const last = await deps.db.from('sync_state').select('value, updated_at').eq('key', 'notify').maybeSingle();
-  const g = gatesOf((await context(deps)).notif);
-  return json(200, { result: 'ok', last: isObj(last?.data) ? last.data.value ?? null : null, channels: ['bell'].concat(g.email ? ['email'] : [], g.whatsapp ? ['whatsapp'] : []) });
+  const ctx = await context(deps); const g = gatesOf(ctx.notif);
+  // the WhatsApp readiness (package report-01): the team's linked numbers, the template in force, and the recipients with no mobile
+  // — ids, a name and a count, never a number and never an address. It is the answer to «ليه الرسالة ماجاتش؟» without a guess.
+  let wa: Json | null = null;
+  if (g.whatsapp) {
+    const team = rows(await deps.db.from('cs_channels').select('id, name, audience, status, uses').limit(100))
+      .filter((r) => audienceOf(r) === 'team' && r.status === 'connected' && doesUse(r, 'alerts')).map((r) => ({ id: String(r.id), name: String(r.name ?? r.id) }));
+    wa = { team, template: waTemplateOf(ctx.notif), no_phone: ctx.members.filter((m) => !String(m.phone ?? '').trim()).length };
+  }
+  return json(200, { result: 'ok', last: isObj(last?.data) ? last.data.value ?? null : null, channels: ['bell'].concat(g.email ? ['email'] : [], g.whatsapp ? ['whatsapp'] : []), ...(wa ? { wa } : {}) });
 }
 
 // ---------------------------------------------------------------- auth + handler

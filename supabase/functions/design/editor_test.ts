@@ -30,7 +30,7 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
       { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/mug.webp', permalink: 'https://shop.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
       { id: AR, name: 'المج السحري', price: 250, image_url: null, permalink: 'https://shop.test/ar/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
     ],
-    // 0906: the product's own names on the buttons, whether the hand beside the design is the mug's, and its ink note
+    // 0336: the product's own names on the buttons, whether the hand beside the design is the mug's, and its ink note
     design_products: [{ id: DP, product_id: EN, shape: 'full', active: true, name_buttons: [], mug: false, ink_note: null }],
     design_areas: [
       { id: AREA, design_product_id: DP, side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0, opt: null, opt_value: null, first_template: null, page_key: null, question: null },
@@ -65,7 +65,7 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
         db.patch('designs', p_id, { doc: p_doc, doc_version: p_version + 1 });
         return { ok: true, version: p_version + 1 };
       },
-      // the number a link carries: once for a cart link, as often as asked for an edit link (0911)
+      // the number a link carries: once for a cart link, as often as asked for an edit link (0341)
       design_link_take: ({ p_hash, p_kind }: any) => {
         const l = db.row('design_links', p_hash, 'hash');
         if (!l || l.kind !== p_kind || (l.used_at && l.kind !== 'edit') || l.expires_at <= NOW) return null;
@@ -80,7 +80,7 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
         db.patch('designs', p_id, { confirmed_version: p_version, confirmed_at: NOW, notes: p_notes });
         return { ok: true, version: p_version };
       },
-      // 0902 (the photo cap): one call locks the design, counts the photos that are on it and writes this one — the same transaction
+      // 0333 (the photo cap): one call locks the design, counts the photos that are on it and writes this one — the same transaction
       design_photo_set: ({ p_id, p_hash, p_asset, p_w, p_h, p_on, p_max }: any) => {
         const d = db.row('designs', p_id);
         if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };

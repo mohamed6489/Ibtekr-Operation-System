@@ -467,6 +467,18 @@
   const toolWays = (toolId) => { const t = tool(toolId); if (!t) return []; return WAY_LIST.filter((w) => t.models.some((m) => (m.ways || IMAGE_ONLY).includes(w))); };
   /** The tool's models that make the way, in the catalog's order. */
   const modelsFor = (toolId, way) => { const t = tool(toolId); return t ? t.models.filter((m) => (m.ways || IMAGE_ONLY).includes(way)) : []; };
+  /** Safwat 27 Dec («هنا مش ظاهر كل الموديلز اللي موجودة»): the menu of a tool for a way — every model of the tool, the ones that make
+   *  the way first, then the rest locked with why (`why`: what it makes instead); a model whose name already has a usable row (the same
+   *  model's workflow for another way) is not listed twice. [{ m, why }] — why = null for a usable one. */
+  function menuFor(toolId, way) {
+    const t = tool(toolId); if (!t) return [];
+    const ok = way ? modelsFor(toolId, way) : t.models.slice(); const names = new Set(ok.map((m) => m.co + '|' + m.name));
+    const rest = []; const seen = new Set();
+    t.models.forEach((m) => { if (ok.includes(m)) return; const k = m.co + '|' + m.name; if (names.has(k) || seen.has(k)) return; seen.add(k);
+      const ws = t.models.filter((y) => y.co + '|' + y.name === k).flatMap((y) => y.ways || IMAGE_ONLY).filter((w, i, a) => a.indexOf(w) === i);
+      rest.push({ m, why: 'بيعمل ' + (ws.map((w) => '«' + (WAYS[w] || w) + '»').join(' · ') || 'نوع تاني') + ' بس' }); });
+    return ok.map((m) => ({ m, why: null })).concat(rest);
+  }
   /** A model of the tool for the way: the one asked (or its old id's) when it makes it, else the same model's workflow that does
    *  (Seedance 2.5 from a frame → Seedance 2.5 from words), else its company's first that does, else the tool's default when it does,
    *  else the first that does — null = the tool makes no scene that way. */
@@ -525,6 +537,6 @@
     for (let d = lo; d <= hi; d++) out.push(d); return out;
   }
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, shortLabel, quality, resOf, shape,
+  return Object.freeze({ menuFor, TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, shortLabel, quality, resOf, shape,
     waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf, topOf, needsOf, refsMax, refsMin, takesRefs, setLive, live, cleanLive, TYPES, typeWay, typeOf, SHOWN, shown, durations });
 });

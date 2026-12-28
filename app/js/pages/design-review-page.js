@@ -90,9 +90,10 @@
     if (!st.open) return null;
     const d = st.open;
     const acts = R() ? R().actionsFor(d, { email: d.email || '', whatsapp: true, emailChannel: true }) : [];
+    const list = R() ? R().LISTS.filter((l) => l.status === d.status)[0] : null;
     const card = h('div', { class: 'dr-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'تصميم D-' + (d.no || '') },
-      h('h2', {}, 'D-' + (d.no || '') + ' · ' + (d.product || '')),
-      h('div', { class: 'meta' }, '#' + (d.order_no || '') + (d.customer ? ' · ' + d.customer : '') + ' · ' + (d.status || '')),
+      h('h2', {}, 'D-' + (d.no || '') + (d.product ? ' · ' + d.product : '')),
+      h('div', { class: 'meta' }, ['#' + (d.order_no || ''), d.customer, list ? list.ar : d.status].filter(Boolean).join(' · ')),
       h('div', { class: 'dr-acts' },
         ...acts.map((a) => h('button', { type: 'button', class: 'btn s', 'data-do': a.key, onClick: () => act(a.key, d) }, a.ar)),
         h('button', { type: 'button', class: 'btn dr-close', onClick: () => { st.open = null; window.IBPages.render('design-review'); } }, 'إغلاق')));

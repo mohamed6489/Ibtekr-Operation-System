@@ -80,3 +80,17 @@ test('a phone: the same design block, readable at 390', async ({ page }) => {
   await expect(blk.locator('[data-pt-print]')).toBeVisible();
   await page.screenshot({ path: 'test-results/shots/portal-design-390.png', fullPage: false });
 });
+
+// P8 «نظرة عامة»: the designs' own numbers on the overview — what waits to be printed, what was, and the orders whose design lines are all
+// printed («جاهز للشحن» computed, nothing written to the order).
+test('«نظرة عامة»: the design card counts what the server let him see, and the ready orders are counted from the design lines', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  const card = page.locator('#portal .dist-card', { hasText: 'تصميماتك' });
+  await card.locator('.acc-tg').click();
+  await expect(card).toContainText('جاهز للطباعة');
+  await expect(card.locator('[data-fk="d-approved"]')).toContainText('1');
+  await expect(card.locator('[data-fk="d-printed"]')).toContainText('0');
+  await page.screenshot({ path: 'test-results/shots/portal-overview-designs-1440.png', fullPage: false });
+  expect(mock.orders.find((o) => o.id === 181668).status).toBe('جاري التنفيذ');
+});

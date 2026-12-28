@@ -103,7 +103,11 @@
     for (const o of ords) { const k = String(o.no); const x = byOrder.get(k) || []; x.push(o); byOrder.set(k, x); }
     for (const o of ords) { const g = byOrder.get(String(o.no)) || []; const dsn = g.filter((x) => x.design); o.ready = dsn.length > 0 && dsn.every((x) => String(x.design.status) === 'printed'); }
 
-    return { products: prods, extra: [...byId.values()].filter((p) => p.gone), orders: ords, ledger: led, withdrawals, reqs, maker, lastPayout, net: account && account.ledger ? Number(account.ledger.net) : null,
+    // P8: the design counts «نظرة عامة» shows — his own designs the server let him see (approved and paid), by their state
+    const dsn = (designs && designs.rows) || [];
+    const dsnCounts = { approved: dsn.filter((d) => String(d.status) === 'approved').length, printed: dsn.filter((d) => String(d.status) === 'printed').length };
+
+    return { products: prods, dsnCounts, extra: [...byId.values()].filter((p) => p.gone), orders: ords, ledger: led, withdrawals, reqs, maker, lastPayout, net: account && account.ledger ? Number(account.ledger.net) : null,
       dokan: ledger ? ledger.dokan : 'down', opening: ledger ? ledger.opening : null };
   }
 

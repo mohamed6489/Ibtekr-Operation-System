@@ -286,13 +286,18 @@
       LOOK('المناسبات: أيام بكلام مخصوص — كل سنة في نفس اليوم أو السنة دي بس.', () => one('[data-sel-words-card="occasions"]')),
       LOOK('كلام الحالات: كل حالة بكلامها العربي، وتحتها الإنجليزي اللي هيتقال — مش بتكتبه، بيتترجم وقت الحفظ.', () => one('[data-sel-words-card^="state-"]')),
       S('اضغط «ضيف ترحيب» لو عايز ترحيب تاني.', () => one('[data-sel-greet-add]'), { only: 'button' }),
-      FORM('اكتب الترحيب بالعربي — والإنجليزي بيتترجم لوحده وقت الحفظ.', { only: 'button' }),
+      // «ضيف ترحيب» adds its box on the tab itself (no popup — S1-v3 review): the member writes in it
+      TYPE('اكتب الترحيب الجديد بالعربي في خانته — والإنجليزي بيتترجم لوحده وقت الحفظ.', () => { const l = [...document.querySelectorAll('#pg-seller [data-sel-greet] textarea')]; return l[l.length - 1] || null; },
+        { hint: 'اكتب وبعدين اخرج من الخانة — أو «التالي»' }),
       S('اضغط «حفظ» تحت التاب.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
-    'seller.occasion': { title: 'إزاي أضيف مناسبة', done: 'المناسبة بقت في الكلام — وبتتقال في يومها لوحدها.', steps: [
+    'seller.occasion': { title: 'إزاي أضيف مناسبة', done: 'المناسبة اتحفظت مع الكلام — وبتتقال في يومها لوحدها.', steps: [
       NAV('seller', 'البائع الذكي'), TAB('الكلام'),
       S('اضغط «مناسبة جديدة» في كارت المناسبات.', () => one('[data-sel-occ-add]'), { only: 'button' }),
-      FORM('الاسم للفريق بس · «بتتكرر» كل سنة أو السنة دي بس · يوم المناسبة بيملّي البداية والنهاية ±3 أيام لوحده · والكلام بالعربي.', { only: 'button' }),
-      LOOK('المناسبة اللي ليها يوم موجود بالفعل بتتقفل بسببها — عدّلها من ⋮ بدل ما تتضاف تاني.', () => one('[data-sel-words-card="occasions"]'))] },
+      // a new occasion's popup is empty: field by field (`only: 'button'` is for a popup that opens filled — S1-v3 review)
+      FORM('الاسم للفريق بس · «بتتكرر» كل سنة أو السنة دي بس · يوم المناسبة بيملّي البداية والنهاية ±3 أيام لوحده · والكلام بالعربي.'),
+      LOOK('المناسبة اللي ليها يوم موجود بالفعل بتتقفل بسببها — عدّلها من ⋮ بدل ما تتضاف تاني.', () => one('[data-sel-words-card="occasions"]')),
+      // the form edits the tab's draft (S1-v3 review): the occasion is written with the words' «حفظ», its English translated then
+      S('اضغط «حفظ» تحت التاب — المناسبة بتتحفظ مع الكلام، والإنجليزي بيتترجم ساعتها.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
     'seller.offer': { title: 'إزاي أضيف عرض', done: 'العرض بقى بتاريخه — بيبدأ وينتهي لوحده، ومابيتقالش بعد آخر يوم.', steps: [
       NAV('seller', 'البائع الذكي'), TAB('الكلام'),
       S('اضغط «ضيف عرض» في كارت العروض.', () => one('[data-sel-offer-add]'), { only: 'button' }),

@@ -13,9 +13,9 @@ const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|
   ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\./, seedReport],
   ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
   ['«تخيّل» (2026-12-23-imagine.md decisions 35–36: a new design in its four steps, the buttons, the shoppers\' pictures, the page on / off)', /^imagine\./],
-  // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
   // «البائع الذكي» (seller-words-0326-review §4-1/4-2 — 28 Dec): the words in one tab, an occasion that opens its own row, an offer's two dates
   ['«البائع الذكي» (0326: the words, an occasion, an offer)', /^seller\./],
+  // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
   ['«بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3: a request decided, who decides)', /^portal\./, (mock) => { mock.portalRequests = [{ id: 21, vendor_id: mock.vendors[1].id, kind: 'lead', status: 'pending', summary: 'مدة التصنيع 12 يوم بدل 7', reply: null, created_at: '2026-12-22T10:00:00Z', decided_at: null, details: { from: 7, to: 12 } }]; return mock; }],
   // the tours' own examples («قسم السجاد» → «قسم المفروشات») have to exist in the mock, with products in them — the assistant reads its
   // names and its rows from the products store, so the mock's own products are moved into the two sections (no new rows: the store's

@@ -49,7 +49,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 37); // + gsc (0324, 27 Dec) // + Cloudflare (images-01, 27 Dec) // + Azure voice (Safwat 27 Dec) // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 41); // + amazon · noon · jumia · etsy (third party, 28 Dec) // + gsc (0324, 27 Dec) // + Cloudflare (images-01, 27 Dec) // + Azure voice (Safwat 27 Dec) // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
@@ -222,4 +222,12 @@ test('Cloudflare (images-01): the account id and the token — the token kept as
   assert.match(models.fail, /Workers AI/);
   assert.equal(models.ok(403, { errors: [{ message: 'no' }] }), null);
   assert.ok(CARDS.some((c) => c.id === 'cloudflare' && c.secret === 'cloudflare' && c.kind === 'ai' && c.used === true));
+});
+
+test('Etsy\'s probe sends its access token as it came — the token is already «user_id.token», never the user id twice (T1 review)', () => {
+  const link = { keystring: 'abcdefgh12', shared_secret: 'secret123' };
+  const [me] = probesOf('etsy', link, { etsyToken: '12345678.tokenpart', etsyUser: '12345678' });
+  assert.equal(me.headers.Authorization, 'Bearer 12345678.tokenpart');
+  assert.equal(me.headers['x-api-key'], 'abcdefgh12:secret123');
+  assert.equal(me.method, 'GET');
 });

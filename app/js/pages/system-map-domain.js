@@ -148,6 +148,19 @@
     const bosta = P('Bosta API', 'API', 'البوالص والبيك أب وتعديل التحصيل', 'الاتجاهين', { state: keyState(raw, 'bosta') });
     sys.push({ id: 'ship', glyph: 'ship', name: 'الشحن', now: 'بوسطة', job: 'البوالص والبيك أب والتحصيل', imp: 3, state: bosta.state, pauseKeys: ['bosta'], link: 'site', stops: 'إرسال البوالص والطباعة والبيك أب', parts: [bosta] });
     const resend = P('Resend', 'API', 'الإيميلات من السيستم', 'كتابة', { state: keyState(raw, 'resend') });
+    // ---- «الطرف التالت» (Safwat 28 Dec — brief-bundles-thirdparty-seller-28-dec.md §2.2): four shops beside the site, each read from its
+    // own card's state (a key in the Vault and a test that passed) — never a made-up state. Its keys are in «الإعدادات › الربط بالمنصات».
+    const TP = [['amazon', 'أمازون'], ['noon', 'نون'], ['jumia', 'جوميا'], ['etsy', 'Etsy']];
+    const tpOn = TP.filter(([k]) => keyState(raw, k) === 'on' || keyState(raw, k) === 'err').length;
+    const tpPaused = TP.every(([k]) => keyState(raw, k) === 'paused');
+    const tpState = tpOn === 0 && !tpPaused ? 'unlinked' : tpPaused ? 'paused' : TP.some(([k]) => keyState(raw, k) === 'err') ? 'err' : 'on';
+    sys.push({ id: 'thirdparty', glyph: 'store', name: 'الطرف التالت', now: 'أمازون · نون · جوميا · Etsy', job: 'منتجات المتاجر ومطابقتها وأسعارها وأوردراتها وعمولاتها', imp: 2,
+      state: tpState, pauseKeys: ['amazon', 'noon', 'jumia', 'etsy'], link: 'thirdparty',
+      stops: 'مطابقة المنتجات وأسعار المتاجر وسحب أوردراتها — الموقع والأوردرات اللي عليه شغّالين عادي',
+      err: tpState === 'err' ? 'اختبار الربط فشل في متجر واحد على الأقل — التفاصيل في كارت المتجر' : '',
+      note: 'مفاتيح المتاجر في «الإعدادات › الربط بالمنصات»، وصفحة «الطرف التالت» بتقرا الحالة بس. مفيش كتابة على أي متجر من السيستم.',
+      parts: TP.map(([k, nm]) => P(nm, 'متجر', keyState(raw, k) === 'on' ? 'مربوط — قراية بس' : keyState(raw, k) === 'paused' ? 'موقوف مؤقتًا' : keyState(raw, k) === 'err' ? 'اختبار الربط فشل' : 'محتاج ربط', 'قراية')),
+      checkedAt: raw.links && raw.links.amazon && raw.links.amazon.tested_at ? raw.links.amazon.tested_at : null });
     sys.push({ id: 'mail', glyph: 'mail', name: 'الإيميل', now: 'Resend', job: 'إيميلات الفريق والتنبيهات والمشاركة', imp: 1, state: resend.state, pauseKeys: ['resend'], link: 'ai', stops: 'إيميل الباسورد للأعضاء والتنبيهات بالإيميل وإرسال الملفات بالإيميل', parts: [resend] });
     // ---- the trends' free sources (0175 — 2026-11-28-trends-free.md): YouTube's key and SerpApi's (Google Trends); the competitors'
     // Instagram posts come through the Meta page link above

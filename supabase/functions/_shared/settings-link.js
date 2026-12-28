@@ -6,7 +6,10 @@
 import { START_WORKFLOW, linkOf } from './backup-start.js';
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure', 'cloudflare', 'gsc']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling', 'azure', 'cloudflare', 'gsc',
+  // the four shops beside the site (Safwat 28 Dec — brief-bundles-thirdparty-seller-28-dec.md §2.2): amazon (LWA), jumia (Vendor Center),
+  // noon (a service account key file) and etsy (OAuth 2.0 + PKCE)
+  'amazon', 'noon', 'jumia', 'etsy']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -60,6 +63,16 @@ export const SECRET_FIELDS = Object.freeze({
   // Google Search Console (Safwat 27 Dec — «نوصل Search Console، ويكون لها مكان في شاشة الربط»): a service account's JSON key, pasted
   // whole, and the property it may read. Read-only by the scope the token is minted with (_shared/gsc.js), never a write.
   gsc: { sa_json: { ...KEY, kind: 'text', re: /^\{[\s\S]{200,12000}\}$/ }, site: { kind: 'id', optional: true, re: /^(sc-domain:)?[a-z0-9.-]{4,120}\/?$/i } },
+  // the four shops (28 Dec). Amazon: the LWA app of our own seller account — its client id and secret, and the refresh token that
+  // survives the hour-long access token. Jumia: the Vendor Center app's client id and its refresh token. Noon: the service account key
+  // file, pasted whole (key_id · private_key · project_code — noon's own shape). Etsy: the app's keystring and shared secret, and the
+  // access + refresh tokens the OAuth link writes (they are what «متصلة» waits for).
+  amazon: { lwa_id: { kind: 'id', re: /^amzn1\.application\.oa2-client\.[A-Za-z0-9]{10,60}$/ }, lwa_secret: { ...KEY, re: /^[A-Za-z0-9/+=]{20,120}$/ }, refresh_token: { ...KEY, re: /^Atzr\|[A-Za-z0-9|._-]{20,400}$/ } },
+  jumia: { client_id: { kind: 'id', re: /^[A-Za-z0-9._-]{6,120}$/ }, refresh_token: { ...KEY, re: /^[A-Za-z0-9._-]{8,400}$/ } },
+  noon: { sa_json: { ...KEY, kind: 'text', re: /^\{[\s\S]{100,16000}\}$/ } },
+  etsy: { keystring: { kind: 'id', re: /^[A-Za-z0-9]{8,60}$/ }, shared_secret: { ...KEY, re: /^[A-Za-z0-9]{6,60}$/ },
+    access_token: { ...KEY, optional: true, re: /^[A-Za-z0-9._-]{10,400}$/ }, refresh_token: { ...KEY, optional: true, re: /^[A-Za-z0-9._-]{10,400}$/ },
+    user_id: { kind: 'id', optional: true, re: /^[0-9]{3,20}$/ } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -193,6 +206,45 @@ export function probesOf(name, link, ctx) {
     case 'youtube': return [{ id: 'regions', method: 'GET', url: 'https://www.googleapis.com/youtube/v3/i18nRegions?part=snippet&hl=ar', headers: { 'x-goog-api-key': L.key }, ok: acct((b) => (Array.isArray(b?.items) ? 'YouTube Data API شغّال' : 'ok')) }];
     // Search Console: the credential is a signed assertion, so the token is minted by the caller (settings-admin) and handed in as
     // ctx.gscToken — no token, no header, and Google answers 401, which the card shows as «مفتاح مش مقبول» rather than a false pass
+    // ---------------------------------------------------------------- the four shops (28 Dec): the token is minted by the caller (tp-auth)
+    // and arrives in ctx; each probe is the one cheap read that proves the account — never a write, never an order
+    case 'amazon': {
+      const tok = String(C.amazonToken ?? '');
+      if (!tok) return [{ id: 'sellers', method: 'GET', url: 'https://sellingpartnerapi-eu.amazon.com/sellers/v1/marketplaceParticipations',
+        headers: { 'x-amz-access-token': '', 'User-Agent': 'IbtekrOperationSystem/1.0' }, ok: () => null }];
+      return [{ id: 'sellers', method: 'GET', url: 'https://sellingpartnerapi-eu.amazon.com/sellers/v1/marketplaceParticipations',
+        headers: { 'x-amz-access-token': tok, 'User-Agent': 'IbtekrOperationSystem/1.0' },
+        ok: (status, b) => {
+          if (status < 200 || status >= 300) return null;
+          const list = Array.isArray(b?.payload) ? b.payload : [];
+          const ids = list.map((p) => p?.marketplace?.id).filter(Boolean).slice(0, 5);
+          return { account: list.length ? 'حساب البائع · ' + list.length + ' سوق' + (ids.length ? ' (' + ids.join(' · ') + ')' : '') : 'حساب البائع' };
+        } }];
+    }
+    case 'jumia': {
+      const tok = String(C.jumiaToken ?? '');
+      if (!tok) return [{ id: 'shops', method: 'GET', url: 'https://vendor-api.jumia.com/shops', headers: { Accept: 'application/json' }, ok: () => null }];
+      return [{ id: 'shops', method: 'GET', url: 'https://vendor-api.jumia.com/shops', headers: { Accept: 'application/json', Authorization: 'Bearer ' + tok },
+        ok: (status, b) => {
+          if (status < 200 || status >= 300) return null;
+          const list = Array.isArray(b) ? b : Array.isArray(b?.shops) ? b.shops : [];
+          return { account: list.length ? list.length + ' متجر على الحساب' + (list[0]?.name || list[0]?.shop_name ? ': ' + (list[0].name || list[0].shop_name) : '') : 'الحساب شغّال' };
+        } }];
+    }
+    case 'noon': {
+      const ck = String(C.noonCookie ?? '');
+      if (!ck) return [{ id: 'whoami', method: 'GET', url: 'https://noon-api-gateway.noon.partners/identity/v1/whoami', headers: { 'User-Agent': 'IbtekrOperationSystem/1.0' }, ok: () => null }];
+      return [{ id: 'whoami', method: 'GET', url: 'https://noon-api-gateway.noon.partners/identity/v1/whoami',
+        headers: { 'User-Agent': 'IbtekrOperationSystem/1.0', Cookie: ck },
+        ok: (status, b) => (status >= 200 && status < 300 ? { account: 'تسجيل الدخول شغّال' + (b && (b.email || b.name || b.project_code) ? ' · ' + (b.email || b.name || b.project_code) : '') } : null) }];
+    }
+    case 'etsy': {
+      const tok = String(C.etsyToken ?? ''), user = String(C.etsyUser ?? L.user_id ?? ''), key = String(L.keystring ?? '') + ':' + String(L.shared_secret ?? '');
+      if (!tok || !user) return [{ id: 'me', method: 'GET', url: 'https://openapi.etsy.com/v3/application/users/me', headers: { 'x-api-key': key }, ok: () => null }];
+      return [{ id: 'me', method: 'GET', url: 'https://openapi.etsy.com/v3/application/users/me',
+        headers: { 'x-api-key': key, Authorization: 'Bearer ' + tok }, // the token is already «user_id.token» (Etsy's own shape)
+        ok: (status, b) => (status >= 200 && status < 300 ? { account: 'المحل: ' + (b?.shop?.shop_name || b?.login_name || ('#' + user)) } : null) }];
+    }
     case 'gsc': return [{ id: 'sites', method: 'GET', url: 'https://searchconsole.googleapis.com/webmasters/v3/sites',
       headers: typeof C.gscToken === 'string' && C.gscToken ? { Authorization: 'Bearer ' + C.gscToken } : {},
       ok: (status, b) => {
@@ -302,6 +354,11 @@ export const CARDS = Object.freeze([
   { id: 'higgsfield', kind: 'ai', name: 'Higgsfield', secret: 'higgsfield', used: true },
   { id: 'resend', kind: 'site', name: 'Resend (إيميل)', secret: 'resend', used: true },
   { id: 'figma', kind: 'ai', name: 'Figma', secret: 'figma', used: false },
+  // the four shops beside the site (Safwat 28 Dec): their keys are saved here, and the page «الطرف التالت» only reads the state
+  { id: 'amazon', kind: 'site', name: 'أمازون (amazon.eg)', secret: 'amazon', used: true },
+  { id: 'jumia', kind: 'site', name: 'جوميا', secret: 'jumia', used: true },
+  { id: 'noon', kind: 'site', name: 'نون', secret: 'noon', used: true },
+  { id: 'etsy', kind: 'site', name: 'Etsy', secret: 'etsy', used: true },
   { id: 'shopify', kind: 'site', name: 'Shopify', secret: 'shopify', used: false },
   { id: 'youtube', kind: 'site', name: 'YouTube (التريندات)', secret: 'youtube', used: true }, // 0175 — the trends from free sources
   { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true },

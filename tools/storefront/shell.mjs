@@ -3,10 +3,12 @@
 //
 //   node tools/storefront/shell.mjs       reads the live site again and rewrites tests/fixtures/shell-2026-12.json
 //
+// The lists that show nothing are known from titles.mjs, which runs first: a menu leaves them out.
 // 42 plain GETs of public pages, three at a time (15 seconds); no script of the site runs, so no visitor is counted. Reads only.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HOST, langOf, pathOf, readFile, readRedirects } from './links-core.mjs';
+import { readTitles } from './titles.mjs';
 
 const at = (f) => fileURLToPath(new URL(`../../tests/fixtures/${f}`, import.meta.url));
 const FILE = at('shell-2026-12.json');
@@ -52,13 +54,13 @@ export const cased = (t) => (/^[A-Z]{3,}|^[a-z]/.test(t) ? t[0].toUpperCase() + 
 const words = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
 const key = (p) => words(p).toLowerCase().replace(/\/*$/, '/');
 
-/** The link file and the redirect table as one question: which address opens this one's page, or null when nothing is there. */
-export function opener(rows, redirects) {
-  const open = new Map(rows.filter((r) => r.status === 200 || r.status === 302).map((r) => [key(r.path), r.path])), on = new Map(redirects.map((r) => [key(r.from), r.to]));
+/** The link file and the redirect table as one question: which address opens this one's page, or null when nothing is there. `empty` = lists with no product in them (titles.mjs). */
+export function opener(rows, redirects, empty = new Set()) {
+  const open = new Map(rows.filter((r) => (r.status === 200 || r.status === 302) && !empty.has(r.path)).map((r) => [key(r.path), r.path])), on = new Map(redirects.map((r) => [key(r.from), r.to]));
   return (href) => {
     const u = new URL(href, HOST); if (u.origin !== HOST) return u.origin + u.pathname + (u.searchParams.has('id') ? `?id=${u.searchParams.get('id')}` : ''); // a social page, without the share's own marks
     const brand = u.searchParams.get('filter_brand'), path = brand ? `${langOf(u.pathname) === 'ar' ? '/ar' : ''}/brand/${brand}/` : u.pathname;
-    return on.get(key(path)) ?? open.get(key(path)) ?? null;
+    const to = on.get(key(path)) ?? open.get(key(path)) ?? null; return empty.has(to) ? null : to;
   };
 }
 
@@ -129,7 +131,7 @@ export function textOf(v, pad = '') {
 
 async function main() {
   const { chromium } = await import('@playwright/test'), local = '/opt/pw-browsers/chromium';
-  const { rows } = readFile(readFileSync(at('urls-2026-12.txt'), 'utf8')), redirects = readRedirects(readFileSync(at('redirects-2026-12.txt'), 'utf8')), opens = opener(rows, redirects);
+  const { rows } = readFile(readFileSync(at('urls-2026-12.txt'), 'utf8')), redirects = readRedirects(readFileSync(at('redirects-2026-12.txt'), 'utf8')), empty = new Set(readTitles(readFileSync(at('titles-2026-12.txt'), 'utf8')).filter((r) => r.found === 0).map((r) => r.path)), opens = opener(rows, redirects, empty);
   const get = async (path) => { const r = await fetch(HOST + path, { headers: { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(40000) }); if ([403, 429, 503].includes(r.status)) throw new Error(`the site said ${r.status}: stopping`); return { status: r.status, to: r.headers.get('location'), html: await r.text() }; };
   const browser = await chromium.launch(existsSync(local) ? { executablePath: local } : {}), page = await browser.newPage();
   try {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = fileURLToPath(new URL('../../tools/storefront/archive/', import.meta.url));
 const PASS = 'sixteen letters or more', skip = spawnSync('gpg', ['--version']).status === 0 ? false : 'gpg is not here';
-const sh = (script, args, cwd, env = {}) => { const r = spawnSync('bash', [join(dir, script), ...args], { cwd, encoding: 'utf8', input: '', env: { ...process.env, ARCHIVE_PASSPHRASE: PASS, PART: '20k', ...env } }); return { code: r.status, text: r.stdout + r.stderr }; };
+const sh = (script, args, cwd, env = {}, input = '') => { const r = spawnSync('bash', [join(dir, script), ...args], { cwd, encoding: 'utf8', input, env: { ...process.env, ARCHIVE_PASSPHRASE: PASS, PART: '20k', ...env } }); return { code: r.status, text: r.stdout + r.stderr }; };
 
 /** A folder that looks like WordPress to take.sh, and the few answers of WP-CLI it asks for. */
 function site() {
@@ -34,6 +34,17 @@ test('the pictures: taken in parts, opened back, a sample compared', { skip }, (
     const bad = join(s.root, 'bad'); cpSync(s.out, bad, { recursive: true }); const part = join(bad, readdirSync(bad).find((f) => f.endsWith('.001'))), b = readFileSync(part); b[100] ^= 1; writeFileSync(part, b);
     const no = sh('verify.sh', [bad], s.root); assert.equal(no.code, 1); assert.match(no.text, /FAILED/); assert.doesNotMatch(no.text, /all the same/);
     assert.notEqual(sh('verify.sh', [s.out], s.root, { ARCHIVE_PASSPHRASE: 'another one, wrong one' }).code, 0);
+  } finally { rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test('the passphrase is typed twice: the next command of a paste, or a slip, never locks the archive', { skip }, () => {
+  const s = site(), typed = { ...s.env, ARCHIVE_PASSPHRASE: '' };
+  try {
+    const pasted = sh('take.sh', ['archive', s.out], s.www, typed, `bash ~/take.sh uploads ~/old-site\n${PASS}\n`);
+    assert.equal(pasted.code, 2, pasted.text); assert.match(pasted.text, /the two are not the same, so nothing was taken/); assert.deepEqual(readdirSync(s.out), []);
+    const took = sh('take.sh', ['archive', s.out], s.www, typed, `${PASS}\n${PASS}\n`); assert.equal(took.code, 0, took.text); assert.doesNotMatch(took.text, new RegExp(PASS));
+    const file = readdirSync(s.out).find((f) => f.endsWith('.tar.gz.gpg')); // and it opens with what was typed
+    assert.equal(spawnSync('gpg', ['--batch', '--quiet', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--decrypt', join(s.out, file)], { input: PASS }).status, 0);
   } finally { rmSync(s.root, { recursive: true, force: true }); }
 });
 

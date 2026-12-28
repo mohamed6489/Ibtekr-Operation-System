@@ -43,9 +43,14 @@ lists() {
   echo "take: child theme «$child» — $(wc -l < "$out/lists/child-theme.sha256") files"
 }
 pass() { # typed, never in the command line or the shell's history
+  local typed="" again
   command -v gpg > /dev/null || { echo "take: gpg is not on this server, and nothing leaves it unencrypted"; exit 2; }
-  if [ -z "${ARCHIVE_PASSPHRASE:-}" ]; then read -rsp "passphrase (16 characters or more): " ARCHIVE_PASSPHRASE; echo; fi
+  if [ -z "${ARCHIVE_PASSPHRASE:-}" ]; then typed=1; read -rsp "passphrase (16 characters or more): " ARCHIVE_PASSPHRASE; echo; fi
   [ "${#ARCHIVE_PASSPHRASE}" -ge 16 ] || { echo "take: the passphrase is shorter than 16 characters"; exit 2; }
+  # twice, because it is not shown: a slip of the finger — or the next command of a paste, taken for the answer — would lock the
+  # archive with a word nobody knows
+  if [ -n "$typed" ]; then read -rsp "the same passphrase again: " again; echo
+    [ "$ARCHIVE_PASSPHRASE" = "$again" ] || { echo "take: the two are not the same, so nothing was taken. Run the command again, alone"; exit 2; }; fi
 }
 lock() { gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file <(printf '%s' "$ARCHIVE_PASSPHRASE") --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --compress-algo none -o "$1"; }
 sums() { (cd "$out" && sha256sum ./*.gpg* > SHA256SUMS && cat SHA256SUMS); }

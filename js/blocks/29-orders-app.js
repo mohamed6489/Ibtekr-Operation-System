@@ -1087,7 +1087,7 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
    sec.insertAdjacentHTML('beforeend',html);
    sec.querySelectorAll('[data-dreview]').forEach(function(b){b.addEventListener('click',function(){
     // the review popup is P6's; until it is installed the order says which design it means and the page can listen for it
-    w.dispatchEvent(new CustomEvent('ib:design-open',{bubbles:true,detail:{id:b.getAttribute('data-dreview'),order:id}}));
+    w.dispatchEvent(new CustomEvent('ib:design-open',{bubbles:true,composed:true,detail:{id:b.getAttribute('data-dreview'),order:id}}));
    })});
   }).catch(function(){});
  }

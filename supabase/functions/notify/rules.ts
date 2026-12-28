@@ -767,6 +767,18 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return [];
     }
     // ---- the makers
+    // ---- «اعمل تصميمك» (P8): the design's own state — the queue the team works from, and the one that waited over its hours
+    case 'designs.status': {
+      if (st === 'late') {
+        const hours: number = Number.isFinite(P) && (P as number) > 0 ? (P as number) : 24;
+        const cut = new Date(Date.now() - hours * 3600e3).toISOString();
+        const d = rows(await db.from('designs').select('id, no, status, status_at, order_id').in('status', ['pending_review', 'needs_changes']).lt('status_at', cut).limit(LIMIT));
+        return d.map((x) => ({ id: 'design:' + x.id, name: 'D-' + x.no, state: 'متأخر', line: 'مستني من أكتر من ' + hours + ' ساعة' + (x.order_id ? ' — أوردر #' + x.order_id : ''), entity: 'designs', ref: String(x.no) }));
+      }
+      const d = rows(await db.from('designs').select('id, no, status, order_id').eq('status', st).limit(LIMIT));
+      const word = (CAT.stateOf('designs', 'status', st, null) || {}).label || st;
+      return d.map((x) => ({ id: 'design:' + x.id, name: 'D-' + x.no, state: word, line: x.order_id ? 'أوردر #' + x.order_id : 'لسه ماوصلش أوردر', entity: 'designs', ref: String(x.no) }));
+    }
     case 'makers.making': {
       if (st === 'late' || st === 'risk') {
         const r = await orders(db, w, ctx); const per = new Map<string, Set<string>>(); const pcs = new Map<string, number>(); const nos = new Map<string, Set<string>>();

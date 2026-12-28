@@ -235,6 +235,11 @@
         ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) }] },
       // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
       // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
+    // P8 — «اعمل تصميمك»: the design's own state, the queue the team works from, and the one that waited over a day (the same 24 hours the
+    // review page says «متأخر» for). The element is here in both copies of the catalogue, byte for byte, and notify/rules.ts reads it.
+    { id: 'designs', label: 'اعمل تصميمك', perm: 'orders.view', types: [
+      { id: 'status', label: 'حالة التصميم', kind: 'state', states: [S('pending_review', 'مستني المراجعة'), S('needs_changes', 'مستني العميل'), S('approved', 'جاهز للطباعة'),
+        S('printed', 'اتطبع'), S('late', 'متأخر', { level: 'critical', param: { key: 'hours', label: 'مستني أكتر من (ساعة)', def: 24 } })] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', maker: true, types: [
       // Safwat 21 Dec («شيل الاوردر الملغي من حالة التصنيع» — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات ملغية»
       // is gone from here — a cancelled product is one of the sub-order's own statuses below

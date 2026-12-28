@@ -678,11 +678,13 @@
     }
     return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
   }
-  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ'];
+  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ', 'رابط_التصميم']; // P8: the design's own link
   const CUSTOMER_MSG = Object.freeze({
     order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر', // «حالة الأوردر الرئيسي › أوردر جديد»
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
+    // P8: the design's message — the link opens that one design and nothing else (the words are _shared/design-msg.js, the same in the function)
+    design: 'أهلًا {العميل}\nتصميمك جاهز — شوفه ووافق عليه من اللينك ده:\n{رابط_التصميم}',
   });
   // (Safwat 21 Dec — «شيل الـ limited character»): the customer's message has no length of ours any more — what is left is WhatsApp's own
   // body limit (4096), so a message that is written here always leaves. The box has no counter and stops nothing; the check is on save only

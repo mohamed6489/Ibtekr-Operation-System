@@ -25,6 +25,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { MAX_PHOTOS, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
+import { designText } from '../_shared/design-msg.js';
+import { customerSend, linksOf } from '../_shared/cs-auto-run.ts';
 import { extOf, sniffImage } from '../_shared/design-image.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
@@ -304,6 +306,51 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
 /** «عدّل التصميم» from the cart (P5, point 6): the edit link carries a number the store was given for one line, and the page opens
  *  that line's own variant with it. The answer is the load's own, plus a fresh token for this visit — the design's token is never
  *  handed out twice, and the edit link works again from the cart. */
+// P8: the customer's message about his design — the team edited it and he approves that edit. The function makes the link itself (the
+// token here, only its hash in the row: design_link_new of 0915), composes the words (_shared/design-msg.js — the same words the catalogue
+// carries) and sends them the way every customer message goes: the customers' number on his own chat (customerSend), and Resend to the
+// order's own account address only (accountMail's rule: an order made from an account, never an address guessed from anything else).
+// A design nobody approved is not a design to ask the customer about, and a deleted order's design is not a design at all.
+async function notifyCustomer(deps: Deps, args: Json): Promise<Answer> {
+  const { db } = deps;
+  const id = String(args.design_id ?? '');
+  if (!isId(id)) return [400, { error: 'bad_request', field: 'design_id' }];
+  const d = await oneOf(db, 'designs', 'id, no, status, order_id', 'id', id);
+  if (!d) return [404, { error: 'design' }];
+  if (String(d.status) !== 'approved' && String(d.status) !== 'needs_changes') return [409, { error: 'status', status: d.status ?? null }];
+  const o = d.order_id != null ? await oneOf(db, 'orders', 'id, number, customer_name, customer_phone, status, deleted_at, raw', 'id', d.order_id) : null;
+  if (!o || o.deleted_at) return [409, { error: 'order' }];
+  const days = Number.isFinite(Number(args.days)) && Number(args.days) >= 1 && Number(args.days) <= 60 ? Math.floor(Number(args.days)) : 7;
+  const token = newToken();
+  const { error: le } = await db.rpc('design_link_new', { p_id: d.id, p_hash: await tokenHash(token), p_kind: 'approve', p_days: days });
+  if (le) fail('design_link_new', le);
+  const url = PAGE + '/?approve=' + token;
+  const msg = designText({ kind: String(args.kind ?? 'approve'), no: d.no, customer: String(o.customer_name ?? ''), link: url, days });
+  if (!msg.ok) return [400, { error: msg.reason }];
+  const sent: Json = { whatsapp: 'not_sent', email: 'not_sent' };
+  try {
+    const cd = { env: deps.env, db, now: deps.now, fetch: deps.fetchImpl };
+    const links = await linksOf(cd);
+    const r = await customerSend(cd, links, o, String(msg.text ?? ''), 'design', 'design', 'ar');
+    sent.whatsapp = r.status;
+  } catch { sent.whatsapp = 'failed'; }
+  // the order's own address, from WooCommerce's billing — and only for an order made from an account (the same rule as accountMail)
+  const raw = o.raw && typeof o.raw === 'object' ? o.raw : {};
+  const billing = raw.billing && typeof raw.billing === 'object' ? raw.billing : {};
+  const to = Number(raw.customer_id) > 0 && typeof billing.email === 'string' && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(billing.email.trim()) ? billing.email.trim() : '';
+  const key = String(deps.env.RESEND_API_KEY ?? '').trim();
+  if (!to) sent.email = 'no_contact';
+  else if (!key) sent.email = 'not_linked';
+  else {
+    try {
+      const res = await (deps.fetchImpl ?? fetch)('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: String(deps.env.RESEND_FROM ?? '').trim() || 'design@ibtekr.club', to: [to], subject: msg.subject, text: msg.text }), signal: AbortSignal.timeout(15_000) });
+      sent.email = res.ok ? 'sent' : 'failed';
+    } catch { sent.email = 'failed'; }
+  }
+  return [200, { ok: true, url, text: msg.text, days, sent }];
+}
+
 async function openLink(deps: Deps, args: Json): Promise<Answer> {
   const { db } = deps;
   if (!isToken(args.token)) return [404, { error: 'link' }];
@@ -891,6 +938,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'photo_done') return json(...await photoDone(deps, args));
     if (action === 'photo_remove') return json(...await photoRemove(deps, args));
     if (action === 'photo_restore') return json(...await photoRestore(deps, args));
+    if (action === 'notify_customer') return json(...await notifyCustomer(deps, args));
     if (action === 'open_link') return json(...await openLink(deps, args));
     if (action === 'ai_preview') return json(...await aiPreview(deps, args));
     return json(...await toCart(deps, args));

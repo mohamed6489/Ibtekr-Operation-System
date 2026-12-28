@@ -1935,6 +1935,7 @@ test('a product made of a name is not sold with the sample’s name: «اكتب 
 const cup = (objs, tpl = 'mug-party') => ({ v: 3, active: 'v1', variants: [{ id: 'v1', opts: {}, order: ['mug-wrap'], areas: [{ id: 'mug-wrap', w: 205, h: 90, bg: '#FFF7EF', objs: [{ id: 'a1', k: 'art', tpl, x: 102.5, y: 45, w: 205, h: 90 }, ...objs] }] }] });
 const word = (over) => ({ id: 't1', k: 'text', t: 'سارة', f: 'cairo', c: '#2E2A1B', z: 14, x: 102, y: 45, a: 0, al: 'center', mw: 176, ...over });
 test('the words are looked at: a short name at the side of the mug is not «طالع برّه», one on the drawing is «راكب على الرسمة», and the sample’s own words are quoted', async ({ page }) => {
+  test.setTimeout(90_000); // the page is opened six times, each with the mug drawn by the processor on CI
   await page.setViewportSize({ width: 1440, height: 900 });
   const said = async (doc, rules = STOPS) => { const { errors, calls } = await openProduct(page, 'mug', { lang: 'ar', rules, doc }); await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(page.locator('.pv h1')).toBeVisible(); await page.waitForTimeout(400); const out = await page.locator('.pv .note:not(.good) p').allTextContents(); expect(errors).toEqual([]); return { out, calls }; };
   const next = async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.evaluate(() => localStorage.clear()); };
@@ -2015,7 +2016,9 @@ test('a product that turns on its own picture: its print is laid flat on the boa
 const inkedOn = (loc) => loc.evaluate((c) => { const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height); let n = 0, sum = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) { n++; sum = (sum * 31 + data[i] * 7 + data[i + 1] * 5 + data[i + 2]) % 1000000007; } return { n, sum }; });
 const turnedBy = async (page, loc, dx) => { const b = await loc.boundingBox(), y = b.y + b.height / 2; await page.mouse.move(b.x + b.width / 2, y); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + dx, y, { steps: 5 }); await page.mouse.up(); };
 test('P5: the mug is its photographs with the design round it, turned by hand over its flat print; in the preview the magic one comes black, warms by itself and by hand, and turns; an engraved cup is shown engraved', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
+  // one look at the screen takes about 3 seconds where there is no graphics card (CI): time for a few of them
+  const seen = { timeout: 20_000 };
   const dir = process.env.SHOTS_DIR || 'test-results/shots';
   mkdirSync(dir, { recursive: true });
   // the middle of what is on the screen, a little under the rim, where the glazed wall is
@@ -2037,7 +2040,7 @@ test('P5: the mug is its photographs with the design round it, turned by hand ov
     await page.waitForTimeout(700); const was = await inkedOn(live); await turnedBy(page, live, 90); expect((await inkedOn(live)).sum, 'turned').not.toBe(was.sum);
     if (w < 761) await expect(page.locator('.live .spin')).toHaveClass(/gone/);
     await page.locator('.tabs [data-tab=bg]').click(); await expect(page.getByText('إيد المج بتفضل سودا')).toHaveCount(magic ? 1 : 0); await page.locator('.panel .pal-x').fill('#A3273B'); await page.locator('.panel .pal-x').press('Enter');
-    await expect.poll(async () => near(await wall(live), RED, 60), { message: 'the mug follows the board' }).toBe(true);
+    await expect.poll(async () => near(await wall(live), RED, 60), { message: 'the mug follows the board', ...seen }).toBe(true);
     await page.getByRole('button', { name: /عاين/ }).first().click();
     const node = page.locator('.pv .shot'), big = page.locator('.pv .turnbox canvas').last(), room2 = page.locator('.pv .turnbox'), heat = page.getByRole('slider', { name: 'حرارة المج' });
     if (magic) { await expect(node).toHaveClass(/cold/); await expect(heat).toHaveValue('0'); }
@@ -2047,14 +2050,14 @@ test('P5: the mug is its photographs with the design round it, turned by hand ov
       // it comes cold; a moment later the tea is poured by itself, and the design is all there
       await expect(heat).toHaveValue('1', { timeout: 12000 }); await expect(node).not.toHaveClass(/cold/);
     } else await expect(heat).toHaveCount(0);
-    await expect.poll(async () => near(await wall(room2), RED, 60), { message: 'the design on the warm mug' }).toBe(true);
+    await expect.poll(async () => near(await wall(room2), RED, 60), { message: 'the design on the warm mug', ...seen }).toBe(true);
     await expect(page.getByText('جهازك مش بيدعم الـ 3D')).toHaveCount(flatOnly ? 1 : 0); await expect(page.locator('.pv .turnbox canvas')).toHaveCount(flatOnly ? 1 : 2); // the mug itself stands over the shadow of its photographs
     await page.screenshot({ path: `${dir}/mug-round-${w}.png` });
     // its handle is on the right of it, then on the left: black on the magic one, and nothing is there on the other side
     const side = async (x) => (await shown(page.locator('.pv .turnbox'), [x, 0.45]))[0];
     await page.locator('.pv .views button', { hasText: 'يمين' }).click(); await page.waitForTimeout(1200); await page.screenshot({ path: `${dir}/mug-right-${w}.png` });
     await page.locator('.pv .views button', { hasText: 'شمال' }).click(); await page.waitForTimeout(1200); await page.screenshot({ path: `${dir}/mug-left-${w}.png` });
-    if (magic) { await heat.fill('0'); await expect.poll(async () => dark(await wall(room2)), { message: 'cooled by hand' }).toBe(true); await page.waitForTimeout(1800); expect(dark(await wall(room2)), 'and it is not poured again by itself').toBe(true); await page.getByRole('button', { name: 'صب الشاي' }).click(); await expect(heat).toHaveValue('1', { timeout: 12000 }); }
+    if (magic) { await heat.fill('0'); await expect.poll(async () => dark(await wall(room2)), { message: 'cooled by hand', ...seen }).toBe(true); await page.waitForTimeout(1800); expect(dark(await wall(room2)), 'and it is not poured again by itself').toBe(true); await page.getByRole('button', { name: 'صب الشاي' }).click(); await expect(heat).toHaveValue('1', { timeout: 12000 }); }
     // back to the design and here again: it still turns
     await page.getByRole('button', { name: 'ارجع عدّل' }).click(); await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(big).toBeVisible(); if (magic) await expect(heat).toHaveValue('0');
     expect(errors, `${w}`).toEqual([]);

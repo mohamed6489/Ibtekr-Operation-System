@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { designSite, seedSetup } from './design-site.mjs';
 import { cairoDay } from './cairo.mjs';
+import { near, pngOf, shown } from './png.mjs';
 
 let mock = null, errors = [], quiet = null;
 test.beforeEach(async ({ page }) => {
@@ -72,6 +73,43 @@ test('one product: his page runs beside the settings and follows them, the size 
   await btn(m, 'إغلاق').click(); await expect(M(page)).toContainText('غيّرت في «المج السحري» ولسه ماحفظتش.'); await btn(M(page), 'احفظ').click(); await toast(page, '«المج السحري» اتحفظ');
   const p = last('design_product_save').p, a = mock.design.setup; expect(p).toMatchObject({ product_id: 9201, active: true, shape: 'full', print: 'print', file: 'pdf', dpi: 300, mug: true, tools: ['tpl', 'photo', 'text'] }); expect(p.areas.map((x) => [x.side, x.w_mm, x.h_mm])).toEqual([['wrap', 180, 90]]); expect(p.templates).toHaveLength(had - 1); expect(a.design_products.filter((x) => x.product_id === 9201)).toHaveLength(1);
   await go(); await expect(tool('لون الخلفية')).toHaveAttribute('aria-checked', 'false'); await tool('كلام').click(); await btn(m, 'إغلاق').click(); await btn(M(page), 'تجاهل التغييرات').click(); await expect(page.locator('.modal')).toHaveCount(0); expect(calls('design_product_save')).toHaveLength(1);
+});
+
+/** A file as the team picks it: a plain picture of a product, `c` on white. */
+const file = (c, w = 300, h = 400, [x0, y0, x1, y1] = [.25, .1, .75, .92]) => ({ name: 'product.png', mimeType: 'image/png', buffer: pngOf(w, h, (x, y) => (x > w * x0 && x < w * x1 && y > h * y0 && y < h * y1 ? c : [255, 255, 255])) });
+const keep = async (page, name) => { if (process.env.SHOTS_DIR) { await page.waitForTimeout(700); await page.screenshot({ path: process.env.SHOTS_DIR + '/' + name + '.png' }); } };
+
+test('«الطباعة»: a mug turns as our own mug in its photographs, or on a picture of its own; the numbers turn with it, and what it is goes with it', async ({ page }) => {
+  test.setTimeout(60000); await open(page, 'products'); const go = () => P(page).locator('button.da-p', { hasText: 'المج السحري' }).click(), m = M(page), cup = m.locator('.da-spin canvas'), GREEN = [40, 120, 80];
+  await go(); await m.getByRole('tab', { name: 'الطباعة' }).click(); await expect(m.getByRole('switch', { name: 'المنتج بيلف' })).toHaveAttribute('aria-checked', 'true'); await expect(cup).toHaveCount(1); await expect(m.locator('.da-spin .da-if-w')).toBeHidden(); await expect(m.locator('.da-body')).toBeVisible();
+  await expect.poll(async () => { const [on, off] = await shown(cup, [.5, .55], [.03, .1]); return near(on, off, 12); }).toBe(false); await keep(page, 'print-mug'); const was = (await cup.screenshot()).toString('base64');
+  await expect(m.locator('.da-spin-h')).toHaveText('لفّه بإيدك'); const b = await cup.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 130, b.y + b.height / 2, { steps: 5 }); await page.mouse.up(); await expect(m.locator('.da-spin-h')).toHaveClass(/gone/); expect((await cup.screenshot()).toString('base64')).not.toBe(was);
+  await expect(m.locator('#ps-r')).toHaveCount(0); await m.locator('#ps-file').setInputFiles(file(GREEN)); await expect(m.locator('#ps-r')).toBeVisible(); const all = Number(await m.locator('#ps-r').inputValue()); expect(all).toBeGreaterThan(20.4); // its own picture: how far it is all the way round is worked out, until it is measured
+  await expect.poll(async () => near((await shown(cup, [.5, .93]))[0], GREEN, 60) || near((await shown(cup, [.5, .88]))[0], GREEN, 60)).toBe(true); await keep(page, 'print-round'); await m.locator('#ps-r').fill('26'); await m.locator('#ps-r').press('Tab'); await btn(m, 'احفظ').click(); await toast(page, '«المج السحري» اتحفظ');
+  let p = last('design_product_save').p; expect(p).toMatchObject({ mug: true, turn: { around: 260 } }); expect('draw' in p).toBe(false); expect(p.turn.box).toHaveLength(4); expect(p.areas[0].pic).toMatch(/^design-lib:products\//);
+  await go(); await m.getByRole('tab', { name: 'الطباعة' }).click(); await expect(m.locator('#ps-r')).toHaveValue('26'); await btn(m, 'الصورة الأصلية').click(); await expect(m.locator('#ps-r')).toHaveCount(0); await expect(cup).toHaveCount(1); await btn(m, 'احفظ').click(); await toast(page, '«المج السحري» اتحفظ'); p = last('design_product_save').p; expect(p).toMatchObject({ mug: true, draw: 'magic', turn: null }); expect(p.areas[0].pic ?? null).toBe(null);
+});
+
+test('a shirt: a colour with a picture of its own and a second place to print; the page beside them wears it, and all of it is kept', async ({ page }) => {
+  test.setTimeout(60000); await open(page, 'products'); await P(page).locator('button.da-p', { hasText: 'تيشيرت مطبوع' }).click(); const m = M(page), live = his(page, '.da-live'), RED = [170, 30, 40], GREY = [150, 150, 150], BLUE = [40, 60, 130], wears = async (c) => { const i = live.locator('.board .thing > img').first(); await expect(i).toHaveCount(1); return near(await i.evaluate(async (e) => { await e.decode(); const k = document.createElement('canvas'); k.width = k.height = 100; const g = k.getContext('2d'); g.drawImage(e, 0, 0, 100, 100); return [...g.getImageData(50, 88, 1, 1).data].slice(0, 3); }), c, 12); }; // our box draws his page smaller, so the picture itself is read
+  await expect(m.locator('.da-cols li')).toHaveCount(6); await m.getByRole('tab', { name: 'الطباعة' }).click(); await m.locator('#ps-file').setInputFiles(file(GREY)); await expect(m.locator('.da-area img')).toHaveAttribute('src', /^data:/);
+  await m.locator('.da-ps-t .chip', { hasText: 'الضهر' }).click(); await m.locator('#ps-file').setInputFiles(file(BLUE)); await expect(m.locator('.da-shot[aria-pressed=true]')).toHaveCount(1); await m.locator('.da-rect').press('ArrowDown');
+  await m.getByRole('tab', { name: 'صفحة العميل' }).click(); await expect.poll(() => wears(GREY)).toBe(true); await m.locator('#op-f0').setInputFiles(file(RED)); await expect(m.locator('.da-cols li').first().locator('.da-shot.on img')).toBeVisible(); await expect.poll(() => wears(RED)).toBe(true); expect(await live.locator('.board > .m').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1); await keep(page, 'shirt-red'); // white is what it starts on, and white is this picture now
+  await btn(m, 'احفظ').click(); await toast(page, '«تيشيرت مطبوع» اتحفظ'); const p = last('design_product_save').p, lib = mock.design.lib, own = /^design-lib:products\/[a-z0-9-]+\.(webp|png)$/;
+  expect(p.areas.map((a) => [a.side, own.test(a.pic), a.w_mm, a.h_mm])).toEqual([['front', true, 280, 360], ['back', true, 280, 360]]); expect(new Set(p.areas.map((a) => a.pic)).size).toBe(2); p.areas.forEach((a) => expect([a.img_x, a.img_y, a.img_w, a.img_h].every((v) => v >= 0 && v <= 1)).toBe(true)); expect(p.areas[1].img_y).toBeGreaterThan(p.areas[0].img_y);
+  const c = p.fields.find((f) => f.key === 'color').choices; expect(c.map((x) => !!x.pic)).toEqual([true, false, false, false, false, false]); expect(c[0]).toMatchObject({ value: '#FFFFFF', ar: 'أبيض' }); expect(c[0].pic).toMatch(own); expect([...p.areas.map((a) => a.pic), c[0].pic].every((x) => lib[x.slice(11)].length > 200)).toBe(true); expect(p.fields.map((f) => f.key)).toEqual(['color', 'who', 'size', 'back']);
+});
+
+test('«أسئلة خطوة بخطوة» on a new product: a name, a photo and a choice, answered on its own picture, and kept as places of one print', async ({ page }) => {
+  test.setTimeout(75000); await open(page, 'products'); await btn(page, 'منتج للتصميم').first().click(); const m = M(page), next = btn(m, 'التالي'), live = his(page, '.da-live');
+  await m.locator('#ap-q').fill('مريلة'); await m.locator('.da-r', { hasText: 'مريلة مطبخ' }).click(); await next.click(); await m.locator('#ps-file').setInputFiles(file([30, 60, 50])); await m.locator('#ps-w').fill('20'); await m.locator('#ps-h').fill('26'); await m.locator('#ps-h').press('Tab'); await expect(m.locator('.da-rect')).toBeVisible(); await next.click(); await next.click();
+  await m.locator('#sh-form').click(); await expect(m.locator('#as-t0')).toBeVisible(); await m.locator('#as-t0').fill('اسم الطباخ'); await m.locator('#as-t1').fill('صورته'); await m.locator('#as-k1').click(); await page.getByRole('option', { name: 'صورة', exact: true }).click();
+  await btn(m, 'سؤال').click(); await expect(m.locator('#as-t2')).toBeFocused(); await m.locator('#as-t2').fill('شاطر في إيه؟'); await m.locator('#as-k2').click(); await page.getByRole('option', { name: 'اختيارات' }).click(); await m.locator('#as-o2').fill('محاشي، حلويات'); await m.locator('#as-o2').press('Tab');
+  // the customer's page beside them: the first question, and the name lands on the product itself
+  await expect(live.locator('.quiz')).toContainText('اسم الطباخ'); await live.locator('.quiz .q-in').first().fill('منى'); await expect(live.locator('.quiz .thing text').first()).toContainText('منى'); await keep(page, 'asks');
+  await next.click(); await btn(m, 'افتحه للعملاء').click(); await expect(m).toContainText('«مريلة مطبخ» اتفتح للعملاء'); const p = last('design_product_save').p;
+  expect(p).toMatchObject({ product_id: 9302, active: true, shape: 'steps', tools: [], fields: [] }); expect(p.areas.map((a) => [a.question.ar, a.question.kind, a.question.need, a.w_mm, a.h_mm])).toEqual([['اسم الطباخ', 'text', true, 200, 260], ['صورته', 'photo', false, 200, 260], ['شاطر في إيه؟', 'choice', false, 200, 260]]);
+  expect(p.areas.map((a) => a.question.on ?? null)).toEqual([null, p.areas[0].side, p.areas[0].side]); expect(p.areas[2].question.choices.map((c) => c.ar)).toEqual(['محاشي', 'حلويات']); expect(p.areas[0]).toMatchObject({ pic_dark: true }); expect(new Set(p.areas.map((a) => a.pic)).size).toBe(1);
 });
 
 test('«منتج للتصميم»: one of the store’s, step by step to «افتحه للعملاء» — the picture is kept with us and the size is asked for', async ({ page }) => {

@@ -32,9 +32,47 @@ export function safeArt(svg) {
   return inner.trim();
 }
 
+/** A place with an outline of its own (a hexagon, a cushion, a tray's rounded floor): M H V L Q Z in any units, fitted to its millimetres
+ *  → [[command, …numbers]], and null for every other shape. */
+function ownShape(shape, w, h) {
+  const s = String(shape ?? '');
+  if (s.length > 600 || !/^M[-\d\s.,MHVLQZ]+Z$/.test(s)) return null;
+  const out = [];
+  let x = 0, y = 0;
+  for (const [, c, rest] of s.matchAll(/([MHVLQZ])([^MHVLQZ]*)/g)) {
+    const v = (rest.match(/-?\d*\.?\d+/g) || []).map(Number);
+    if (c === 'Z') { out.push(['Z']); continue; }
+    const size = { M: 2, L: 2, H: 1, V: 1, Q: 4 }[c];
+    if (!v.length || v.length % size) return null;
+    for (let i = 0; i < v.length; i += size) {
+      const p = v.slice(i, i + size);
+      if (c === 'H') x = p[0]; else if (c === 'V') y = p[0]; else [x, y] = p.slice(-2);
+      out.push(c === 'Q' ? ['Q', p[0], p[1], x, y] : [c === 'M' && !out.length ? 'M' : 'L', x, y]);
+    }
+  }
+  const ends = out.filter((p) => p.length > 1).map((p) => p.slice(-2)), xs = ends.map((p) => p[0]), ys = ends.map((p) => p[1]);
+  const l = Math.min(...xs), t = Math.min(...ys), bw = Math.max(...xs) - l, bh = Math.max(...ys) - t;
+  if (!(bw > 0) || !(bh > 0)) return null;
+  return out.map(([c, ...v]) => [c, ...v.map((q, i) => (i % 2 ? (q - t) / bh * h : (q - l) / bw * w))]);
+}
+/** The same outline as points, its curves cut into short lines: is a point inside it? null for the shapes that have no outline of theirs. */
+export function shapePoints(shape, w, h) {
+  const own = ownShape(shape, n(w), n(h));
+  if (!own) return null;
+  const at = [];
+  for (const [c, ...v] of own) {
+    if (c === 'Z') continue;
+    if (c !== 'Q') { at.push([v[0], v[1]]); continue; }
+    const [x0, y0] = at[at.length - 1] || [v[0], v[1]];
+    for (let i = 1; i <= 8; i++) { const q = i / 8, a = (1 - q) ** 2, b = 2 * q * (1 - q), d = q * q; at.push([a * x0 + b * v[0] + d * v[2], a * y0 + b * v[1] + d * v[3]]); }
+  }
+  return at;
+}
+
 /** The path of a print area's shape, in millimetres. */
 export function shapePath(shape, w, h) {
-  const W = r2(w), H = r2(h);
+  const W = r2(w), H = r2(h), own = ownShape(shape, n(w), n(h));
+  if (own) return own.map(([c, ...v]) => c + v.map(r2).join(' ')).join('');
   if (shape === 'circle') return `M0 ${r2(H / 2)}A${r2(W / 2)} ${r2(H / 2)} 0 1 1 ${W} ${r2(H / 2)}A${r2(W / 2)} ${r2(H / 2)} 0 1 1 0 ${r2(H / 2)}Z`;
   if (shape === 'arch') return `M0 ${H}V${r2(H * 0.45)}A${r2(W / 2)} ${r2(H * 0.45)} 0 0 1 ${W} ${r2(H * 0.45)}V${H}Z`;
   if (shape === 'heart') {
@@ -86,6 +124,38 @@ function textPathEl(o, def, plan) {
   return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}" fill="${xml(def.colourOf(o.c))}">${parts.join('')}</g>`;
 }
 
+export const mixOf = (hex, to, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('').toUpperCase();
+const HEX = /^#[0-9a-f]{6}$/i, isDark = (h) => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.59 + parseInt(h.slice(5, 7), 16) * 0.11 < 130;
+
+/** How words look on the product itself, from its own row (`shape`) and the colour it was chosen in: engraved in its one ink — or, with none
+ *  of its own, in the metal's, nearly black —, with a thin edge of light under them, or of shadow when they are light; or sewn, in threads
+ *  that lie side by side. Null: printed as they are. For the screen and the design's own picture; the print file has the words alone. */
+export function wordsLook(shape, colour) {
+  if (['sew', 'embroider'].includes(shape?.print)) return { stitch: true };
+  if (!['engrave', 'cut'].includes(shape?.print)) return null;
+  const own = HEX.test(String(shape.ink ?? '')), ink = own ? shape.ink : HEX.test(String(colour ?? '')) ? mixOf(colour, 0, 0.66) : '#2E2A1B';
+  return { ink: own ? null : ink, lite: !isDark(ink), edge: isDark(ink) ? ['#FFEED2', 0.6] : ['#1E0E04', 0.55] };
+}
+/** What a design with no ground of its own is seen on where the product's picture is not there: the colour he chose it in; for engraving in an
+ *  ink of its own, something that ink is seen on. Empty: its sheet will do. */
+export function seenOn(shape, colour) {
+  const k = wordsLook(shape, colour);
+  return k && k.edge && !k.ink ? (k.lite ? '#6B6558' : '#FFFFFF') : HEX.test(String(colour ?? '')) ? String(colour) : '';
+}
+/** What lies under one word: how far down, how soft, its colour and how strong. `u` is a thousandth of the place's long side. */
+export const underWord = (look, size, u) => (look.stitch ? { dy: 5 * u, blur: 3.5 * u, c: '#1E1204', a: 0.5 } : { dy: Math.max(u, size * 0.014), blur: u / 2, c: look.edge[0], a: look.edge[1] });
+/** The threads of one colour: a square of 24, a dark line and a light one at every eight. */
+export const THREADS = (hex) => [[0, mixOf(hex, 0, 0.3)], [3.4, mixOf(hex, 255, 0.24)]].map(([at, c]) => ({ c, x: [-24, -16, -8, 0, 8, 16, 24, 32, 40, 48].map((i) => i + at) }));
+/** A sewn word's outline, under its threads: over them it would cut an Arabic word at every joint. */
+export const seamOf = (hex, u) => ({ c: mixOf(hex, 0, 0.38), w: 2.5 * u });
+
+const f4 = (v) => Number(v.toFixed(4));
+function dressed(node, size, look, id) {
+  const e = underWord(look, size, look.u);
+  return `<filter id="${id}" x="-20%" y="-60%" width="140%" height="220%"><feDropShadow dx="0" dy="${f4(e.dy)}" stdDeviation="${f4(e.blur)}" flood-color="${e.c}" flood-opacity="${e.a}"/></filter><g filter="url(#${id})">${node}</g>`;
+}
+const threadsEl = (hex, id, u) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="24" height="24" patternTransform="scale(${f4(u)})"><rect width="24" height="24" fill="${hex}"/>${THREADS(hex).map((l) => `<path d="${l.x.map((x) => `M${r2(x)} 24l24-24`).join('')}" stroke="${l.c}" stroke-width="2.6"/>`).join('')}</pattern>`;
+
 function textEl(o, def) {
   const plan = textPlan(o);
   if (typeof def.pathsOf === 'function') {
@@ -99,7 +169,9 @@ function textEl(o, def) {
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));
-  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${side}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
+  const look = def.look, colour = def.colourOf((look && look.ink) || o.c), sewn = look && look.stitch ? def.seq() : null, seam = sewn && seamOf(colour, look.u);
+  const node = `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}">${sewn ? threadsEl(colour, sewn, look.u) : ''}<text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${sewn ? `url(#${sewn})` : xml(colour)}"${sewn ? ` stroke="${seam.c}" stroke-width="${f4(seam.w)}" paint-order="stroke"` : ''} text-anchor="${side}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
+  return look ? dressed(node, size, look, def.seq()) : node;
 }
 
 /** Where a picture sits behind the w × h place that shows it, measured from the place's own middle. It always fills the place: `zm`
@@ -155,7 +227,8 @@ function artEl(o, def) {
  * @param doc    the document (see above)
  * @param area   { w, h, shape? } in millimetres — the print area the document is drawn in
  * @param opts   { art(tpl, over) → svg string, artBox(tpl) → {w, h} of the drawing's own units, photos: {id: href},
- *                 sizes: {id: {w, h}} of the photos, fonts: [{id, family, weight}], dir, prefix, pxPerMm }
+ *                 sizes: {id: {w, h}} of the photos, fonts: [{id, family, weight}], dir, prefix, pxPerMm,
+ *                 look: wordsLook(…), for a design seen on its product }
  *               pxPerMm: the picture's scale (a 300 dpi file is 300/25.4). Omit for millimetres.
  */
 export function renderSvg(doc, area, opts = {}) {
@@ -186,6 +259,7 @@ export function renderSvg(doc, area, opts = {}) {
     sizeOf: (id) => sizes[id] || null,
     artOf: (tpl, over) => (typeof opts.art === 'function' ? opts.art(tpl, over) : ''),
     pathsOf: typeof opts.pathsOf === 'function' ? opts.pathsOf : null,
+    look: opts.look ? { ...opts.look, u: Math.max(w, h) / 1000 } : null,
   };
   const objs = Array.isArray(doc?.objs) ? doc.objs : [];
   const body = objs.filter((o) => o && o.off !== true).map((o) => (o.k === 'text' ? textEl(o, def) : o.k === 'photo' ? photoEl(o, def) : o.k === 'frame' ? frameEl(o, def) : o.k === 'art' ? artEl(o, def) : '')).join('');

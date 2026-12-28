@@ -47,6 +47,50 @@ do $$ declare r jsonb; s jsonb; v uuid; begin
   begin perform public.design_template_save('{"name_ar":"x"}'); raise exception 'case ops keeps no templates'; exception when insufficient_privilege then null; end;
   begin insert into public.design_products (product_id) values (9900093); raise exception 'case a direct write'; exception when insufficient_privilege then null; end;
 end $$;
+-- ---------------- how a product is made and seen: what the page does not send stays, what it sends is checked
+do $$ declare r jsonb; b text; v uuid := (select k.v::uuid from k where n = 'p'); d public.design_products; begin
+  -- a product that turns, and where «صورة بس» puts the photo on it
+  perform pg_temp.ok(public.design_product_save('{"product_id":"9900091","turn":{"around":240,"own":true,"box":[10,5,80,90],"face":[20,30,40.5,30]},"faces":["front","left"],"mug":true,"draw":"magic"}') ->> 'ok' = 'true', 'a product that turns');
+  select * into d from public.design_products where id = v;
+  perform pg_temp.ok(d.turn = '{"around":240,"own":true,"box":[10,5,80,90],"face":[20,30,40.5,30]}' and d.faces = array['front','left'] and d.draw = 'magic' and d.mug, 'kept as it was sent');
+  foreach b in array array['{"turn":{"around":5,"box":[1,2,3,4]}}', '{"turn":{"around":240,"box":[1,2,3]}}', '{"turn":{"around":240,"box":[1,2,3,400]}}', '{"turn":{"around":240,"box":[1,2,3,"4"]}}', '{"turn":{"around":240,"box":[1,2,3,4],"face":[1]}}', '{"turn":[]}', '{"faces":["top"]}', '{"faces":["front","left","right","front"]}'] loop
+    perform pg_temp.ok(public.design_product_save('{"product_id":"9900091"}'::jsonb || b::jsonb) ->> 'reason' = 'invalid', b);
+  end loop;
+  perform public.design_product_save('{"product_id":"9900091","dpi":300}'); select * into d from public.design_products where id = v;
+  perform pg_temp.ok(d.turn ->> 'around' = '240' and d.draw = 'magic' and cardinality(d.faces) = 2, 'a save that does not say it leaves it');
+  perform public.design_product_save('{"product_id":"9900091","turn":null,"faces":[],"draw":"cup"}'); select * into d from public.design_products where id = v;
+  perform pg_temp.ok(d.turn is null and d.faces is null and d.draw is null, 'taken away; the page asks for one drawing only, the mug that comes black');
+  -- the row's own outlines: whether the end of the print is drawn goes with the way it is designed
+  reset role; update public.design_products set frame = true, scene = 'gold', note = '{"ar":"بيوصلك أسود","en":"It comes black"}', draw = 'cup' where id = v; set local role authenticated;
+  perform public.design_product_save('{"product_id":"9900091","shape":"full"}'); select * into d from public.design_products where id = v;
+  perform pg_temp.ok(d.frame and d.scene = 'gold' and d.note ->> 'en' = 'It comes black' and d.draw = 'cup', 'the same way it is designed: its look stays');
+  perform public.design_product_save('{"product_id":"9900091","shape":"engrave"}'); select * into d from public.design_products where id = v;
+  perform pg_temp.ok(d.frame is null and d.scene = 'gold', 'another way it is designed asks again'); perform public.design_product_save('{"product_id":"9900091","shape":"full"}');
+  -- the pictures of its colours are files of ours
+  perform pg_temp.ok(public.design_product_save('{"product_id":"9900091","fields":[{"key":"color","ar":"اللون","en":"Colour","choices":[{"value":"#FFFFFF","ar":"أبيض","en":"White","pic":"design-lib:products/w.webp"}]}]}') ->> 'ok' = 'true', 'a colour with its picture');
+  foreach b in array array['"https://ibtekr.club/a.webp"', '"design-lib:templates/a.webp"', '"design-lib:products/../a.webp"', '7'] loop
+    perform pg_temp.ok(public.design_product_save(jsonb_build_object('product_id', '9900091', 'fields', jsonb_build_array(jsonb_build_object('key', 'color', 'choices', jsonb_build_array(jsonb_build_object('value', '#FFFFFF', 'pic', b::jsonb)))))) ->> 'field' = 'fields', b);
+  end loop;
+end $$;
+do $$ declare r jsonb; b text; v uuid := (select k.v::uuid from k where n = 'p'); a record; begin
+  -- a place: what the seed wrote on it — its question, its choice, its first template, its outline — is not lost by a save that has no word for it
+  r := public.design_product_save('{"product_id":"9900091","shape":"steps","areas":[{"side":"cover","name_ar":"الغلاف","name_en":"Cover","w_mm":210,"h_mm":210,"clip":"M0 0H10L12 5 10 10H0Z","opt":"dir","opt_value":"p","first_template":"x-full","page_key":"cover","question":{"ar":"مين؟","en":"Who?","kind":"photo","on":"front"},"pic":"design-lib:products/c.png","pic_w":600,"pic_h":400,"pic_dark":true,"img_x":0.1,"img_y":0.1,"img_w":0.8,"img_h":0.8}]}');
+  perform pg_temp.ok((r ->> 'ok')::boolean, 'a place with everything on it: ' || r::text);
+  perform public.design_product_save('{"product_id":"9900091","areas":[{"side":"cover","name_ar":"الأول","name_en":"First","w_mm":200,"h_mm":200}]}');
+  select name_ar, w_mm, opt, opt_value, first_template, page_key, question, clip, pic, pic_dark, img_x into a from public.design_areas where design_product_id = v and side = 'cover';
+  perform pg_temp.ok(a.name_ar = 'الأول' and a.w_mm = 200 and a.opt = 'dir' and a.opt_value = 'p' and a.first_template = 'x-full' and a.page_key = 'cover' and a.question ->> 'kind' = 'photo' and a.clip = 'M0 0H10L12 5 10 10H0Z', 'what was not said stays');
+  perform pg_temp.ok(a.pic is null and a.pic_dark is null and a.img_x is null, 'its picture is said every time: none is none');
+  perform public.design_product_save('{"product_id":"9900091","areas":[{"side":"cover","name_ar":"الأول","name_en":"First","w_mm":200,"h_mm":200,"clip":"heart","question":null,"page_key":null,"opt":null,"opt_value":null,"first_template":null}]}');
+  select name_ar, w_mm, opt, opt_value, first_template, page_key, question, clip, pic, pic_dark, img_x into a from public.design_areas where design_product_id = v and side = 'cover';
+  perform pg_temp.ok(a.clip = 'heart' and a.question is null and a.page_key is null and a.opt is null and a.first_template is null, 'and what was said changes');
+  foreach b in array array['{"clip":"star"}', '{"clip":"M0 0C1 1 2 2 3 3Z"}', '{"clip":"M0 0H10\"/><script>Z"}', '{"question":{"ar":"أ","en":"a","kind":"video"}}', '{"question":{"ar":"أ","kind":"text"}}', '{"question":{"ar":"أ","en":"a","kind":"photo","on":"../x"}}', '{"page_key":"Cover 1"}', '{"side":"Front"}', '{"pic_w":9000}', '{"img_w":"wide"}'] loop
+    perform pg_temp.ok(public.design_product_save(jsonb_build_object('product_id', '9900091', 'areas', jsonb_build_array('{"side":"cover","name_ar":"أ","name_en":"a","w_mm":10,"h_mm":10}'::jsonb || b::jsonb))) ->> 'reason' = 'invalid', b);
+  end loop;
+  perform pg_temp.ok(public.design_product_save('{"product_id":"9900091","areas":[{"side":"a","name_ar":"أ","name_en":"a","w_mm":10,"h_mm":10},{"side":"a","name_ar":"ب","name_en":"b","w_mm":10,"h_mm":10}]}') ->> 'reason' = 'invalid', 'two places of one name');
+  perform pg_temp.ok((select clip = 'heart' and w_mm = 200 from public.design_areas where design_product_id = v and side = 'cover'), 'a save that was refused changed nothing');
+  perform public.design_product_save('{"product_id":"9900091","shape":"full","areas":[{"side":"front","name_ar":"الوش","name_en":"Front","w_mm":210,"h_mm":92}]}');
+  perform pg_temp.ok((select active from public.design_products where id = v), 'and the product is still open');
+end $$;
 -- ---------------- the library: the design team
 select pg_temp.me('00000000-0000-4000-8000-0000000d9c03');
 do $$ declare r jsonb; v text; o text; f text; d text := (select slug from public.design_fonts where is_default); v_n int; begin
@@ -72,6 +116,23 @@ do $$ declare r jsonb; v text; o text; f text; d text := (select slug from publi
   perform pg_temp.ok(v_n = 1 and (select is_default from public.design_fonts where slug = f), 'one default'); perform public.design_font_set(d, 'default'); perform public.design_font_set(f, 'drop');
   perform pg_temp.ok((select gone_at is not null from public.design_fonts where slug = f), 'a font that is dropped is marked');
 end $$;
+-- ---------------- «العميل يقدر», and a drawing over the photos or under them
+do $$ declare r jsonb; v text; x text; e jsonb; f text := (select slug from public.design_fonts where is_default); begin
+  r := public.design_template_save(jsonb_build_object('name_ar', 'ثابت', 'art', '{"path":"templates/b.webp","w":100,"h":50,"over":true}'::jsonb, 'doc', jsonb_build_object('w', 100, 'h', 50, 'objs', jsonb_build_array(
+    jsonb_build_object('k', 'text', 'x', 1, 'y', 1, 'z', 5, 'f', f, 'c', '#112233', 't', 'أ', 'hold', 'all'), jsonb_build_object('k', 'text', 'x', 1, 'y', 1, 'z', 5, 'f', f, 'c', '#112233', 't', 'ب', 'hold', 'pos'),
+    jsonb_build_object('k', 'text', 'x', 1, 'y', 1, 'z', 5, 'f', f, 'c', '#112233', 't', 'ج', 'hold', 'none'), jsonb_build_object('k', 'frame', 'x', 1, 'y', 1, 'w', 5, 'h', 5, 'sh', 'heart', 'hold', 'pos'), jsonb_build_object('k', 'frame', 'x', 1, 'y', 1, 'w', 5, 'h', 5, 'hold', 'all')))));
+  v := r ->> 'id'; select elements into e from public.design_templates where id = v;
+  perform pg_temp.ok((select jsonb_agg(coalesce(y ->> 'hold', '-')) from jsonb_array_elements(e) y) = '["all","pos","-","pos","-"]', 'held words, held places; a place for a photo is never closed to it: ' || e::text);
+  perform pg_temp.ok(e #>> '{3,sh}' = 'heart' and (select artwork is null and artwork_over like '%templates/b.webp%' from public.design_templates where id = v), 'its drawing is over the photos');
+  perform public.design_template_save(jsonb_build_object('id', v, 'art', '{"over":true}'::jsonb)); perform pg_temp.ok((select artwork is null and artwork_over is not null from public.design_templates where id = v), 'said again, the same');
+  x := public.design_template_save(jsonb_build_object('name_ar', 'نسخته', 'art', jsonb_build_object('from', v))) ->> 'id';
+  perform pg_temp.ok((select artwork is null and artwork_over is not null and size_w = 100 and jsonb_array_length(elements) = 5 from public.design_templates where id = x), 'a copy has it where the first has it');
+  perform public.design_template_save(jsonb_build_object('id', x, 'art', jsonb_build_object('from', v, 'over', false))); perform pg_temp.ok((select artwork is not null and artwork_over is null from public.design_templates where id = x), 'or under them');
+  perform public.design_template_save(jsonb_build_object('id', v, 'art', '{"over":false}'::jsonb)); perform pg_temp.ok((select artwork like '%templates/b.webp%' and artwork_over is null and art_path = 'templates/b.webp' from public.design_templates where id = v), 'and back under');
+  perform public.design_template_save(jsonb_build_object('id', v, 'art', '{}'::jsonb)); perform pg_temp.ok((select artwork is null and artwork_over is null and size_w is null and art_path is null from public.design_templates where id = v), 'no drawing');
+  perform public.design_template_save(jsonb_build_object('id', v, 'art', '{"over":true}'::jsonb)); perform pg_temp.ok((select artwork is null and artwork_over is null from public.design_templates where id = v), 'nothing to move');
+  perform public.design_template_set(v, 'drop'); perform public.design_template_set(x, 'drop');
+end $$;
 -- ---------------- the settings: the admin
 select pg_temp.me('00000000-0000-4000-8000-0000000d9c01');
 do $$ declare b text; begin
@@ -88,7 +149,9 @@ reset role;
 -- ---------------- the numbers
 do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); a jsonb; b jsonb; d uuid := '00000000-0000-4000-8000-0000000d9e01'; begin
   perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000d9c01","role":"authenticated"}', true); a := public.design_numbers(current_date - 1, current_date + 1);
-  insert into public.designs (id, design_product_id, token_hash, doc) values (d, p, repeat('9', 64), '{"v":3,"areas":{"a":{"tpl":"happy-day"}}}');
+  insert into public.design_templates (id, name_ar, name_en) values ('happy-day', 'يوم سعيد', 'Happy day');
+  -- its sheets carry the template they began with, drawn or not: a template counts once a design, and a name that is no template does not
+  insert into public.designs (id, design_product_id, token_hash, doc) values (d, p, repeat('9', 64), '{"v":3,"areas":[{"id":"a","tpl":"happy-day","objs":[]},{"id":"b","tpl":"happy-day","objs":[{"k":"art","tpl":"happy-day"}]},{"id":"c","tpl":"not-one","objs":[{"k":"text","t":"happy-day"}]}]}');
   update public.designs set doc_version = 1 where id = d; update public.designs set doc_version = 2 where id = d; update public.designs set doc_version = 3 where id = d;
   perform public.design_seen(d, repeat('8', 64)); perform pg_temp.ok((select viewed_at from public.designs where id = d) is null, 'its own token');
   perform public.design_seen(d, repeat('9', 64)); perform public.design_seen(d, repeat('9', 64));
@@ -98,7 +161,7 @@ do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); a jsonb; b json
   insert into public.order_items (id, order_id, product_id, name, qty, total, vendor_id, design_id) values (9920091, 9910091, 9900091, 'Mug', 1, 250, '00000000-0000-4000-8000-0000000d90c1', d);
   b := public.design_numbers(current_date - 1, current_date + 1);
   perform pg_temp.ok((select bool_and((b ->> x)::int - (a ->> x)::int = 1) from unnest(array['opened', 'made', 'seen', 'cart', 'ordered', 'orders']) x) and (b ->> 'sales')::numeric - (a ->> 'sales')::numeric = 250, 'one visit, one design, one order');
-  perform pg_temp.ok((b #>> '{templates,happy-day}')::int = 1 and (b #>> array['products', p::text, 'sold'])::int = 1, 'the template and the product');
+  perform pg_temp.ok((b #>> '{templates,happy-day}')::int = 1 and not (b -> 'templates') ? 'not-one' and (b #>> array['products', p::text, 'sold'])::int = 1, 'the template and the product');
   perform pg_temp.ok((select rule from public.designs where id = d) = '{"review":"all","after":"paid","dep":50}', 'the rules of its day');
   perform public.design_settings_save('{"after":"confirmed"}');
   perform pg_temp.ok((select rule ->> 'after' from public.designs where id = d) = 'paid', 'a later rule does not change it');
@@ -121,6 +184,16 @@ do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); g uuid := gen_r
   insert into public.order_items (id, order_id, product_id, name, qty, total, vendor_id) values (9920092, 9910091, 9900091, 'Mug', 1, 250, '00000000-0000-4000-8000-0000000d90c1');
   insert into public.designs (design_product_id, token_hash, status, copied_from, order_id, order_item_id) values (p, repeat('4', 64), 'pending_review', g, 9910091, 9920092);
   perform pg_temp.ok((select rule ->> 'after' from public.designs where token_hash = repeat('4', 64)) = 'confirmed', 'born on a line, with the rules of its day');
+end $$;
+-- ---------------- the drawings of a product's own pages: with the product, never among the templates, and a save leaves them on it
+do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); s jsonb; one jsonb; begin
+  insert into public.design_templates (id, name_ar, name_en, artwork, page) values ('own-page', 'صفحة', 'Page', '<g></g>', true); insert into public.design_product_templates (design_product_id, template_id, active) values (p, 'own-page', true);
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000d9c01","role":"authenticated"}', true);
+  s := public.design_setup(); select x into one from jsonb_array_elements(s -> 'products') x where x ->> 'id' = p::text;
+  perform pg_temp.ok(not s -> 'templates' @> '[{"id":"own-page"}]' and not (one -> 'templates') ? 'own-page' and one -> 'drawn' @> '[{"id":"own-page","art":true}]', 'its own page');
+  perform public.design_product_save(jsonb_build_object('id', p, 'templates', '[]'::jsonb));
+  perform pg_temp.ok((select active from public.design_product_templates where design_product_id = p and template_id = 'own-page'), 'a save leaves it');
+  perform pg_temp.ok(public.design_template_set('own-page', 'drop') ->> 'reason' = 'template', 'and nobody drops it from the list');
 end $$;
 rollback;
 \echo rls_design_admin ok

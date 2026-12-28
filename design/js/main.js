@@ -6,7 +6,7 @@ import { leave, tell } from './frame.js';
 import { loadFonts } from './fonts.js';
 import { TEXT } from './text.js';
 import { mount } from './editor.js';
-import { renderSvg, sheetsOf } from './render.js';
+import { renderSvg, seenOn, sheetsOf, wordsLook } from './render.js';
 import { pictureSizes } from './raster.js';
 import { getToken } from './turnstile.js';
 
@@ -90,10 +90,11 @@ async function openApprove() {
   const photos = design.photos && typeof design.photos === 'object' ? design.photos : {};
   const tpl = (id) => (config.templates || []).find((x) => x.id === id);
   const [sizes] = await Promise.all([pictureSizes(photos), loadFonts(config.fonts)]);
-  const draw = { fonts: config.fonts || [], photos, sizes, dir: lang === 'en' ? 'ltr' : 'rtl', art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
+  const v0 = (design.doc.variants || []).find((v) => v.id === design.doc.active) || {}, hue = (v0.opts || {}).color;
+  const draw = { fonts: config.fonts || [], photos, sizes, dir: lang === 'en' ? 'ltr' : 'rtl', look: wordsLook(config.shape, hue), art: (id, over) => (over ? tpl(id)?.over : tpl(id)?.art) || '', artBox: (id) => tpl(id)?.size || null };
   // every face of it, one under another: he agrees to the whole design, not to the first page of it
   const face = el('div', { className: 'apwrap' }, ...sheets.map((x, i) => {
-    const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i });
+    const one = el('figure', {}); one.innerHTML = renderSvg(x.doc, x, { ...draw, prefix: 'ap' + i }); one.style.setProperty('--paper', seenOn(config.shape, hue));
     if (sheets.length > 1) one.append(el('figcaption', { textContent: (lang === 'en' ? x.en : x.ar) || t.ofFaces(i + 1, sheets.length) }));
     return one;
   }));

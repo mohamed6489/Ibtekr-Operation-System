@@ -3,6 +3,8 @@
 import { test, expect } from '@playwright/test';
 import { inflateSync } from 'node:zlib';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { designSite } from './design-site.mjs';
+import { near, pngOf, shown } from './png.mjs';
 
 const id = (n) => 'd0000000-0000-4000-8000-00000000000' + n, A1 = 'a0000000-0000-4000-8000-0000000000a1', A2 = 'a0000000-0000-4000-8000-0000000000a2', TEE = 'b0000000-0000-4000-8000-000000000001', MUG = 'b0000000-0000-4000-8000-000000000002', CUP = 'b0000000-0000-4000-8000-000000000003', A3 = 'a0000000-0000-4000-8000-0000000000a3', A4 = 'a0000000-0000-4000-8000-0000000000a4', PH = 'c0000000-0000-4000-8000-000000000001';
 const text = (t, f = 'cairo', c = '#2E2A1B') => ({ id: 'o' + t.length, k: 'text', t, f, c, z: 14, x: 75, y: 90, al: 'center', mw: 120 });
@@ -112,6 +114,21 @@ test('the order’s popup has the design’s row, and «افتح التصميم�
   const o = String(mock.orders[0].id); await expect.poll(() => page.evaluate((x) => !!window.OrdersApp.get(x), o)).toBe(true); await page.evaluate((x) => { window.OrdersApp.peek(x); }, o);
   const r = page.locator('[data-ddes-row="1055"]'); await expect(r).toContainText('D-1055'); await expect(r).toContainText('جاهز للطباعة'); await expect(r.getByRole('button', { name: 'نزّل ملف الطباعة' })).toBeVisible();
   await r.getByRole('button', { name: 'افتح التصميم' }).click(); await expect(review(page)).toContainText('هاني'); const b = await review(page).getByRole('button', { name: 'نزّل ملف الطباعة' }).last().boundingBox(); expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.da-review'), [b.x + 5, b.y + 5])).toBe(true);
+});
+
+test('«على المنتج»: on its own picture in the colour he chose, a product that turns from three sides, and a mug in its photographs', async ({ page }) => {
+  const S = mock.design, body = (c, x0, x1) => pngOf(300, 400, (x, y) => (x > x0 && x < x1 && y > 40 && y < 370 ? c : [255, 255, 255])), RED = [170, 30, 40]; await designSite(page);
+  S.lib = { 'products/grey.png': body([150, 150, 150], 50, 250), 'products/red.png': body(RED, 50, 250), 'products/jar.png': body([222, 214, 200], 75, 225) };
+  Object.assign(S.products[0], { fields: [{ key: 'color', ar: 'اللون', choices: [{ value: '#969696', ar: 'رمادي' }, { value: '#AA1E28', ar: 'أحمر', pic: 'design-lib:products/red.png' }] }] }); Object.assign(S.products[1], { mug: true, draw: 'magic' }); Object.assign(S.products[2], { print: 'print', file: 'png', mug: true, turn: { around: 300, box: [25, 10, 50, 82], face: [27, 30, 46, 40] } });
+  S.areas.slice(0, 2).forEach((a, i) => Object.assign(a, { pic: 'design-lib:products/grey.png', pic_w: 300, pic_h: 400, img_x: .3, img_y: i ? .3 : .25, img_w: .4, img_h: i ? .3 : .4 })); Object.assign(S.areas[3], { pic: 'design-lib:products/jar.png', pic_w: 300, pic_h: 400, img_x: .25, img_y: .3, img_w: .5, img_h: .2 }); row(1).opts = { color: '#AA1E28' };
+  await page1(page); await card(page, 1).locator('.da-d-pic').click(); const m = review(page), tab = (t) => m.getByRole('tab', { name: t, exact: true }), names = () => m.locator('.da-face > b');
+  await expect(tab('على المنتج')).toHaveAttribute('aria-selected', 'true'); await expect(names()).toHaveText(['قدام', 'الضهر']); const on = m.locator('.da-onp').first(); await expect(on.locator('> img').first()).toHaveAttribute('src', /design-lib\/products\/red\.png$/);
+  await expect.poll(() => m.locator('.da-onp img').evaluateAll((l) => l.every((i) => i.complete && i.naturalWidth > 90))).toBe(true); const [shirt, print, wall] = await shown(on, [.22, .5], [.34, .28], [.04, .5]); expect([near(shirt, RED), near(print, [255, 255, 255]), near(wall, [255, 255, 255])]).toEqual([true, true, true]); // his own ground is white, and only where it is printed
+  const b = await on.boundingBox(); expect(b.width / b.height).toBeCloseTo(.75, 1); if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + '/review-on.png' });
+  await tab('اللي هيتطبع').click(); await expect(m.locator('.da-onp')).toHaveCount(0); await expect(m.locator('.da-face img')).toHaveCount(2);
+  await m.getByRole('button', { name: 'اللي بعده' }).click(); await expect(m).toContainText('D-1052'); await expect(names()).toHaveText(['من قدّام', 'الإيد يمين', 'الإيد شمال']); const cup = m.locator('.da-face canvas'); await expect(cup).toHaveCount(3); await expect.poll(async () => near((await shown(cup.first(), [.5, .55]))[0], [250, 240, 230], 40)).toBe(true); if (process.env.SHOTS_DIR) { await page.waitForTimeout(1500); await page.screenshot({ path: process.env.SHOTS_DIR + '/review-mug.png' }); }
+  await m.locator('.da-face').nth(1).click(); const z = page.locator('.modal.da-zoom'); await expect(z).toContainText('الإيد يمين'); await expect(z.locator('canvas')).toBeVisible(); await z.getByRole('button', { name: 'إغلاق' }).last().click();
+  await m.getByRole('button', { name: 'اللي بعده' }).click(); await expect(m).toContainText('D-1053'); await expect(names()).toHaveText(['من قدّام', 'من اليمين', 'من الشمال']); if (process.env.SHOTS_DIR) { await page.waitForTimeout(1500); await page.screenshot({ path: process.env.SHOTS_DIR + '/review-jar.png' }); }
 });
 
 test('a team that does not review has no page; and the page holds on the three sizes', async ({ page }) => {

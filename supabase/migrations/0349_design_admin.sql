@@ -8,8 +8,27 @@
 alter table public.design_products add column if not exists gone_at timestamptz;
 alter table public.design_products add column if not exists name_box jsonb;       -- «اسم بس»: where the name starts, in % of the area [x, y, w, h]
 alter table public.design_products add column if not exists fresh_at timestamptz;  -- the last time it joined the page («جديد»)
+-- «المنتج بيلف»: { around: mm all the way round it, own: true when it was measured, box · face: the product in its picture and its plain
+-- part, in % }. Without it a product that turns is our own mug, in photographs (`draw` says 'magic' for the one that comes black). «صورة بس» on one: where his photo goes, all the way round or a face each
+alter table public.design_products add column if not exists turn jsonb;
+alter table public.design_products add column if not exists faces text[] check (faces is null or (faces <@ array['right', 'front', 'left'] and cardinality(faces) between 1 and 3));
+create or replace function public.design_turn_ok(p jsonb) returns boolean
+language sql immutable set search_path = public as $$
+  select p is null or (jsonb_typeof(p) = 'object' and coalesce(p ->> 'around', '') ~ '^\d{1,5}(\.\d+)?$' and (p ->> 'around')::numeric between 10 and 20000
+    and jsonb_typeof(p -> 'box') = 'array' and jsonb_array_length(p -> 'box') = 4 and (jsonb_typeof(p -> 'face') = 'array' and jsonb_array_length(p -> 'face') = 4 or coalesce(jsonb_typeof(p -> 'face'), 'null') = 'null')
+    and not exists (select 1 from jsonb_array_elements(p -> 'box' || case when jsonb_typeof(p -> 'face') = 'array' then p -> 'face' else '[]'::jsonb end) v where jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric not between 0 and 100))
+$$;
+alter table public.design_products drop constraint if exists design_products_turn_check;
+alter table public.design_products add constraint design_products_turn_check check (public.design_turn_ok(turn));
 alter table public.design_products drop constraint if exists design_products_name_box_check;
 alter table public.design_products add constraint design_products_name_box_check check (name_box is null or (jsonb_typeof(name_box) = 'array' and jsonb_array_length(name_box) = 4));
+-- the product's own line in the preview, over the customer's agreement, { ar, en }: «المج هيوصلك أسود، والتصميم بيظهر لما تصب حاجة سخنة»
+alter table public.design_products add column if not exists note jsonb;
+alter table public.design_products drop constraint if exists design_products_note_check;
+alter table public.design_products add constraint design_products_note_check check (note is null or (jsonb_typeof(note) = 'object' and note ? 'ar' and note ? 'en' and char_length(note ->> 'ar') <= 200 and char_length(note ->> 'en') <= 200));
+-- what it stands on in the preview, and whether the end of its print is drawn on it (empty: it is, where the product has a colour of its own)
+alter table public.design_products add column if not exists scene text check (scene is null or scene in ('gold', 'green'));
+alter table public.design_products add column if not exists frame boolean;
 -- a size nobody measured yet is empty: the product is «ناقصه بيانات» and cannot be opened (design_product_missing)
 alter table public.design_areas alter column w_mm drop not null;
 alter table public.design_areas alter column h_mm drop not null;
@@ -18,19 +37,28 @@ alter table public.design_areas add column if not exists gone_at timestamptz;
 alter table public.design_areas add column if not exists pic text;                 -- the plain picture the place was marked on: the store's, or design-lib:…
 alter table public.design_areas add column if not exists pic_w integer check (pic_w is null or pic_w between 1 and 8000);
 alter table public.design_areas add column if not exists pic_h integer check (pic_h is null or pic_h between 1 and 8000);
+alter table public.design_areas add column if not exists pic_dark boolean;         -- dark where the print sits: words start in cream there
+-- the place's own outline (a hexagon, a cushion, a tray's floor): the page and the file cut to it. Straight lines and curves only
+alter table public.design_areas drop constraint if exists design_areas_clip_check;
+alter table public.design_areas add constraint design_areas_clip_check check (clip in ('rect', 'circle', 'arch', 'heart') or (char_length(clip) <= 600 and clip ~ '^M[0-9MHVLQZ ,.-]+Z$'));
+-- a question may be answered with a photo, and its answer may be printed on another place of the product with the rest (`on` = that side)
+alter table public.design_areas drop constraint if exists design_areas_question_check;
+alter table public.design_areas add constraint design_areas_question_check check (question is null or (jsonb_typeof(question) = 'object' and question ? 'ar' and question ? 'en'
+  and question ->> 'kind' in ('text', 'choice', 'photo') and coalesce(question ->> 'on', 'front') ~ '^[a-z0-9][a-z0-9_-]{0,30}$'));
 alter table public.design_areas drop constraint if exists design_areas_pic_check;
 alter table public.design_areas add constraint design_areas_pic_check check (pic is null or pic ~ '^(https://([a-z0-9-]+\.)*ibtekr\.club/|design-lib:[a-z]+/)[^\s<>"'']{1,250}$');
 alter table public.design_templates add column if not exists gone_at timestamptz;
 alter table public.design_templates add column if not exists art_path text check (art_path is null or art_path ~ '^templates/[a-zA-Z0-9._-]{1,120}$');
+alter table public.design_templates add column if not exists page boolean not null default false; -- the drawing of a page of one product's own (a storybook's): never in the templates to pick from
 alter table public.design_fonts add column if not exists gone_at timestamptz;
 alter table public.design_fonts add column if not exists latin boolean not null default false; -- no Arabic letters of its own
 alter table public.design_fonts add column if not exists source text not null default 'seed' check (source in ('seed', 'google', 'file'));
 alter table public.designs add column if not exists viewed_at timestamptz;          -- «عاين»: the first time the preview opened
 alter table public.designs add column if not exists rule jsonb;                     -- the review and money rules of the day it was ordered
 alter table public.designs add column if not exists told text[] not null default '{}'; -- the messages that went by themselves
-grant select (name_box, gone_at, fresh_at, opts, card_mm, threads, ink_note) on public.design_products to authenticated;
-grant select (off, gone_at, pic, pic_w, pic_h, img_x, img_y, img_w, img_h) on public.design_areas to authenticated;
-grant select (gone_at, art_path, updated_at, position) on public.design_templates to authenticated;
+grant select (name_box, gone_at, fresh_at, opts, card_mm, threads, ink_note, note, scene, frame, turn, faces) on public.design_products to authenticated;
+grant select (off, gone_at, pic, pic_w, pic_h, pic_dark, img_x, img_y, img_w, img_h) on public.design_areas to authenticated;
+grant select (gone_at, art_path, updated_at, position, page) on public.design_templates to authenticated;
 grant select (gone_at, latin, source) on public.design_fonts to authenticated;
 grant select (rule) on public.designs to authenticated;
 
@@ -186,7 +214,7 @@ begin
   if new.viewed_at is not null and old.viewed_at is null then perform public.design_count('seen', new.design_product_id::text); end if;
   if new.cart_at is not null and old.cart_at is null then perform public.design_count('cart', new.design_product_id::text); end if;
   if new.confirmed_at is not null and old.confirmed_at is null then
-    for t in select distinct x #>> '{}' from jsonb_path_query(coalesce(new.doc, '{}'::jsonb), 'strict $.**.tpl') x where jsonb_typeof(x) = 'string' loop perform public.design_count('tpl', left(t, 60)); end loop;
+    for t in select g.id from public.design_templates g where g.id in (select x #>> '{}' from jsonb_path_query(coalesce(new.doc, '{}'::jsonb), 'strict $.**.tpl') x where jsonb_typeof(x) = 'string') loop perform public.design_count('tpl', t); end loop;
   end if;
   return null;
 end $$;
@@ -260,13 +288,16 @@ begin
         'permalink', p.permalink, 'permalink_ar', ar.permalink, 'regular', p.regular_price, 'site', p.status, 'photos_site', coalesce(p.photos, '[]'::jsonb), 'attrs', p.attrs,
         'made', coalesce((select n from m where what = 'made' and ref = d.id::text), 0), 'sold', coalesce((select n from sold where pid = d.id), 0),
         'areas', coalesce((select jsonb_agg(to_jsonb(a) - 'created_at' - 'updated_at' - 'design_product_id' order by a.position, a.side) from public.design_areas a where a.design_product_id = d.id and a.gone_at is null), '[]'::jsonb),
-        'templates', coalesce((select jsonb_agg(l.template_id) from public.design_product_templates l where l.design_product_id = d.id and l.active), '[]'::jsonb)))
+        'templates', coalesce((select jsonb_agg(l.template_id) from public.design_product_templates l join public.design_templates g on g.id = l.template_id and not g.page where l.design_product_id = d.id and l.active), '[]'::jsonb),
+        -- the drawings of its own pages: for the page beside the settings, and never in the list of templates
+        'drawn', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name_ar', g.name_ar, 'name_en', g.name_en, 'occasions', g.occasions, 'elements', g.elements, 'w_mm', g.w_mm, 'h_mm', g.h_mm, 'size_w', g.size_w, 'size_h', g.size_h, 'position', g.position, 'at', g.updated_at, 'art', g.artwork is not null, 'over', g.artwork_over is not null) order by g.position, g.id)
+          from public.design_product_templates l join public.design_templates g on g.id = l.template_id and g.page where l.design_product_id = d.id and l.active), '[]'::jsonb)))
       from public.design_products d join public.products p on p.id = d.product_id
       left join public.products ar on ar.id = case when p.translation_ids ->> 'ar' ~ '^\d+$' then (p.translation_ids ->> 'ar')::bigint end
       left join public.vendors v1 on v1.id = p.vendor_id where d.gone_at is null), '[]'::jsonb),
     'templates', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name_ar', t.name_ar, 'name_en', t.name_en, 'occasions', t.occasions, 'bg', t.bg, 'elements', t.elements, 'pinned', t.pinned,
         'archived', t.archived, 'w_mm', t.w_mm, 'h_mm', t.h_mm, 'size_w', t.size_w, 'size_h', t.size_h, 'position', t.position, 'at', t.updated_at, 'art', t.artwork is not null, 'over', t.artwork_over is not null,
-        'used', coalesce((select n from m where what = 'tpl' and ref = t.id), 0)) order by t.position, t.id) from public.design_templates t where t.gone_at is null), '[]'::jsonb),
+        'used', coalesce((select n from m where what = 'tpl' and ref = t.id), 0)) order by t.position, t.id) from public.design_templates t where t.gone_at is null and not t.page), '[]'::jsonb),
     'occasions', coalesce((select jsonb_agg(to_jsonb(o) - 'created_at' order by o.position, o.slug) from public.design_occasions o), '[]'::jsonb),
     'fonts', coalesce((select jsonb_agg(to_jsonb(f) - 'created_at' order by f.position, f.slug) from public.design_fonts f where f.gone_at is null), '[]'::jsonb),
     'rules', public.design_page_rules()) into v;
@@ -281,6 +312,8 @@ begin
   if not public.design_can('products') then raise exception 'design products needed' using errcode = '42501'; end if;
   if jsonb_typeof(p) is distinct from 'object' or length(p::text) > 400000 or p::text ~ '<[a-zA-Z/!]' then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'args'); end if;
   if coalesce(p ->> 'product_id', '') !~ '^\d{1,15}$' then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'product'); end if;
+  -- the picture of a colour is one of ours, put up from the page
+  if exists (select 1 from jsonb_path_query(coalesce(p -> 'fields', '[]'::jsonb), 'strict $.**.pic') x where jsonb_typeof(x) <> 'string' or x #>> '{}' !~ '^design-lib:products/[A-Za-z0-9._-]{1,120}$') then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'fields'); end if;
   -- the row stands on the English product: the Arabic one reaches it through design_product_of
   select coalesce(case when x.lang = 'ar' and x.translation_ids ->> 'en' ~ '^\d+$' then (x.translation_ids ->> 'en')::bigint end, x.id) into v_woo from public.products x where x.id = (p ->> 'product_id')::bigint and x.trashed_at is null;
   if v_woo is null then return jsonb_build_object('ok', false, 'reason', 'product'); end if;
@@ -290,13 +323,16 @@ begin
   v_id := r.id;
   begin
     update public.design_products d set gone_at = null, fresh_at = case when v_new then now() else d.fresh_at end, updated_at = now(),
+      -- whether the end of the print is drawn follows the way it is designed: another way asks again
+      frame = case when p ? 'shape' and p ->> 'shape' is distinct from d.shape then null else d.frame end,
       shape = coalesce(p ->> 'shape', d.shape), print = coalesce(p ->> 'print', d.print), file = coalesce(p ->> 'file', d.file),
       ink = case when p ? 'ink' then upper(p ->> 'ink') else d.ink end, dpi = case when p ? 'dpi' then (p ->> 'dpi')::int else d.dpi end, safe = case when p ? 'safe' then (p ->> 'safe')::numeric else d.safe end,
       tools = case when jsonb_typeof(p -> 'tools') = 'array' then array(select jsonb_array_elements_text(p -> 'tools')) else d.tools end,
       photos = case when p ? 'photos' then (p ->> 'photos')::int else d.photos end, letters = case when p ? 'letters' then (p ->> 'letters')::int else d.letters end,
       gate = case when p ? 'gate' then (p ->> 'gate')::int else d.gate end, pages = case when p ? 'pages' then (p ->> 'pages')::int else d.pages end,
-      copy = coalesce((p ->> 'copy')::boolean, d.copy), multi = coalesce((p ->> 'multi')::boolean, d.multi), mug = coalesce((p ->> 'mug')::boolean, d.mug),
-      name_box = case when p ? 'name_box' then nullif(p -> 'name_box', 'null'::jsonb) else d.name_box end,
+      copy = coalesce((p ->> 'copy')::boolean, d.copy), multi = coalesce((p ->> 'multi')::boolean, d.multi), mug = coalesce((p ->> 'mug')::boolean, d.mug), draw = case when p ? 'draw' then case when p ->> 'draw' = 'magic' then 'magic' end else d.draw end,
+      name_box = case when p ? 'name_box' then nullif(p -> 'name_box', 'null'::jsonb) else d.name_box end, turn = case when p ? 'turn' then nullif(p -> 'turn', 'null'::jsonb) else d.turn end,
+      faces = case when jsonb_typeof(p -> 'faces') = 'array' and jsonb_array_length(p -> 'faces') > 0 then array(select jsonb_array_elements_text(p -> 'faces')) when p ? 'faces' then null else d.faces end,
       fields = case when jsonb_typeof(p -> 'fields') = 'array' and jsonb_array_length(p -> 'fields') <= 6 then p -> 'fields' else d.fields end,
       opts = case when jsonb_typeof(p -> 'opts') = 'object' then p -> 'opts' else d.opts end,
       threads = case when p ? 'threads' then nullif(p -> 'threads', 'null'::jsonb) else d.threads end
@@ -306,22 +342,23 @@ begin
       for a in select * from jsonb_array_elements(p -> 'areas') loop
         v_side := coalesce(a ->> 'side', ''); if v_side !~ '^[a-z0-9][a-z0-9_-]{0,30}$' or v_side = any (v_keep) then raise exception 'side' using errcode = 'check_violation'; end if;
         v_keep := v_keep || v_side;
-        insert into public.design_areas as x (design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, extra_price, position, opt, opt_value, first_template, page_key, question, off, pic, pic_w, pic_h, img_x, img_y, img_w, img_h)
+        insert into public.design_areas as x (design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, extra_price, position, opt, opt_value, first_template, page_key, question, off, pic, pic_w, pic_h, pic_dark, img_x, img_y, img_w, img_h)
         values (v_id, v_side, left(coalesce(a ->> 'name_ar', ''), 40), left(coalesce(a ->> 'name_en', ''), 40), nullif(a ->> 'w_mm', '')::numeric, nullif(a ->> 'h_mm', '')::numeric, coalesce(a ->> 'clip', 'rect'),
           coalesce((a ->> 'extra_price')::int, 0), i, a ->> 'opt', a ->> 'opt_value', a ->> 'first_template', a ->> 'page_key', nullif(a -> 'question', 'null'::jsonb), coalesce((a ->> 'off')::boolean, false),
-          a ->> 'pic', (a ->> 'pic_w')::int, (a ->> 'pic_h')::int, (a ->> 'img_x')::numeric, (a ->> 'img_y')::numeric, (a ->> 'img_w')::numeric, (a ->> 'img_h')::numeric)
+          a ->> 'pic', (a ->> 'pic_w')::int, (a ->> 'pic_h')::int, (a ->> 'pic_dark')::boolean, (a ->> 'img_x')::numeric, (a ->> 'img_y')::numeric, (a ->> 'img_w')::numeric, (a ->> 'img_h')::numeric)
         on conflict (design_product_id, side) do update set name_ar = excluded.name_ar, name_en = excluded.name_en, w_mm = excluded.w_mm, h_mm = excluded.h_mm,
           clip = case when a ? 'clip' then excluded.clip else x.clip end, extra_price = excluded.extra_price, position = excluded.position,
           opt = case when a ? 'opt' then excluded.opt else x.opt end, opt_value = case when a ? 'opt_value' then excluded.opt_value else x.opt_value end,
           first_template = case when a ? 'first_template' then excluded.first_template else x.first_template end, page_key = case when a ? 'page_key' then excluded.page_key else x.page_key end,
-          question = case when a ? 'question' then excluded.question else x.question end, off = excluded.off, pic = excluded.pic, pic_w = excluded.pic_w, pic_h = excluded.pic_h,
+          question = case when a ? 'question' then excluded.question else x.question end, off = excluded.off, pic = excluded.pic, pic_w = excluded.pic_w, pic_h = excluded.pic_h, pic_dark = excluded.pic_dark,
           img_x = excluded.img_x, img_y = excluded.img_y, img_w = excluded.img_w, img_h = excluded.img_h, gone_at = null, updated_at = now();
         i := i + 1;
       end loop;
       update public.design_areas set gone_at = now(), updated_at = now() where design_product_id = v_id and gone_at is null and side <> all (v_keep);
     end if;
     if jsonb_typeof(p -> 'templates') = 'array' then
-      update public.design_product_templates set active = false where design_product_id = v_id and active and template_id <> all (array(select jsonb_array_elements_text(p -> 'templates')));
+      update public.design_product_templates set active = false where design_product_id = v_id and active and template_id <> all (array(select jsonb_array_elements_text(p -> 'templates')))
+        and not exists (select 1 from public.design_templates g where g.id = template_id and g.page);
       insert into public.design_product_templates (design_product_id, template_id, active)
         select v_id, t.id, true from public.design_templates t where t.gone_at is null and t.id = any (array(select jsonb_array_elements_text(p -> 'templates')))
         on conflict (design_product_id, template_id) do update set active = true;
@@ -360,7 +397,7 @@ declare v_id text := p ->> 'id'; t public.design_templates; b public.design_temp
 begin
   if not public.design_can('library') then raise exception 'design library needed' using errcode = '42501'; end if;
   if jsonb_typeof(p) is distinct from 'object' or length(p::text) > 200000 then return jsonb_build_object('ok', false, 'reason', 'invalid', 'field', 'args'); end if;
-  if v_id is not null then select * into t from public.design_templates where id = v_id and gone_at is null for update; if not found then return jsonb_build_object('ok', false, 'reason', 'template'); end if;
+  if v_id is not null then select * into t from public.design_templates where id = v_id and gone_at is null and not page for update; if not found then return jsonb_build_object('ok', false, 'reason', 'template'); end if;
   else
     v_new := true; v_id := 'n' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 14);
     t.id := v_id; t.elements := '[]'; t.occasions := '{}'; t.position := coalesce((select max(position) from public.design_templates), 0) + 1; t.archived := true; t.pinned := false; t.used_count := 0;
@@ -427,7 +464,7 @@ begin
   if not public.design_can('library') then raise exception 'design library needed' using errcode = '42501'; end if;
   if p_what not in ('on', 'off', 'pin', 'unpin', 'drop') then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
   update public.design_templates set archived = case p_what when 'on' then false when 'off' then true when 'drop' then true else archived end, pinned = case p_what when 'pin' then true when 'unpin' then false else pinned end,
-    gone_at = case p_what when 'drop' then now() else gone_at end, updated_at = now() where id = p_id and gone_at is null;
+    gone_at = case p_what when 'drop' then now() else gone_at end, updated_at = now() where id = p_id and gone_at is null and not page;
   if not found then return jsonb_build_object('ok', false, 'reason', 'template'); end if;
   if p_what = 'drop' then update public.design_product_templates set active = false where template_id = p_id; end if;
   return jsonb_build_object('ok', true);
@@ -576,7 +613,7 @@ begin
     'design_template_save(jsonb)', 'design_template_set(text, text)', 'design_occasion_save(jsonb)', 'design_occasion_drop(text)', 'design_library_order(text, text[])', 'design_font_add(jsonb)', 'design_font_set(text, text)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated, service_role';
   end loop;
-  foreach f in array array['design_defaults()', 'design_settings_bad(jsonb)', 'design_page_rules()', 'design_rule_stamp()', 'design_count(text, text)', 'design_stats_count()', 'design_seen(uuid, text)', 'design_product_missing(uuid)',
+  foreach f in array array['design_defaults()', 'design_turn_ok(jsonb)', 'design_settings_bad(jsonb)', 'design_page_rules()', 'design_rule_stamp()', 'design_count(text, text)', 'design_stats_count()', 'design_seen(uuid, text)', 'design_product_missing(uuid)',
     'design_tell_due()', 'design_originals_spent(uuid, int, int)', 'design_files_plan(int)', 'design_files_done(uuid[])', 'design_originals_done(text[])'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon, authenticated'; execute 'grant execute on function public.' || f || ' to service_role';
   end loop;

@@ -59,6 +59,8 @@ export function applyTemplate(doc, template, own = null) {
   }
   doc.objs = [...art, ...fresh].slice(0, MAX_OBJS);
   doc.bg = template.bg || null;
+  // the sheet says which template it was made from: many have no drawing of their own to say it for them
+  if (template.id) doc.tpl = template.id; else delete doc.tpl;
   return doc;
 }
 
@@ -188,7 +190,8 @@ export function setText(doc, id, patch) {
   if (typeof patch.f === 'string') o.f = patch.f;
   if (typeof patch.c === 'string') o.c = patch.c;
   if (typeof patch.al === 'string') o.al = patch.al;
-  if (Number.isFinite(patch.z)) o.z = round(clamp(patch.z, 1, Math.min(doc.w, doc.h) * 0.9));
+  // a size asked for is the size it is: the room the template gave the words would hold them small. `fit`: a name stays in its own place
+  if (Number.isFinite(patch.z)) { o.z = round(clamp(patch.z, 1, Math.min(doc.w, doc.h) * 0.9)); if (patch.fit !== true) delete o.mw; }
   if (Number.isFinite(patch.mw)) o.mw = round(clamp(patch.mw, 1, doc.w));
   return o;
 }
@@ -217,7 +220,7 @@ export function resizeObj(doc, id, w, h, whole = false) {
   const o = doc.objs.find((e) => e.id === id);
   if (!o) return doc;
   if (whole) { const r = o.h / o.w; o.w = round(clamp(Math.max(w, h / r), 2, Math.max(doc.w, doc.h) * 4)); o.h = round(o.w * r); return doc; }
-  if (o.k === 'text') { if (Number.isFinite(w)) o.z = round(clamp(w, 1, Math.min(doc.w, doc.h) * 0.9)); return doc; }
+  if (o.k === 'text') { if (Number.isFinite(w)) { o.z = round(clamp(w, 1, Math.min(doc.w, doc.h) * 0.9)); delete o.mw; } return doc; }
   if (Number.isFinite(w)) o.w = round(clamp(w, 2, doc.w));
   if (Number.isFinite(h)) o.h = round(clamp(h, 2, doc.h));
   return doc;
@@ -253,7 +256,7 @@ export const setBg = (doc, colour) => { doc.bg = colour || null; return doc; };
 /** What we send to the server: the document exactly as the shared rules keep it. */
 export function toServer(doc) {
   return {
-    v: DOC_VERSION, w: round(doc.w), h: round(doc.h), bg: doc.bg || null,
+    v: DOC_VERSION, w: round(doc.w), h: round(doc.h), bg: doc.bg || null, ...(doc.tpl ? { tpl: doc.tpl } : {}),
     objs: doc.objs.map((o) => {
       const one = { id: o.id, k: o.k, x: round(o.x), y: round(o.y) };
       if (o.k === 'text') Object.assign(one, { t: o.t, f: o.f, c: o.c, z: round(o.z), al: o.al, a: round(o.a || 0), ...(Number.isFinite(o.mw) ? { mw: round(o.mw) } : {}) });
@@ -269,5 +272,5 @@ export function toServer(doc) {
 /** The document a save returns (the server's cleaned copy), ready for the page. */
 export function fromServer(doc, area) {
   if (!doc || !Array.isArray(doc.objs)) return null;
-  return { v: DOC_VERSION, w: round(doc.w ?? area.w), h: round(doc.h ?? area.h), bg: doc.bg || null, objs: doc.objs.map((o) => ({ ...o })) };
+  return { v: DOC_VERSION, w: round(doc.w ?? area.w), h: round(doc.h ?? area.h), bg: doc.bg || null, ...(doc.tpl ? { tpl: doc.tpl } : {}), objs: doc.objs.map((o) => ({ ...o })) };
 }

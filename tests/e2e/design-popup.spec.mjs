@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 const PAGE = 'https://design.ibtekr.club/', STORE = 'https://ibtekr.club', FN = 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/design';
 const MUG = STORE + '/product/magic-mug/';
 const root = new URL('../../design/', import.meta.url);
-const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp' };
 const CSP = /Content-Security-Policy "([^"]+)"/.exec(readFileSync(new URL('.htaccess', root), 'utf8'))[1];
 
 // the staging copy's banner, as tools/wp-snippets/ibtekr-staging-quiet.php draws it

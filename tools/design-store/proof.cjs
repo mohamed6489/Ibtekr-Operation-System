@@ -25,17 +25,17 @@ const pair = async (p) => [await popupOf(p).locator('.x').boundingBox(), await p
 const clear = (a, b) => !a || !b || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5 || a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5;
 const behind = (p) => p.evaluate(() => [...document.body.children].filter((el) => !el.hasAttribute('data-ibtekr-design-popup') && !/^(SCRIPT|STYLE)$/.test(el.tagName)).map((el) => el.inert));
 const fresh = async () => { const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'ar-EG' }); const p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(String(e))); return p; };
+const numberOf = async (p) => { const ids = await designFrame(p).evaluate(() => Object.values(JSON.parse(localStorage['ibtekr-design'] || '{}')).map((x) => x.id)); return 'D-' + sql(`select no from designs where id in (${ids.map((x) => `'${String(x).replace(/[^0-9a-f-]/g, '')}'`)}) order by created_at desc limit 1`)[0].no; };
 const design = async (p, path, { again = false } = {}) => { // product page → «ابدأ التصميم» → the popup → a design → the cart
   await p.goto(S + path, { waitUntil: 'load' }); await btn(p).click();
   const f = frameOf(p);
   // the design opens on its own, on the first template; the way out is «عاين المج», the sentence, then «أضف للسلة»
   if (again) await f.getByRole('button', { name: /Start a new design|ابدأ تصميم جديد/ }).click();
   await f.locator('.tabs [role=tab]').first().waitFor();
-  await f.getByRole('button', { name: /Preview|عاين المج/ }).click();
+  await f.getByRole('button', { name: /Preview|عاين/ }).click();
   await f.locator('.pv input[type=checkbox]').check();
-  // the design's number and its price are on the preview step now (the page has no number bar any more), and the price is on the
-  // cart button itself — REVIEW item 17
-  const no = (await f.locator('.pv .no').innerText()).trim();
+  // the price is on the cart button itself (REVIEW item 17); the design's number is the order's to say, so it is read from the system
+  const no = await numberOf(p);
   const price = (await f.locator('.pv .btn.gold').innerText()).trim();
   const add = f.getByRole('button', { name: /Add to cart|أضف للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
   await add.click(); await p.waitForURL(S + '/cart/**'); return { no, price };
@@ -168,14 +168,14 @@ const T = {
     await popupOf(p).locator('.x').click(); await popupOf(p).waitFor({ state: 'detached' });
     ok(p.url().startsWith(S + MUG), 'closed: back on the product page', p.url());
     await btn(p).tap(); const f = frameOf(p);
-    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين المج/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click();
+    await f.locator('.tabs [role=tab]').first().waitFor(); await f.getByRole('button', { name: /Preview|عاين/ }).click(); await f.locator('.pv input[type=checkbox]').check(); await f.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click();
     await p.waitForURL(S + '/cart/**'); ok(await popupOf(p).count() === 0, 'the store’s own page went to the cart, not the frame'); ok(!p.errs.length, 'no script errors', p.errs);
   },
   async popupBroken() { // the file did not load: the button is a plain link, and the design still reaches the cart
     const p = await fresh(); await p.route('**/js/popup.js', (r) => r.abort());
     await p.goto(S + MUG, { waitUntil: 'load' }); await btn(p).tap(); await p.waitForURL(D + '/**');
     ok(p.url().startsWith(D + '/'), 'without the file the button opens the page itself', p.url()); ok(await popupOf(p).count() === 0, 'and there is no popup');
-    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين المج/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
+    await p.locator('.tabs [role=tab]').first().waitFor(); await p.getByRole('button', { name: /Preview|عاين/ }).click(); await p.locator('.pv input[type=checkbox]').check(); await p.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click(); await p.waitForURL(S + '/cart/**');
     ok((await cart(p)).length === 1, 'and the plain page still carries the design to the cart');
   },
   async wrongSite() { // a copy of the site with the same secret does not speak in its name, and its button goes away
@@ -240,6 +240,9 @@ const T = {
 };
 (async () => {
   browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) }); const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);
+  // what is proved here is the way to the cart and back: the template's empty photo place is said and does not stop it («وضوح الصورة وأماكنها», the settings)
+  execFileSync('psql', [PG, '-qc', `insert into settings (section, data) values ('design', '{"warn":{"hole":"tell"}}') on conflict (section) do update set data = coalesce(settings.data, '{}') || excluded.data`]);
+  execFileSync('psql', [PG, '-qc', "update design_products set print = 'engrave' where shape = 'engrave'"]); // an engraved board opens with words on it: an empty face does not go to the cart
   for (const n of names) { console.log(n); try { const r = await T[n](); if (r) console.log('  order', r); } catch (e) { bad++; console.log('  FAIL ' + n + ' stopped: ' + String(e.message).split('\n').slice(0, 6).join(' | ')); for (const c of browser.contexts()) for (const p of c.pages()) { console.log('   at', p.url()); await p.screenshot({ path: `${DIR}/run/${n}.png` }).catch(() => {}); } } for (const c of browser.contexts()) await c.close(); }
   await browser.close(); console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);
 })();

@@ -33,12 +33,12 @@ test('the map moves the sides and leaves the middle alone', () => {
   for (let i = 0; i < 60; i++) assert.ok(Math.abs(cols[i][1] + cols[cols.length - 1 - i][1] - 256) <= 5, 'column ' + i + ' pulls as much as its other side');
 });
 
-test('the page’s mug draws the design once through that map, not in strips', () => {
+test('the engraved cup draws the design once through that map, not in strips', () => {
   const js = read('design/js/editor.js');
   const filter = /<filter id="\$\{id\}warp"[^>]*>.*?<\/filter>/.exec(js);
   assert.ok(filter, 'the page has the warp filter');
   assert.match(filter[0], /feImage href="img\/mug-warp\.svg"/, 'the filter reads the shipped map');
-  assert.match(js, /wrapArt\(designSvg, face, 0\.82, 'cup'\)/, 'the cup wraps its etching the same way');
+  assert.match(js, /function cupSvg\([\s\S]{0,200}?wrapArt\(designSvg, face, 0\.82, id\)/, 'the cup wraps its etching the same way');
   assert.match(filter[0], /feDisplacementMap in="SourceGraphic" in2="map"/, 'and displaces the drawing once');
   assert.doesNotMatch(js, /function wrapStrips/, 'no strip cutting is left behind');
 });

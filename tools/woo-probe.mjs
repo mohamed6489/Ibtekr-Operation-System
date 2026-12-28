@@ -456,12 +456,16 @@ export async function run({ env = process.env, fetch = globalThis.fetch, out = c
     await Promise.all([0, 1].map(async () => { for (let n = next.shift(); n; n = next.shift()) out.push(...(await getList(path + '&page=' + n)).data); }));
     return out;
   };
+  let goldenOrders = [];
   const goldenSteps = [
-    [['golden_orders', 'golden_same', 'golden_different'], async () => {
-      const orders = await eachPage('wc/v3/orders?per_page=100&orderby=id&order=desc&_fields=id,parent_id,status,date_created_gmt,shipping_total,line_items,refunds,meta_data');
-      const statuses = [...new Set(orders.map((o) => String(o.status)))].map((x) => '&status_is[]=' + encodeURIComponent(x)).join('');
+    [['golden_orders'], async () => {
+      goldenOrders = await eachPage('wc/v3/orders?per_page=100&orderby=id&order=desc&_fields=id,parent_id,status,date_created_gmt,shipping_total,line_items,refunds,meta_data');
+      return [{ read: goldenOrders.length }];
+    }],
+    [['golden_compared', 'golden_same', 'golden_different'], async () => {
+      const statuses = [...new Set(goldenOrders.map((o) => String(o.status)))].map((x) => '&status_is[]=' + encodeURIComponent(x)).join('');
       const results = await eachPage(`wc-analytics/reports/orders?per_page=100&orderby=date&order=desc&after=2020-01-01T00:00:00&before=2027-01-01T00:00:00${statuses}&_fields=order_id,vendor_earning,admin_commission`);
-      const { classes, different, ...head } = compare(orders, results);
+      const { classes, different, ...head } = compare(goldenOrders, results);
       return [{ ...head, results: results.length, with_maker_share: results.filter((r) => r?.vendor_earning != null).length }, classes, different];
     }],
   ];

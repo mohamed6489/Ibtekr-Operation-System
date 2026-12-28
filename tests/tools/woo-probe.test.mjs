@@ -454,7 +454,8 @@ test('PROBE=golden: every order the rule and Dokan agree on is counted, a differ
   const code = await run({ env: { ...ENV, PROBE: 'golden' }, fetch, out: (s) => out.push(s), err: () => {} });
   const by = Object.fromEntries(out.map((l) => [l.slice(0, l.indexOf(' ')), JSON.parse(l.slice(l.indexOf(' ') + 1))]));
   assert.equal(code, 0);
-  assert.deepEqual(by.golden_orders, { orders: 4, split: 1, no_lines: 0, no_result: 0, compared: 3, same: 2, results: 3, with_maker_share: 3 });
+  assert.deepEqual(by.golden_orders, { read: 4 });
+  assert.deepEqual(by.golden_compared, { orders: 4, split: 1, no_lines: 0, no_result: 0, compared: 3, same: 2, results: 3, with_maker_share: 3 });
   assert.deepEqual(by.golden_same, { 'vendor · fixed · shipping': [1, 1], 'vendor · fixed · coupon · part of an order': [1, 1], 'global · fixed · part of an order': [0, 1] });
   assert.deepEqual(by.golden_different, { 'global · fixed · part of an order | 2026-10 | cancelled | less for the maker, 20% of the order': 1 }); // 245 by the rule, 180 there
   const text = out.join('\n');

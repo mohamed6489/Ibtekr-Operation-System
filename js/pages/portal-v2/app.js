@@ -428,6 +428,7 @@ function notesCell(o) {
   if (o.external) t.push(Tag('brand', 'تحصيل خارجي'));
   if (o.special || o.specialPics.length) t.push(Tag('info', 'طلب خاص'));
   if (o.note || o.notePics.length) t.push(Tag('neutral', 'ملاحظة'));
+  if (o.design) t.push(Tag('brand', 'تصميم'));
   return t.length ? h('div', { class: 'tags' }, t) : td(h('span', { class: 'help' }, '—'), 'is-empty');
 }
 // حالة الشحن (owner, 22 Dec): on every open order the maker picks one of three «جاهز للشحن» routes — or keeps it «قيد التصنيع»
@@ -506,6 +507,29 @@ function OrdersTable(rows, opts) {
   });
   return Table({ headers: H, rows: body, cls: 'ord-table', caption: 'الأوردرات', rowAttrs: (i) => ({ 'data-open': '', onClick: () => openOrder(rows[i]) }) });
 }
+// P8: the design the maker is given — his own line's, approved and the deposit in (the server decides; a line with none has nothing here).
+// «ملف الطباعة» opens the signed link for the file drawn from the reviewed version, and «اتطبع» says he printed it.
+async function printDesign(o) {
+  const d = o.design; if (!d || d.status !== 'approved') return;
+  const r = await API.designPrinted(d.id);
+  if (!r.ok) {
+    toast(r.error === 'not_ready' ? (r.reason === 'deposit' ? 'العربون لسه ماوصلش — التصميم مش جاهز للطباعة.' : r.reason === 'file' ? 'ملف الطباعة لسه مااتعملش — كلّم فريق إبتكر.' : 'التصميم لسه في المراجعة.') : r.status === 401 ? 'الجلسة خلصت — ادخل تاني.' : 'ماقدرناش نسجّل الطباعة دلوقتي — جرّب تاني.', 'error');
+    if (r.status === 401) logout(); return;
+  }
+  Object.assign(d, { status: 'printed', word: 'اتطبع' });
+  document.querySelectorAll('.scrim').forEach((x) => x.remove()); document.documentElement.classList.remove('modal-open'); // the popup goes with the change, like the status menu
+  keepFocus(renderApp);
+  toast('سجّلنا إن التصميم ' + d.no + ' اتطبع — فريق إبتكر هيعرف.', 'success');
+}
+function designBlock(o) {
+  const d = o.design; if (!d) return null;
+  return h('div', { class: 'od-extra dsn-blk', 'data-pt-design': '' },
+    h('b', null, 'التصميم '), h('span', { class: 'dsn-no', dir: 'ltr' }, d.no), h('span', null, ' — ' + d.word),
+    d.url ? h('a', { class: 'dsn-file', href: d.url, target: '_blank', rel: 'noopener', 'data-pt-print': '' }, 'ملف الطباعة') : h('span', { class: 'help' }, 'ملف الطباعة لسه مااتعملش'),
+    d.status === 'approved'
+      ? Button({ label: 'اتطبع', icon: 'check', attrs: { class: 'btn dsn-done', 'data-pt-printed': d.no }, onClick: () => printDesign(o) })
+      : Tag('success', 'اتطبع'));
+}
 const Pics = (list, what) => (list && list.length ? h('div', { class: 'od-pics' }, list.map((u, i) => h('a', { href: u, target: '_blank', rel: 'noopener', class: 'od-pic', 'aria-label': what + ' ' + (i + 1) }, h('img', { src: u, alt: what + ' ' + (i + 1), loading: 'lazy' })))) : null);
 function openOrder(o) {
   const p = P.get(o.pid); const d = IB.delayOf(o);
@@ -519,6 +543,7 @@ function openOrder(o) {
   ].filter(Boolean);
   Modal({ title: h('span', null, 'أوردر ', ltr('#' + o.id)), wide: true,
     body: [h('div', { class: 'od-top' }, ProdCell(p, { lg: true }), h('div', { class: 'od-st' }, canRoute(o) ? StatusMenu(o) : StatusTag(o.status), d ? DeliveryCounter(d) : null)),
+      designBlock(o),
       o.special || o.specialPics.length ? h('div', { class: 'od-extra', 'data-pt-special': '' }, h('b', null, 'طلب خاص'), o.special ? h('span', null, ' — ', o.special) : null, Pics(o.specialPics, 'صورة الطلب الخاص')) : null,
       o.note || o.notePics.length ? h('div', { class: 'od-extra', 'data-pt-note': '' }, h('b', null, 'ملاحظة من الفريق'), o.note ? h('span', null, ': ', o.note) : null, Pics(o.notePics, 'صورة الملاحظة')) : null,
       o.status === 'مفقود' ? InlineNote({ kind: 'warning', icon: 'alert', children: 'القطعة اتفقدت في الشحن — فريق إبتكر بيتابع الموضوع وهيبلغك بالتسوية.' }) : null,

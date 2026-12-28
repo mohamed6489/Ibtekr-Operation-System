@@ -43,7 +43,7 @@
   const WD = { approved: 'done', pending: 'pending', cancelled: 'cancelled' };
 
   /** the answers of me · orders · products · ledger · requests · account → the prototype's DATA */
-  function build({ me, orders, products, ledger, requests, account }) {
+  function build({ me, orders, products, ledger, requests, account, designs }) {
     const v = (me && me.v) || {}; const bank = (me && me.bank) || null;
     const maker = {
       name: String(v.name || ''), brands: ((me && me.brands) || []).map((b) => b.name).filter(Boolean), phone: v.phone || '', phoneIntl: v.phone || '', email: v.email || '',
@@ -66,6 +66,8 @@
     for (const e of L) { if (!e.order) continue; const k = String(e.order); const x = perOrder.get(k) || { share: 0, deposit: 0, trip: 0, external: 0 };
       if (e.kind === 'share') x.share += e.amount; else if (e.kind === 'deposit') x.deposit += -e.amount; else if (e.kind === 'transport') x.trip += -e.amount; else if (e.kind === 'external') x.external += -e.amount;
       perOrder.set(k, x); }
+    // P8: the design of a line — the server sends his own approved-and-paid ones only; a line with none has no block at all
+    const dsnOf = new Map(((designs && designs.rows) || []).map((d) => [Number(d.line), d]));
     const lines = ((orders && orders.rows) || []);
     const valueOf = new Map(); for (const l of lines) valueOf.set(String(l.order), (valueOf.get(String(l.order)) || 0) + (Number(l.total) || 0));
     const firstOf = new Set();
@@ -76,7 +78,7 @@
       // a line whose product is not his anymore (or has none) still shows: a stand-in with the line's name, never sold here (gone)
       const pid = l.pid != null ? Number(l.pid) : -Number(l.id);
       if (!byId.has(pid)) { const p = { id: pid, sku: '', name: String(l.prod || ''), price: null, img: '', url: null, leaf: 'بدون قسم', par: 'بدون قسم', size: '', lead: maker.lead, cap: maker.cap, status: 'متوقف', added: null, stock: null, buys: 0, sold: 0, gone: true }; byId.set(pid, p); }
-      return { key: Number(l.id), id: String(l.n || l.order), no: String(l.order), date: day(l.placed), confirm: null, pid, prodName: String(l.prod || ''),
+      return { key: Number(l.id), design: dsnOf.get(Number(l.id)) || null, id: String(l.n || l.order), no: String(l.order), date: day(l.placed), confirm: null, pid, prodName: String(l.prod || ''),
         qty, price: r2(total / qty), total, share: r2(agg.share * part), lead: l.lead, city: l.gov || '—', deposit: first ? r2(agg.deposit) : 0, external: first && agg.external > 0,
         trip: first ? r2(agg.trip) : 0, status: s.status, route: s.route || null, routeTeam: !!s.team, ss: String(l.ss || ''), open: !!l.open,
         dl: l.open && MAKING.includes(s.status) ? { state: l.delivery || 'ok', days: l.days == null ? 0 : Number(l.days), lead: Number(l.lead) || 0 } : null,
@@ -101,14 +103,14 @@
 
   /** every read at once (the ledger from the day he joined, 400 days at most) → { ok, data } | { ok: false, error } */
   async function load(api, today) {
-    const [me, orders, products, requests, account] = await Promise.all([api.me(), api.orders(), api.products(), api.requests(), api.account()]);
+    const [me, orders, products, requests, account, designs] = await Promise.all([api.me(), api.orders(), api.products(), api.requests(), api.account(), api.designs ? api.designs() : null]);
     const bad = [me, orders, products, account].find((r) => !r || !r.ok);
     if (bad) return { ok: false, error: bad.error || 'failed', status: bad.status };
     const joined = me.v && me.v.joined ? String(me.v.joined).slice(0, 10) : null;
     const back = new Date(Date.parse(today + 'T00:00:00Z') - 399 * 86400000).toISOString().slice(0, 10);
     const ledger = await api.ledger(joined && joined > back ? joined : back, today);
     // at: when the server answered — «آخر تحديث» on «نظرة عامة»
-    return { ok: true, data: Object.assign(build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, ledger: ledger && ledger.ok ? ledger : null }), { at: Date.now() }) };
+    return { ok: true, data: Object.assign(build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, designs: designs && designs.ok ? designs : null, ledger: ledger && ledger.ok ? ledger : null }), { at: Date.now() }) };
   }
 
   return { build, load, statusOf };

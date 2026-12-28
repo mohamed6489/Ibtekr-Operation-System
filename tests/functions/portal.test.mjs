@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, canPrint, designReady, loginInput, makerDesigns, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, startRefusal, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
+import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, canPrint, canUndo, designReady, loginInput, makerDesigns, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, readyToShip, resetEmail, resetLink, resetTokenOk, startRefusal, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
 // the maker portal (phase 13 T4): the pure rules of the Edge Function portal
 
 const NOW = '2026-11-09T12:00:00Z';
@@ -294,6 +294,23 @@ test('startRefusal: the reason the line may not start — the design, or the dep
   assert.equal(startRefusal({ status: 'approved' }, { confirm: 'مؤكد بدون عربون' }), 'deposit');
   assert.equal(startRefusal({ status: 'approved' }, { confirm: 'مؤكد بعربون' }), null);
   assert.equal(startRefusal({ status: 'printed' }, { confirm: 'مؤكد بعربون' }), null);
+});
+
+test('canUndo: only a printed design goes back, and only while it is still approved-and-paid with its file', () => {
+  const paid = { confirm: 'مؤكد بعربون' };
+  assert.equal(canUndo({ status: 'printed', print_path: 'd/x.pdf' }, paid), true);
+  assert.equal(canUndo({ status: 'approved', print_path: 'd/x.pdf' }, paid), false, 'nothing to take back');
+  assert.equal(canUndo({ status: 'printed', print_path: null }, paid), false);
+  assert.equal(canUndo({ status: 'printed', print_path: 'd/x.pdf' }, { confirm: 'مؤكد بدون عربون' }), false);
+});
+
+test('readyToShip: every design line printed, at least one — and an order with no design is never «جاهز للشحن» by itself', () => {
+  const d = (s) => ({ design: { status: s } });
+  assert.equal(readyToShip([d('printed'), d('printed')]), true);
+  assert.equal(readyToShip([d('printed'), d('approved')]), false);
+  assert.equal(readyToShip([d('approved')]), false);
+  assert.equal(readyToShip([{}, {}]), false, 'no design at all: the office\'s own order status says what it is');
+  assert.equal(readyToShip([]), false);
 });
 
 test('makerDesigns: his own line\'s designs only, and the row carries no customer field at all', () => {

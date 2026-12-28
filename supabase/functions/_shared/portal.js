@@ -418,6 +418,20 @@ export function canPrint(d, order) {
   return designReady(d, order) && typeof d.print_path === 'string' && d.print_path !== '';
 }
 
+/** «رجّعه»: a printed design the maker takes back — same conditions as printing it, and it has to be printed first */
+export function canUndo(d, order) {
+  return isObj(d) && String(d.status ?? '') === 'printed' && canPrint({ ...d, status: 'approved' }, order);
+}
+
+/**
+ * «جاهز للشحن» as the order's own computed state (the owner, 28 Dec): every line of the order that carries a design has been printed, and
+ * there is at least one — the maker sees it, and nothing is written to the order: the office moves the order by hand, not this page.
+ */
+export function readyToShip(lines) {
+  const withDesign = (lines ?? []).filter((l) => isObj(l) && l.design);
+  return withDesign.length > 0 && withDesign.every((l) => String(l.design.status ?? '') === 'printed');
+}
+
 /** The maker's designs: his own lines' only, approved and paid, of an order that still runs; the print file as a path here (the function signs it) */
 export function makerDesigns({ designs, items, orders }) {
   const byItem = new Map((items ?? []).filter(isObj).map((it) => [String(it.id), it]));

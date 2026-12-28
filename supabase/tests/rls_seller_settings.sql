@@ -2,6 +2,8 @@
 --   * an editor of «تخيّل» writes the row «seller» through seller_settings_set (the whole row), and reads it back with can_edit;
 --   * a key outside the shape, a tag, a bad type or a link that is not https refuses the call (22023) — nothing written;
 --   * a member who sees the products reads it with can_edit false and cannot write; one who sees neither reads null.
+-- 0326 (seller-words-0326-review §3): the new keys' shapes, the two Azure checks of 0315 still working, a number that is not whole,
+-- and «حد تاني عدّل» — the same row read by two editors: the second save answers IBSTL and writes nothing.
 -- One transaction rolled back; prints NOTICE 'rls_seller_settings: ok'. Live-safe.
 
 begin;
@@ -35,6 +37,37 @@ begin
   if (select (data ->> 'freeShip')::int from public.settings where section = 'seller') <> 1500 then raise exception 'case refused calls wrote'; end if;
   begin update public.settings set data = '{}' where section = 'seller'; if found then raise exception 'case direct write'; end if;
   exception when insufficient_privilege then null; end;
+
+  -- ---- 0326: the three new keys, and the checks 0315 had
+  r := public.seller_settings_set('{"on":true,"greetings":[{"ar":"أهلاً","en":"Hi"},{"ar":"نورت","en":"Welcome back"}],"offers":[{"ar":"خصم","from":"2026-12-20","to":"2026-12-31"}],"sections":{"offers":{"on":true},"occasions":{"on":false}},"azure":true,"azureVoice":"ar-EG-ShakirNeural"}');
+  if jsonb_array_length(r -> 'data' -> 'greetings') <> 2 then raise exception 'case greetings written: %', r; end if;
+  begin perform public.seller_settings_set('{"greetings":[{"ar":"أهلاً","on":"yes"}]}'); raise exception 'case a word for a switch taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"greetings":[{"ar":"أهلاً"},{},{},{},{},{},{}]}'); raise exception 'case seven greetings taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"offers":[{"ar":"خصم","from":"20-12-2026"}]}'); raise exception 'case a bad date taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"sections":{"whatever":{"on":true}}}'); raise exception 'case a fifth type taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"azure":"true"}'); raise exception 'case azure as a word taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"azureVoice":"xx-XX-NopeNeural"}'); raise exception 'case a voice that is not Arabic taken';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.seller_settings_set('{"states":{"cart":{"gap":1.5}}}'); raise exception 'case a half hour taken';
+  exception when sqlstate '22023' then null; end;
+  -- ---- «حد تاني عدّل»: two editors, one row
+  declare at timestamptz;
+  begin
+    select updated_at into at from public.settings where section = 'seller';
+    perform public.seller_settings_set('{"on":true,"freeShip":2000}', at);            -- the first save: its `at` is the row's
+    begin
+      perform public.seller_settings_set('{"on":true,"freeShip":3000}', at);          -- the second: the same `at`, now stale
+      raise exception 'case a stale save taken';
+    exception when sqlstate '40001' then null;
+    end;
+    if (select (data ->> 'freeShip')::int from public.settings where section = 'seller') <> 2000 then raise exception 'case the stale save wrote'; end if;
+    perform public.seller_settings_set('{"on":true,"freeShip":2500}', null);          -- no `at` = no check (an older page)
+  end;
 end $$;
 
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003080c1","role":"authenticated"}';

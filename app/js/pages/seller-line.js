@@ -8,13 +8,16 @@
 // Nothing that changes by itself (the price, «الأكثر مبيعًا», the stock) is ever in a line: those are read when the line is shown.
 (function (root) {
   const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
-  const listOf = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // the shop's own names arrive as the site stores them: a brand is «WOOD &amp; ROPE» in woo_brands, and the widget escapes «&» again — so
+  // every name that goes into a line is decoded first (Claude's review of S0, 28 Dec: 15 lines carried «&amp;»)
+  const decode = (x) => String(x).replace(/&amp;/g, '&').replace(/&#8217;/g, '\u2019');
+  const listOf = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => decode(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
   const norm = (v) => listOf(v).map((x) => x.toLowerCase()).sort().join('|');
 
   /** The facts of a product a line may speak of — from a mirror row ({ name, attrs: { size, colors, material, style }, brand }). */
   function factsOf(p) {
     const a = isObj(p) && isObj(p.attrs) ? p.attrs : {};
-    return { name: String((p && p.name) || '').replace(/&amp;/g, '&').replace(/&#8217;/g, '’').replace(/[<>]/g, '').trim(),
+    return { name: decode(p && p.name).replace(/[<>]/g, '').trim(),
       size: listOf(a.size), colors: listOf(a.colors), material: listOf(a.material), style: listOf(a.style), brand: listOf(p && p.brand),
       best: !!(p && p.best) }; // «من الأكثر مبيعًا» is in Instinct's lines (01-DECISIONS §6): the tag is a fact the line speaks of
   }

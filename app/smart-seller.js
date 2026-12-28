@@ -10,7 +10,7 @@
   const HOUR = 3600e3, DAY = 24 * HOUR;
   const SILENCE_DAYS = 90; // the × (Instinct's lock)
   const LINE_MAX = 300;
-  const ORDER = ['order', 'checkout', 'birthday', 'cart', 'ship', 'drop', 'back', 'occasion', 'again', 'many', 'returning', 'first'];
+  const ORDER = ['order', 'checkout', 'birthday', 'cart', 'ship', 'drop', 'back', 'occasion', 'again', 'many', 'first', 'returning'];
   const STATES = Object.freeze({
     order: { name: 'بعد طلب', gap: 72, days: 14, ar: 'حمد لله على السلامة يا [الاسم]! طلبك وصلنا وبنصنعه لك بإيدينا.', en: 'Welcome back, [name]! Your order reached us and we are making it for you by hand.' },
     checkout: { name: 'بدأ الدفع وماكمّلش', gap: 24, days: 3, ar: 'فاضل خطوة وحاجتك تبقى بتاعتك — سلتك لسه مستنياك.', en: 'One step left and it is yours — your cart is still waiting.' },
@@ -29,27 +29,42 @@
     en: 'Welcome to Ibtekr, the biggest handmade club in the Middle East. Every piece comes with a guarantee against manufacturing defects.' });
   const MODE = Object.freeze({ ready: { ar: 'جاهزة وبتشحن على طول', en: 'Ready — it ships right away' }, made: { ar: 'بتتصنع مخصوص لك', en: 'Made especially for you' } });
   const OCCASIONS_MAX = 20;
+  const GREETINGS_MAX = 6; // the greetings said in turn, one a visit (Safwat 28 Dec — seller-words-0326-review §5a)
+  const OFFERS_MAX = 12; // every offer with its own dates; `choose` says the one running today (review §1-4)
   const AZURE_VOICES = Object.freeze(['ar-EG-SalmaNeural', 'ar-EG-ShakirNeural', 'ar-SA-ZariyahNeural', 'ar-SA-HamedNeural', 'ar-AE-FatimaNeural', 'ar-AE-HamdanNeural', 'ar-SY-AmanyNeural', 'ar-MA-MounaNeural']);
   const AZURE_VOICE_DEFAULT = 'ar-EG-SalmaNeural';
   const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
     const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    const dayOf = (v) => (DAY_RE.test(String(v || '')) ? String(v) : '');
+    const secs = isObj(s.sections) ? s.sections : {};
+    const typeOn = (k) => !(isObj(secs[k]) && secs[k].on === false);
+    const hasList = Array.isArray(s.greetings);
+    const greetings = !typeOn('greetings') ? []
+      : hasList ? s.greetings.filter(isObj).map((g) => ({ ...words(g), on: g.on !== false })).filter((g) => g.on && g.ar).slice(0, GREETINGS_MAX)
+        : [{ ...words(s.welcome, WELCOME), on: true }];
     const st = isObj(s.states) ? s.states : {};
+    const statesOn = typeOn('states');
     const states = {};
     for (const k of ORDER) {
       const d = STATES[k], g = isObj(st[k]) ? st[k] : {};
-      const one = { on: g.on !== false };
+      const one = { on: statesOn && g.on !== false };
       if (d.gap != null) one.gap = intIn(g.gap, 1, 24 * 365, d.gap);
       if (d.days != null) one.days = intIn(g.days, 1, 60, d.days);
       if (d.views != null) one.views = intIn(g.views, 2, 50, d.views);
       if (d.ar) Object.assign(one, words(g, d));
       states[k] = one;
     }
-    const occasions = (Array.isArray(s.occasions) ? s.occasions : []).filter(isObj).map((o) => ({ name: text(o.name, 60), from: DAY_RE.test(String(o.from || '')) ? String(o.from) : '',
-      to: DAY_RE.test(String(o.to || '')) ? String(o.to) : '', ar: text(o.ar, LINE_MAX), en: text(o.en, LINE_MAX) })).filter((o) => o.from && o.ar).slice(0, OCCASIONS_MAX);
-    const offer = words(s.offer); const until = /^\d{4}-\d{2}-\d{2}$/.test(String((isObj(s.offer) && s.offer.until) || '')) ? s.offer.until : '';
-    return { on: s.on === true, welcome: words(s.welcome, WELCOME), offer: { ...offer, until }, states, occasions,
+    const occasions = !typeOn('occasions') ? []
+      : (Array.isArray(s.occasions) ? s.occasions : []).filter(isObj).map((o) => ({ name: text(o.name, 60), on: o.on !== false,
+        from: dayOf(o.from || o.day), to: dayOf(o.to || o.from || o.day), ar: text(o.ar, LINE_MAX), en: text(o.en, LINE_MAX) }))
+        .filter((o) => o.on && o.from && o.ar).slice(0, OCCASIONS_MAX);
+    const rawOffers = Array.isArray(s.offers) ? s.offers : isObj(s.offer) ? [s.offer] : [];
+    const offers = !typeOn('offers') ? []
+      : rawOffers.filter(isObj).map((o) => { const w = words(o); return { name: text(o.name, 60), ar: w.ar, en: w.en, on: o.on !== false,
+        from: dayOf(o.from), to: dayOf(o.to || o.until) }; }).filter((o) => o.on && o.ar).slice(0, OFFERS_MAX);
+    return { on: s.on === true, greetings, offers, occasions, states,
       freeShip: intIn(s.freeShip, 0, 1e6, 0), imagine: /^https:\/\/[^\s<>"]+$/.test(String(s.imagine || '')) ? String(s.imagine) : '',
       voice: s.voice !== false, rate: Math.min(1.5, Math.max(0.6, Number(s.rate) || 1)), pitch: Math.min(1.5, Math.max(0.6, Number(s.pitch) || 1)),
       azure: s.azure === true, azureVoice: AZURE_VOICES.includes(String(s.azureVoice)) ? String(s.azureVoice) : AZURE_VOICE_DEFAULT };
@@ -76,6 +91,17 @@
     }
     return null;
   }
+  function runningOffer(list, today) {
+    const md = today.slice(5);
+    for (const o of Array.isArray(list) ? list : []) {
+      if (!isObj(o) || !o.ar) continue;
+      const f = DAY_RE.exec(o.from || ''), t = DAY_RE.exec(o.to || '');
+      const after = !f || (f[1] ? today >= o.from : md >= f[2] + '-' + f[3]);
+      const before = !t || (t[1] ? today <= o.to : md <= t[2] + '-' + t[3]);
+      if (after && before) return o;
+    }
+    return null;
+  }
   function nearBirthday(bday, today, days) {
     const m = /^(\d{2})-(\d{2})$/.exec(String(bday || '')); if (!m) return false;
     const y = Number(today.slice(0, 4));
@@ -88,6 +114,7 @@
     out.visits = intIn(m.visits, 0, 1e6, 0); out.visitAt = Number(m.visitAt) || 0; out.last = Number(m.last) || 0;
     out.said = isObj(m.said) ? m.said : {}; out.seen = isObj(m.seen) ? m.seen : {};
     for (const k of ['mute', 'order', 'checkout', 'askedB', 'welcomed']) if (Number(m[k])) out[k] = Number(m[k]);
+    const g = Math.floor(Number(m.greeted)); out.greeted = Number.isFinite(g) && g > 0 ? Math.min(g, GREETINGS_MAX) : Number(m.welcomed) > 0 ? 1 : 0;
     if (/^\d{2}-\d{2}$/.test(String(m.bday || '')) || m.bday === 'no') out.bday = m.bday;
     if (m.quiet === true) out.quiet = true; // «اسكت» on the voice — remembered
     return out;
@@ -126,24 +153,25 @@
       occasion: () => !!occasionOf(c.occasions, today),
       again: () => !!was && was.v !== mem.visitAt, // seen on an earlier visit
       many: () => !!c.imagine && Number(x.views) >= st.many.views,
-      returning: () => mem.visits > 1,
-      first: () => !mem.welcomed,
+      returning: () => mem.visits > 1 && Number(mem.greeted || 0) >= c.greetings.length,
+      first: () => Number(mem.greeted || 0) < c.greetings.length,
     };
     for (const k of ORDER) {
       if (k === 'first' ? !(st.first && st.first.on) : !ready(k)) continue;
       if (!ok[k]()) continue;
-      const w = k === 'first' ? c.welcome : k === 'occasion' ? occasionOf(c.occasions, today) : st[k];
+      const w = k === 'first' ? c.greetings[Number(mem.greeted) || 0] : k === 'occasion' ? occasionOf(c.occasions, today) : st[k];
       const raw = lang === 'en' ? w.en || w.ar : w.ar; if (!raw) continue;
       const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
-      const o = c.offer; const runs = o && (lang === 'en' ? o.en : o.ar) && (!o.until || o.until >= today);
+      const o = runningOffer(c.offers, today); const runs = o && (lang === 'en' ? o.en : o.ar);
       if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
-        out.offer = (o.until === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
       return out;
     }
     return null;
   }
   function said(mem, sess, pick, now) {
-    if (!pick) return; mem.said[pick.state] = now; if (pick.offer) mem.said.offer = now; if (pick.state === 'first') mem.welcomed = now;
+    if (!pick) return; mem.said[pick.state] = now; if (pick.offer) mem.said.offer = now;
+    if (pick.state === 'first') { mem.greeted = Number(mem.greeted || 0) + 1; mem.welcomed = now; } // the next greeting waits for the next visit
     if (isObj(sess)) sess.said = pick.state;
   }
   function modeLine(info, lang) {
@@ -153,7 +181,7 @@
     return (en ? MODE.made.en : MODE.made.ar) + (eta ? ' — ' + eta : '');
   }
 
-  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, AZURE_VOICES, AZURE_VOICE_DEFAULT, clean, fill, occasionOf, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
+  const api = { ORDER, STATES, WELCOME, MODE, SILENCE_DAYS, LINE_MAX, GREETINGS_MAX, OFFERS_MAX, AZURE_VOICES, AZURE_VOICE_DEFAULT, clean, fill, occasionOf, runningOffer, nearBirthday, memOf, visit, see, silenced, silence, choose, said, modeLine, cairoDay };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.IBSellerSay = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

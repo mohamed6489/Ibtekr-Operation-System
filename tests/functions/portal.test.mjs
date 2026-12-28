@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, designReady, loginInput, makerDesigns, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, startRefusal, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
+import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, canPrint, designReady, loginInput, makerDesigns, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, startRefusal, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
 // the maker portal (phase 13 T4): the pure rules of the Edge Function portal
 
 const NOW = '2026-11-09T12:00:00Z';
@@ -276,6 +276,15 @@ test('designReady: approved, and the deposit in — nothing else opens it', () =
   assert.equal(designReady({ status: 'needs_changes' }, { confirm: 'مؤكد بعربون' }), false);
   assert.equal(designReady(null, { confirm: 'مؤكد بعربون' }), false);
   assert.equal(designReady({ status: 'approved' }, null), false);
+});
+
+test('canPrint: «اتطبع» needs the file too — approved and paid with no print file is nothing to print', () => {
+  const paid = { confirm: 'مؤكد بعربون' };
+  assert.equal(canPrint({ status: 'approved', print_path: 'd/x.pdf' }, paid), true);
+  assert.equal(canPrint({ status: 'approved', print_path: null }, paid), false);
+  assert.equal(canPrint({ status: 'approved', print_path: '' }, paid), false);
+  assert.equal(canPrint({ status: 'pending_review', print_path: 'd/x.pdf' }, paid), false);
+  assert.equal(canPrint({ status: 'approved', print_path: 'd/x.pdf' }, { confirm: 'مؤكد بدون عربون' }), false);
 });
 
 test('startRefusal: the reason the line may not start — the design, or the deposit; a line with no design waits for nothing', () => {

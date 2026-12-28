@@ -19,7 +19,7 @@ import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, canPrint, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -28,7 +28,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status', 'designs'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status', 'designs', 'design_printed'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -431,6 +431,26 @@ async function ledger(deps: Deps, who: Who, args: Json) {
 
 // decision 11: the maker's own line, «قيد التنفيذ» ↔ «جاهز للشحن» — straight, not a request (Safwat). His line only, the order alive and
 // not in the archive, the sub-order open; one conditional write on the status he saw (a team change in the same second wins).
+// P8: «اتطبع» — the maker says he printed it. Only his own line's design, only when it is approved with the deposit in, only with the
+// print file of the reviewed version on the row, and never on a closed order. The status is the design's own (approved → printed), and
+// the trigger of 0914 gives the change its time.
+async function designPrinted(deps: Deps, who: Who, args: Json) {
+  const id = String(args.id ?? '');
+  if (!UUID.test(id)) return json(400, { error: 'bad_request', field: 'id' });
+  const { data: d } = await deps.db.from('designs').select('id, no, status, order_item_id, print_path').eq('id', id).maybeSingle();
+  if (!isObj(d) || d.order_item_id == null) return json(404, { error: 'not_found' });
+  const { data: it } = await deps.db.from('order_items').select('id, order_id, vendor_id, removed, dropped_at').eq('id', d.order_item_id).eq('vendor_id', who.vendor).maybeSingle();
+  if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
+  const { data: o } = await deps.db.from('orders').select('id, number, status, confirm, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
+  if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
+  if (!canPrint(d, o)) return json(409, { error: 'not_ready', reason: !DESIGN_SEEN.includes(String(d.status ?? '')) ? 'design' : String(o.confirm ?? '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
+  const { data: upd, error } = await deps.db.from('designs').update({ status: 'printed' }).eq('id', id).eq('status', d.status).select('id');
+  if (error) return json(500, { error: 'failed' });
+  if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.design.printed', entity: 'designs', entity_id: id, new_value: { from: d.status, to: 'printed', order: o.number ?? null } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, id, status: 'printed' });
+}
+
 // P8: the maker's designs — his own lines' only, approved and the deposit in, of an order that still runs (makerDesigns holds the rule).
 // The print file is signed for an hour from the private bucket «design-print», like the special request's pictures: the maker gets the
 // link, never a path. The answer carries no customer field at all — the test reads the reply itself for the name and the phone.
@@ -523,6 +543,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'request_cancel') return await requestCancel(deps, who, args);
     if (action === 'ledger') return await ledger(deps, who, args);
     if (action === 'designs') return await designs(deps, who);
+    if (action === 'design_printed') return await designPrinted(deps, who, args);
     if (action === 'line_status') return await lineStatus(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {

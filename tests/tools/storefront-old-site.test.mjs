@@ -1,27 +1,30 @@
-// The old site as it was measured (package storefront-0, outputs 2 and 3): the pictures and the numbers are whole, what is
-// missing is named, and nothing private is in any file of the package.
+// The old site as it was measured (package storefront-0, outputs 2 and 3): the pictures and the numbers are whole, what needed a
+// cart or an order was taken on the copy, that tool never writes to the live site, and nothing private is in any file of the package.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LANGS, SCREENS, WIDTHS, gridOf, isTracker, matrix } from '../../tools/storefront/pages.mjs';
-import { FIVE, middle, missingOf, numbersOf } from '../../tools/storefront/perf.mjs';
+import { FIVE, middle, missingOf, numbersOf, tapsOf } from '../../tools/storefront/perf.mjs';
+import { GUEST, holdBack, refusal } from '../../tools/storefront/guest.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
 const SHOTS = 'docs/storefront/old-site/';
 
-test('the matrix: six screens, three widths, two languages', () => {
-  const m = matrix(); assert.equal(m.length, 36); assert.equal(new Set(m.map((x) => x.file)).size, 36);
-  assert.deepEqual([SCREENS.length, WIDTHS, LANGS], [6, [390, 820, 1440], ['ar', 'en']]); assert.ok(m.every((x) => x.lang === 'ar' === new URL(x.url).pathname.startsWith('/ar/')));
+test('the matrix: the six screens of the package and the empty cart, three widths, two languages', () => {
+  const m = matrix(); assert.equal(m.length, 42); assert.equal(new Set(m.map((x) => x.file)).size, 42);
+  assert.deepEqual([SCREENS.length, WIDTHS, LANGS], [7, [390, 820, 1440], ['ar', 'en']]);
+  assert.deepEqual(SCREENS.filter((s) => s.needs).map((s) => `${s.key} needs ${s.needs}`), ['cart needs cart', 'checkout needs cart', 'thanks needs order']); assert.ok(m.every((x) => x.lang === 'ar' === new URL(x.url).pathname.startsWith('/ar/')));
   assert.ok(isTracker('https://www.google-analytics.com/g/collect?v=2')); assert.ok(!isTracker('https://ibtekr.club/wp-content/uploads/a.webp'));
 });
 
-test('the pictures: every one that is listed is here as it was taken, and the missing ones are named', () => {
+test('the pictures: all of them are here as they were taken — on the site itself, or on its copy where a cart or an order is needed', () => {
   const j = JSON.parse(read(SHOTS + 'shots.json')), readme = read(SHOTS + 'README.md');
-  assert.equal(j.wanted, 36); assert.equal(j.have + j.missing.length, 36); assert.equal(j.shots.length, j.have); assert.equal(j.have, 24);
-  assert.ok(j.missing.every((k) => /^(checkout|thanks)-/.test(k)), 'only what needs a cart or an order is missing');
+  assert.deepEqual([j.wanted, j.have, j.shots.length, j.missing, j.site], [42, 42, 42, [], 'https://ibtekr.club']);
   for (const s of j.shots) {
+    const u = new URL(s.url), needs = SCREENS.find((x) => x.key === s.screen).needs;
+    assert.equal(u.host, needs ? 'stage.ibtekr.club' : 'ibtekr.club', `${s.screen}: where it was taken`); assert.equal(u.search, ''); assert.doesNotMatch(u.pathname, /order-received\/\d/);
     assert.equal(s.status, 200); assert.equal(s.files.length, 2);
     for (const f of s.files) { const b = readFileSync(root + SHOTS + f.file); assert.equal(createHash('sha256').update(b).digest('hex'), f.sha256, f.file); assert.equal(b.toString('latin1', 8, 12), 'WEBP'); assert.ok(readme.includes(f.file), f.file); }
   }
@@ -31,8 +34,9 @@ test('the pictures: every one that is listed is here as it was taken, and the mi
 
 test('the numbers: each measured page has all of them, from three runs', () => {
   const p = JSON.parse(read('tests/fixtures/perf-2026-12.json'));
-  assert.match(p.network, /Slow 4G/); assert.deepEqual(p.missing, ['checkout ar', 'checkout en']); assert.equal(p.rows.length + p.missing.length, FIVE.length * 2);
+  assert.match(p.network, /Slow 4G/); assert.deepEqual(p.missing, []); assert.deepEqual(p.rows.map((r) => `${r.screen} ${r.lang}`), [...FIVE, 'cart-empty'].flatMap((s) => LANGS.map((l) => `${s} ${l}`)));
   for (const r of p.rows) {
+    assert.equal(new URL(r.url).host, ['cart', 'checkout'].includes(r.screen) ? 'stage.ibtekr.club' : 'ibtekr.club');
     assert.equal(r.runs, 3); assert.equal(r.all_lcp_ms.length, 3); assert.ok(r.all_lcp_ms.includes(r.lcp_ms), `${r.screen} ${r.lang}: the middle run is one of the three`);
     for (const k of ['weight_kb', 'requests', 'lcp_ms', 'cls', 'inp_ms', 'ttfb_ms']) assert.ok(Number.isFinite(r[k]), `${r.screen} ${r.lang}: ${k}`);
     for (const k of ['performance', 'accessibility', 'best-practices', 'seo']) assert.ok(r.scores[k] >= 0 && r.scores[k] <= 100, k);
@@ -43,7 +47,17 @@ test('the numbers: each measured page has all of them, from three runs', () => {
 test('one Lighthouse result → our numbers; the middle run is a whole run', () => {
   const n = numbersOf({ audits: { 'total-byte-weight': { numericValue: 819200 }, 'network-requests': { details: { items: [{ url: 'https://a/' }, { url: 'data:image/svg+xml,x' }, { url: 'https://b/' }] } }, 'largest-contentful-paint': { numericValue: 2704.4 }, 'cumulative-layout-shift': { numericValue: 0.01234 } }, categories: { performance: { score: 0.949 }, seo: { score: null } } });
   assert.deepEqual([n.weight_kb, n.requests, n.lcp_ms, n.cls, n.scores, n.tbt_ms], [800, 2, 2704, 0.012, { performance: 95, seo: null }, null]);
+  assert.deepEqual(numbersOf({ audits: { 'network-requests': { details: { items: [{ url: 'https://js.stripe.com/v3/', statusCode: -1 }, { url: 'https://www.google-analytics.com/g', statusCode: -1 }, { url: 'https://b/', statusCode: 200 }] } } }, categories: {} }).not_loaded, ['js.stripe.com'], 'an outside script that did not load is named; an analytics one we block is not');
+  for (const key of ['cart', 'checkout']) assert.ok(tapsOf(SCREENS.find((s) => s.key === key)).every((q) => !/place_order|toolbar|checkout-button|update_cart/.test(q)), `${key}: no tap sends or leaves`);
   const runs = [{ lcp_ms: 3, weight_kb: 1 }, { lcp_ms: 1, weight_kb: 9 }, { lcp_ms: 2, weight_kb: 5 }]; assert.deepEqual(middle(runs), runs[2]);
+});
+
+test('the guest: nothing is written to the live site, and an order only on a silenced copy, for cash, once', () => {
+  for (const u of ['https://ibtekr.club', 'https://www.ibtekr.club/ar/', 'http://stage.ibtekr.club', 'ibtekr', undefined]) assert.ok(refusal(u), String(u));
+  assert.equal(refusal('https://stage.ibtekr.club'), null);
+  const ok = { banner: true, methods: ['cod'], lines: 1 }; assert.equal(holdBack(ok), null);
+  for (const bad of [{ banner: false }, { methods: [] }, { methods: ['cod', 'paymob-main'] }, { methods: ['paymob-main'] }, { lines: 0 }, { lines: 2 }, { order: { id: 1 } }]) assert.ok(holdBack({ ...ok, ...bad }), JSON.stringify(bad));
+  assert.ok(!Object.keys(GUEST).some((k) => /email/.test(k)), 'nobody to write to'); assert.match(GUEST.billing_phone, /^01(0)\1{8}$/);
 });
 
 test('no phone, mail address or key in any file of the package', () => {
@@ -56,7 +70,7 @@ test('no phone, mail address or key in any file of the package', () => {
     const latin = plain.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); // an Egyptian mobile in any digits, alone
     if (/(?<![\dA-Za-z.])(?:\+?20|0)?1[0125]\d{8}(?!\d)/.test(latin)) bad.push(`${f}: a phone`);
     for (const m of plain.match(/[\w.+-]+@[\w-]+\.[a-z]{2,}/gi) ?? []) if (!/@(example\.com|playwright)/.test(m)) bad.push(`${f}: ${m.replace(/^[^@]+/, '…')}`);
-    if (/\b(ck|cs)_[0-9a-f]{20,}|\beyJ[\w-]{20,}|\bsk-[\w-]{20,}|\bsb_secret_|-----BEGIN/.test(t)) bad.push(`${f}: a key`);
+    if (/\bwc_order_[A-Za-z0-9]{8,}|\b(ck|cs)_[0-9a-f]{20,}|\beyJ[\w-]{20,}|\bsk-[\w-]{20,}|\bsb_secret_|-----BEGIN/.test(t)) bad.push(`${f}: a key`);
   }
   assert.deepEqual(bad, []);
 });

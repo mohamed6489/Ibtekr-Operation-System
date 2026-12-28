@@ -1,22 +1,9 @@
 {
  "taken": "2026-12-28",
  "site": "https://ibtekr.club",
- "wanted": 36,
- "have": 24,
- "missing": [
-  "checkout-ar-390",
-  "checkout-ar-820",
-  "checkout-ar-1440",
-  "checkout-en-390",
-  "checkout-en-820",
-  "checkout-en-1440",
-  "thanks-ar-390",
-  "thanks-ar-820",
-  "thanks-ar-1440",
-  "thanks-en-390",
-  "thanks-en-820",
-  "thanks-en-1440"
- ],
+ "wanted": 42,
+ "have": 42,
+ "missing": [],
  "shots": [
   {
    "screen": "home",
@@ -382,20 +369,19 @@
    "screen": "cart",
    "lang": "ar",
    "width": 390,
-   "url": "https://ibtekr.club/ar/cart/",
+   "url": "https://stage.ibtekr.club/ar/cart/",
    "status": 200,
-   "page_height": 1957,
-   "empty_cart": true,
+   "page_height": 2604,
    "files": [
     {
      "file": "cart-ar-390.webp",
-     "bytes": 40156,
-     "sha256": "16e8a61641f503d7cbfde23803c1a722a57a32906e62d9e1d4993923e9ba2b6b"
+     "bytes": 38718,
+     "sha256": "e82133281008cccd272b7a91172458d50517ddc7705f02a545b348879dd1c8ff"
     },
     {
      "file": "cart-ar-390-full.webp",
-     "bytes": 47944,
-     "sha256": "c93e1a88b6c495585cbaf7368aae379819ca652e35e1770c33c8ab372efa1817"
+     "bytes": 57152,
+     "sha256": "b3397f5c0fadccad99edfdbc3ab679e847c75767bf2e0871056ceed994fd75fb"
     }
    ]
   },
@@ -403,20 +389,19 @@
    "screen": "cart",
    "lang": "ar",
    "width": 820,
-   "url": "https://ibtekr.club/ar/cart/",
+   "url": "https://stage.ibtekr.club/ar/cart/",
    "status": 200,
-   "page_height": 2046,
-   "empty_cart": true,
+   "page_height": 2393,
    "files": [
     {
      "file": "cart-ar-820.webp",
-     "bytes": 109338,
-     "sha256": "f99ddb22c79e29fbb9c1da239bd62e1c3e24e09a642f69e9b1e56d4d6e2ba0d9"
+     "bytes": 71112,
+     "sha256": "68c492ca007726cd23ad0e3edf5ed2e846b132699af6bfc52cc6b3d53062e991"
     },
     {
      "file": "cart-ar-820-full.webp",
-     "bytes": 68690,
-     "sha256": "fe8fd8c841d33ffc1ec7003bcf2e63d7632c13883342974939ff449babebc1fe"
+     "bytes": 80716,
+     "sha256": "ae3aca6d00556ee82f92dd623982af271c259c2918164ae382de8989216716d8"
     }
    ]
   },
@@ -424,20 +409,19 @@
    "screen": "cart",
    "lang": "ar",
    "width": 1440,
-   "url": "https://ibtekr.club/ar/cart/",
+   "url": "https://stage.ibtekr.club/ar/cart/",
    "status": 200,
-   "page_height": 1352,
-   "empty_cart": true,
+   "page_height": 1497,
    "files": [
     {
      "file": "cart-ar-1440.webp",
-     "bytes": 49768,
-     "sha256": "77858a9ff2dd57dc71ca5dc5cb64b5f42d74e6ba8b072e6da57036892a63b708"
+     "bytes": 84818,
+     "sha256": "6c2f5bd9068b233d3b8d726a37f9c60fb46ff428dca787f6874a382664619ed7"
     },
     {
      "file": "cart-ar-1440-full.webp",
-     "bytes": 41868,
-     "sha256": "1bbd8288d7739b8b8a70997b6a0ca8bcde5bdae700caad7d4853a4f67aa9cd1c"
+     "bytes": 58266,
+     "sha256": "e220df64b93f1b61e1eccfe5b12fdb90ae7cc59bb05d42b261832a10d1d5723f"
     }
    ]
   },
@@ -445,20 +429,19 @@
    "screen": "cart",
    "lang": "en",
    "width": 390,
-   "url": "https://ibtekr.club/cart/",
+   "url": "https://stage.ibtekr.club/cart/",
    "status": 200,
-   "page_height": 2009,
-   "empty_cart": true,
+   "page_height": 2605,
    "files": [
     {
      "file": "cart-en-390.webp",
-     "bytes": 49390,
-     "sha256": "6a361c67ccaae245e9d199ca2dca1a0bdd5ef04e7a5ed500f25dcd64c8be62e1"
+     "bytes": 38566,
+     "sha256": "d79f9e34b618150391ac193d6417f1a3f270a8954365995f1e84441aaeb27ab3"
     },
     {
      "file": "cart-en-390-full.webp",
-     "bytes": 52950,
-     "sha256": "9fdca6d2e5293a90cce058487affb31aa8d5597159051ec587c6295d742b56c7"
+     "bytes": 60190,
+     "sha256": "4b6fee752d84abe734d39d5fb6c1b18c8d7e4ee79ad1dcb4b188b45e2a59d8d2"
     }
    ]
   },
@@ -466,20 +449,19 @@
    "screen": "cart",
    "lang": "en",
    "width": 820,
-   "url": "https://ibtekr.club/cart/",
+   "url": "https://stage.ibtekr.club/cart/",
    "status": 200,
-   "page_height": 2075,
-   "empty_cart": true,
+   "page_height": 2339,
    "files": [
     {
      "file": "cart-en-820.webp",
-     "bytes": 112652,
-     "sha256": "e36181c4712f5ea7b9d3419d61d9523776fe67a760d485b8c620f3cd9c27e452"
+     "bytes": 84398,
+     "sha256": "820d038fb2b089ca38f75703e36b90114c7098db9bafb9c8c3650bda47d2b29c"
     },
     {
      "file": "cart-en-820-full.webp",
-     "bytes": 73926,
-     "sha256": "be0acce924235f4f01281017ab7557dcb0cac8541795e91770f26f07cc0b046b"
+     "bytes": 83800,
+     "sha256": "600077bf2596cb209db6dccb2519473ec13fe4850b6e2b1efe7fa96ab18c0e4d"
     }
    ]
   },
@@ -487,18 +469,377 @@
    "screen": "cart",
    "lang": "en",
    "width": 1440,
-   "url": "https://ibtekr.club/cart/",
+   "url": "https://stage.ibtekr.club/cart/",
    "status": 200,
-   "page_height": 1372,
-   "empty_cart": true,
+   "page_height": 1540,
    "files": [
     {
      "file": "cart-en-1440.webp",
+     "bytes": 92526,
+     "sha256": "f75256c7a99bdcb1bef5c32459c06813eb6eff19663eef4fddf274736e85a3f8"
+    },
+    {
+     "file": "cart-en-1440-full.webp",
+     "bytes": 63592,
+     "sha256": "e99627639a2152a6705efbd1e5ff0539ecf7773195085848c7578570b5caddaf"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://stage.ibtekr.club/ar/checkout/",
+   "status": 200,
+   "page_height": 4268,
+   "files": [
+    {
+     "file": "checkout-ar-390.webp",
+     "bytes": 25198,
+     "sha256": "3dc39fd6a0245b9c231c2e769b33ab39e951cf3f09ef2e1dad4d9e0c501d8695"
+    },
+    {
+     "file": "checkout-ar-390-full.webp",
+     "bytes": 79860,
+     "sha256": "e8ae6dbd285453d7fa17d5b6be4f846bb92b3ec732eac9b12668cf95fe15ba1c"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://stage.ibtekr.club/ar/checkout/",
+   "status": 200,
+   "page_height": 3010,
+   "files": [
+    {
+     "file": "checkout-ar-820.webp",
+     "bytes": 77578,
+     "sha256": "4c1cec129c6327319690302d650d928c2a04de0dc5e92dee4a0c38292efe7ad4"
+    },
+    {
+     "file": "checkout-ar-820-full.webp",
+     "bytes": 104148,
+     "sha256": "0c215f25efe17a0f92fcb2cb1c5eb2f0ec075d4421573d5301b898be78955ba5"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://stage.ibtekr.club/ar/checkout/",
+   "status": 200,
+   "page_height": 2338,
+   "files": [
+    {
+     "file": "checkout-ar-1440.webp",
+     "bytes": 70636,
+     "sha256": "8cde87e700ac49b1140051dfe7bdb027fb12d154dade4084ee9cfbbcf0b2746f"
+    },
+    {
+     "file": "checkout-ar-1440-full.webp",
+     "bytes": 84354,
+     "sha256": "6c219641b597b8c67207c9bb95cdaf586288e7cec0b66e380fa5e81b4f0b7a36"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "en",
+   "width": 390,
+   "url": "https://stage.ibtekr.club/checkout/",
+   "status": 200,
+   "page_height": 4301,
+   "files": [
+    {
+     "file": "checkout-en-390.webp",
+     "bytes": 28364,
+     "sha256": "993f95cfe84b0a7d77bf2e2bf57b9c8b61fae45913ba9df7dc88a38c8e4b8a12"
+    },
+    {
+     "file": "checkout-en-390-full.webp",
+     "bytes": 86700,
+     "sha256": "cb7f15a84e5fb660c35149d6a2219dd264f6e35b4fa691e2fc5b87218abdeced"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "en",
+   "width": 820,
+   "url": "https://stage.ibtekr.club/checkout/",
+   "status": 200,
+   "page_height": 3006,
+   "files": [
+    {
+     "file": "checkout-en-820.webp",
+     "bytes": 83964,
+     "sha256": "8203220d05083469d9e6a1650025212b5e14af66966f1e2f1815a65cd6b401c5"
+    },
+    {
+     "file": "checkout-en-820-full.webp",
+     "bytes": 111638,
+     "sha256": "af41e4cdae7c1f8ec5a2fc2fc163b0dd9e2b2518c21dc032e22e31fb3caeb5a0"
+    }
+   ]
+  },
+  {
+   "screen": "checkout",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://stage.ibtekr.club/checkout/",
+   "status": 200,
+   "page_height": 2359,
+   "files": [
+    {
+     "file": "checkout-en-1440.webp",
+     "bytes": 82524,
+     "sha256": "a64982ee2262c5184902dd85916b821c72d523aee3929e4f262a3d63a25ffda0"
+    },
+    {
+     "file": "checkout-en-1440-full.webp",
+     "bytes": 91622,
+     "sha256": "0f15d700b75fe48e418add042697f341713bbbf9d624ca5dc2084f47356936b6"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://stage.ibtekr.club/ar/checkout/order-received/",
+   "status": 200,
+   "page_height": 3370,
+   "files": [
+    {
+     "file": "thanks-ar-390.webp",
+     "bytes": 28690,
+     "sha256": "322ab41165fa2d0c4e098657c8c826c2b9fb1ffb0f3eb8b649ea1b9dd7dd7726"
+    },
+    {
+     "file": "thanks-ar-390-full.webp",
+     "bytes": 71088,
+     "sha256": "907142537d364545a8200c5a0d4e7c704733a11d0a2713c5f2de8339873d3fd3"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://stage.ibtekr.club/ar/checkout/order-received/",
+   "status": 200,
+   "page_height": 2843,
+   "files": [
+    {
+     "file": "thanks-ar-820.webp",
+     "bytes": 86532,
+     "sha256": "b498f90ad019b726ae085a8b921eec14cb1ffe53caf27a6a3bf40557e9798427"
+    },
+    {
+     "file": "thanks-ar-820-full.webp",
+     "bytes": 99162,
+     "sha256": "38afc59b1e77d5a1f81e7c02c397c3181bf2684ae5bfc01d18be5169109c6541"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://stage.ibtekr.club/ar/checkout/order-received/",
+   "status": 200,
+   "page_height": 2165,
+   "files": [
+    {
+     "file": "thanks-ar-1440.webp",
+     "bytes": 82030,
+     "sha256": "b139eb67908dacbbe90dfe0696fa483f1ab22050264f45a7e011958c8523ff67"
+    },
+    {
+     "file": "thanks-ar-1440-full.webp",
+     "bytes": 76274,
+     "sha256": "1f4387dbdcc88f501170de131fe43009e12a2fb64eed8586ecbcf881e2732370"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "en",
+   "width": 390,
+   "url": "https://stage.ibtekr.club/checkout/order-received/",
+   "status": 200,
+   "page_height": 3369,
+   "files": [
+    {
+     "file": "thanks-en-390.webp",
+     "bytes": 32384,
+     "sha256": "89d8a09de36bf0d1ed7e8e408b6be6ac1ba86d0221ec486bd6d7d2a3dd966f26"
+    },
+    {
+     "file": "thanks-en-390-full.webp",
+     "bytes": 76676,
+     "sha256": "e0f1d89b398551e79befdc1b90cdb837aba449a9a7922daa40d3a4641121e411"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "en",
+   "width": 820,
+   "url": "https://stage.ibtekr.club/checkout/order-received/",
+   "status": 200,
+   "page_height": 2779,
+   "files": [
+    {
+     "file": "thanks-en-820.webp",
+     "bytes": 95656,
+     "sha256": "a0dde2768a3bc6c60380f256c6565f824e83f70b07592e4c6308e098c3ba1df1"
+    },
+    {
+     "file": "thanks-en-820-full.webp",
+     "bytes": 106384,
+     "sha256": "6cb6d3f0b7e9c506c049ff3d012653b23d326605d0292e4f69aecdf85a92eb90"
+    }
+   ]
+  },
+  {
+   "screen": "thanks",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://stage.ibtekr.club/checkout/order-received/",
+   "status": 200,
+   "page_height": 2125,
+   "files": [
+    {
+     "file": "thanks-en-1440.webp",
+     "bytes": 95078,
+     "sha256": "57f641f4fc5693bfa675cbff5449aac401eada94cf65821076f946034028941a"
+    },
+    {
+     "file": "thanks-en-1440-full.webp",
+     "bytes": 82906,
+     "sha256": "5995665af99ed472f558988a7c09b622e432e769f41407fba659d7f596ba698a"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "ar",
+   "width": 390,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 1957,
+   "files": [
+    {
+     "file": "cart-empty-ar-390.webp",
+     "bytes": 40156,
+     "sha256": "16e8a61641f503d7cbfde23803c1a722a57a32906e62d9e1d4993923e9ba2b6b"
+    },
+    {
+     "file": "cart-empty-ar-390-full.webp",
+     "bytes": 47944,
+     "sha256": "c93e1a88b6c495585cbaf7368aae379819ca652e35e1770c33c8ab372efa1817"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "ar",
+   "width": 820,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 2046,
+   "files": [
+    {
+     "file": "cart-empty-ar-820.webp",
+     "bytes": 109338,
+     "sha256": "f99ddb22c79e29fbb9c1da239bd62e1c3e24e09a642f69e9b1e56d4d6e2ba0d9"
+    },
+    {
+     "file": "cart-empty-ar-820-full.webp",
+     "bytes": 68690,
+     "sha256": "fe8fd8c841d33ffc1ec7003bcf2e63d7632c13883342974939ff449babebc1fe"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "ar",
+   "width": 1440,
+   "url": "https://ibtekr.club/ar/cart/",
+   "status": 200,
+   "page_height": 1352,
+   "files": [
+    {
+     "file": "cart-empty-ar-1440.webp",
+     "bytes": 49768,
+     "sha256": "77858a9ff2dd57dc71ca5dc5cb64b5f42d74e6ba8b072e6da57036892a63b708"
+    },
+    {
+     "file": "cart-empty-ar-1440-full.webp",
+     "bytes": 41868,
+     "sha256": "1bbd8288d7739b8b8a70997b6a0ca8bcde5bdae700caad7d4853a4f67aa9cd1c"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "en",
+   "width": 390,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 2009,
+   "files": [
+    {
+     "file": "cart-empty-en-390.webp",
+     "bytes": 49390,
+     "sha256": "6a361c67ccaae245e9d199ca2dca1a0bdd5ef04e7a5ed500f25dcd64c8be62e1"
+    },
+    {
+     "file": "cart-empty-en-390-full.webp",
+     "bytes": 52950,
+     "sha256": "9fdca6d2e5293a90cce058487affb31aa8d5597159051ec587c6295d742b56c7"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "en",
+   "width": 820,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 2075,
+   "files": [
+    {
+     "file": "cart-empty-en-820.webp",
+     "bytes": 112652,
+     "sha256": "e36181c4712f5ea7b9d3419d61d9523776fe67a760d485b8c620f3cd9c27e452"
+    },
+    {
+     "file": "cart-empty-en-820-full.webp",
+     "bytes": 73926,
+     "sha256": "be0acce924235f4f01281017ab7557dcb0cac8541795e91770f26f07cc0b046b"
+    }
+   ]
+  },
+  {
+   "screen": "cart-empty",
+   "lang": "en",
+   "width": 1440,
+   "url": "https://ibtekr.club/cart/",
+   "status": 200,
+   "page_height": 1372,
+   "files": [
+    {
+     "file": "cart-empty-en-1440.webp",
      "bytes": 61794,
      "sha256": "d8f89c535a68baff326af526e98372a5b53fcce6159eb14341478c6764674e2f"
     },
     {
-     "file": "cart-en-1440-full.webp",
+     "file": "cart-empty-en-1440-full.webp",
      "bytes": 49578,
      "sha256": "0b5e785bc3ff655b18b3c1d1c7132214835cbacf6731659cb41fae1f8dc9fe1d"
     }

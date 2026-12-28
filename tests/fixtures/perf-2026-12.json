@@ -1,12 +1,9 @@
 {
-  "taken": "2026-12-28T15:14:39.236Z",
+  "taken": "2026-12-28T17:21:19.365Z",
   "lighthouse": "13.9.1",
   "network": "Slow 4G (simulated: 150 ms RTT, 1.6 Mbps, CPU ×4)",
   "site": "https://ibtekr.club",
-  "missing": [
-    "checkout ar",
-    "checkout en"
-  ],
+  "missing": [],
   "rows": [
     {
       "screen": "home",
@@ -413,8 +410,289 @@
     {
       "screen": "cart",
       "lang": "ar",
+      "url": "https://stage.ibtekr.club/ar/cart/",
+      "runs": 3,
+      "weight_kb": 1901,
+      "requests": 184,
+      "ttfb_ms": 2618,
+      "fcp_ms": 4797,
+      "lcp_ms": 5622,
+      "cls": 0,
+      "tbt_ms": 226,
+      "speed_index_ms": 7920,
+      "scores": {
+        "performance": 59,
+        "accessibility": 91,
+        "best-practices": 96,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1901,
+          "requests": 184
+        },
+        "script": {
+          "kb": 1232,
+          "requests": 73
+        },
+        "image": {
+          "kb": 383,
+          "requests": 50
+        },
+        "document": {
+          "kb": 102,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 101,
+          "requests": 51
+        },
+        "font": {
+          "kb": 77,
+          "requests": 3
+        },
+        "other": {
+          "kb": 7,
+          "requests": 6
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 218,
+          "requests": 6
+        }
+      },
+      "not_loaded": [
+        "accept.paymob.com"
+      ],
+      "dom_nodes": 1280,
+      "final_url": "https://stage.ibtekr.club/ar/cart/",
+      "inp_ms": 452,
+      "inp_taps": 3,
+      "all_lcp_ms": [
+        5622,
+        5644,
+        5580
+      ]
+    },
+    {
+      "screen": "cart",
+      "lang": "en",
+      "url": "https://stage.ibtekr.club/cart/",
+      "runs": 3,
+      "weight_kb": 1886,
+      "requests": 181,
+      "ttfb_ms": 3408,
+      "fcp_ms": 4737,
+      "lcp_ms": 5508,
+      "cls": 0,
+      "tbt_ms": 164,
+      "speed_index_ms": 8676,
+      "scores": {
+        "performance": 60,
+        "accessibility": 88,
+        "best-practices": 96,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1886,
+          "requests": 181
+        },
+        "script": {
+          "kb": 1231,
+          "requests": 73
+        },
+        "image": {
+          "kb": 376,
+          "requests": 47
+        },
+        "stylesheet": {
+          "kb": 101,
+          "requests": 51
+        },
+        "document": {
+          "kb": 95,
+          "requests": 1
+        },
+        "font": {
+          "kb": 77,
+          "requests": 3
+        },
+        "other": {
+          "kb": 6,
+          "requests": 6
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 218,
+          "requests": 6
+        }
+      },
+      "not_loaded": [
+        "accept.paymob.com"
+      ],
+      "dom_nodes": 1269,
+      "final_url": "https://stage.ibtekr.club/cart/",
+      "inp_ms": 635,
+      "inp_taps": 3,
+      "all_lcp_ms": [
+        5508,
+        5586,
+        5501
+      ]
+    },
+    {
+      "screen": "checkout",
+      "lang": "ar",
+      "url": "https://stage.ibtekr.club/ar/checkout/",
+      "runs": 3,
+      "weight_kb": 1778,
+      "requests": 194,
+      "ttfb_ms": 4741,
+      "fcp_ms": 4732,
+      "lcp_ms": 4732,
+      "cls": 0.135,
+      "tbt_ms": 292,
+      "speed_index_ms": 11434,
+      "scores": {
+        "performance": 53,
+        "accessibility": 87,
+        "best-practices": 77,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1778,
+          "requests": 194
+        },
+        "script": {
+          "kb": 1093,
+          "requests": 82
+        },
+        "image": {
+          "kb": 347,
+          "requests": 49
+        },
+        "document": {
+          "kb": 118,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 103,
+          "requests": 53
+        },
+        "font": {
+          "kb": 77,
+          "requests": 3
+        },
+        "other": {
+          "kb": 41,
+          "requests": 6
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 5
+        }
+      },
+      "not_loaded": [
+        "cdn.sift.com",
+        "js.stripe.com"
+      ],
+      "dom_nodes": 2453,
+      "final_url": "https://stage.ibtekr.club/ar/checkout/",
+      "inp_ms": 385,
+      "inp_taps": 3,
+      "all_lcp_ms": [
+        4732,
+        5005,
+        4557
+      ]
+    },
+    {
+      "screen": "checkout",
+      "lang": "en",
+      "url": "https://stage.ibtekr.club/checkout/",
+      "runs": 3,
+      "weight_kb": 1745,
+      "requests": 191,
+      "ttfb_ms": 2083,
+      "fcp_ms": 5135,
+      "lcp_ms": 5135,
+      "cls": 0.152,
+      "tbt_ms": 361,
+      "speed_index_ms": 7789,
+      "scores": {
+        "performance": 50,
+        "accessibility": 86,
+        "best-practices": 77,
+        "seo": 66
+      },
+      "by_type": {
+        "total": {
+          "kb": 1745,
+          "requests": 191
+        },
+        "script": {
+          "kb": 1093,
+          "requests": 82
+        },
+        "image": {
+          "kb": 340,
+          "requests": 46
+        },
+        "document": {
+          "kb": 108,
+          "requests": 1
+        },
+        "stylesheet": {
+          "kb": 103,
+          "requests": 53
+        },
+        "font": {
+          "kb": 77,
+          "requests": 3
+        },
+        "other": {
+          "kb": 24,
+          "requests": 6
+        },
+        "media": {
+          "kb": 0,
+          "requests": 0
+        },
+        "third-party": {
+          "kb": 0,
+          "requests": 5
+        }
+      },
+      "not_loaded": [
+        "cdn.sift.com",
+        "js.stripe.com"
+      ],
+      "dom_nodes": 2435,
+      "final_url": "https://stage.ibtekr.club/checkout/",
+      "inp_ms": 263,
+      "inp_taps": 3,
+      "all_lcp_ms": [
+        5061,
+        5208,
+        5135
+      ]
+    },
+    {
+      "screen": "cart-empty",
+      "lang": "ar",
       "url": "https://ibtekr.club/ar/cart/",
-      "empty_cart": true,
       "runs": 3,
       "weight_kb": 1773,
       "requests": 178,
@@ -479,10 +757,9 @@
       ]
     },
     {
-      "screen": "cart",
+      "screen": "cart-empty",
       "lang": "en",
       "url": "https://ibtekr.club/cart/",
-      "empty_cart": true,
       "runs": 3,
       "weight_kb": 1729,
       "requests": 173,

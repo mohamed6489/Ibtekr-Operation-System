@@ -71,36 +71,21 @@ test('(2) «حسابات المبتكرين»: the period (this month) — the m
   }
 });
 
-test('(3) the order card: «الأوردرات الفرعية» and «إجمالي القيمة» do not touch', async ({ page }) => {
+test('(3) the order card: nothing in its head touches, its total and its cells are whole, and the cells line up card to card', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
   await page.locator('.sidebar .nav-item[data-page="orders"]').click();
-  await expect.poll(() => page.evaluate(() => { const h = document.getElementById('orders'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('.oh [data-subn]')); })).toBe(true);
-  const gap = await page.evaluate(() => {
-    const root = document.getElementById('orders').shadowRoot;
-    for (const n of root.querySelectorAll('[data-subn]')) {
-      const f = n.closest('.fld'); const next = f && f.nextElementSibling; if (!next || !n.closest('.oh')) continue;
-      const a = f.getBoundingClientRect(); const b = next.getBoundingClientRect(); const txt = n.scrollWidth <= n.clientWidth + 1;
-      return { gap: a.left - b.right, fits: txt }; // RTL: the next field sits to the left
-    }
-    return null;
+  await expect(page.locator('#orders #list .card .oc-cells').first()).toBeVisible();
+  // the card of PR-A (2026-12-26-order-drawer.md, decision 3): the sub-orders and pieces are a line of their own under the head, spelled out
+  const got = await page.evaluate(() => {
+    const cards = [...document.getElementById('orders').shadowRoot.querySelectorAll('#list .card')];
+    const gap = (c) => { const k = [...c.querySelectorAll('.och .ocb, .och .oc-id, .och .oc-who, .och a.oc-wa, .och .oc-c-st, .och .oc-c-cf, .och .oc-c-dl, .och .oc-c-nc, .och .oc-tot, .och .ibtn, .och .oc-go')].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect()).sort((a, b) => b.right - a.right); return Math.min(...k.slice(1).map((b, i) => Math.round(k[i].left - b.right))); }; // RTL: the next one sits to the left
+    return { n: cards.length, gap: Math.min(...cards.map(gap)), cut: cards.flatMap((c) => [...c.querySelectorAll('.oc-tot, .oc-v, .oc-lb, .oc-mi')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)),
+      rows: new Set(cards.map((c) => [...c.querySelectorAll('.oc-cell')].map((x) => Math.round(x.getBoundingClientRect().left)).join())).size, subs: cards.map((c) => c.querySelector('.oc-meta .oc-mi').textContent) };
   });
-  expect(gap).not.toBeNull();
-  expect(gap.fits, JSON.stringify(gap)).toBe(true);
-  expect(gap.gap).toBeGreaterThanOrEqual(6); // the head's gap (6 on a wide screen since 2 Dec)
-  // Safwat 2 Dec (2026-12-02-order-card-subs.md): one width on every card — the fields after it line up card to card — with «ق» for the
-  // pieces, and the longest count still fits in it
-  const cols = await page.evaluate(() => {
-    const root = document.getElementById('orders').shadowRoot; const out = [];
-    for (const n of root.querySelectorAll('.oh [data-subn]')) { const f = n.closest('.fld'); const nx = f.nextElementSibling; out.push([Math.round(f.getBoundingClientRect().width), Math.round(nx.getBoundingClientRect().right), n.textContent]); }
-    const probe = root.querySelector('.oh [data-subn]'); const was = probe.textContent; probe.textContent = '9 أوردرات فرعية · 99 ق'; const fits = probe.scrollWidth <= probe.clientWidth + 1; probe.textContent = was;
-    return { out, fits };
-  });
-  expect(cols.out.length).toBeGreaterThan(1);
-  const spread = (k) => Math.max(...cols.out.map((x) => x[k])) - Math.min(...cols.out.map((x) => x[k]));
-  expect(spread(0)).toBe(0); expect(spread(1), JSON.stringify(cols.out)).toBeLessThanOrEqual(1);
-  expect(cols.out.every((x) => / ق$/.test(x[2]) && !/قطع/.test(x[2]))).toBe(true);
-  expect(cols.fits).toBe(true);
+  expect(got.n).toBeGreaterThan(1); expect(got.cut).toEqual([]); expect(got.rows).toBe(1);
+  expect(got.gap).toBeGreaterThanOrEqual(6);
+  expect(got.subs.every((x) => /فرعي · \d+ (قطعة|قطع)$/.test(x)), JSON.stringify(got.subs)).toBe(true);
 });
 
 test('(4) every table\'s total row: green with our gold text (desktop and the mobile cards)', async ({ page }) => {

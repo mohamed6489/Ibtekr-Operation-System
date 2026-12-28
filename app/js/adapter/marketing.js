@@ -484,6 +484,7 @@
     const x = a || {}; if (cid) await flush(cid);
     const body = { action: 'marketing', task: x.task, campaign_id: cid || undefined, piece: x.piece || undefined, slide: x.slide == null ? undefined : Number(x.slide), kind: x.kind || undefined,
       text: typeof x.text === 'string' ? x.text.slice(0, 3000) : undefined, image: x.image || undefined, voice: x.task === 'scenes' ? x.voice === true : undefined,
+      lang: x.task === 'blog' && (x.lang === 'ar' || x.lang === 'en') ? x.lang : undefined, // 0325: one version of the article at a time
       notes: clean(x.notes, 500) || undefined }; // the member's instructions from the popup (IBAIAsk, the owner 15 Nov) — never logged
     const r = await invoke('ai-content', body);
     if (!r.ok) return Object.assign(r, { message: aiMessage(r, 'text') });
@@ -2007,10 +2008,65 @@
   // the sign-out wipe
   function clear() { gen += 1; unsubscribe(); liveT = new Set(); creditsAt = 0; pend.forEach((p) => { if (p.timer) clearTimeout(p.timer); }); pend.clear(); chains.clear(); seenC.clear(); staleC.clear(); urls.clear(); data.campaigns = []; data.posts = []; data.templates = []; data.credits = null; conn = null; connAt = 0; ads = null; adsAt = 0; adsCache.clear(); sugg = null; suggAt = 0; rulesCache = null; rulesAt = 0; st = 'idle'; }
 
+  // ---------- the blog (Safwat 26–27 Dec — docs/superpowers/plans/2026-12-27-blog.md) ----------
+  // The article's own text lives in the campaign's state (the composer's snapshot), so nothing new is written from here: these read
+  // where its two versions went on the site, the site's categories (and their management), the two lists the review checks a slug
+  // against, and hand the publishing to blog-publish — the server re-checks the review and talks to WordPress through the bridge.
+  const BLOG_COLS = 'campaign_id, piece_id, lang, wp_id, wp_link, wp_status, cover_path, cover_media, seo_score, seo_at, error, published_at';
+  async function blogLoad(campaignId) {
+    const cl = c(); if (!cl || !campaignId) return {};
+    const { data: d, error } = await cl.from('mkt_blog_posts').select(BLOG_COLS).eq('campaign_id', campaignId);
+    if (error) return {};
+    const out = {};
+    (d || []).forEach((r) => {
+      const k = String(r.piece_id); out[k] = out[k] || {};
+      out[k][r.lang] = { wpId: r.wp_id, link: r.wp_link, status: r.wp_status, coverMedia: r.cover_media, seoScore: r.seo_score, error: r.error, publishedAt: r.published_at };
+    });
+    return out;
+  }
+  // the site's categories, both languages (null when the bridge or the site's credentials are not there — the page then keeps IBBlog.CATS)
+  async function blogCats() {
+    if (!can().view) return null;
+    const r = await invoke('blog-publish', { action: 'cats' });
+    if (!r.ok || !r.body || r.body.result !== 'ok' || !Array.isArray(r.body.cats)) return null;
+    return r.body.cats;
+  }
+  // add / rename / delete a category in both languages; a category that holds posts is refused (409 in_use) with its count in the message
+  async function blogTerm(x) {
+    if (!can().publish) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden }; // 0325 review #9: the server asks marketing.publish for a category write
+    const term = x || {};
+    const op = term.op === 'delete' ? 'delete' : 'save';
+    const r = await invoke('blog-publish', { action: 'term', op, term: { key: clean(term.key, 80), name_ar: clean(term.name_ar, 80), name_en: clean(term.name_en, 80) } });
+    if (!r.ok) return { ok: false, reason: r.reason, message: r.reason === 'forbidden' ? MESSAGES.forbidden : 'مش قادر أوصل للموقع — جرّب تاني' };
+    const b = r.body || {};
+    if (b.result !== 'ok') return { ok: false, reason: b.reason || 'failed', message: clean(b.message, 200) || 'مش قادر' };
+    return { ok: true, cats: Array.isArray(b.cats) ? b.cats : [] };
+  }
+  // the site's posts per language { ar: { slugs, titles }, en: { … } } — the duplicate-slug and near-title checks
+  async function blogIndex() {
+    if (!can().view) return null;
+    const r = await invoke('blog-publish', { action: 'index' });
+    if (!r.ok || !r.body || r.body.result !== 'ok' || !r.body.index) return null;
+    return r.body.index;
+  }
+  // publishes the article's two versions and links them; { ok, result: 'ok' | 'partial', published: { ar, en }, message }
+  async function blogPublish(campaignId, pieceId) {
+    if (!can().publish) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!campaignId || !pieceId) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
+    await flush(campaignId);
+    const r = await invoke('blog-publish', { action: 'post', campaign_id: campaignId, piece_id: pieceId });
+    if (!r.ok) return { ok: false, reason: r.reason, message: r.reason === 'forbidden' ? MESSAGES.forbidden : 'النشر مش راضي يشتغل — جرّب تاني' };
+    const b = r.body || {};
+    if (b.result === 'skipped') return { ok: false, reason: 'push_disabled', message: 'الكتابة على الموقع مقفولة — الإعدادات › الربط بالمنصات › «السماح بالكتابة على الموقع»' };
+    if (b.result === 'error') return { ok: false, reason: b.reason || 'failed', message: clean(b.message, 300) || 'الموقع رفض المقال' };
+    return { ok: true, result: b.result, published: b.published && typeof b.published === 'object' ? b.published : {}, message: clean(b.message, 300), link: clean(b.link, 400) };
+  }
+
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
     videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, testSet, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, imageTools, imageQuote, campaignFetch, uploadMade, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
+    blogLoad, blogCats, blogTerm, blogIndex, blogPublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
     agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentHr, agentMakerBalance, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,

@@ -30,7 +30,8 @@ const toNum = (s) => { const t = toLatin(s).replace(/[٬,\s]/g, '').replace('٫'
 // Egyptian Arabic counting: 1 → «أوردر واحد», 2 → «أوردرين», 3–10 → «3 أوردرات», 11+ → «11 أوردر»
 const WORDS = { order: ['أوردر واحد', 'أوردرين', 'أوردرات', 'أوردر'], choice: ['اختيار واحد', 'اختيارين', 'اختيارات', 'اختيار'], variant: ['متغيّر واحد', 'متغيّرين', 'متغيّرات', 'متغيّر'], photo: ['صورة واحدة', 'صورتين', 'صور', 'صورة'], day: ['يوم واحد', 'يومين', 'أيام', 'يوم'], time: ['مرة واحدة', 'مرتين', 'مرات', 'مرة'],
   prod: ['منتج واحد', 'منتجين', 'منتجات', 'منتج'], trip: ['مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار'], piece: ['قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'], req: ['طلب واحد', 'طلبين', 'طلبات', 'طلب'],
-  transfer: ['تحويل واحد', 'تحويلين', 'تحويلات', 'تحويل'], move: ['حركة واحدة', 'حركتين', 'حركات', 'حركة'] };
+  transfer: ['تحويل واحد', 'تحويلين', 'تحويلات', 'تحويل'], move: ['حركة واحدة', 'حركتين', 'حركات', 'حركة'],
+  design: ['تصميم واحد', 'تصميمين', 'تصميمات', 'تصميم'] }; // P8: the designs' own count on «نظرة عامة»
 const pl = (n, w) => { const W = WORDS[w]; return n === 0 ? '0 ' + W[3] : n === 1 ? W[0] : n === 2 ? W[1] : n <= 10 ? n + ' ' + W[2] : n + ' ' + W[3]; };
 const joined = M.joined;
 
@@ -251,6 +252,14 @@ function OverviewPage() {
     foot: 'حسب حالة الأوردر الرئيسية · الشريط نسبي لأكبر حالة · دوس على أي حالة للتفاصيل', empty: 'مفيش أوردرات في الفترة دي' });
   const accDist = DistCard({ title: 'توزيع حركة حسابك', id: 'ov-acc', sub: num(per.txt + ' · ' + money(aTot) + ' ج.م'), rows: aRows, total: aTot,
     foot: 'كل حركة على حسابك في الفترة · الشريط نسبي لأكبر بند · دوس على أي بند للتفاصيل', empty: 'مفيش حركة على حسابك في الفترة دي' });
+  // P8 «نظرة عامة»: the designs' own numbers — what waits to be printed, what was, and the orders whose design lines are all printed
+  // («جاهز للشحن» as a computed state; the office moves the order, nothing is written here)
+  const dc = DATA.dsnCounts || { approved: 0, printed: 0 };
+  const readyOrders = new Set(DATA.orders.filter((o) => o.ready).map((o) => String(o.no)));
+  const dsnRows = [['جاهز للطباعة', dc.approved, 'd-approved', 'design'], ['اتطبع', dc.printed, 'd-printed', 'design'], ['أوردرات جاهزة للشحن', readyOrders.size, 'd-ready', 'order']]
+    .map(([label, v, fk, w]) => ({ label, v, txt: String(v), fk, aria: label + ': ' + pl(v, w), onClick: v ? () => go('orders') : null }));
+  const dsnDist = DistCard({ title: 'تصميماتك', id: 'ov-dsn', sub: num(pl(dc.approved + dc.printed, 'design')), rows: dsnRows, total: Math.max(1, dc.approved + dc.printed),
+    foot: 'التصميمات اللي اتوافق عليها والعربون داخل بس · «جاهز للشحن» بتتحسب من سطور الأوردر', empty: 'مفيش تصميمات جاهزة عندك دلوقتي' });
   const urgent = DATA.orders.filter((o) => lateOf(o) || riskOf(o)).sort((a, b) => IB.delayOf(a).left - IB.delayOf(b).left);
   // sales chart: last 6 months, value of the orders (without the cancelled), in thousands
   const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(TODAY, n).slice(0, 7)); // this month last (the prototype had July–December 2026 written in)
@@ -274,7 +283,7 @@ function OverviewPage() {
       AccSec({ key: 'urgent', id: 'ov-urgent', title: 'محتاجة تتسلم الأول', sub: num(urgent.length ? pl(urgent.length, 'order') + ' متأخرة أو قابلة للتأخير دلوقتي' : 'مفيش قطع متأخرة دلوقتي'), cls: 'table-card tbl-v2 acc-urgent' + (urgent.length ? ' has-urgent' : ''),
         body: [urgent.length ? OrdersTable(urgent, { compact: true }) : InlineNote({ kind: 'success', icon: 'checkCircle', children: 'مفيش قطع متأخرة أو قابلة للتأخير — شغل ممتاز.' }),
           h('div', { class: 'acc-more-row' }, Button({ type: 'text', size: 'sm', label: 'كل الأوردرات المفتوحة', iconEnd: 'chevL', onClick: toOrders('open') }))] }),
-      ordDist, accDist, sales, best));
+      ordDist, dsnDist, accDist, sales, best));
 }
 
 // ---------- overview drill-downs: every summary tile opens a popup with the orders behind its number ----------

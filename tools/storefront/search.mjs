@@ -18,8 +18,8 @@ const FILE = at('search-2026-12.json'), LINKS = at('urls-2026-12.txt');
 const BOX = '/wp-content/plugins/ajax-search-for-woocommerce-premium/includes/Engines/TNTSearchMySQL/Endpoints/search.php';
 const UA = 'Mozilla/5.0 (compatible; storefront-inventory/1.0; read-only)';
 
-/** The letters people mix up made one (أ إ آ → ا, ة → ه, ى → ي, no marks), the words apart by one space. */
-export const plain = (s) => String(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The letters people mix up made one (أ إ آ ٱ → ا, ؤ → و, ئ → ي, ة → ه, ى → ي, é → e, no marks), a number apart from the word it is stuck to («2مكرمية»), the words apart by one space. */
+export const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '').normalize('NFC').toLowerCase().replace(/ٱ/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/(\p{N})(?=\p{L})|(\p{L})(?=\p{N})/gu, '$& ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Is the word (or the words in a row) in the name: a whole word, alone or with what Arabic glues before it (ال · بال · وال · لل · و · ب · ل). */
 export const holds = (name, word) => new RegExp(`(?:^| )(?:[وبلك]?ال|لل|[وبل])?${plain(word).replace(/ ال/g, ' ').split(' ').join(' (?:ال)?')}(?: |$)`).test(plain(name));
 export const namedWith = (names, words) => names.filter((n) => words.some((w) => holds(n, w)));

@@ -17,9 +17,9 @@ test('a phone: the search field sits in the head, open, and finds an order; a wi
   expect(q.w).toBeGreaterThan(120); expect(qb.w).toBe(0);
   expect(Math.abs((q.y + q.h / 2) - (f.y + f.h / 2))).toBeLessThan(6); // the field and «فلتر» on one line
   expect(per.y).toBeGreaterThan(f.y + f.h - 1); // the period under them
-  const n0 = await page.locator('#orders .card.m').count();
+  const n0 = await page.locator('#orders #list .card').count();
   await page.locator('#orders #oq').fill('181668'); await page.waitForTimeout(500);
-  const n1 = await page.locator('#orders .card.m').count();
+  const n1 = await page.locator('#orders #list .card').count();
   expect(n1).toBeGreaterThan(0); expect(n1).toBeLessThanOrEqual(n0);
   await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.getElementById('orders').shadowRoot.getElementById('qrow').parentNode.classList.contains('ph'))).toBe(false);

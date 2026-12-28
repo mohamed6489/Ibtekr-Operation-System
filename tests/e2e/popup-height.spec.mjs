@@ -65,6 +65,8 @@ for (const [label, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     // the order details drawer (the orders' own, in its shadow root): the same edge, the same height
     await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.query({}, 1).rows.length > 0);
     await page.evaluate(() => { const A = window.OrdersApp; A.details(A.query({}, 1).rows[0].id); });
+    // it slides in over 0.22 s (odrSlide, order-drawer plan, v7): measured once it has settled
+    await page.locator('#orders #cdlg').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const od = await page.locator('#orders #cdlg').boundingBox();
     expect(Math.abs(od.x + od.width - vw)).toBeLessThanOrEqual(1); expect(od.y).toBeLessThanOrEqual(1); expect(Math.abs(od.height - vh)).toBeLessThanOrEqual(1);
     await page.keyboard.press('Escape'); await expect(page.locator('#orders #cdlg')).toHaveCount(0);

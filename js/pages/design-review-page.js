@@ -14,7 +14,7 @@
   const A = () => window.IBDesigns;
   const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const st = { rows: [], ready: false, error: '', q: '', open: null, session: null };
+  const st = { rows: [], ready: false, error: '', q: '', open: null, session: null, areas: new Map(), fonts: [] };
   const CSS = '#pg-design-review .dr-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block-end:12px}'
     + '#pg-design-review .dr-search{min-width:240px;max-width:320px}'
     + '#pg-design-review .dr-search input{width:100%;height:36px;border:1px solid var(--bd-sub);border-radius:8px;padding-inline:12px;font:inherit;background:#fff;color:inherit;text-align:right}'
@@ -49,7 +49,15 @@
     + '#pg-design-review .dr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-block-start:14px}'
     + '#pg-design-review .dr-acts .why{display:block;font-size:11px;color:var(--err-text,#8e0a07);margin-block-start:2px}'
     + '#pg-design-review .dr-acts .ask{display:block;font-size:11px;color:var(--tx2,#6b6558);margin-block-start:2px}'
-    + '#pg-design-review .dr-close{margin-inline-start:auto}';
+    + '#pg-design-review .dr-close{margin-inline-start:auto}'
+    + '#pg-design-review .dr-view-wrap{margin:0 0 12px}'
+    + '#pg-design-review .dr-view{width:100%;max-height:46vh;overflow:auto;background:#fff;border:1px solid var(--color-border-subtle);border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center}'
+    + '#pg-design-review .dr-view svg{width:100%;height:auto;max-height:42vh;aspect-ratio:var(--dr-ar,auto);display:block}'
+    + '#pg-design-review .dr-view-cap{font-size:11px;color:var(--color-text-secondary);margin-block-start:4px}'
+    + "@font-face{font-family:Cairo;font-style:normal;font-display:swap;font-weight:200 1000;src:url('../fonts/cairo-arabic.woff2') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}"
+    + "@font-face{font-family:Cairo;font-style:normal;font-display:swap;font-weight:200 1000;src:url('../fonts/cairo-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}"
+    + "@font-face{font-family:Lalezar;font-style:normal;font-display:swap;font-weight:400;src:url('../fonts/lalezar-arabic.woff2') format('woff2')}"
+    + "@font-face{font-family:Amiri;font-style:normal;font-display:swap;font-weight:700;src:url('../fonts/amiri-arabic.woff2') format('woff2')}";
 
   function styleOnce() {
     if (document.getElementById('design-review-css')) return;
@@ -63,6 +71,15 @@
     st.error = '';
     const rows = A() ? await A().forReview() : [];
     st.rows = rows;
+    // P9: the places the designs print in and the fonts they name — read once, so the popup can draw the design it approves
+    if (A() && A().areasFor) {
+      const areas = await A().areasFor(rows.map((r) => r.design_product_id));
+      st.areas = new Map(areas.map((a) => [String(a.id), a]));
+      const byProduct = new Map();
+      for (const a of areas) { const k = String(a.design_product_id); if (!byProduct.has(k)) byProduct.set(k, []); byProduct.get(k).push(a); }
+      st.byProduct = byProduct;
+      st.fonts = A().fonts ? await A().fonts() : [];
+    }
     st.ready = true;
     if (window.IBPages.current === 'design-review') window.IBPages.render('design-review');
   }
@@ -86,6 +103,29 @@
     }).join('');
   }
 
+  // P9 (the owner, 28 Dec): the design itself, in the popup, at the print's own aspect — a reviewer approves what he can see. The drawing
+  // is design/js/render.js, the same file the customer's page and the print file use, loaded here when the popup first opens.
+  let RENDER = null;
+  async function renderer() { if (!RENDER) RENDER = await import('../design/render.js'); return RENDER; }
+  function drawing(d) {
+    const box = document.createElement('div');
+    box.className = 'dr-view';
+    box.setAttribute('data-pt-draw', '1');
+    const area = d.area_id && st.byProduct ? (st.byProduct.get(String(d.design_product_id)) || []).find((a) => String(a.id) === String(d.area_id)) : null;
+    const aw = Number(area && area.w_mm) || 0, ah = Number(area && area.h_mm) || 0; // the print's own millimetres (not `h`: that is the element helper)
+    if (aw > 0 && ah > 0) box.style.setProperty('--dr-ar', aw + ' / ' + ah);
+    if (!d.doc) { box.appendChild(h('p', { class: 'help' }, 'التصميم لسه مااتحفظش — مفيش رسمة تتعرض.')); return box; }
+    const note = h('div', { class: 'dr-view-cap' }, aw > 0 ? 'زي ما هيتطبع · ' + aw + '×' + ah + ' سم' : 'زي ما هيتطبع');
+    renderer().then(({ renderSvg }) => {
+      try {
+        const svg = renderSvg(d.doc, area ? { w: aw, h: ah, shape: area.clip || 'rect' } : {}, { fonts: st.fonts, dir: d.lang === 'en' ? 'ltr' : 'rtl', prefix: 'dr' + (d.no || '') });
+        box.innerHTML = svg;
+      } catch (e) { box.innerHTML = '<p class="help">الرسمة ماقدرتش تتعرض — التصميم محفوظ زي ما هو.</p>'; }
+    });
+    const wrap = h('div', { class: 'dr-view-wrap' }, box, note);
+    return wrap;
+  }
+
   function popup() {
     if (!st.open) return null;
     const d = st.open;
@@ -94,6 +134,7 @@
     const card = h('div', { class: 'dr-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'تصميم D-' + (d.no || '') },
       h('h2', {}, 'D-' + (d.no || '') + (d.product ? ' · ' + d.product : '')),
       h('div', { class: 'meta' }, ['#' + (d.order_no || ''), d.customer, list ? list.ar : d.status].filter(Boolean).join(' · ')),
+      drawing(d),
       h('div', { class: 'dr-acts' },
         ...acts.map((a) => h('button', { type: 'button', class: 'btn s', 'data-do': a.key, onClick: () => act(a.key, d) }, a.ar)),
         h('button', { type: 'button', class: 'btn dr-close', onClick: () => { st.open = null; window.IBPages.render('design-review'); } }, 'إغلاق')));

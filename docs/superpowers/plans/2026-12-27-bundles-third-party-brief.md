@@ -42,6 +42,10 @@ PR لكل مرحلة · كل كتابة عبر adapter `IB*` · RLS + `grant` ص
 - ملف واحد بنسختين بالحرف: `app/js/pages/bundle-rules.js` (`IBBundleRules`) = `supabase/functions/_shared/bundle-rules.js`، واختبار بيقارنهم.
 - الدوال: `ownerOf(pieces)` (مبتكر واحد ← هو، غير كده ابتكر) · `subCount(pieces)` (عدد المبتكرين المختلفين) · `capOf(pieces, channelRate = 0)` (المتوسط المرجّح ناقص عمولة المنصة) ·
   `priceOf(pieces, discountPct)` ← `{ total, makers, ibtekr, discount, price, ibtekrAfter, overCap }` · `stockOf(pieces)` (أقل متاح ÷ كمية).
+- **توفير العميل (قرار صفوت 28 ديسمبر):** القطعة فيها `listPrice` (السعر الأصلي — `regular_price`؛ مش موجود أو أقل من `sale` = `sale`)، ودالة
+  `customerOf(pieces, discountPct)` ← `{ listTotal, price, customerSaving, customerPct }` (النسبة لتحت لخانة عشرية، و`unknown` لو `priceOf` مش معروف).
+  **العميل بيشوف `customerOf`** (مثال البروتوتيب: مشطوب 32,547 · الطقم 18,970 · بتوفر 13,577 / −41.7%)، و**خصم الطقم من `priceOf`**
+  (2,580 / 12% — اللي بيتشال من نصيب ابتكر) **للأدمن بس**. ماحدش يحسب توفير بإيده.
 - سعر المبتكر لكل قطعة من `commissionParams` بتاع `IBProducts` — مش رقم بيتكتب.
 - اختبارات بمثال البروتوتيب (21,550 · 4,020 · 17,530 · 12% ← خصم 2,580 · 18,970 · 1,440 — الخصم بيتقرّب لعشرات الجنيه لتحت، قرار صفوت 28 ديسمبر) ومثال قرار ٧ (33.3%) ومثال أمازون (3.6%) والحالات الحدّية (قطعة واحدة · نسبة 0 · خصم فوق السقف).
 

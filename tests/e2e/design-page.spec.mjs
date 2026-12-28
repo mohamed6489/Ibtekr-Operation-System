@@ -101,8 +101,7 @@ test('Arabic on a phone: the page opens on the first template, drawn whole, and 
   await page.goto(PAGE + '?product=16&lang=ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   // the tab is an attribute, not a JavaScript property (REVIEW 5): the open one is the only one that says so
-  const open1 = await page.locator('.tabs [role=tab][aria-selected=true]').count();
-  expect(open1, 'one tab is open').toBe(1);
+  await expect(page.locator('.tabs [role=tab][aria-selected=true]'), 'one tab is open').toHaveCount(1); // the editor is drawn after the server answers
   await expect(page.locator('.tabs [role=tab][aria-selected=true]')).toHaveText(/قوالب/);
   // the design opens on a template, and its words are on it
   await expect(page.locator('.board > .m > svg')).toContainText('كل سنة');

@@ -55,6 +55,10 @@ function ibtekr_design_api() {
 		if ( ! $hook || 0 !== strpos( (string) $hook->get_name(), 'ibtekr-ops:' ) || '' === (string) $hook->get_secret() ) {
 			continue;
 		}
+		// نسخة تجريبية من الموقع فيها الـ webhooks المنسوخة من الحي كمان: اللي السيرفر بتاعها مش مسموح هناك مابيتاخدش
+		if ( function_exists( 'ibtekr_quiet_allowed' ) && ! ibtekr_quiet_allowed( wp_parse_url( (string) $hook->get_delivery_url(), PHP_URL_HOST ) ) ) {
+			continue;
+		}
 		if ( preg_match( '~^(https://[a-z0-9]+\.supabase\.co/functions/v1/)woo-webhook$~', (string) $hook->get_delivery_url(), $m ) ) {
 			$api = array( 'url' => $m[1] . 'design', 'secret' => $hook->get_secret() );
 			break;
@@ -163,7 +167,7 @@ function ibtekr_design_button( $product ) {
 	$list = ibtekr_design_list();
 	$url  = add_query_arg( array( 'product' => $product->get_id(), 'lang' => ibtekr_design_lang() ), $list['page'] . '/' );
 	return sprintf(
-		'<a class="button alt ibtekr-design-button" data-ibtekr-design href="%s">%s</a>',
+		'<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="%s">%s</a>',
 		esc_url( $url ),
 		esc_html( ibtekr_design_t( 'ابدأ التصميم', 'Start designing' ) )
 	);
@@ -212,9 +216,21 @@ add_action(
 		}
 		// الاختيار اللي الزبون حدده بيروح مع اللينك، والبوب أب (ملف صفحة التصميم) بيفتحها فوق الصفحة. لو الملف ماتحمّلش، الزرار لينك عادي.
 		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-ibtekr-design]");if(!a)return;var f=a.closest("form.cart"),v=f&&f.querySelector("[name=variation_id]"),u=new URL(a.href);if(v&&+v.value)u.searchParams.set("variation",v.value);else u.searchParams.delete("variation");a.href=u.toString()},true)</script>' . "\n";
-		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
+		// العرض كله زي «أضف للسلة»، واللون والخط من إعدادات أزرار Elementor (كلاس elementor-button)
+		echo '<style>.ibtekr-design-cart .ibtekr-design-button,.variations_button .ibtekr-design-button{display:flex;align-items:center;justify-content:center;flex:1 1 auto;width:100%;min-height:42px;text-align:center}</style>' . "\n";
+		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" data-page="' . esc_url( ibtekr_design_list()['page'] ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
 	}
 );
+// WP Rocket مابياخدش نسخة من ملف البوب أب على الموقع: الملف بيتقري من صفحة التصميم نفسها، فأي تحديث فيه بيوصل على طول
+foreach ( array( 'rocket_exclude_js', 'rocket_minify_excluded_external_js' ) as $ibtekr_design_hook ) {
+	add_filter(
+		$ibtekr_design_hook,
+		function ( $list ) {
+			$page = wp_parse_url( ibtekr_design_list()['page'], PHP_URL_HOST );
+			return $page ? array_merge( (array) $list, array( $page ) ) : $list;
+		}
+	);
+}
 // في القوايم: زرار المنتج بيفتح صفحته، مش بيضيفه على طول
 add_filter(
 	'woocommerce_product_supports',

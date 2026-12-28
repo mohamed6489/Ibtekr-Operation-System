@@ -15,19 +15,20 @@ const CSP = /Content-Security-Policy "([^"]+)"/.exec(readFileSync(new URL('.htac
 
 // the staging copy's banner, as tools/wp-snippets/ibtekr-staging-quiet.php draws it
 const BAR = `<div id="ibtekr-quiet" dir="rtl" role="status" style="position:fixed;top:0;inset-inline:0;z-index:2147483647;padding:6px 12px;background:#8e0a07;color:#fff7ef;font:700 13px/1.5 Cairo,system-ui,Tahoma,sans-serif;text-align:center;pointer-events:none">نسخة تجريبية</div>`;
-const product = (bar) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المج السحري</title></head>
+const product = (bar, src = PAGE + 'js/popup.js') => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المج السحري</title></head>
 <body class="single-product postid-16">${bar ? BAR : ''}<main><h1>المج السحري</h1>
 <p class="price">250</p><div class="cart ibtekr-design-cart">
-<a class="button alt ibtekr-design-button" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
+<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
 <div id="sticky"><a class="button alt" data-ibtekr-design href="${PAGE}?product=16&amp;lang=ar">ابدأ التصميم</a></div>
-</main><script src="${PAGE}js/popup.js" defer></script></body></html>`;
+</main><script src="${src}" data-page="${PAGE.slice(0, -1)}" defer></script></body></html>`;
 
-async function open(page, { popup = true, bar = false } = {}) {
+async function open(page, { popup = true, bar = false, cached = false } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.route(STORE + '/**', (r) => {
     const u = new URL(r.request().url());
-    if (u.pathname.startsWith('/product/')) return r.fulfill({ body: product(bar), contentType: 'text/html' });
+    if (u.pathname.startsWith('/product/')) return r.fulfill({ body: product(bar, cached ? STORE + '/wp-content/cache/min/1/js/popup.js' : undefined), contentType: 'text/html' });
+    if (cached && u.pathname.endsWith('/popup.js')) return r.fulfill({ body: readFileSync(new URL('js/popup.js', root)), contentType: 'text/javascript' });
     return r.fulfill({ body: `<!doctype html><title>store</title><p id="here">${u.pathname}${u.search}</p>`, contentType: 'text/html' });
   });
   await page.route(PAGE + '**', (r) => {
@@ -124,6 +125,18 @@ test('Escape closes it, and the page inside asks the store’s page to go to the
   await page.locator(BTN).click();
   await toCart(frame(page));
   await page.waitForURL(STORE + '/cart/?ibtekr-design=*'); // the store's page went to the cart, not the frame
+  expect(await page.locator('div[data-ibtekr-design-popup]').count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+// found on stage.ibtekr.club: WP Rocket served the file from its own copy on the store, the popup took the store for the page, and the cart
+// opened inside the popup
+test('the store’s own cached copy of the file still talks to the design page: the cart is the store’s page', async ({ page }) => {
+  const { errors } = await open(page, { cached: true });
+  await page.goto(MUG);
+  await page.locator(BTN).click();
+  await toCart(frame(page));
+  await page.waitForURL(STORE + '/cart/?ibtekr-design=*');
   expect(await page.locator('div[data-ibtekr-design-popup]').count()).toBe(0);
   expect(errors).toEqual([]);
 });

@@ -67,8 +67,13 @@ test('the design popup opens from its row, with the six actions its status allow
   await expect(draw.locator('svg')).toHaveCount(1);
   await expect(draw).toContainText('كركديه ساقع');
   await expect(pop.locator('.dr-view-cap')).toContainText('205×90 سم');
-  const box = await draw.boundingBox();
-  expect(Math.round((box.width / box.height) * 100) / 100).toBeGreaterThan(205 / 90 - 0.35); // the print's aspect, within the SVG's own padding
+  // the drawing is the area's own millimetres: the viewBox is 0 0 205 90 exactly, and the element keeps that ratio (no stretch — the root
+  // svg carries no preserveAspectRatio, so it is the default xMidYMid meet)
+  const vb = await draw.locator('svg').getAttribute('viewBox');
+  expect(vb).toBe('0 0 205 90');
+  expect(await draw.locator('svg').getAttribute('preserveAspectRatio')).toBeNull();
+  const box = await draw.locator('svg').boundingBox();
+  expect(Math.abs(box.width / box.height - 205 / 90)).toBeLessThan(0.02);
   await page.screenshot({ path: 'test-results/shots/design-review-popup-1440.png', fullPage: false });
   await pop.getByRole('button', { name: 'إغلاق' }).click();
   await expect(page.locator('#pg-design-review .dr-pop')).toHaveCount(0);

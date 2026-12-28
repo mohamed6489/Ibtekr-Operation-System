@@ -110,6 +110,10 @@ test('priceSet(): a price of zero is refused; otherwise the five numbers go by t
   const r = await T.priceSet('amazon', 9001, { price: 1539, commission: 15, margin: 20.02, maker: 1000 });
   assert.equal(r.ok, true);
   assert.deepEqual(rpcs(calls), [['tp_price_set', { p_store: 'amazon', p_product: 9001, p_price: 1539, p_commission: 15, p_margin: 20.02, p_maker: 1000 }]]);
+  // the manage right without the commission: the price is computed from the commission, so the server refuses it — and so does this gate
+  const half = load({ perms: { 'thirdparty.view': 'F', 'thirdparty.manage': 'F' }, responses: { 'rpc:tp_price_set': ok({}) } });
+  assert.equal((await half.T.priceSet('amazon', 9001, { price: 1539 })).reason, 'forbidden');
+  assert.deepEqual(rpcs(half.calls), []);
 });
 
 test('pushStatus(): the shop\'s own word goes to the server, and a status with no word is refused here', async () => {

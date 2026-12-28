@@ -17,7 +17,8 @@ const MORE = { ...MORE_2B, tracking: [
   { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'delivered', carrier_state: 'Delivered', stage_at: day(0), started_at: day(1), finished_at: day(0) }] };
 // the side menu's pages and «ملفي», and every section of «الإعدادات» (each its own address, its own tabs)
 const SETTINGS = ['general', 'team', 'integrations', 'ai', 'hr', 'makers', 'inventory', 'notifications', 'lists', 'payments', 'activity', 'security', 'docs', 'brand', 'data', 'quick'].map((x) => 'settings-' + x);
-const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory'], ['products', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
+// an address with a «-» is a screen of its own inside a page (a settings section, «الطرف التالت»'s shop with its three tabs — 0329)
+const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory', 'thirdparty', 'thirdparty-amazon-products'], ['products', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
   SETTINGS.slice(0, 8), SETTINGS.slice(8)];
 const fmt = (f) => f.rule + ' · ' + f.at + ' · ' + f.where + ' — ' + f.what + (process.env.UI_AUDIT_DBG && f.dbg ? '\n      ' + f.dbg : '');
 // a desktop with a mouse, a tablet and a phone with a finger (their touch rules — mobile.css — only answer a coarse pointer);
@@ -40,7 +41,7 @@ for (const S of RUN) {
         mock.activityRows.push({ id: 99001, at, actor: null, action: 'vendor.create', entity: 'vendor', entity_id: 'a0000000-0000-4000-8000-000000000001', old_value: null, new_value: null },
           { id: 99002, at, actor: null, action: 'product.save', entity: 'product', entity_id: '101', old_value: null, new_value: 'regular_price' });
         await signIn(page);
-        const res = []; for (const pid of G) res.push(...(pid.startsWith('settings-') ? await auditHash(page, pid, pid) : await auditPage(page, pid)));
+        const res = []; for (const pid of G) res.push(...(pid.includes('-') ? await auditHash(page, pid, pid) : await auditPage(page, pid)));
         if (process.env.UI_AUDIT_PRINT) { console.log('\n' + res.map(fmt).join('\n') + '\n'); return; }
         expect(res.map(fmt), res.map(fmt).join('\n')).toEqual([]);
         expect(mock.unhandled).toEqual([]);

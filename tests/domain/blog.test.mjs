@@ -56,6 +56,12 @@ test('the keyword has to be in the title and in the first paragraph', () => {
   assert.ok(r.findings.some((f) => f.key === 'kw.title'));
   assert.ok(r.findings.some((f) => f.key === 'kw.body'));
 });
+test('the article’s own link on the site is not a duplicate of itself; another article’s is', () => {
+  const ctx = { ids: [7, 502], slugs: ['other', good().slug], titles: ['حاجة تانية خالص', good().title] };
+  const has = (r, key) => r.findings.some((f) => f.key === key && f.level !== 'ok');
+  for (const r of [I.check(good(), { ...ctx, own: 502 }), I.check(good({ wp: { wpId: 502 } }), ctx)]) assert.deepEqual([has(r, 'slug'), has(r, 'dup')], [false, false]);
+  for (const r of [I.check(good(), ctx), I.check(good(), { ...ctx, own: 7 }), I.check(good({ wp: { wpId: 502 } }), { ...ctx, own: 0 })]) assert.deepEqual([has(r, 'slug'), has(r, 'dup')], [true, true]);
+});
 test('a link already used on the site blocks publishing', () => {
   assert.ok(I.check(good(), { slugs: ['دليل-تزيين-الصالون-بالمكرمية'] }).findings.some((f) => f.key === 'slug' && f.level === 'block'));
 });

@@ -444,7 +444,8 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // 0324 (Safwat 26 Dec — «التنبيهات تيجي في تجميعة واحدة معقولة في اليوم، ما عدا المستعجل يبان على طول»): an assistant's note that is not
   // hot is written held (ai_agent_notes.show_at = HELD, _shared/agent-notify.js) and the bell does not show it; at the digest's own hour
   // this one update releases them together, once a day, inside the round that is already running. A database before 0324 answers an
-  // error and nothing happens — the notes are then visible as they always were.
+  // error and nothing happens — the notes are then visible as they always were. (No writer holds a note yet and the bell does not read
+  // show_at: the two parts wait for the package that connects them — content-seo plan, «اللي لسه مااتوصّلش».)
   // review 27 Dec: cairoParts gives `time` («HH:MM»), not `hour` — the hour is read from it
   if (!fast) { try {
     // 28 Dec: this guard read `ctx.cairo.hour`, and cairoParts carries no hour (only the day and «HH:MM») — so it was always false and

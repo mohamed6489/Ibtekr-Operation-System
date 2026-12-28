@@ -40,6 +40,7 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v =
 const round = (n) => Math.round(n * 100) / 100;
 const frac = (v, d) => (Number.isFinite(num(v)) ? num(v) : d);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const setOf = (l) => (l instanceof Set ? l : new Set(Array.isArray(l) ? l : []));
 const text = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').slice(0, max) : '');
 
 /** The area a document is drawn in: its own millimetres, and the ceiling a text may reach inside it. */
@@ -66,7 +67,7 @@ function cleanSheet(input, area, ctx = {}) {
   if (!area.w || !area.h) return null;
   const fonts = Array.isArray(ctx.fonts) && ctx.fonts.length ? ctx.fonts : ['Cairo'];
   const templates = Array.isArray(ctx.templates) ? ctx.templates : [];
-  const assets = ctx.assets instanceof Set ? ctx.assets : new Set(Array.isArray(ctx.assets) ? ctx.assets : []);
+  const assets = setOf(ctx.assets);
   const defaultFont = typeof ctx.defaultFont === 'string' && fonts.includes(ctx.defaultFont) ? ctx.defaultFont : fonts[0];
   const chars = Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(ctx.chars)) || MAX_LINE_CHARS));
   const seen = new Set();
@@ -131,7 +132,9 @@ function cleanSheet(input, area, ctx = {}) {
   if (objs.filter((o) => o.k === 'text').length > MAX_TEXT_OBJS) return null;
   const bg = input.bg == null ? null : colourOf(input.bg);
   if (input.bg != null && bg === null) return null;
-  return { bg, objs };
+  // the template the sheet was made from: marked in the customer's list, and counted when the design is confirmed
+  const tpl = TPL.test(String(input.tpl ?? '')) && (templates.includes(input.tpl) || STARTS.has(input.tpl)) ? input.tpl : null;
+  return { bg, objs, ...(tpl ? { tpl } : {}) };
 }
 
 /** A design's document, cleaned (PLAN sections 9 and 10): one print area's own sheet — the shape phase 2 stored, unchanged — or, for
@@ -139,16 +142,20 @@ function cleanSheet(input, area, ctx = {}) {
  *  Which of the two a save is comes from the document itself (`areas`), so a design the customer made on the mug opens on the same
  *  mug. A document that cannot be read at all → null (the caller answers 400 'doc'). */
 /** The choices the product is made in (colour, cut, size): only the product's own keys and only values it offers, six at most. */
-function cleanOpts(input, fields, pages) {
+function cleanOpts(input, fields, pages, assets) {
   if (!isObj(input)) return null;
   const list = Array.isArray(pages) ? pages : [];
   const out = {};
-  // the answers of a shape without a board (P4): a page's own key, a string as long as that question allows
+  // the answers of a shape without a board (P4): a page's own key, and what its question may hold — one of its choices, one of this
+  // design's own photos, or a string as long as it allows, with the size the customer gave it (`<key>:z`, in millimetres)
   for (const p of list.slice(0, 60)) {
     const key = String(p?.key ?? '');
     if (!/^[a-z][a-z0-9_]{0,19}$/.test(key)) continue;
-    const v = input[key];
+    const v = input[key], z = input[key + ':z'];
+    if (p.kind !== 'photo' && p.kind !== 'choice' && typeof z === 'string' && /^\d{1,3}(\.\d{1,2})?$/.test(z) && Number(z) >= MIN_FONT_MM) out[key + ':z'] = z;
     if (typeof v !== 'string' || !v.trim()) continue;
+    if (p.kind === 'photo') { if (UUID.test(v) && assets.has(v)) out[key] = v; continue; }
+    if (p.kind === 'choice') { if ((Array.isArray(p.choices) ? p.choices : []).some((c) => String(c?.value) === v)) out[key] = v; continue; }
     out[key] = v.trim().slice(0, Math.max(1, Math.min(MAX_LINE_CHARS, Math.trunc(Number(p.max)) || MAX_LINE_CHARS)));
   }
   if (!Array.isArray(fields) || !fields.length) return Object.keys(out).length ? out : null;
@@ -182,7 +189,7 @@ function cleanVariant(one, ctx, byId, variantId) {
     seen.add(id);
     const sheet = cleanSheet(raw, area, ctx);
     if (!sheet) return null;
-    sheets.push({ id, w: round(area.w), h: round(area.h), bg: sheet.bg, objs: sheet.objs });
+    sheets.push({ id, w: round(area.w), h: round(area.h), ...sheet });
   }
   if (!sheets.length) return null;
   // the order the customer put the pages in: only the sheets this variant has, each once. A sheet it left out is a face that is closed
@@ -193,7 +200,7 @@ function cleanVariant(one, ctx, byId, variantId) {
   if (!order.length) for (const sh of sheets) order.push(sh.id);
   const byOrder = order.map((id) => sheets.find((sh) => sh.id === id));
   const out = { id: variantId, areas: byOrder, order };
-  const opts = cleanOpts(one.opts, ctx.fields, ctx.pages);
+  const opts = cleanOpts(one.opts, ctx.fields, ctx.pages, setOf(ctx.assets));
   if (opts) out.opts = opts;
   return out;
 }
@@ -242,11 +249,11 @@ export function cleanDoc(input, ctx = {}) {
       const sheet = cleanSheet(one, area, ctx);
       // a page that cannot be read is not quietly dropped: the save is refused and the page says so
       if (!sheet) return null;
-      sheets.push({ id, w: round(area.w), h: round(area.h), bg: sheet.bg, objs: sheet.objs });
+      sheets.push({ id, w: round(area.w), h: round(area.h), ...sheet });
     }
     if (!sheets.length) return null;
     const doc = { v: 2, areas: sheets };
-    const opts = cleanOpts(input.opts, ctx.fields, ctx.pages);
+    const opts = cleanOpts(input.opts, ctx.fields, ctx.pages, setOf(ctx.assets));
     if (opts) doc.opts = opts;
     return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
   }
@@ -254,8 +261,8 @@ export function cleanDoc(input, ctx = {}) {
   const area = areaOf(areas ? areas[0] : (ctx.area || { w: input.w, h: input.h }));
   const one = cleanSheet(input, area, ctx);
   if (!one) return null;
-  const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), bg: one.bg, objs: one.objs };
-  const opts = cleanOpts(input.opts, ctx.fields, ctx.pages);
+  const doc = { v: DOC_VERSION, w: round(area.w), h: round(area.h), ...one };
+  const opts = cleanOpts(input.opts, ctx.fields, ctx.pages, setOf(ctx.assets));
   if (opts) doc.opts = opts;
   return JSON.stringify(doc).length > MAX_DOC_BYTES ? null : doc;
 }
@@ -294,19 +301,25 @@ const PAGES = [
   ['ph-three', '3 صور', 'Three photos', [at('rect', 0.5, 0.29, 0.88, 0.42), at('rect', 0.27, 0.74, 0.42, 0.4), at('rect', 0.73, 0.74, 0.42, 0.4)]],
   ['ph-grid', '4 صور', 'Four photos', [[0.27, 0.28], [0.73, 0.28], [0.27, 0.74], [0.73, 0.74]].map(([x, y]) => at('rect', x, y, 0.42, 0.42))], ['ph-round', 'دايرة', 'Circle', [at('circle', 0.5, 0.5, 0.78, 0.78, { square: true })]],
 ];
+// a photo on a product that turns: the middle of each of its sides on the print laid flat (without a side: all the way round)
+const FACES = { right: 0.8, front: 0.5, left: 0.2 };
+// «اسم بس»: where the name starts, in hundredths of the area; on the drawn mug, away from its handle
+const nameBoxOf = (s) => (Array.isArray(s?.name_box) && s.name_box.length === 4 && s.name_box.every((x) => Number.isFinite(Number(x))) ? s.name_box.map(Number) : s?.mug && !s?.turn ? [48, 24, 42, 46] : [3, 8, 94, 84]);
 const PHOTOS_FIRST = ['ph-arch', 'ph-full', 'ph-two', 'ph-grid', 'ph-full', 'ph-three', 'ph-round'];
+/** The names of the starts below: a sheet may say it was made from one of them, as it may of a template. */
+const STARTS = new Set(['photo', 'name', 'words', 'full', 'blank', ...PAGES.map((x) => x[0])]);
 /** Where a product the team added starts, after the templates it chose: the prototype's own starts for each way of designing (page/any.js),
  *  measured in parts of the area because one of them is for every size. A product of the page's library names the first template of its
  *  places itself, so it gets nothing here. → its templates, and the one each place opens on. */
 function startersOf(shape, areas, chosen, fonts) {
   if (!shape || shape.shape === 'steps' || !areas.length || areas.some((a) => a.first_template)) return { list: [], first: () => null };
-  const how = shape.shape, gate = Number(shape.gate) > 0, tools = Array.isArray(shape.tools) ? shape.tools : [], ink = colourOf(shape.ink), box = Array.isArray(shape.name_box) && shape.name_box.length === 4 ? shape.name_box.map(Number) : [3, 8, 94, 84];
+  const how = shape.shape, gate = Number(shape.gate) > 0, tools = Array.isArray(shape.tools) ? shape.tools : [], ink = colourOf(shape.ink), box = nameBoxOf(shape);
   const font = (fonts.find((f) => f.slug === 'aref-ruqaa' && !f.hid) || fonts.find((f) => f.is_default) || fonts[0] || {}).slug || 'cairo';
   const words = (ar, en, c, z, more) => ({ k: 'text', t: { ar, en }, f: font, c, z, x: 0.5, y: 0.5, al: 'center', a: 0, ...more }), one = (id, ar, en, bg, elements) => ({ id, ar, en, bg, elements });
   const open = () => chosen.concat(list.map((t) => t.id));
   let list = [];
-  if (how === 'photo') list = [one('photo', 'صورة', 'Photo', '#FFFFFF', [at('rect', 0.5, 0.5, 1, 1)])];
-  else if (how === 'name') list = [one('name', 'اسم', 'Name', null, [words('اسمك', 'Your name', ink || colourOf((shape.threads || [])[0]) || '#005642', box[3] / 100 * 0.74, { x: (box[0] + box[2] / 2) / 100, y: (box[1] + box[3] / 2) / 100, mw: box[2] / 100 })])];
+  if (how === 'photo') list = [one('photo', 'صورة', 'Photo', '#FFFFFF', (shape.mug && Array.isArray(shape.faces) && shape.faces.length ? shape.faces : ['all']).map((k) => at('rect', FACES[k] ?? 0.5, 0.5, FACES[k] ? 0.3 : 1, FACES[k] ? 0.86 : 1)))];
+  else if (how === 'name') list = [one('name', 'اسم', 'Name', null, [words('اسمك', 'Your name', ink || colourOf((shape.threads || [])[0]) || (areas[0].pic_dark ? '#FFF7EF' : '#005642'), box[3] / 100 * 0.74, { x: (box[0] + box[2] / 2) / 100, y: (box[1] + box[3] / 2) / 100, mw: box[2] / 100 })])];
   else if (how === 'pages' || gate) list = PAGES.map(([id, ar, en, l]) => one(id, ar, en, '#FFFDF9', l));
   else if (['engrave', 'cut'].includes(shape.print)) list = [one('words', 'كلام بس', 'Words only', null, [words('اكتب كلامك', 'Your words', ink || '#5A3416', 0.4, { zw: 0.16, mw: 0.86 })])];
   else list = [...(tools.includes('photo') ? [one('full', 'صورة كاملة', 'Full photo', '#FFFFFF', [at('rect', 0.5, 0.5, 1, 1)])] : []), one('blank', 'من الأول', 'From scratch', tools.includes('bg') ? '#FFFFFF' : null, [])];
@@ -315,6 +328,12 @@ function startersOf(shape, areas, chosen, fonts) {
     : how === 'options' && i ? 'blank' : how !== 'pieces' || !i ? open()[0] : sides ? open()[Math.min(1, open().length - 1)] : null) }; // the rest of a set waits for «انسخه على الباقي»
 }
 
+/** The place an answer is printed on when it is not its question's own: with the others, on the one place the product has. */
+export const answersAt = (a, areas) => (a.question && a.question.on ? (areas || []).find((x) => x !== a && x.side === a.question.on && !(x.question && x.question.on)) || null : null);
+
+/** Everything the questions ask, each with its own key: a question may have more than one box (a name, and «ولد ولا بنت؟» beside it). */
+export const askedOf = (areas) => (areas || []).filter((a) => a.page_key).flatMap((a) => [{ ...a.question, key: a.page_key }, ...(Array.isArray(a.question?.more) ? a.question.more : [])]).map((q) => ({ key: q.key, max: Number(q.max) || undefined, kind: q.kind, choices: q.choices }));
+
 /** What the page is told about a product it may design: its areas, its templates, its fonts, the settings that steer the page.
  *  A template carries the millimetres its elements are drawn for (w, h) and the units its drawing was made in (size), so the
  *  page can put it on any area of the same proportions without stretching the artwork or losing a word. */
@@ -322,8 +341,11 @@ function startersOf(shape, areas, chosen, fonts) {
  * @param {{ rules?: any, product?: any, areas?: any[], templates?: any[], fonts?: any[], occasions?: any[], limits?: any, lang?: string, shape?: any }} parts
  */
 export function configOf(parts) {
+  const lineOf = (n) => (n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null);
   const { product, areas, templates, fonts, occasions, limits, lang = 'ar', shape = null, rules = {} } = parts;
-  const ink = ['engrave', 'cut'].includes(shape?.print) ? colourOf(shape?.ink) : null, start = startersOf(shape, areas ?? [], (templates ?? []).filter((t) => !t.hid).map((t) => t.id), fonts ?? []);
+  const ink = ['engrave', 'cut'].includes(shape?.print) ? colourOf(shape?.ink) : null, start = startersOf(shape, areas ?? [], (templates ?? []).filter((t) => !t.hid && !t.page).map((t) => t.id), fonts ?? []);
+  // «المنتج بيلف»: the design is made on the print laid flat and seen going round the product's own picture — or round a drawn mug, when it has none
+  const A0 = (areas ?? [])[0], T = shape?.mug && shape.turn && A0?.pic && Number(A0.pic_w) > 0 && Number(A0.pic_h) > 0 && Number(shape.turn.around) > 0 ? shape.turn : null;
   const wordsOf = (l) => elementsFor(l, lang).map((o) => (ink && o && o.k === 'text' ? { ...o, c: ink } : o));
   return {
     product: { id: Number(product?.id), name: product?.name ?? '', image: product?.image_url ?? null, price: Number(product?.price) || null },
@@ -348,11 +370,18 @@ export function configOf(parts) {
       // the choices the design starts on (REVIEW-P3-fix1 point 6): the product's own rows, so the size is never empty
       opts: shape?.opts && typeof shape.opts === 'object' && !Array.isArray(shape.opts) ? { ...shape.opts } : {},
       it: Array.isArray(shape?.name_buttons) && shape.name_buttons.length ? shape.name_buttons : (Array.isArray(shape?.it) ? shape.it : []),
-      mug: !!shape?.mug,
+      mug: !!shape?.mug && !T,
+      turn: T ? { url: A0.pic, w: Number(A0.pic_w), h: Number(A0.pic_h), box: T.box.map(Number), face: Array.isArray(T.face) ? T.face.map(Number) : null, around: Number(T.around) } : null,
       // what the page draws for this product, where it has a picture of it: 'cup' is a glass with the design etched into it (P5, his
       // review of 11:10 PM — the cups' engraving has to read on the cup and not on a white sheet); null is the sheet as before
       draw: typeof shape?.draw === 'string' ? shape.draw : null,
-      inkNote: (() => { const n = shape?.ink_note ?? shape?.inkNote; return n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null; })(),
+      // the ground it stands on in the preview, and whether the end of its print is drawn on it: a product that is printed on its own colour
+      // shows where the print stops, and one that is covered by it, or made of its photos, does not
+      scene: ['gold', 'green'].includes(shape?.scene) ? shape.scene : null,
+      frame: typeof shape?.frame === 'boolean' ? shape.frame : !(Array.isArray(shape?.tools) && shape.tools.length ? shape.tools : ['bg']).includes('bg') && !['photo', 'pages', 'steps'].includes(shape?.shape) && !(Number(shape?.gate) > 0),
+      inkNote: lineOf(shape?.ink_note ?? shape?.inkNote),
+      // its own line in the preview, over the agreement («المج هيوصلك أسود…»); without one the page says its general line
+      note: lineOf(shape?.note),
       copy: !!shape?.copy,
       multi: !!shape?.multi,
       gate: Number(shape?.gate) || null,
@@ -364,20 +393,20 @@ export function configOf(parts) {
       steps: shape?.shape === 'steps',
       letters: Number(shape?.letters) || null,
       // «اسم بس»: where the name starts, in hundredths of the area — the settings' own box
-      nameBox: Array.isArray(shape?.name_box) && shape.name_box.length === 4 && shape.name_box.every((x) => Number.isFinite(Number(x))) ? shape.name_box.map(Number) : null,
+      nameBox: shape?.shape === 'name' && (Array.isArray(shape.name_box) || !(areas ?? []).some((x) => x.first_template)) ? nameBoxOf(shape) : null,
     },
-    areas: (areas ?? []).map((a, i) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? start.first(i), page: a.page_key ?? null, question: a.question ?? null,
+    areas: (areas ?? []).map((a, i) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect', opt: a.opt ?? null, optValue: a.opt_value ?? null, first: a.first_template ?? start.first(i), page: a.page_key ?? null, question: a.question ? { ...a.question, on: answersAt(a, areas)?.id ?? null } : null,
       // the product's own plain picture and where this place sits on it, in parts of the picture: the design is shown on it
-      pic: a.pic && Number(a.pic_w) > 0 && Number(a.pic_h) > 0 && Number(a.img_w) > 0 && Number(a.img_h) > 0 ? { url: a.pic, w: Number(a.pic_w), h: Number(a.pic_h), x: Number(a.img_x) || 0, y: Number(a.img_y) || 0, bw: Number(a.img_w), bh: Number(a.img_h) } : null })),
+      pic: !shape?.mug && a.pic && Number(a.pic_w) > 0 && Number(a.pic_h) > 0 && Number(a.img_w) > 0 && Number(a.img_h) > 0 ? { url: a.pic, w: Number(a.pic_w), h: Number(a.pic_h), x: Number(a.img_x) || 0, y: Number(a.img_y) || 0, bw: Number(a.img_w), bh: Number(a.img_h), dark: a.pic_dark === true } : null })),
     templates: (templates ?? []).map((t) => ({
       id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: ink ? inkArt(t.artwork, ink) : t.artwork ?? null,
       over: ink ? inkArt(t.artwork_over, ink) : t.artwork_over ?? null, w: Number(t.w_mm) || null, h: Number(t.h_mm) || null,
       size: t.size_w > 0 && t.size_h > 0 ? { w: Number(t.size_w), h: Number(t.size_h) } : null,
-      objs: wordsOf(t.elements), ...(t.hid ? { hid: true } : {}),
+      objs: wordsOf(t.elements), ...(t.hid || t.page ? { hid: true } : {}),
     })).concat(start.list.map((t) => ({ id: t.id, ar: t.ar, en: t.en, occ: [], bg: t.bg, art: null, over: null, w: null, h: null, size: null, part: true, objs: wordsOf(t.elements) }))),
     fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, family: f.family || f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default, url: f.url ?? null, ...(f.hid ? { hid: true } : {}) })),
     occasions: (occasions ?? []).map((o) => ({ id: o.slug, ar: o.name_ar ?? '', en: o.name_en ?? '', from: o.starts_on ?? null, to: o.ends_on ?? null })),
-    limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200, safe: Number(limits?.safe) ?? 3 },
+    limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200, safe: limits?.safe == null || !Number.isFinite(Number(limits.safe)) ? 3 : Number(limits.safe) },
     // the settings' own words and warnings (design_page_rules)
     rules: { en: rules?.en !== false, types: Array.isArray(rules?.types) && rules.types.length ? rules.types : ['JPG', 'PNG', 'WebP'], sharp: rules?.sharp || 'normal', warn: rules?.warn && typeof rules.warn === 'object' ? rules.warn : {}, sure: { ar: rules?.sure_ar || '', en: rules?.sure_en || '' } },
   };

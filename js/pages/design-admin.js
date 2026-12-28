@@ -84,9 +84,33 @@
   // ---------------------------------------------------------------- one design. The waiting ones open as a queue: decide, and the next one comes
   const pager = (at, l, go) => h('div', { class: 'da-pager' }, U.IconButton({ icon: 'chevR', label: 'اللي قبله', attrs: { disabled: at <= 0 }, onClick: () => go(at - 1) }), h('span', { class: 't-small' }, [n(at + 1), ' من ', n(l)]), U.IconButton({ icon: 'chevL', label: 'اللي بعده', attrs: { disabled: at >= l - 1 }, onClick: () => go(at + 1) }));
   const facesBox = (list, o) => h('div', { class: 'da-faces n' + Math.min(5, list.length) + (o.wide ? ' wide' : '') + (o.flat ? ' flat' : '') }, list.map(([t, make], i) => h('button', { type: 'button', class: 'da-face', 'aria-label': 'كبّر ' + (t || o.name), onClick: () => zoom(list, i, o) }, h('span', { class: 'da-face-p' }, h('span', null, make())), t ? h('b', null, t) : null, h('span', { class: 'da-face-z' }, Icon('expand', 'sm')))));
-  // on the product's own photo, when the product says where its print sits on it (design_areas.img_*); a drawing never stands in for a photo
-  const onPhoto = (d, x) => (d.image && x.sheets.length ? x.sheets.map((s) => ({ s, a: x.areas.find((y) => String(y.id) === s.id) })).filter((y) => y.a && Number(y.a.img_w) > 0 && Number(y.a.img_h) > 0) : []);
-  const composed = (d, x, s, a) => { const p = (v) => (Number(v) || 0) * 100 + '%', im = shot(x, s); Object.assign(im.style, { position: 'absolute', insetInlineStart: 'auto', left: p(a.img_x), top: p(a.img_y), width: p(a.img_w), height: p(a.img_h) }); return h('span', { class: 'da-onp' }, h('img', { src: d.image, alt: d.name }), im); };
+  // on the product itself, the way its customer saw it: on its own plain picture where the team marked the place — in the colour he chose, when
+  // that has a picture — and a product that turns from three sides, our own mug in its photographs. One with no picture has its print alone
+  const tool = (f) => import('../design/' + f), LIB = (v) => window.IBDesignSetup.libUrl(v), placeOf = (x, s) => x.areas.find((a) => String(a.id) === s.id);
+  const AROUND = [['من قدّام', .5], ['من اليمين', .69], ['من الشمال', .31]], MUG = [['من قدّام', .5], ['الإيد يمين', .5 + 5 / 24], ['الإيد شمال', .5 + 19 / 24]];
+  function onPhoto(d, x) {
+    const s0 = x.sheets[0], a0 = s0 && placeOf(x, s0), P = x.product; if (!s0) return [];
+    if (P.mug) { const own = P.turn && a0 && a0.pic; return (own ? AROUND : MUG).map(([t, u]) => [t, () => turned(d, x, s0, own ? a0 : null, u)]); }
+    return x.sheets.map((s) => [s, placeOf(x, s)]).filter(([, a]) => a && Number(a.img_w) > 0 && Number(a.img_h) > 0 && (a.pic || d.image)).map(([s, a]) => [s.ar, () => composed(d, x, s, a)]);
+  }
+  const round = (x, s, a) => (x.round = x.round || (async () => { // the design laid flat, and what it goes round
+    const V = await tool('turn.js'), P = x.product, [tex, img] = await Promise.all([D().picture(x, s).then(window.IBPhoto.load), a ? window.IBPhoto.load(LIB(a.pic)) : T.mugs()]);
+    return { V, tex, on: a ? { img, box: P.turn.box.map(Number), face: P.turn.face ? P.turn.face.map(Number) : null, around: Number(P.turn.around), w: s.w, h: s.h } : V.mugOf(s, P.draw) };
+  })());
+  function turned(d, x, s, a, u) {
+    const c = h('canvas', { width: a ? 1300 : 1800, height: a ? 1100 : 1180, role: 'img', 'aria-label': d.name }); // a mug's shadow is wider than the mug
+    round(x, s, a).then(({ V, tex, on }) => { const look = () => V.paint(c, on, tex, { u, z: a ? 1 : 1.1 }); look(); if (!a) V.angles().then(look, () => {}); }, () => { x.round = null; c.replaceWith(h('span', { class: 't-small sub' }, 'الصورة ماتحمّلتش')); });
+    return c;
+  }
+  const composed = (d, x, s, a) => {
+    const P = x.product, first = x.areas.find((y) => !y.gone_at) || a, f = (P.fields || []).find((y) => y.key === 'color'), hue = f && a.pic === first.pic && (f.choices || []).find((c) => c.pic && String(c.value) === String((d.opts || {}).color));
+    const url = hue ? LIB(hue.pic) : a.pic ? LIB(a.pic) : d.image, at = [a.img_x, a.img_y, a.img_w, a.img_h].map((v) => (Number(v) || 0) * 100), im = shot(x, s, 'on'), ds = h('span', { class: 'da-onp-d' }, im), im0 = h('img', { src: url, alt: d.name }), box = h('span', { class: 'da-onp' }, im0, ds);
+    const sized = (w, t) => { if (w > 0 && t > 0) box.style.setProperty('--r', (w / t).toFixed(4)); }; sized(Number(a.pic_w), Number(a.pic_h)); im0.addEventListener('load', () => sized(im0.naturalWidth, im0.naturalHeight));
+    Object.assign(im.style, { left: at[0] + '%', top: at[1] + '%', width: at[2] + '%', height: at[3] + '%' });
+    // cut to the product's plain part, with the shade that falls on it, where the picture may be read (one of our own files)
+    Promise.all([tool('skin.js'), window.IBPhoto.load(url)]).then(([{ skin }, i]) => { const k = skin(i, at), m = k.mask && 'url(' + k.mask.toDataURL() + ')'; if (m) Object.assign(ds.style, { maskImage: m, webkitMaskImage: m }); if (k.shade) box.append(h('img', { src: k.shade.toDataURL(), alt: '' })); }).catch(() => {});
+    return box;
+  };
   function openDesign(d0) {
     let d = d0, x = null, view = 'flat', banner = null, pos = 0, busy = false; const queue = of(d0) === 'wait', did = { ok: 0, fix: 0 }, ttl = h('span'), m = big(ttl, 'da-review'), side = h('div', { class: 'da-rv-n' }), head = m.el.querySelector('.modal-h'); head.insertBefore(side, head.lastElementChild);
     const show = (one, b) => { d = one; x = null; view = 'flat'; banner = b || null; draw(); m.el.tabIndex = -1; m.el.focus({ preventScroll: true }); };
@@ -110,7 +134,7 @@
       if (!x) { const one = d; m.setBody(h('div', { class: 'da-hold' }, wait('بنفتح التصميم…'))); m.setFooter(); whole(d).then((r) => { if (d !== one || !m.el.isConnected) return; x = r; if (r.ok) { view = onPhoto(d, r).length ? 'real' : 'flat'; draw(); m.el.querySelector('.da-rv-i').scrollTop = 0; } else { m.setBody(K.Empty('التصميم ماتفتحش', r.message)); m.setFooter(Button({ type: 'primary', label: 'جرّب تاني', onClick: () => show(d) })); } }); return; }
       // ---- the pictures: exactly what the print file draws
       const real = onPhoto(d, x), was = x.before.length ? x.before : null, views = (real.length ? [{ id: 'real', label: 'على المنتج' }] : []).concat([{ id: 'flat', label: 'اللي هيتطبع' }], was ? [{ id: 'was', label: 'قبل التعديل' }] : []);
-      const list = view === 'real' ? real.map(({ s: y, a }) => [y.ar, () => composed(d, x, y, a)]) : (view === 'was' ? was : x.sheets).map((y) => [y.ar, () => shot(x, y, view, y.doc.bg || '')]), z = x.sheets[0] || { w: 1, h: 1 };
+      const list = view === 'real' ? real : (view === 'was' ? was : x.sheets).map((y) => [y.ar, () => shot(x, y, view, y.doc.bg || x.ground)]), z = x.sheets[0] || { w: 1, h: 1 };
       const look = h('div', { class: 'da-rv-s' }, h('div', { class: 'da-rv-t' }, views.length > 1 ? K.SubTabs({ items: views, active: view, label: 'شكل العرض', onChange: (v) => { view = v; draw(); } }) : h('b', { class: 't-label' }, 'اللي هيتطبع'), sub(dim(z.w, z.h), x.sheets.length > 1 && x.sheets.every((y) => y.w === z.w && y.h === z.h) ? ' للواحد' : '')), facesBox(list, { name: d.name, flat: view !== 'real', wide: z.w / z.h > 1.35 }));
       // ---- what to know
       const f = flags(d), has = (k) => f.some((y) => y[0] === k), objs = x.sheets.flatMap((y) => (y.doc.objs || []).filter((o) => o && o.off !== true).map((o) => [o, y])), words = objs.filter(([o]) => o.k === 'text' && o.hold !== 'all' && String(o.t || '').trim()), photos = objs.filter(([o]) => o.p).length, font = (id) => x.fonts.find((y) => y.id === id) || {};
@@ -194,7 +218,7 @@
       finished = true; b.textContent = 'بنبعت…'; const s = await D().send(d.id, ways(), ways().includes('mail') ? mail.trim() : '', !ag); m.close(); again.delete(d.id); await D().load();
       const miss = '، بس الرسالة ماوصلتش لـ' + who(d) + '.'; end(ag ? (s.ok ? 'التصميم الجديد راح لـ' + who(d) + ' على ' + viaText(s.went) + ' للموافقة.' : 'التعديل اتحفظ' + miss + ' ابعت اللينك تاني من «مستني العميل».') : (s.ok ? 'اتعدّل واتوافق عليه، والشكل الجديد راح لـ' + who(d) + ' على ' + viaText(s.went) + '.' : 'اتعدّل واتوافق عليه' + miss));
     }
-    const old = () => (x0.ok && x0.sheets[0] ? shot(x0, x0.sheets[0]) : h('span')), now = () => (done ? shot(done.x, done.x.sheets[0]) : old()), hello = () => 'أهلًا يا ' + who(d) + '، عدّلنا تصميمك «' + d.name + '» (D-' + d.no + ') عشان يطلع مظبوط:', words = () => text.trim() || 'اللي هتكتبه في «غيّرت إيه؟» بيظهر هنا', last = ag ? 'شوف الشكل الجديد ووافق عليه عشان نبدأ الطباعة:' : 'ده الشكل اللي هيتطبع.';
+    const old = () => (x0.ok && x0.sheets[0] ? shot(x0, x0.sheets[0], '', x0.ground) : h('span')), now = () => (done ? shot(done.x, done.x.sheets[0], '', done.x.ground) : old()), hello = () => 'أهلًا يا ' + who(d) + '، عدّلنا تصميمك «' + d.name + '» (D-' + d.no + ') عشان يطلع مظبوط:', words = () => text.trim() || 'اللي هتكتبه في «غيّرت إيه؟» بيظهر هنا', last = ag ? 'شوف الشكل الجديد ووافق عليه عشان نبدأ الطباعة:' : 'ده الشكل اللي هيتطبع.';
     const bubble = () => h('div', { class: 'da-msg ' + (at === 'mail' ? 'mail' : 'wa') }, at === 'mail' ? h('div', { class: 'da-msg-h' }, h('b', null, ag ? 'تصميمك اتعدّل ومستني موافقتك' : 'تصميمك اتعدّل'), sub('من ابتكر إلى ' + who(d))) : null, h('div', { class: 'da-msg-b' }, h('p', null, hello()), h('q', { class: text.trim() ? '' : 'ph', 'data-te-w': '' }, words()), h('p', null, last), ag ? h('span', { class: 'lk', dir: 'ltr' }, 'design.ibtekr.club/…') : null));
     function draw() {
       if (!m.el.isConnected) return; if (!ways().includes(at)) at = ways()[0]; const box = m.el.querySelector('.modal-b'), y = box.scrollTop;

@@ -223,3 +223,11 @@ test('Cloudflare (images-01): the account id and the token — the token kept as
   assert.equal(models.ok(403, { errors: [{ message: 'no' }] }), null);
   assert.ok(CARDS.some((c) => c.id === 'cloudflare' && c.secret === 'cloudflare' && c.kind === 'ai' && c.used === true));
 });
+
+test('Etsy\'s probe sends its access token as it came — the token is already «user_id.token», never the user id twice (T1 review)', () => {
+  const link = { keystring: 'abcdefgh12', shared_secret: 'secret123' };
+  const [me] = probesOf('etsy', link, { etsyToken: '12345678.tokenpart', etsyUser: '12345678' });
+  assert.equal(me.headers.Authorization, 'Bearer 12345678.tokenpart');
+  assert.equal(me.headers['x-api-key'], 'abcdefgh12:secret123');
+  assert.equal(me.method, 'GET');
+});

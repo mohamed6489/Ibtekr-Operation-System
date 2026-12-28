@@ -128,11 +128,13 @@ async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: st
   // the four shops (28 Dec): each one's sign-in is minted here first — the LWA token, Jumia's, noon's session cookie, and Etsy's refreshed
   // access token — and the probe that follows is the one cheap read it unlocks (_shared/tp-auth.js). A sign-in that fails is the answer:
   // wrong key, incomplete fields, or the shop refusing.
-  if (name === 'amazon') { const t = await amazonToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, amazonToken: t.token }; }
-  if (name === 'jumia') { const t = await jumiaToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, jumiaToken: t.token }; }
-  if (name === 'noon') { const t = await noonLogin(deps.fetch, link, Date.now()); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, noonCookie: t.cookie }; }
+  if (name === 'amazon') { const t: Json = await amazonToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, amazonToken: t.token }; }
+  if (name === 'jumia') { const t: Json = await jumiaToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, jumiaToken: t.token }; }
+  if (name === 'noon') { const t: Json = await noonLogin(deps.fetch, link, Date.now()); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, noonCookie: t.cookie }; }
   if (name === 'etsy') {
-    const t = await etsyRefresh(deps.fetch, link);
+    const t: Json = await etsyRefresh(deps.fetch, link);
+    // Etsy may hand back a new refresh token with the access token: the newest one is kept, so a test never spends the link
+    if (t.ok && t.refresh && t.refresh !== link?.refresh_token && link?.keystring) await secretSet(deps.db, 'etsy', { ...link, access_token: t.access, refresh_token: t.refresh });
     if (t.ok) ctx = { ...ctx, etsyToken: t.access, etsyUser: String(t.access).split('.')[0] || String(link?.user_id ?? '') };
     else if (typeof link?.access_token === 'string' && link.access_token) ctx = { ...ctx, etsyToken: link.access_token, etsyUser: String(link?.user_id ?? String(link.access_token).split('.')[0] ?? '') };
     else return { ok: false, at: deps.now(), latency_ms: 0, error: t.error === 'incomplete' ? 'incomplete' : 'unauthorized', step: 'oauth' };
@@ -356,14 +358,16 @@ async function proposalApply(deps: Deps, who: { id: string; jwt: string }, args:
 
 /** Etsy's link, step 1 (the admin's press): a state and a PKCE verifier in cs_oauth_states — the table the ads' links already use, with
  *  channel 'etsy' — and the authorize address the browser is sent to. Nothing is written to the Vault here: the code comes back first. */
+/** Etsy's redirect is the app's own callback page (ETSY_REDIRECT_URL moves it, like ADS_REDIRECT_URL): the request's own value must be it. */
+const etsyRedirect = (deps: Deps) => String((deps.env as Json).ETSY_REDIRECT_URL ?? '').trim() || 'https://operation-system.ibtekr.club/thirdparty-callback.html';
 async function etsyStart(deps: Deps, admin: string, args: Json) {
   const stored = await secretOf(deps.db, 'etsy');
   if (!stored || !stored.keystring || !stored.shared_secret) return json(409, { error: 'incomplete', field: 'keystring' });
   const redirect = String(args.redirect ?? '').trim();
-  if (!/^https:\/\/[^\s]+$/.test(redirect)) return json(400, { error: 'invalid', field: 'redirect' });
+  if (redirect !== etsyRedirect(deps)) return json(400, { error: 'invalid', field: 'redirect' });
   const pk = etsyPkce();
   const challenge = await etsyChallenge(pk.verifier);
-  const state = pk.verifier.slice(0, 24);
+  const state = etsyPkce().verifier; // its own random (43 characters — cs_oauth_states_state_check wants 32–128), never a piece of the verifier
   const { error } = await deps.db.from('cs_oauth_states').insert({ state, verifier: pk.verifier, channel: 'etsy', created_by: admin, created_at: deps.now() });
   if (error) return json(500, { error: 'failed' });
   return json(200, { url: etsyAuthorizeUrl(String(stored.keystring), redirect, state, challenge) });
@@ -374,20 +378,21 @@ async function etsyStart(deps: Deps, admin: string, args: Json) {
 async function etsyCallback(deps: Deps, admin: string, args: Json) {
   const code = String(args.code ?? '').trim(), state = String(args.state ?? '').trim(), redirect = String(args.redirect ?? '').trim();
   if (!code || !state) return json(400, { error: 'invalid', field: 'state' });
-  if (!/^https:\/\/[^\s]+$/.test(redirect)) return json(400, { error: 'invalid', field: 'redirect' });
-  const { data: row } = await deps.db.from('cs_oauth_states').select('state, verifier, channel, created_by, created_at').eq('state', state).maybeSingle();
-  if (!row || row.channel !== 'etsy') return json(400, { error: 'invalid', field: 'state' });
+  if (redirect !== etsyRedirect(deps)) return json(400, { error: 'invalid', field: 'redirect' });
+  const { data: row } = await deps.db.from('cs_oauth_states').select('state, verifier, channel, created_by, created_at, used_at').eq('state', state).maybeSingle();
+  if (!row || row.channel !== 'etsy' || row.used_at) return json(400, { error: 'invalid', field: 'state' });
+  // spent once, whatever follows — marked like the ads' links (mkt-ads link_callback), never deleted (the functions never delete)
+  await deps.db.from('cs_oauth_states').update({ used_at: deps.now() }).eq('state', state);
   if (Date.parse(String(row.created_at)) < Date.parse(deps.now()) - 10 * 60 * 1000) return json(400, { error: 'expired', field: 'state' });
-  await deps.db.from('cs_oauth_states').delete().eq('state', state);
   if (row.created_by && row.created_by !== admin) return json(403, { error: 'unauthorized' });
   const stored = await secretOf(deps.db, 'etsy');
   if (!stored || !stored.keystring || !stored.shared_secret) return json(409, { error: 'incomplete', field: 'keystring' });
-  const got = await etsyExchange(deps.fetch, stored, code, String(row.verifier), redirect);
+  const got: Json = await etsyExchange(deps.fetch, stored, code, String(row.verifier), redirect);
   if (!got.ok) return json(400, { error: got.error, field: 'token' });
   const next = { ...stored, access_token: got.access, refresh_token: got.refresh || stored.refresh_token || '', user_id: got.userId || stored.user_id || '' };
   const w = await secretSet(deps.db, 'etsy', next);
   if (!w.ok) return json(500, { error: w.error });
-  await metaPut(deps, 'etsy', next);
+  await metaPut(deps, 'etsy', { linked_at: deps.now(), linked_by: admin, user_id: next.user_id }); // never the keys: the settings row is read by settings.view
   await log(deps, admin, 'settings.integration.link', 'etsy', null);
   return json(200, { linked: true, user_id: next.user_id, shop: '' });
 }

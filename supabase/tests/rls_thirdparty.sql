@@ -9,11 +9,12 @@ insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-000000329a01', 'tp-viewer.dev@ibtekr.local', '0100329a01'),
   ('00000000-0000-4000-8000-000000329a02', 'tp-manager.dev@ibtekr.local', '0100329a02'),
   ('00000000-0000-4000-8000-000000329a03', 'tp-none.dev@ibtekr.local', '0100329a03');
--- the viewer: the third party only; the manager: it and the commission; the third: nothing
+-- the viewer: the third party only; the manager: it and the commission; the third: nothing (role «مشاهد» — «العمليات والشحن» sees the
+-- third party since 0329, so the third member cannot be on it)
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
   ('00000000-0000-4000-8000-000000329a01', 'طرف تالت عرض', 'tp-viewer.dev@ibtekr.local', '0100329a01', 'ops', 'active', '{"thirdparty.view":"F","thirdparty.manage":"N"}'),
   ('00000000-0000-4000-8000-000000329a02', 'طرف تالت إدارة', 'tp-manager.dev@ibtekr.local', '0100329a02', 'ops', 'active', '{"thirdparty.view":"F","thirdparty.manage":"F","sensitive.commission":"F"}'),
-  ('00000000-0000-4000-8000-000000329a03', 'طرف تالت مفيش', 'tp-none.dev@ibtekr.local', '0100329a03', 'ops', 'active', '{}');
+  ('00000000-0000-4000-8000-000000329a03', 'طرف تالت مفيش', 'tp-none.dev@ibtekr.local', '0100329a03', 'viewer', 'active', '{}');
 
 -- a rate the manager will overwrite, and a product of ours to link (tp_products references products)
 insert into public.tp_rates (store_id, category_id, pct, since)

@@ -54,7 +54,7 @@
   }
   /** A rate written (the admin): category null = the whole shop. The history is kept by its `since`. */
   async function rateSet(key, categoryId, pct, since) {
-    if (!can().commission && !can().manage) return no('forbidden', 'تعديل نسب العمولة مش من صلاحياتك.');
+    if (!can().commission || !can().manage) return no('forbidden', 'تعديل نسب العمولة مش من صلاحياتك.');
     const n = Number(pct); if (!Number.isFinite(n) || n < 0 || n >= 100) return no('invalid', 'النسبة لازم تكون بين 0 و100.');
     return rpc('tp_rate_set', { p_store: key, p_category: categoryId == null ? null : Number(categoryId), p_pct: n, p_since: since || null });
   }
@@ -116,4 +116,10 @@
   const urlOf = (orderId) => (urls && urls.get(String(orderId)) ? urls.get(String(orderId)).url || '' : '');
 
   window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, priceSet, prices, pushStatus, orderRefs, urlOf };
+  // the line (0104 «sync», topic 'thirdparty' from 0329's triggers): a change by anyone redraws the page — IBLive drops a topic nobody
+  // registered, so the page's own event is raised here (this file loads before live.js: the hook waits for the page to be parsed)
+  let hooked = false;
+  const hook = () => { if (hooked || !window.IBLive || typeof window.IBLive.on !== 'function') return; hooked = true;
+    window.IBLive.on('thirdparty', () => { if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('ib:thirdparty')); }); };
+  try { hook(); if (!hooked && typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', hook, { once: true }); } catch (e) { /* the next load brings it */ }
 })();

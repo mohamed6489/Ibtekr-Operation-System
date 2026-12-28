@@ -30,6 +30,10 @@ alter table public.orders add column if not exists sold_on text not null default
 alter table public.orders drop constraint if exists orders_sold_on_chk;
 alter table public.orders add constraint orders_sold_on_chk check (sold_on in ('site', 'amazon', 'noon', 'jumia', 'etsy'));
 create index if not exists orders_sold_on_idx on public.orders (sold_on, placed_at desc);
+-- orders_v is security invoker: every column it names needs the reader's column grant, or every member's read of it fails
+-- (permission denied for table orders). Members read it; the server reads and writes it (the pull, T2/T3)
+grant select (sold_on) on public.orders to authenticated;
+grant select (sold_on), insert (sold_on), update (sold_on) on public.orders to service_role;
 
 -- 0304's columns, in the same order; only sold_on is added
 create or replace view public.orders_v with (security_invoker = true) as
@@ -446,12 +450,20 @@ from (values
 ) as d(id, perms)
 where r.id = d.id;
 
+-- ---------------------------------------------------------------- Etsy's OAuth state (settings-admin etsy_start / etsy_callback)
+-- the link's state and PKCE verifier sit in cs_oauth_states like the ads' links: 'etsy' joins the live check as it stands (0214's
+-- definition, read from the project 28 Dec), and nothing else in it changes
+alter table public.cs_oauth_states drop constraint if exists cs_oauth_states_channel_check;
+alter table public.cs_oauth_states add constraint cs_oauth_states_channel_check
+  check (channel = any (array['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'etsy']) or channel ~ '^wa[1-9][0-9]?$');
+
 -- ---------------------------------------------------------------- the four Vault names (the cards are «الإعدادات › الربط بالمنصات»)
+-- 0324's list (the newest — Google Search Console's 'gsc' is in it) with the four shops added; nothing else changes
 create or replace function public.app_secret_name_ok(p_name text) returns boolean
 language sql immutable set search_path = public as $$
   select p_name in ('woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
                     'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling',
-                    'azure', 'cloudflare', 'amazon', 'noon', 'jumia', 'etsy')
+                    'azure', 'cloudflare', 'gsc', 'amazon', 'noon', 'jumia', 'etsy')
       or p_name ~ '^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$'
 $$;
 revoke execute on function public.app_secret_name_ok(text) from public, anon;

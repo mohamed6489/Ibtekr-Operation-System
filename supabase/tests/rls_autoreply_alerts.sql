@@ -48,7 +48,8 @@ begin
     if r.channels <> '{bell}'::text[] or not r.active or r.audience <> 'all' or r.level is not null or r.mode <> 'single' or r.created_by is not null then
       raise exception 'case % on the bell, active, for everyone failed', r.state;
     end if;
-    if r.roles is distinct from (case when r.type = 'approvals' then ap else cs end) then raise exception 'case %''s recipients failed: %', r.state, r.roles; end if;
+    -- the recipients are a set: compared in one order (the roles' own order on disk moves with every update of a role — 0329)
+    if array(select x from unnest(r.roles) x order by x) is distinct from array(select x from unnest(case when r.type = 'approvals' then ap else cs end) x order by x) then raise exception 'case %''s recipients failed: %', r.state, r.roles; end if;
     if r.type = 'learned' and r.state = 'pending' then
       if r.instant or r.at <> '10:00' or r.repeat <> '24h' then raise exception 'case the suggestions at 10:00 every day failed'; end if;
     elsif not r.instant then raise exception 'case % «لحظي» failed', r.state;

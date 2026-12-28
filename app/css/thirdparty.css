@@ -1,0 +1,35 @@
+/* «الطرف التالت» (brief-bundles-thirdparty-seller-28-dec.md §2.2, 0329) — the page's own spacing only: no colour, no font, no shadow of
+   its own. Every value below is one of the system's own (app.css :root): the gaps 8 / 12 / 16 / 24, the radius 4 / 8, the sizes 12 / 14 / 16.
+   The prefix is thp-, not tp-: .tp-edit / .tp-prev / .tp-cols / .tp-list already belong to the customer-service template editor. */
+
+/* the four shops: two a row on a desktop, one under 1023 (the system's own breakpoint) */
+.thp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); margin-top: var(--space-md); }
+@media (max-width: 1023px) { .thp-grid { grid-template-columns: 1fr; } }
+
+/* a card's facts: the label small above the number, as the KPI tile reads */
+.thp-facts { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin-bottom: var(--space-sm); }
+.thp-fact { display: flex; flex-direction: column; gap: 2px; }
+.thp-fact small { font-size: 12px; line-height: 20px; color: var(--color-text-secondary); }
+.thp-fact b { font-size: 16px; line-height: 24px; font-weight: 600; }
+.thp-acts { display: flex; flex-wrap: wrap; gap: var(--space-xs2); justify-content: flex-start; margin-top: var(--space-xs2); }
+
+/* a fault: the error colours the system already has, never a new red */
+.thp-err { display: flex; align-items: center; gap: 6px; margin: var(--space-xs2) 0; padding: var(--space-xs2) var(--space-sm);
+  border: 1px solid var(--color-error-border); border-radius: var(--radius-sm); background: var(--color-error-bg); color: var(--color-error-text); }
+
+/* the products' toolbar: the tabs, the search and the two buttons on one line that wraps */
+.thp-bar { display: flex; align-items: center; gap: var(--space-xs2); flex-wrap: wrap; margin-bottom: var(--space-sm); }
+.thp-q { width: 240px; }
+@media (max-width: 767px) { .thp-q { width: 100%; } }
+.thp-row-acts { display: inline-flex; gap: var(--space-xs); }
+
+/* a wide table keeps its columns and scrolls sideways on a phone instead of pushing the page */
+.thp-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.thp-scroll > table { min-width: 720px; }
+
+/* the price dialog's numbers */
+.thp-out { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-container); }
+
+/* the shop's own head: the way back above the page's title */
+.thp-head .page-head { margin-bottom: var(--space-xs2); }

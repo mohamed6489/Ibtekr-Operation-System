@@ -19,6 +19,7 @@ import { secretOf, secretSet, withVault } from '../_shared/secrets.js';
 import { sendFix } from '../_shared/seo-apply.js';
 import { CARDS, MG_LOW, SECRET_NAMES, fieldsOf, nameOk, parseSecret, probeCode, probesOf, secretPublic } from '../_shared/settings-link.js';
 import { tokenOf } from '../_shared/gsc.js';
+import { amazonToken, jumiaToken, noonLogin, etsyRefresh, etsyPkce, etsyChallenge, etsyAuthorizeUrl, etsyExchange } from '../_shared/tp-auth.js';
 import { McpError, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
 import { PLATFORMS as AD_PLATFORMS, LINK_FIELDS as AD_FIELDS, linkReady as adReady } from '../_shared/mkt-ads-link.js';
 
@@ -33,7 +34,7 @@ export type Deps = {
   mcp?: (url: string, token: string | null) => McpClient; // decision 4: an MCP server's probe = initialize + tools/list
 };
 
-const ACTIONS = ['status', 'secret_set', 'woo_set', 'secret_test', 'secret_unlink', 'member_status', 'map', 'proposal_apply'];
+const ACTIONS = ['status', 'secret_set', 'woo_set', 'secret_test', 'secret_unlink', 'member_status', 'map', 'proposal_apply', 'etsy_start', 'etsy_callback'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -119,11 +120,23 @@ type Probe = { ok: boolean; at: string; latency_ms: number; account?: string; er
 async function callerEmail(deps: Deps, id: string): Promise<string | null> {
   try { const { data } = await deps.db.from('profiles').select('email').eq('id', id).maybeSingle(); return typeof data?.email === 'string' ? data.email : null; } catch { return null; }
 }
-async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: string | null; gscToken?: string } = {}): Promise<Probe | null> {
+async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: string | null; gscToken?: string; amazonToken?: string; jumiaToken?: string; noonCookie?: string; etsyToken?: string; etsyUser?: string } = {}): Promise<Probe | null> {
   if (name.startsWith('mcp_')) return await mcpProbe(deps, link);
   // Search Console's key is a service account: its token is minted here (the one probe whose credential is signed, not sent), and a
   // key that cannot be signed is answered as a wrong key — never as a pass (_shared/gsc.js).
   if (name === 'gsc') { const t = await tokenOf(link?.sa_json, deps.fetch, Date.now()); if (t.ok) ctx = { ...ctx, gscToken: t.token }; }
+  // the four shops (28 Dec): each one's sign-in is minted here first — the LWA token, Jumia's, noon's session cookie, and Etsy's refreshed
+  // access token — and the probe that follows is the one cheap read it unlocks (_shared/tp-auth.js). A sign-in that fails is the answer:
+  // wrong key, incomplete fields, or the shop refusing.
+  if (name === 'amazon') { const t = await amazonToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, amazonToken: t.token }; }
+  if (name === 'jumia') { const t = await jumiaToken(deps.fetch, link); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, jumiaToken: t.token }; }
+  if (name === 'noon') { const t = await noonLogin(deps.fetch, link, Date.now()); if (!t.ok) return { ok: false, at: deps.now(), latency_ms: 0, error: t.error, step: t.step }; ctx = { ...ctx, noonCookie: t.cookie }; }
+  if (name === 'etsy') {
+    const t = await etsyRefresh(deps.fetch, link);
+    if (t.ok) ctx = { ...ctx, etsyToken: t.access, etsyUser: String(t.access).split('.')[0] || String(link?.user_id ?? '') };
+    else if (typeof link?.access_token === 'string' && link.access_token) ctx = { ...ctx, etsyToken: link.access_token, etsyUser: String(link?.user_id ?? String(link.access_token).split('.')[0] ?? '') };
+    else return { ok: false, at: deps.now(), latency_ms: 0, error: t.error === 'incomplete' ? 'incomplete' : 'unauthorized', step: 'oauth' };
+  }
   // a probe marked `opt` (video tools ز2 decision 47 — fal.ai's balance) never fails the test: its `fail` line is said instead; `models`
   // (Gemini's Veo models) are kept with the test
   const probes = probesOf(name, link, ctx) as Array<{ id: string; method: string; url: string; headers: Record<string, string>; body?: unknown; opt?: boolean; fail?: string; ok: (s: number, b: unknown) => { account: string; models?: string[] } | null }> | null;
@@ -163,6 +176,8 @@ async function status(deps: Deps) {
     const stored = await secretOf(deps.db, n);
     if (!stored && !meta[n]) continue;
     links[n] = secretPublic(n, stored, meta[n]);
+    // Etsy's keystring and secret are only half the link: «متصلة» waits for the OAuth tokens the «ربط Etsy» button writes
+    if (n === 'etsy' && links[n] && (links[n] as Json).ready && !(stored && stored.access_token)) (links[n] as Json).ready = false;
   }
   const off = await offAll(deps);
   for (const n of ['woo', ...Object.keys(SERVER_KEYS)]) {
@@ -339,6 +354,44 @@ async function proposalApply(deps: Deps, who: { id: string; jwt: string }, args:
   return json(200, { ok: got.ok, status: got.status ?? null, error: got.error || null });
 }
 
+/** Etsy's link, step 1 (the admin's press): a state and a PKCE verifier in cs_oauth_states — the table the ads' links already use, with
+ *  channel 'etsy' — and the authorize address the browser is sent to. Nothing is written to the Vault here: the code comes back first. */
+async function etsyStart(deps: Deps, admin: string, args: Json) {
+  const stored = await secretOf(deps.db, 'etsy');
+  if (!stored || !stored.keystring || !stored.shared_secret) return json(409, { error: 'incomplete', field: 'keystring' });
+  const redirect = String(args.redirect ?? '').trim();
+  if (!/^https:\/\/[^\s]+$/.test(redirect)) return json(400, { error: 'invalid', field: 'redirect' });
+  const pk = etsyPkce();
+  const challenge = await etsyChallenge(pk.verifier);
+  const state = pk.verifier.slice(0, 24);
+  const { error } = await deps.db.from('cs_oauth_states').insert({ state, verifier: pk.verifier, channel: 'etsy', created_by: admin, created_at: deps.now() });
+  if (error) return json(500, { error: 'failed' });
+  return json(200, { url: etsyAuthorizeUrl(String(stored.keystring), redirect, state, challenge) });
+}
+
+/** Etsy's link, step 2: the state is spent (once, and not older than ten minutes), the code is exchanged, and the tokens are written into
+ *  the same Vault entry as the keystring — never returned, only their presence. */
+async function etsyCallback(deps: Deps, admin: string, args: Json) {
+  const code = String(args.code ?? '').trim(), state = String(args.state ?? '').trim(), redirect = String(args.redirect ?? '').trim();
+  if (!code || !state) return json(400, { error: 'invalid', field: 'state' });
+  if (!/^https:\/\/[^\s]+$/.test(redirect)) return json(400, { error: 'invalid', field: 'redirect' });
+  const { data: row } = await deps.db.from('cs_oauth_states').select('state, verifier, channel, created_by, created_at').eq('state', state).maybeSingle();
+  if (!row || row.channel !== 'etsy') return json(400, { error: 'invalid', field: 'state' });
+  if (Date.parse(String(row.created_at)) < Date.parse(deps.now()) - 10 * 60 * 1000) return json(400, { error: 'expired', field: 'state' });
+  await deps.db.from('cs_oauth_states').delete().eq('state', state);
+  if (row.created_by && row.created_by !== admin) return json(403, { error: 'unauthorized' });
+  const stored = await secretOf(deps.db, 'etsy');
+  if (!stored || !stored.keystring || !stored.shared_secret) return json(409, { error: 'incomplete', field: 'keystring' });
+  const got = await etsyExchange(deps.fetch, stored, code, String(row.verifier), redirect);
+  if (!got.ok) return json(400, { error: got.error, field: 'token' });
+  const next = { ...stored, access_token: got.access, refresh_token: got.refresh || stored.refresh_token || '', user_id: got.userId || stored.user_id || '' };
+  const w = await secretSet(deps.db, 'etsy', next);
+  if (!w.ok) return json(500, { error: w.error });
+  await metaPut(deps, 'etsy', next);
+  await log(deps, admin, 'settings.integration.link', 'etsy', null);
+  return json(200, { linked: true, user_id: next.user_id, shop: '' });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -358,6 +411,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'secret_test') return await secretTest(deps, who.id, args);
     if (action === 'secret_unlink') return await secretUnlink(deps, who.id, args);
     if (action === 'proposal_apply') return await proposalApply(deps, who, args);
+    if (action === 'etsy_start') return await etsyStart(deps, who.id, args);
+    if (action === 'etsy_callback') return await etsyCallback(deps, who.id, args);
     return await memberStatus(deps, who, args);
   } catch (e) {
     console.error('settings-admin ' + action + ': ' + errText(e));

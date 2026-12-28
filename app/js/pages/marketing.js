@@ -2307,6 +2307,8 @@
     const sch = (p, i) => (camp.sched[p.id] = camp.sched[p.id] || Object.assign(W.suggest(i, TODAY()), { pl: ['انستجرام', 'فيسبوك'] }));
     const posts = MK().posts ? MK().posts() : [];
     const stOf = (p) => W.pieceState(posts, camp.id, p.id);
+    // the articles are not rows in the social schedule: one press sends both versions to the site (blogPublishCard)
+    const social = camp.pieces.filter((p) => p.kind !== 'مقال'); const blogPs = camp.pieces.filter((p) => p.kind === 'مقال');
     const sel = camp.pubSel; social.forEach((p, i) => sch(p, i));
     [...sel].forEach((id) => { if (!camp.pieces.some((p) => p.id === id)) sel.delete(id); });
     const all = social.length && social.every((p) => sel.has(p.id));
@@ -2325,8 +2327,6 @@
       const msg = (n ? 'رجع ' + n + ' بوست للجدول' : '') + (gone ? (n ? ' — ' : '') + gone + ' ميعادهم فات: غيّر التاريخ والوقت وجدولهم تاني' : '') + (bad ? (n || gone ? ' — ' : '') + bad : '');
       K.toast(msg, n && !gone && !bad ? 'success' : 'error'); R();
     }
-    // the articles are not rows in the social schedule: one press sends both versions to the site (blogPublishCard)
-    const social = camp.pieces.filter((p) => p.kind !== 'مقال'); const blogPs = camp.pieces.filter((p) => p.kind === 'مقال');
     const rows = social.map((p) => { const s = camp.sched[p.id]; const ps = stOf(p);
       const why = (s.pl || []).length ? (s.pl.every((pl) => !pubOf(p, pl, cn).ok) ? 'داونلود — ' + ((s.pl || []).map((pl) => pubOf(p, pl, cn).why).find(Boolean) || '') : (s.pl.some((pl) => !pubOf(p, pl, cn).ok) ? 'بيتنشر لوحده على اللي يقدر، والباقي داونلود' : 'بيتنشر لوحده في ميعاده')) : 'اختار منصة الأول';
       return [cbx('حدد ' + pieceLabel(p), sel.has(p.id), (v) => { v ? sel.add(p.id) : sel.delete(p.id); R(); }), h('span', { class: 'prod' }, Img(pieceImg(p)), h('span', null, h('b', null, pieceLabel(p)), h('small', null, W.hookOf(p)))),

@@ -5,11 +5,11 @@
 // A document (millimetres, the print area's own units):
 //   { v, w, h, bg, objs: [ { id, k: 'text'|'photo'|'frame'|'art', x, y, a?, off?, … } ] }
 //   text  : t (lines with \n), f (font id), c (#RRGGBB), z (size, mm), al (right|center|left), mw (max width, mm)
-//   photo : p (asset id), w, h, zm (1..4), px, py (the visible centre of the picture, 0..1)
-//   frame : sh (rect|circle|arch|heart), w, h, p? (a photo inside it)
+//   photo : p (asset id), w, h, zm (1..4), px, py (where the picture sits behind its place, 0..1 — see coverBox)
+//   frame : sh (rect|circle|arch|heart), w, h, p? (a photo inside it, with the same zm, px, py)
 //   art   : tpl (a template's id — its drawing comes in through opts.art, never from the document), w, h, over?
-// The caller brings what the document may not carry: the template drawings (opts.art), the photo sources (opts.photos), the
-// font files (opts.fonts). Nothing here is HTML: text goes through xml(), and an incoming drawing is stripped of scripts.
+// The caller brings what the document may not carry: the template drawings (opts.art), the photo sources (opts.photos) and their own
+// sizes (opts.sizes), the font files (opts.fonts). Nothing here is HTML: text goes through xml(), and an incoming drawing is stripped of scripts.
 
 const MM_PER_INCH = 25.4;
 const XML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -102,14 +102,29 @@ function textEl(o, def) {
   return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${side}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
 }
 
+/** Where a picture sits behind the w × h place that shows it, measured from the place's own middle. It always fills the place: `zm`
+ *  brings it nearer, and px/py walk over what is left outside — 0 its left (its top), 1 its right (its bottom) — so no number leaves a
+ *  gap. The raster asks the same function, which is what makes the file print the part of the picture the customer saw.
+ *  `size` is the picture's own {w, h} as the browser shows it; until it is known the picture is taken to have its place's shape. */
+export function coverBox(w, h, size, zm = 1, px = 0.5, py = 0.5) {
+  const known = n(size?.w) > 0 && n(size?.h) > 0;
+  const iw = known ? size.w : w, ih = known ? size.h : h;
+  const s = Math.max(w / iw, h / ih) * Math.max(1, n(zm, 1));
+  const bw = iw * s, bh = ih * s;
+  return { x: -w / 2 - (bw - w) * n(px, 0.5), y: -h / 2 - (bh - h) * n(py, 0.5), w: bw, h: bh };
+}
+
+const pictureEl = (o, def, href) => {
+  const b = coverBox(n(o.w), n(o.h), def.sizeOf(o.p), o.zm, o.px, o.py);
+  return `<image href="${xml(href)}" x="${r2(b.x)}" y="${r2(b.y)}" width="${r2(b.w)}" height="${r2(b.h)}" preserveAspectRatio="xMidYMid slice"/>`;
+};
+
 function photoEl(o, def) {
   const w = n(o.w), h = n(o.h);
   const href = def.photoOf(o.p);
   const rot = n(o.a, 0);
   const clip = def.seq();
-  const inner = href
-    ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
-    : `<rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}" fill="#DDD5C6"/>`;
+  const inner = href ? pictureEl(o, def, href) : `<rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}" fill="#DDD5C6"/>`;
   return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}"><rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}"/></clipPath><g clip-path="url(#${clip})">${inner}</g></g>`;
 }
 
@@ -121,9 +136,7 @@ function frameEl(o, def) {
   const href = o.p ? def.photoOf(o.p) : null;
   // the shape is drawn from its own corner (0, 0): inside the element it sits on the element's centre, so the path is moved
   // there. Without that move an empty frame showed a quarter of itself, and a heart was cut in the wrong corner.
-  const body = href
-    ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
-    : `<g transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}" fill="#DDD5C6"/></g>`;
+  const body = href ? pictureEl(o, def, href) : `<g transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}" fill="#DDD5C6"/></g>`;
   return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}" transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}"/></clipPath><g clip-path="url(#${clip})">${body}</g></g>`;
 }
 
@@ -142,7 +155,7 @@ function artEl(o, def) {
  * @param doc    the document (see above)
  * @param area   { w, h, shape? } in millimetres — the print area the document is drawn in
  * @param opts   { art(tpl, over) → svg string, artBox(tpl) → {w, h} of the drawing's own units, photos: {id: href},
- *                 fonts: [{id, family, weight}], dir, prefix, pxPerMm }
+ *                 sizes: {id: {w, h}} of the photos, fonts: [{id, family, weight}], dir, prefix, pxPerMm }
  *               pxPerMm: the picture's scale (a 300 dpi file is 300/25.4). Omit for millimetres.
  */
 export function renderSvg(doc, area, opts = {}) {
@@ -153,6 +166,7 @@ export function renderSvg(doc, area, opts = {}) {
   const fonts = Array.isArray(opts.fonts) ? opts.fonts : [];
   const fontById = new Map(fonts.map((f) => [f.id, f]));
   const photos = opts.photos && typeof opts.photos === 'object' ? opts.photos : {};
+  const sizes = opts.sizes && typeof opts.sizes === 'object' ? opts.sizes : {};
   let seq = 0;
   // every picture this call draws gets clip ids of its own: the page holds a stage, a thumbnail per template and the layer
   // pictures at once, and two clipPaths named the same cut a photo into another drawing's shape
@@ -169,6 +183,7 @@ export function renderSvg(doc, area, opts = {}) {
     weightOf: (id) => n(fontById.get(id)?.weight, 400),
     colourOf: (c) => (/^#[0-9a-f]{6}$/i.test(String(c ?? '')) ? String(c).toUpperCase() : '#2E2A1B'),
     photoOf: (id) => (typeof photos[id] === 'string' && /^(https:\/\/|blob:|data:image\/)/.test(photos[id]) ? photos[id] : null),
+    sizeOf: (id) => sizes[id] || null,
     artOf: (tpl, over) => (typeof opts.art === 'function' ? opts.art(tpl, over) : ''),
     pathsOf: typeof opts.pathsOf === 'function' ? opts.pathsOf : null,
   };

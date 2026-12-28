@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paintPlan } from '../../design/js/raster.js';
-import { renderSvg, pxOf } from '../../design/js/render.js';
+import { renderSvg, pxOf, wordsLook, mixOf } from '../../design/js/render.js';
 
 const FONTS = [
   { id: 'cairo', family: 'Cairo', weight: 700 },
@@ -70,4 +70,19 @@ test('the plan’s shapes are the SVG’s own shapes', () => {
   assert.equal(circle.width, circle.height, 'a circle’s file is square');
   const svg = renderSvg(doc, { w: 150, h: 150, shape: 'circle' }, {});
   assert.match(svg, /clipPath id="area-r"/);
+});
+
+test('a picture of the product knows how its words look, and the print file knows nothing of it', () => {
+  const opts = { dpi: 300, fonts: FONTS, art: () => '' };
+  assert.equal(paintPlan(doc, area, opts).look, undefined, 'the file: the words alone');
+  const cut = paintPlan(doc, area, { ...opts, look: wordsLook({ print: 'cut' }, '#D4AF37') });
+  assert.equal(cut.look.u, 0.2, 'a thousandth of its long side');
+  for (const o of cut.ops.filter((x) => x.k === 'text')) assert.equal(o.fill, mixOf('#D4AF37', 0, 0.66), 'every word is cut in the metal');
+  const own = paintPlan(doc, area, { ...opts, look: wordsLook({ print: 'engrave', ink: '#5A3416' }) });
+  assert.equal(own.ops[0].fill, '#2E2A1B', 'a product with an ink of its own: the document says it');
+  assert.deepEqual(own.look.edge, ['#FFEED2', 0.6]);
+  // and the look moves nothing: the words are where the file prints them
+  const bare = paintPlan(doc, area, opts), sewn = paintPlan(doc, area, { ...opts, look: { stitch: true } });
+  const at = (p) => p.ops.map(({ x, y, size, anchorX, y0 }) => [x, y, size, anchorX, y0]);
+  assert.deepEqual(at(sewn), at(bare));
 });

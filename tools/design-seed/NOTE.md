@@ -12,6 +12,7 @@ c.letters, safe: c.margin`). `gate` is the least a product needs and `photos` th
 - **pen**: dpi 0 → 600
 - **neck**: dpi 0 → 600
 - **brace**: dpi 0 → 600
+- **choc**: size 200×140 → 200×200 mm
 - **memo**: photos 1 → 12 · size 60×60 → 224×168 mm
 
 ## The cups' white engraving (review of p3-fix1, second review, point 5)

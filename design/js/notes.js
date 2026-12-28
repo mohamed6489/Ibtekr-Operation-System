@@ -16,7 +16,7 @@
 // true. Plain ESM, no DOM, no I/O, so the same rules run in the page and in the tests: what can only be seen — how wide the words are in
 // their font, and what they lie on — is looked at by legible.js and handed in.
 
-import { textPlan } from './render.js';
+import { shapePoints, textPlan } from './render.js';
 
 export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole', 'edge', 'sample', 'blank', 'name', 'hidden', 'onart'];
 /** The settings' own names for them, and what each may say: `stop` · `tell` · `off`. */
@@ -51,6 +51,8 @@ function inShape(area, x, y, pad) {
   const w = n(area.w, 0), h = n(area.h, 0), X = w / 2 + (x - w / 2) * (1 + (2 * pad) / w), Y = h / 2 + (y - h / 2) * (1 + (2 * pad) / h);
   if (area.shape === 'circle') return ((X - w / 2) / (w / 2)) ** 2 + ((Y - h / 2) / (h / 2)) ** 2 <= 1;
   if (area.shape === 'arch' && Y < h * 0.45) return Y >= 0 && ((X - w / 2) / (w / 2)) ** 2 + ((Y - h * 0.45) / (h * 0.45)) ** 2 <= 1;
+  const own = shapePoints(area.shape, w, h);
+  if (own) { let on = false; for (let i = 0, j = own.length - 1; i < own.length; j = i, i += 1) { const [x1, y1] = own[i], [x2, y2] = own[j]; if ((y1 > Y) !== (y2 > Y) && X < ((x2 - x1) * (Y - y1)) / (y2 - y1) + x1) on = !on; } return on; }
   return X >= 0 && X <= w && Y >= 0 && Y <= h;
 }
 
@@ -87,7 +89,7 @@ export function isUntouched(doc, area, shape, pristine) {
   const objs = (Array.isArray(doc?.objs) ? doc.objs : []).filter((o) => isObj(o) && o.off !== true);
   if (!objs.length) return false; // nothing at all is «empty», not «untouched»
   const r = (v) => Math.round((n(v, 0) || 0) * 10) / 10;
-  const key = (o) => JSON.stringify([o.k, o.tpl ?? null, o.t ?? null, o.f ?? null, o.c ?? null, r(o.x), r(o.y), r(o.w), r(o.h), r(o.z), o.over === true]);
+  const key = (o) => JSON.stringify([o.k, o.tpl ?? null, o.p ?? null, o.t ?? null, o.f ?? null, o.c ?? null, r(o.x), r(o.y), r(o.w), r(o.h), r(o.z), o.over === true]);
   const first = shape?.first ? String(shape.first) : null;
   const bare = first ? first.replace(/^[a-z0-9]+-/, '') : null;
   const ofFirst = (o) => !first || String(o.tpl) === first || String(o.tpl) === bare;
@@ -210,5 +212,3 @@ export const NOTE_TEXT = {
 };
 /** One note in the customer's language; a product of one letter asks for its letter. */
 export const noteText = (note, lang, letters = 0) => { const t = NOTE_TEXT[lang] || NOTE_TEXT.ar; return (t[note.k === 'name' && letters > 0 && letters < 4 ? 'letter' : note.k] || '').replace('{t}', note.t || ''); };
-export const FIX_TEXT = { ar: { clamp: 'صلّحها', photos: 'صورة أوضح', photo: 'حط صورة', templates: 'ابدأ من قالب', bigger: 'كبّر الكلام', font: 'خط تاني', words: 'صلّحها' },
-  en: { clamp: 'Fix it', photos: 'A sharper picture', photo: 'Add a photo', templates: 'Start from a template', bigger: 'Make the words bigger', font: 'Another font', words: 'Fix it' } };

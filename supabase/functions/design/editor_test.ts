@@ -121,7 +121,8 @@ Deno.test('design editor: the page is given the product’s own areas, templates
   assertEquals(r.body.product.name, 'المج السحري', 'the customer’s language');
   assertEquals(r.body.areas.map((a: any) => [a.id, a.w, a.h]), [[AREA, 205, 90], ['00000000-0000-4000-8000-0000000aa002', 205, 90]]);
   // the order is the seed's own `position`, then the id — not the order the database happens to hand them back (REVIEW 6)
-  assertEquals(r.body.templates.map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered, and the rest keep their position');
+  assertEquals(r.body.templates.filter((t: any) => !t.part).map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered, and the rest keep their position');
+  assertEquals(r.body.templates.filter((t: any) => t.part).map((t: any) => t.id), ['blank'], 'a place that names no template of its own may be started from scratch, after them');
   assertEquals(r.body.fonts.map((f: any) => f.id), ['cairo', 'aref-ruqaa'], 'a switched-off font is not offered');
   assertEquals(r.body.fonts.map((f: any) => f.family), ['Cairo', 'Aref Ruqaa'], 'the family the page draws with, not the slug');
   assertEquals(r.body.occasions.map((o: any) => o.id), ['birthday', 'love']);
@@ -844,7 +845,7 @@ Deno.test('design editor: a file of ours is named by its place and given by its 
   const d = await s.started(), lib = 'https://db.test/storage/v1/object/public/design-lib/';
   assertEquals(d.config.templates.find((t: any) => t.id === 'mug-party').art.includes(lib + 'templates/a.webp'), true);
   assertEquals([d.config.fonts.find((f: any) => f.id === 'cairo').url, d.config.fonts.find((f: any) => f.id === 'aref-ruqaa').url], [lib + 'fonts/x.ttf', null]);
-  assertEquals(d.config.areas[0].pic, { url: lib + 'products/m.webp', w: 800, h: 600, x: 0.1, y: 0.2, bw: 0.5, bh: 0.4 });
+  assertEquals(d.config.areas[0].pic, { url: lib + 'products/m.webp', w: 800, h: 600, x: 0.1, y: 0.2, bw: 0.5, bh: 0.4, dark: false });
   assertEquals((await s.page({ action: 'look', id: d.id, token: 'x'.repeat(43) })).status, 404);
   assertEquals((await s.page({ action: 'look', id: d.id, token: d.token })).status, 200);
   assertEquals(s.db.row('designs', d.id).viewed_at, NOW);

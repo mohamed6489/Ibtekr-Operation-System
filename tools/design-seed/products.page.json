@@ -32,13 +32,14 @@
   "dpi": 300,
   "file": "PDF",
   "mug": true,
-  "draw": null,
+  "draw": "magic",
   "look": null,
   "layout": null,
   "lock": false,
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [],
@@ -116,6 +117,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": "green",
   "threads": null,
   "card": null,
   "fields": [],
@@ -142,7 +144,7 @@
     "w": 100,
     "h": 100,
     "clip": "circle",
-    "first": null,
+    "first": "coast-c-band",
     "opt": null,
     "optValue": null,
     "kind": null,
@@ -155,7 +157,7 @@
     "w": 100,
     "h": 100,
     "clip": "circle",
-    "first": null,
+    "first": "coast-c-band",
     "opt": null,
     "optValue": null,
     "kind": null,
@@ -168,7 +170,7 @@
     "w": 100,
     "h": 100,
     "clip": "circle",
-    "first": null,
+    "first": "coast-c-band",
     "opt": null,
     "optValue": null,
     "kind": null,
@@ -226,6 +228,7 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -296,6 +299,7 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [
@@ -509,7 +513,7 @@
   ],
   "shape": "name",
   "active": false,
-  "print": "print",
+  "print": "embroider",
   "ink": null,
   "inkNote": null,
   "note": {
@@ -536,6 +540,7 @@
   "stitch": true,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": [
    "#005642",
    "#A3273B",
@@ -650,8 +655,91 @@
      "kind": "text",
      "need": true,
      "max": 12,
+     "px": 96,
      "miss_ar": "اكتب اسم الطفل الأول",
-     "miss_en": "Write the child’s name first"
+     "miss_en": "Write the child’s name first",
+     "label": {
+      "ar": "اسم الطفل",
+      "en": "Child’s name"
+     },
+     "hint": {
+      "ar": "زي: سارة",
+      "en": "e.g. Sara"
+     },
+     "ph": {
+      "ar": "اسم الطفل",
+      "en": "Name"
+     },
+     "called": {
+      "ar": "قصة {cover}",
+      "en": "{cover}’s story"
+     },
+     "more": [
+      {
+       "key": "who",
+       "kind": "choice",
+       "ar": "ولد ولا بنت؟",
+       "en": "Boy or girl?",
+       "choices": [
+        {
+         "value": "m",
+         "ar": "ولد",
+         "en": "Boy"
+        },
+        {
+         "value": "f",
+         "ar": "بنت",
+         "en": "Girl"
+        }
+       ]
+      }
+     ],
+     "page": {
+      "art": "book-cover-{who}",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-cover",
+       "w": 718,
+       "h": 701,
+       "x": 0.03621,
+       "y": 0.02425,
+       "bw": 0.89136,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         5,
+         6,
+         90,
+         42
+        ],
+        "gap": 1.4,
+        "parts": [
+         {
+          "t": "{cover}",
+          "key": "cover",
+          "z": 15,
+          "lead": 1.15,
+          "f": "lalezar",
+          "c": "#E6BA65",
+          "small": 0.72
+         },
+         {
+          "t": {
+           "ar": "ومفتاح القمر",
+           "en": "and the key to the moon"
+          },
+          "z": 7,
+          "lead": 1.4,
+          "f": "cairo",
+          "c": "#FFF7EF"
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -664,8 +752,82 @@
      "kind": "text",
      "need": true,
      "max": 16,
+     "px": 35,
      "miss_ar": "اكتب المدينة الأول",
-     "miss_en": "Write the city first"
+     "miss_en": "Write the city first",
+     "title": {
+      "ar": "{who=m:ساكن فين؟,f:ساكنة فين؟}",
+      "en": "Where do they live?"
+     },
+     "label": {
+      "ar": "المدينة",
+      "en": "City"
+     },
+     "hint": {
+      "ar": "زي: المنصورة",
+      "en": "e.g. Cairo"
+     },
+     "ph": {
+      "ar": "المدينة",
+      "en": "City"
+     },
+     "page": {
+      "art": "book-city",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         8,
+         7,
+         84,
+         47
+        ],
+        "parts": [
+         {
+          "t": {
+           "ar": "في ليلة هادية، {cover} {who=m:لقى,f:لقت} مفتاح بيلمع تحت المخدة.",
+           "en": "One quiet night, {cover} found a shining key under the pillow."
+          },
+          "key": "city",
+          "z": 5.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       },
+       {
+        "box": [
+         28,
+         57,
+         44,
+         11.5
+        ],
+        "at": "mid",
+        "parts": [
+         {
+          "t": "{city}",
+          "key": "city",
+          "z": 6,
+          "lead": 1.2,
+          "f": "cairo",
+          "c": "#FFFFFF"
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -678,8 +840,63 @@
      "kind": "text",
      "need": true,
      "max": 12,
+     "px": 35,
      "miss_ar": "اكتب اسم الصاحب الأول",
-     "miss_en": "Write the friend’s name first"
+     "miss_en": "Write the friend’s name first",
+     "title": {
+      "ar": "مين أعز أصحاب {cover|البطل}؟",
+      "en": "Who is {cover|the hero}’s best friend?"
+     },
+     "label": {
+      "ar": "اسم الصاحب",
+      "en": "Friend’s name"
+     },
+     "hint": {
+      "ar": "زي: يوسف",
+      "en": "e.g. Omar"
+     },
+     "ph": {
+      "ar": "اسم الصاحب",
+      "en": "A friend"
+     },
+     "page": {
+      "art": "book-friend-{who}",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         8,
+         7,
+         84,
+         42
+        ],
+        "parts": [
+         {
+          "t": {
+           "ar": "{cover} و{friend} طلعوا السلم لحد السما.",
+           "en": "{cover} and {friend} climbed the ladder, all the way up to the sky."
+          },
+          "key": "friend",
+          "z": 5.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -691,7 +908,82 @@
      "en": "A few words from you",
      "kind": "text",
      "need": false,
-     "max": 60
+     "max": 60,
+     "px": 45,
+     "label": {
+      "ar": "كلام الإهداء",
+      "en": "Your words"
+     },
+     "hint": {
+      "ar": "زي: خليك دايمًا بتحلم",
+      "en": "e.g. Keep dreaming"
+     },
+     "ph": {
+      "ar": "كلام الإهداء هنا",
+      "en": "Your words here"
+     },
+     "more": [
+      {
+       "key": "from",
+       "kind": "text",
+       "max": 20,
+       "px": 32,
+       "ar": "من مين؟",
+       "en": "From",
+       "hint": {
+        "ar": "زي: بابا وماما",
+        "en": "e.g. Mum and Dad"
+       },
+       "ph": {
+        "ar": "من مين",
+        "en": "From"
+       }
+      }
+     ],
+     "page": {
+      "art": "book-gift",
+      "mark": "#8F887B",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         14,
+         32,
+         72,
+         54
+        ],
+        "at": "mid",
+        "gap": 4,
+        "parts": [
+         {
+          "t": "{gift}",
+          "key": "gift",
+          "z": 7,
+          "lead": 1.7,
+          "f": "aref-ruqaa",
+          "c": "#2E2A1B"
+         },
+         {
+          "t": "{from}",
+          "key": "from",
+          "z": 5,
+          "lead": 1.6,
+          "f": "cairo",
+          "c": "#005642"
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -702,7 +994,62 @@
      "ar": "صورة البطل",
      "en": "The hero’s photo",
      "kind": "photo",
-     "need": false
+     "need": false,
+     "title": {
+      "ar": "{who=m:صورة البطل,f:صورة البطلة}",
+      "en": "The hero’s photo"
+     },
+     "note": {
+      "ar": "لو حابب. من غيرها الكتاب بيتطبع من غير صفحة الصورة",
+      "en": "Optional. Without it the book has no photo page"
+     },
+     "page": {
+      "art": "book-photo",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "face": {
+       "key": "photo",
+       "sh": "circle",
+       "x": 22.8,
+       "y": 13.1,
+       "w": 54.4,
+       "h": 54.4
+      },
+      "words": [
+       {
+        "box": [
+         4,
+         71,
+         92,
+         22
+        ],
+        "at": "end",
+        "parts": [
+         {
+          "t": {
+           "ar": "{who=m:بطل,f:بطلة} الحكاية: {cover}",
+           "en": "The hero of this story: {cover}"
+          },
+          "key": "cover",
+          "z": 6.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       }
+      ]
+     }
     }
    }
   ],
@@ -725,8 +1072,91 @@
      "kind": "text",
      "need": true,
      "max": 12,
+     "px": 96,
      "miss_ar": "اكتب اسم الطفل الأول",
-     "miss_en": "Write the child’s name first"
+     "miss_en": "Write the child’s name first",
+     "label": {
+      "ar": "اسم الطفل",
+      "en": "Child’s name"
+     },
+     "hint": {
+      "ar": "زي: سارة",
+      "en": "e.g. Sara"
+     },
+     "ph": {
+      "ar": "اسم الطفل",
+      "en": "Name"
+     },
+     "called": {
+      "ar": "قصة {cover}",
+      "en": "{cover}’s story"
+     },
+     "more": [
+      {
+       "key": "who",
+       "kind": "choice",
+       "ar": "ولد ولا بنت؟",
+       "en": "Boy or girl?",
+       "choices": [
+        {
+         "value": "m",
+         "ar": "ولد",
+         "en": "Boy"
+        },
+        {
+         "value": "f",
+         "ar": "بنت",
+         "en": "Girl"
+        }
+       ]
+      }
+     ],
+     "page": {
+      "art": "book-cover-{who}",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-cover",
+       "w": 718,
+       "h": 701,
+       "x": 0.03621,
+       "y": 0.02425,
+       "bw": 0.89136,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         5,
+         6,
+         90,
+         42
+        ],
+        "gap": 1.4,
+        "parts": [
+         {
+          "t": "{cover}",
+          "key": "cover",
+          "z": 15,
+          "lead": 1.15,
+          "f": "lalezar",
+          "c": "#E6BA65",
+          "small": 0.72
+         },
+         {
+          "t": {
+           "ar": "ومفتاح القمر",
+           "en": "and the key to the moon"
+          },
+          "z": 7,
+          "lead": 1.4,
+          "f": "cairo",
+          "c": "#FFF7EF"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 0
    },
@@ -748,8 +1178,82 @@
      "kind": "text",
      "need": true,
      "max": 16,
+     "px": 35,
      "miss_ar": "اكتب المدينة الأول",
-     "miss_en": "Write the city first"
+     "miss_en": "Write the city first",
+     "title": {
+      "ar": "{who=m:ساكن فين؟,f:ساكنة فين؟}",
+      "en": "Where do they live?"
+     },
+     "label": {
+      "ar": "المدينة",
+      "en": "City"
+     },
+     "hint": {
+      "ar": "زي: المنصورة",
+      "en": "e.g. Cairo"
+     },
+     "ph": {
+      "ar": "المدينة",
+      "en": "City"
+     },
+     "page": {
+      "art": "book-city",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         8,
+         7,
+         84,
+         47
+        ],
+        "parts": [
+         {
+          "t": {
+           "ar": "في ليلة هادية، {cover} {who=m:لقى,f:لقت} مفتاح بيلمع تحت المخدة.",
+           "en": "One quiet night, {cover} found a shining key under the pillow."
+          },
+          "key": "city",
+          "z": 5.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       },
+       {
+        "box": [
+         28,
+         57,
+         44,
+         11.5
+        ],
+        "at": "mid",
+        "parts": [
+         {
+          "t": "{city}",
+          "key": "city",
+          "z": 6,
+          "lead": 1.2,
+          "f": "cairo",
+          "c": "#FFFFFF"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 1
    },
@@ -771,8 +1275,63 @@
      "kind": "text",
      "need": true,
      "max": 12,
+     "px": 35,
      "miss_ar": "اكتب اسم الصاحب الأول",
-     "miss_en": "Write the friend’s name first"
+     "miss_en": "Write the friend’s name first",
+     "title": {
+      "ar": "مين أعز أصحاب {cover|البطل}؟",
+      "en": "Who is {cover|the hero}’s best friend?"
+     },
+     "label": {
+      "ar": "اسم الصاحب",
+      "en": "Friend’s name"
+     },
+     "hint": {
+      "ar": "زي: يوسف",
+      "en": "e.g. Omar"
+     },
+     "ph": {
+      "ar": "اسم الصاحب",
+      "en": "A friend"
+     },
+     "page": {
+      "art": "book-friend-{who}",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         8,
+         7,
+         84,
+         42
+        ],
+        "parts": [
+         {
+          "t": {
+           "ar": "{cover} و{friend} طلعوا السلم لحد السما.",
+           "en": "{cover} and {friend} climbed the ladder, all the way up to the sky."
+          },
+          "key": "friend",
+          "z": 5.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 2
    },
@@ -793,7 +1352,82 @@
      "en": "A few words from you",
      "kind": "text",
      "need": false,
-     "max": 60
+     "max": 60,
+     "px": 45,
+     "label": {
+      "ar": "كلام الإهداء",
+      "en": "Your words"
+     },
+     "hint": {
+      "ar": "زي: خليك دايمًا بتحلم",
+      "en": "e.g. Keep dreaming"
+     },
+     "ph": {
+      "ar": "كلام الإهداء هنا",
+      "en": "Your words here"
+     },
+     "more": [
+      {
+       "key": "from",
+       "kind": "text",
+       "max": 20,
+       "px": 32,
+       "ar": "من مين؟",
+       "en": "From",
+       "hint": {
+        "ar": "زي: بابا وماما",
+        "en": "e.g. Mum and Dad"
+       },
+       "ph": {
+        "ar": "من مين",
+        "en": "From"
+       }
+      }
+     ],
+     "page": {
+      "art": "book-gift",
+      "mark": "#8F887B",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "words": [
+       {
+        "box": [
+         14,
+         32,
+         72,
+         54
+        ],
+        "at": "mid",
+        "gap": 4,
+        "parts": [
+         {
+          "t": "{gift}",
+          "key": "gift",
+          "z": 7,
+          "lead": 1.7,
+          "f": "aref-ruqaa",
+          "c": "#2E2A1B"
+         },
+         {
+          "t": "{from}",
+          "key": "from",
+          "z": 5,
+          "lead": 1.6,
+          "f": "cairo",
+          "c": "#005642"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 3
    },
@@ -813,12 +1447,75 @@
      "ar": "صورة البطل",
      "en": "The hero’s photo",
      "kind": "photo",
-     "need": false
+     "need": false,
+     "title": {
+      "ar": "{who=m:صورة البطل,f:صورة البطلة}",
+      "en": "The hero’s photo"
+     },
+     "note": {
+      "ar": "لو حابب. من غيرها الكتاب بيتطبع من غير صفحة الصورة",
+      "en": "Optional. Without it the book has no photo page"
+     },
+     "page": {
+      "art": "book-photo",
+      "mark": "#E6BA65",
+      "line": true,
+      "leaf": {
+       "pic": "book-page",
+       "w": 837,
+       "h": 773,
+       "x": 0.17443,
+       "y": 0.07503,
+       "bw": 0.76464,
+       "flip": true
+      },
+      "face": {
+       "key": "photo",
+       "sh": "circle",
+       "x": 22.8,
+       "y": 13.1,
+       "w": 54.4,
+       "h": 54.4
+      },
+      "words": [
+       {
+        "box": [
+         4,
+         71,
+         92,
+         22
+        ],
+        "at": "end",
+        "parts": [
+         {
+          "t": {
+           "ar": "{who=m:بطل,f:بطلة} الحكاية: {cover}",
+           "en": "The hero of this story: {cover}"
+          },
+          "key": "cover",
+          "z": 6.4,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#E6BA65"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 4
    }
   ],
-  "templates": []
+  "templates": [
+   "book-cover-m",
+   "book-friend-m",
+   "book-cover-f",
+   "book-friend-f",
+   "book-city",
+   "book-gift",
+   "book-photo"
+  ]
  },
  {
   "key": "cal",
@@ -859,6 +1556,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1093,6 +1791,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1157,6 +1856,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [],
@@ -1234,6 +1934,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1303,6 +2004,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1372,6 +2074,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1443,6 +2146,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1512,6 +2216,7 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1582,6 +2287,7 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1608,7 +2314,7 @@
     "w": 110,
     "h": 80,
     "clip": "rect",
-    "first": null,
+    "first": "glass-gl-sprig",
     "opt": null,
     "optValue": null,
     "kind": null,
@@ -1663,6 +2369,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1774,6 +2481,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1855,6 +2563,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -1939,6 +2648,7 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -2008,6 +2718,7 @@
   "stitch": false,
   "auto": false,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -2075,6 +2786,7 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [
@@ -2249,6 +2961,7 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [
@@ -2375,6 +3088,7 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "scene": "gold",
   "threads": null,
   "card": null,
   "fields": [
@@ -2499,6 +3213,7 @@
   "stitch": false,
   "auto": true,
   "frame": true,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [
@@ -2627,6 +3342,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [
@@ -2825,6 +3541,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [
@@ -2911,6 +3628,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [
@@ -2970,7 +3688,7 @@
   ],
   "shape": "name",
   "active": false,
-  "print": "print",
+  "print": "embroider",
   "ink": null,
   "inkNote": null,
   "note": {
@@ -2997,6 +3715,7 @@
   "stitch": true,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": [
    "#8E2F16",
    "#005642",
@@ -3109,24 +3828,106 @@
       {
        "value": "a",
        "ar": "زليج",
-       "en": "Zellige"
+       "en": "Zellige",
+       "look": {
+        "tpl": "choc-lid-a",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "b",
        "ar": "قلوب",
-       "en": "Hearts"
+       "en": "Hearts",
+       "look": {
+        "tpl": "choc-lid-b",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "c",
        "ar": "نجوم",
-       "en": "Stars"
+       "en": "Stars",
+       "look": {
+        "tpl": "choc-lid-c",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "d",
        "ar": "شمس",
-       "en": "Sunrays"
+       "en": "Sunrays",
+       "look": {
+        "tpl": "choc-lid-d",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       }
-     ]
+     ],
+     "page": {
+      "art": "choc-lid-{lid}",
+      "over": true,
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-lid",
+       "w": 704.55,
+       "h": 689.09,
+       "x": -0.00517,
+       "y": -0.02111,
+       "bw": 0.90838,
+       "over": [
+        {
+         "pic": "choc-over",
+         "x": 0.05043,
+         "y": 0.31386,
+         "w": 0.79838,
+         "h": 0.26121
+        }
+       ]
+      },
+      "words": [
+       {
+        "box": [
+         22,
+         38,
+         56,
+         24
+        ],
+        "at": "mid",
+        "parts": [
+         {
+          "t": "{open}",
+          "key": "open",
+          "z": 12.5,
+          "per": 82,
+          "one": true,
+          "lead": 1.2,
+          "f": "lalezar",
+          "c": "#005642",
+          "small": 0.72
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -3139,8 +3940,63 @@
      "kind": "text",
      "need": true,
      "max": 10,
+     "px": 80,
      "miss_ar": "اكتب الاسم الأول",
-     "miss_en": "Write the name first"
+     "miss_en": "Write the name first",
+     "label": {
+      "ar": "الاسم (كل حرف على قطعة)",
+      "en": "Name (a letter on each piece)"
+     },
+     "hint": {
+      "ar": "زي: منى",
+      "en": "e.g. Mona"
+     },
+     "ph": {
+      "ar": "الاسم",
+      "en": "Name"
+     },
+     "called": {
+      "ar": "باسم {open} · {lid=a:زليج,b:قلوب,c:نجوم,d:شمس}",
+      "en": "For {open} · {lid=a:Zellige,b:Hearts,c:Stars,d:Sunrays}"
+     },
+     "page": {
+      "bg": "{lid=a:#005642,b:#8C1F33,c:#1F2A44,d:#D9683A}",
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-a",
+       "w": 651.67,
+       "h": 640,
+       "x": -0.03196,
+       "y": -0.04167,
+       "bw": 0.98209,
+       "tile": {
+        "pic": "choc-m",
+        "x": -14.0625,
+        "y": -14.0625,
+        "w": 128.125,
+        "h": 128.125,
+        "cw": 15.625,
+        "ch": 16.875
+       },
+       "wall": true,
+       "matt": true
+      },
+      "cells": {
+       "key": "open",
+       "cols": 5,
+       "x": 18.125,
+       "y": 22.344,
+       "dx": 15.9375,
+       "dy": 18.4375,
+       "z": 9.4,
+       "f": "cairo",
+       "c": "#F3E2C0",
+       "ph": {
+        "ar": "اسم",
+        "en": "NAME"
+       }
+      }
+     }
     }
    },
    {
@@ -3152,7 +4008,80 @@
      "en": "A few words on the card",
      "kind": "text",
      "need": false,
-     "max": 60
+     "max": 60,
+     "px": 47,
+     "label": {
+      "ar": "كلامك",
+      "en": "Your words"
+     },
+     "hint": {
+      "ar": "زي: كل سنة وانتي طيبة",
+      "en": "e.g. Happy birthday"
+     },
+     "ph": {
+      "ar": "كلامك هنا",
+      "en": "Your words here"
+     },
+     "more": [
+      {
+       "key": "from",
+       "kind": "text",
+       "max": 20,
+       "px": 32,
+       "ar": "من مين؟",
+       "en": "From",
+       "hint": {
+        "ar": "زي: كريم",
+        "en": "e.g. Karim"
+       },
+       "ph": {
+        "ar": "من مين",
+        "en": "From"
+       }
+      }
+     ],
+     "page": {
+      "art": "choc-card-{lid}",
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-card",
+       "w": 499,
+       "h": 429,
+       "x": -0.14228,
+       "y": -0.24709,
+       "bw": 1.28257
+      },
+      "words": [
+       {
+        "box": [
+         16,
+         28,
+         68,
+         45
+        ],
+        "at": "mid",
+        "gap": 2.6,
+        "parts": [
+         {
+          "t": "{card}",
+          "key": "card",
+          "z": 7.4,
+          "lead": 1.6,
+          "f": "aref-ruqaa",
+          "c": "#005642"
+         },
+         {
+          "t": "{from}",
+          "key": "from",
+          "z": 5,
+          "lead": 1.5,
+          "f": "cairo",
+          "c": "#005642"
+         }
+        ]
+       }
+      ]
+     }
     }
    },
    {
@@ -3163,7 +4092,61 @@
      "ar": "صورة تفاجئه",
      "en": "A photo to surprise them",
      "kind": "photo",
-     "need": false
+     "need": false,
+     "title": {
+      "ar": "صورة تفاجئ {open|صاحب العلبة}",
+      "en": "A photo to surprise {open|them}"
+     },
+     "note": {
+      "ar": "لو حابب. بتتطبع جوه غطا العلبة",
+      "en": "Optional. Printed inside the lid"
+     },
+     "page": {
+      "art": "choc-snap-{lid}",
+      "over": true,
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-in",
+       "w": 672,
+       "h": 659,
+       "x": -0.02232,
+       "y": -0.03187,
+       "bw": 0.95238
+      },
+      "face": {
+       "key": "snap",
+       "sh": "rect",
+       "x": 20,
+       "y": 14,
+       "w": 60,
+       "h": 60
+      },
+      "words": [
+       {
+        "box": [
+         12,
+         75,
+         76,
+         12
+        ],
+        "at": "end",
+        "parts": [
+         {
+          "t": {
+           "ar": "مخصوص لـ {open}",
+           "en": "Made for {open}"
+          },
+          "key": "open",
+          "z": 6.2,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#FFE2A0"
+         }
+        ]
+       }
+      ]
+     }
     }
    }
   ],
@@ -3173,7 +4156,7 @@
     "ar": "العلبة وهي مقفولة",
     "en": "The closed box",
     "w": 200,
-    "h": 140,
+    "h": 200,
     "clip": "rect",
     "first": null,
     "opt": null,
@@ -3191,24 +4174,106 @@
       {
        "value": "a",
        "ar": "زليج",
-       "en": "Zellige"
+       "en": "Zellige",
+       "look": {
+        "tpl": "choc-lid-a",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "b",
        "ar": "قلوب",
-       "en": "Hearts"
+       "en": "Hearts",
+       "look": {
+        "tpl": "choc-lid-b",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "c",
        "ar": "نجوم",
-       "en": "Stars"
+       "en": "Stars",
+       "look": {
+        "tpl": "choc-lid-c",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       },
       {
        "value": "d",
        "ar": "شمس",
-       "en": "Sunrays"
+       "en": "Sunrays",
+       "look": {
+        "tpl": "choc-lid-d",
+        "box": [
+         48,
+         48,
+         544,
+         544
+        ]
+       }
       }
-     ]
+     ],
+     "page": {
+      "art": "choc-lid-{lid}",
+      "over": true,
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-lid",
+       "w": 704.55,
+       "h": 689.09,
+       "x": -0.00517,
+       "y": -0.02111,
+       "bw": 0.90838,
+       "over": [
+        {
+         "pic": "choc-over",
+         "x": 0.05043,
+         "y": 0.31386,
+         "w": 0.79838,
+         "h": 0.26121
+        }
+       ]
+      },
+      "words": [
+       {
+        "box": [
+         22,
+         38,
+         56,
+         24
+        ],
+        "at": "mid",
+        "parts": [
+         {
+          "t": "{open}",
+          "key": "open",
+          "z": 12.5,
+          "per": 82,
+          "one": true,
+          "lead": 1.2,
+          "f": "lalezar",
+          "c": "#005642",
+          "small": 0.72
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 0
    },
@@ -3217,7 +4282,7 @@
     "ar": "العلبة من جوه",
     "en": "Inside the box",
     "w": 200,
-    "h": 140,
+    "h": 200,
     "clip": "rect",
     "first": null,
     "opt": null,
@@ -3230,8 +4295,63 @@
      "kind": "text",
      "need": true,
      "max": 10,
+     "px": 80,
      "miss_ar": "اكتب الاسم الأول",
-     "miss_en": "Write the name first"
+     "miss_en": "Write the name first",
+     "label": {
+      "ar": "الاسم (كل حرف على قطعة)",
+      "en": "Name (a letter on each piece)"
+     },
+     "hint": {
+      "ar": "زي: منى",
+      "en": "e.g. Mona"
+     },
+     "ph": {
+      "ar": "الاسم",
+      "en": "Name"
+     },
+     "called": {
+      "ar": "باسم {open} · {lid=a:زليج,b:قلوب,c:نجوم,d:شمس}",
+      "en": "For {open} · {lid=a:Zellige,b:Hearts,c:Stars,d:Sunrays}"
+     },
+     "page": {
+      "bg": "{lid=a:#005642,b:#8C1F33,c:#1F2A44,d:#D9683A}",
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-a",
+       "w": 651.67,
+       "h": 640,
+       "x": -0.03196,
+       "y": -0.04167,
+       "bw": 0.98209,
+       "tile": {
+        "pic": "choc-m",
+        "x": -14.0625,
+        "y": -14.0625,
+        "w": 128.125,
+        "h": 128.125,
+        "cw": 15.625,
+        "ch": 16.875
+       },
+       "wall": true,
+       "matt": true
+      },
+      "cells": {
+       "key": "open",
+       "cols": 5,
+       "x": 18.125,
+       "y": 22.344,
+       "dx": 15.9375,
+       "dy": 18.4375,
+       "z": 9.4,
+       "f": "cairo",
+       "c": "#F3E2C0",
+       "ph": {
+        "ar": "اسم",
+        "en": "NAME"
+       }
+      }
+     }
     },
     "position": 1
    },
@@ -3240,7 +4360,7 @@
     "ar": "الكارت",
     "en": "The card",
     "w": 200,
-    "h": 140,
+    "h": 200,
     "clip": "rect",
     "first": null,
     "opt": null,
@@ -3252,7 +4372,80 @@
      "en": "A few words on the card",
      "kind": "text",
      "need": false,
-     "max": 60
+     "max": 60,
+     "px": 47,
+     "label": {
+      "ar": "كلامك",
+      "en": "Your words"
+     },
+     "hint": {
+      "ar": "زي: كل سنة وانتي طيبة",
+      "en": "e.g. Happy birthday"
+     },
+     "ph": {
+      "ar": "كلامك هنا",
+      "en": "Your words here"
+     },
+     "more": [
+      {
+       "key": "from",
+       "kind": "text",
+       "max": 20,
+       "px": 32,
+       "ar": "من مين؟",
+       "en": "From",
+       "hint": {
+        "ar": "زي: كريم",
+        "en": "e.g. Karim"
+       },
+       "ph": {
+        "ar": "من مين",
+        "en": "From"
+       }
+      }
+     ],
+     "page": {
+      "art": "choc-card-{lid}",
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-card",
+       "w": 499,
+       "h": 429,
+       "x": -0.14228,
+       "y": -0.24709,
+       "bw": 1.28257
+      },
+      "words": [
+       {
+        "box": [
+         16,
+         28,
+         68,
+         45
+        ],
+        "at": "mid",
+        "gap": 2.6,
+        "parts": [
+         {
+          "t": "{card}",
+          "key": "card",
+          "z": 7.4,
+          "lead": 1.6,
+          "f": "aref-ruqaa",
+          "c": "#005642"
+         },
+         {
+          "t": "{from}",
+          "key": "from",
+          "z": 5,
+          "lead": 1.5,
+          "f": "cairo",
+          "c": "#005642"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 2
    },
@@ -3261,7 +4454,7 @@
     "ar": "جوه الغطا",
     "en": "Inside the lid",
     "w": 200,
-    "h": 140,
+    "h": 200,
     "clip": "rect",
     "first": null,
     "opt": null,
@@ -3272,12 +4465,79 @@
      "ar": "صورة تفاجئه",
      "en": "A photo to surprise them",
      "kind": "photo",
-     "need": false
+     "need": false,
+     "title": {
+      "ar": "صورة تفاجئ {open|صاحب العلبة}",
+      "en": "A photo to surprise {open|them}"
+     },
+     "note": {
+      "ar": "لو حابب. بتتطبع جوه غطا العلبة",
+      "en": "Optional. Printed inside the lid"
+     },
+     "page": {
+      "art": "choc-snap-{lid}",
+      "over": true,
+      "mark": "#8F887B",
+      "leaf": {
+       "pic": "choc-in",
+       "w": 672,
+       "h": 659,
+       "x": -0.02232,
+       "y": -0.03187,
+       "bw": 0.95238
+      },
+      "face": {
+       "key": "snap",
+       "sh": "rect",
+       "x": 20,
+       "y": 14,
+       "w": 60,
+       "h": 60
+      },
+      "words": [
+       {
+        "box": [
+         12,
+         75,
+         76,
+         12
+        ],
+        "at": "end",
+        "parts": [
+         {
+          "t": {
+           "ar": "مخصوص لـ {open}",
+           "en": "Made for {open}"
+          },
+          "key": "open",
+          "z": 6.2,
+          "lead": 1.7,
+          "f": "cairo",
+          "c": "#FFF7EF",
+          "hi": "#FFE2A0"
+         }
+        ]
+       }
+      ]
+     }
     },
     "position": 3
    }
   ],
-  "templates": []
+  "templates": [
+   "choc-lid-a",
+   "choc-card-a",
+   "choc-snap-a",
+   "choc-lid-b",
+   "choc-card-b",
+   "choc-snap-b",
+   "choc-lid-c",
+   "choc-card-c",
+   "choc-snap-c",
+   "choc-lid-d",
+   "choc-card-d",
+   "choc-snap-d"
+  ]
  },
  {
   "key": "desk",
@@ -3318,6 +4578,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -3553,6 +4814,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],
@@ -3614,6 +4876,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": {
    "w": 60,
@@ -3681,6 +4944,7 @@
   "stitch": false,
   "auto": false,
   "frame": false,
+  "scene": null,
   "threads": null,
   "card": null,
   "fields": [],

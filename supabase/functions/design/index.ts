@@ -29,7 +29,7 @@
 //   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
-import { MAX_PHOTOS, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
+import { MAX_PHOTOS, answersAt, askedOf, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { designText } from '../_shared/design-msg.js';
 import { called, linkFor, orderMail, pageUrl, sayDesign } from '../_shared/design-tell.ts';
 import { designPaid, DESIGN_SEEN, printPaths } from '../_shared/portal.js';
@@ -128,7 +128,7 @@ const withLib = <T>(env: Deps['env'], v: T): T => { const t = JSON.stringify(v ?
  *  only for the design that already uses them. */
 async function areasOf(db: Db, designProduct: string, d: Json | null = null): Promise<Json[]> {
   const { data, error } = await db.from('design_areas')
-    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position, opt, opt_value, first_template, page_key, question, off, gone_at, pic, pic_w, pic_h, img_x, img_y, img_w, img_h')
+    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position, opt, opt_value, first_template, page_key, question, off, gone_at, pic, pic_w, pic_h, pic_dark, img_x, img_y, img_w, img_h')
     .eq('design_product_id', designProduct).order('position');
   if (error) fail('design_areas', error);
   return (data ?? []).filter((a: Json) => !(a.off || a.gone_at) || holds(d, a.id));
@@ -137,7 +137,7 @@ async function areasOf(db: Db, designProduct: string, d: Json | null = null): Pr
 /** The product's own shape — the row that says how it is designed (PLAN section 3). Everything the page does differently for a
  *  t-shirt, a board or an album comes from here: no line of this function names a product. */
 async function shapeOf(db: Db, designProduct: string): Promise<Json | null> {
-  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts, layout, card_mm, threads, draw, name_box', 'id', designProduct);
+  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts, layout, card_mm, threads, draw, name_box, turn, faces, note, scene, frame', 'id', designProduct);
 }
 
 /** The safe margin in millimetres: the row's own finite number, and the plan's three where the row says nothing. `Number(null)` is
@@ -166,7 +166,7 @@ async function templatesOf(db: Db, designProduct: string, d: Json | null = null)
   // each time (REVIEW item 6). `position` is the seed's own order, and the id breaks a tie, so two calls always answer the same
   // thing whatever the database does with a query that has no order of its own
   const { data, error: e } = await db.from('design_templates')
-    .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count, position, archived, gone_at')
+    .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count, position, archived, gone_at, page')
     .in('id', ids);
   if (e) fail('design_templates', e);
   return (data ?? []).map((t: Json) => ({ ...t, hid: !!(t.archived || t.gone_at || !open.has(String(t.id))) })).filter((t: Json) => !t.hid || held.includes(String(t.id))).sort((a: Json, b: Json) => (Number(a.position) || 0) - (Number(b.position) || 0) || String(a.id).localeCompare(String(b.id)));
@@ -499,8 +499,8 @@ async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
   // seven variants: refused with its own error, so nothing the customer made disappears quietly (the page's own button stops at six)
   if (variantsOver(args.doc)) return [400, { error: 'variants' }];
   const shape = await shapeOf(db, d.design_product_id);
-  const doc = cleanDoc(args.doc, { areas: areas.map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets, fields: shape?.fields, chars: Number(shape?.letters) || undefined,
-    pages: areas.filter((a) => a.page_key).map((a) => ({ key: a.page_key, max: Number(a.question?.max) || undefined })) });
+  const doc = cleanDoc(args.doc, { areas: areas.filter((a) => !answersAt(a, areas)).map((a) => ({ id: a.id, w: Number(a.w_mm), h: Number(a.h_mm) })), fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets, fields: shape?.fields, chars: Number(shape?.letters) || undefined,
+    pages: askedOf(areas) });
   if (!doc) return [400, { error: 'doc' }];
   const version = Number(args.version);
   if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];

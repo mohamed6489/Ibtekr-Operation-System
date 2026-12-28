@@ -243,7 +243,7 @@ JS ≤ 120 كيلو مضغوط · CSS ≤ 60 مضغوط (ملف التوكنز �
 | الأوردر | `supabase/functions/store-checkout/` (وعلى الـ staging بس: نسخة المقارنة لـ Woo بـ `_shared/woo-api` الموجود) |
 | دفتر المبتكرين | migration + `supabase/functions/_shared/maker-ledger.js` (قواعد صافية) + شاشته في «المبتكرين / الحسابات» |
 | لوحة التحكم | صفحات جديدة `app/js/pages/store-*.js` + adapter `app/js/adapter/storefront.js` — **مش كتل** |
-| الخطة | `docs/superpowers/plans/2026-12-28-storefront-1.md` بقرارات مترقّمة، وسطر في `CLAUDE.md` |
+| الخطة | `docs/superpowers/plans/2026-12-28-storefront-1.md` بقرارات مترقّمة، وسطرين في `.claude/rules/storefront.md` |
 
 ### قواعد الريبو
 الملف العام لكل اللي بيكتب كود هنا: **«قواعد البناء — الكود والـ UI والـ UX»** في «Claude Brief» (آخر نسخة بالاسم) — كل حزمة بتتراجع بأرقامه، وقايمة «تعريف خلص» (§11 فيه) بتتسلّم في آخر `notes.md`. واللي تحت هو اللي يخص الموقع:

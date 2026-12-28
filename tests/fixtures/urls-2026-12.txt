@@ -1,19 +1,26 @@
 # The public links of ibtekr.club that the new site must open (package storefront-0, output 1), one snapshot taken 2026-12-28. Written by tools/storefront/links.mjs — never by hand.
-# from: s = in the live sitemap · p = a published product the sitemap leaves out · v = the page of a maker who has published products. id = the WordPress id the link opens.
+# from: s = in the live sitemap · p = a published product the sitemap leaves out · v = the page of a maker who has published products · i = a page Google may index that the sitemap leaves out
+# (a brand, a colour, material or style, a category of the blog, the Arabic page of a product that was never translated). id = the WordPress id the link opens.
 # status 302 = the site sends a visitor without a cart or an account elsewhere.
-# count: 6719
+# count: 7178
 # count home en: 1
 # count home ar: 1
 # count shop en: 1
 # count shop ar: 1
 # count category en: 189
-# count category ar: 190
+# count category ar: 193
+# count brand en: 38
+# count brand ar: 38
+# count attribute en: 147
+# count attribute ar: 147
 # count product en: 2996
-# count product ar: 3053
+# count product ar: 3133
 # count page en: 78
 # count page ar: 78
 # count post en: 33
 # count post ar: 33
+# count topic en: 2
+# count topic ar: 4
 # count project en: 5
 # count store en: 30
 # count store ar: 30
@@ -363,6 +370,8 @@
 200	category	ar	4757	s	/ar/product-category/furniture-ar/tables/console-tables/	-	طاولات كونسول
 200	category	ar	4756	s	/ar/product-category/furniture-ar/tables/outdoor-tables/	-	طاولات خارجية
 200	category	ar	5019	s	/ar/product-category/furniture-ar/tables/side-tables/	-	ترابيزة جانبية
+200	category	ar	4306	i	/ar/product-category/furniture/storage/small-storage/small-wooden/	-	Wooden
+200	category	ar	5017	i	/ar/product-category/furniture/tables/dressing-tables/	-	Dressing tables
 200	category	ar	4235	s	/ar/product-category/kids/	-	مستلزمات الاطفال
 200	category	ar	178	s	/ar/product-category/lighting-ar/	-	الإضاءة
 200	category	ar	257	s	/ar/product-category/lighting-ar/chandeliers-ar/	-	النجف
@@ -401,6 +410,377 @@
 200	category	ar	4044	s	/ar/product-category/textiles/rugs/floor-rug-ar/	-	سجادة أرضية
 200	category	ar	3865	s	/ar/product-category/textiles/rugs/tufting-ruug/	-	سجاد تفت
 200	category	ar	3682	s	/ar/product-category/textiles/table-runners/	-	مفارش طاولة
+200	category	ar	3976	i	/ar/product-category/uncategorized/	-	Uncategorized
+200	brand	en	5012	i	/brand/aantikiano-preumim/	-	Antikiano Preumim
+200	brand	en	4339	i	/brand/alaa-anas/	-	Alaa Anas
+200	brand	en	3977	i	/brand/antekama/	-	Antekama
+200	brand	en	4347	i	/brand/antikiano/	-	antikiano
+200	brand	en	4349	i	/brand/art-craft/	-	Art craft
+200	brand	en	4402	i	/brand/bian/	-	bian
+200	brand	en	4340	i	/brand/cralaa/	-	Cralaa
+200	brand	en	4341	i	/brand/crochic/	-	crochic
+200	brand	en	4350	i	/brand/decoro/	-	Decoro
+200	brand	en	4342	i	/brand/dokan-elbanna/	-	Dokan Elbanna
+200	brand	en	4351	i	/brand/fofz/	-	Fofz
+200	brand	en	4647	i	/brand/glasstora/	-	Glasstora
+200	brand	en	5393	i	/brand/glood/	-	glood
+200	brand	en	4352	i	/brand/hands/	-	HANDS
+200	brand	en	4727	i	/brand/hekayet_ayd/	-	Hekayet Ayd
+200	brand	en	4353	i	/brand/home-accessories/	-	Home Accessories
+200	brand	en	4354	i	/brand/home-kitchen-art/	-	Home Kitchen Art
+200	brand	en	4356	i	/brand/jungle/	-	Jungle
+200	brand	en	4343	i	/brand/kemet/	-	kemet
+200	brand	en	4765	i	/brand/khaizran-and-bambo-and-ratan/	-	khaizran and bambo and ratan
+200	brand	en	4357	i	/brand/khoyot/	-	Khoyot
+200	brand	en	4344	i	/brand/knit-nest/	-	Knit nest
+200	brand	en	4359	i	/brand/lamsa/	-	Lamsa
+200	brand	en	4345	i	/brand/lusso-furniture/	-	Lusso Furniture
+200	brand	en	4559	i	/brand/magic-gift-shop/	-	Magic Gift Shop
+200	brand	en	4724	i	/brand/medo_crafts/	-	Medo crafts
+200	brand	en	4346	i	/brand/oonahaus/	-	oonahaus
+200	brand	en	4360	i	/brand/rufaida/	-	Rufaida
+200	brand	en	4361	i	/brand/sala/	-	sala
+200	brand	en	4362	i	/brand/shababik/	-	Shababik
+200	brand	en	4363	i	/brand/sugar-crafts/	-	Sugar crafts
+200	brand	en	4365	i	/brand/swingora/	-	Swingora
+200	brand	en	4366	i	/brand/tbs/	-	TBS
+200	brand	en	4364	i	/brand/vanilla-handecrafts/	-	vanilla handecrafts
+200	brand	en	4367	i	/brand/wood-rope/	-	WOOD & ROPE
+200	brand	en	4368	i	/brand/zaan/	-	zaan
+200	brand	en	4481	i	/brand/zana/	-	Zana
+200	brand	en	4369	i	/brand/zigara/	-	Zigara
+200	brand	ar	5012	i	/ar/brand/aantikiano-preumim/	-	Antikiano Preumim
+200	brand	ar	4339	i	/ar/brand/alaa-anas/	-	Alaa Anas
+200	brand	ar	3977	i	/ar/brand/antekama/	-	Antekama
+200	brand	ar	4347	i	/ar/brand/antikiano/	-	antikiano
+200	brand	ar	4349	i	/ar/brand/art-craft/	-	Art craft
+200	brand	ar	4402	i	/ar/brand/bian/	-	bian
+200	brand	ar	4340	i	/ar/brand/cralaa/	-	Cralaa
+200	brand	ar	4341	i	/ar/brand/crochic/	-	crochic
+200	brand	ar	4350	i	/ar/brand/decoro/	-	Decoro
+200	brand	ar	4342	i	/ar/brand/dokan-elbanna/	-	Dokan Elbanna
+200	brand	ar	4351	i	/ar/brand/fofz/	-	Fofz
+200	brand	ar	4647	i	/ar/brand/glasstora/	-	Glasstora
+200	brand	ar	5393	i	/ar/brand/glood/	-	glood
+200	brand	ar	4352	i	/ar/brand/hands/	-	HANDS
+200	brand	ar	4727	i	/ar/brand/hekayet_ayd/	-	Hekayet Ayd
+200	brand	ar	4353	i	/ar/brand/home-accessories/	-	Home Accessories
+200	brand	ar	4354	i	/ar/brand/home-kitchen-art/	-	Home Kitchen Art
+200	brand	ar	4356	i	/ar/brand/jungle/	-	Jungle
+200	brand	ar	4343	i	/ar/brand/kemet/	-	kemet
+200	brand	ar	4765	i	/ar/brand/khaizran-and-bambo-and-ratan/	-	khaizran and bambo and ratan
+200	brand	ar	4357	i	/ar/brand/khoyot/	-	Khoyot
+200	brand	ar	4344	i	/ar/brand/knit-nest/	-	Knit nest
+200	brand	ar	4359	i	/ar/brand/lamsa/	-	Lamsa
+200	brand	ar	4345	i	/ar/brand/lusso-furniture/	-	Lusso Furniture
+200	brand	ar	4559	i	/ar/brand/magic-gift-shop/	-	Magic Gift Shop
+200	brand	ar	4724	i	/ar/brand/medo_crafts/	-	Medo crafts
+200	brand	ar	4346	i	/ar/brand/oonahaus/	-	oonahaus
+200	brand	ar	4360	i	/ar/brand/rufaida/	-	Rufaida
+200	brand	ar	4361	i	/ar/brand/sala/	-	sala
+200	brand	ar	4362	i	/ar/brand/shababik/	-	Shababik
+200	brand	ar	4363	i	/ar/brand/sugar-crafts/	-	Sugar crafts
+200	brand	ar	4365	i	/ar/brand/swingora/	-	Swingora
+200	brand	ar	4366	i	/ar/brand/tbs/	-	TBS
+200	brand	ar	4364	i	/ar/brand/vanilla-handecrafts/	-	vanilla handecrafts
+200	brand	ar	4367	i	/ar/brand/wood-rope/	-	WOOD & ROPE
+200	brand	ar	4368	i	/ar/brand/zaan/	-	zaan
+200	brand	ar	4481	i	/ar/brand/zana/	-	Zana
+200	brand	ar	4369	i	/ar/brand/zigara/	-	Zigara
+200	attribute	en	535	i	/color/baby-blue/	-	Baby blue
+200	attribute	en	23	i	/color/beige/	-	Beige
+200	attribute	en	24	i	/color/black/	-	Black
+200	attribute	en	25	i	/color/blue/	-	Blue
+200	attribute	en	26	i	/color/brown/	-	Brown
+200	attribute	en	3120	i	/color/burgundy/	-	Burgundy
+200	attribute	en	5411	i	/color/dark-brown/	-	Dark Brown
+200	attribute	en	3817	i	/color/gold/	-	Gold
+200	attribute	en	104	i	/color/gray/	-	gray
+200	attribute	en	327	i	/color/green/	-	Green
+200	attribute	en	4465	i	/color/grey/	-	Grey
+200	attribute	en	5510	i	/color/marble-effect/	-	Marble Effect
+200	attribute	en	4758	i	/color/multi-color/	-	Multi color
+200	attribute	en	529	i	/color/multicolor/	-	Multicolor
+200	attribute	en	4491	i	/color/natural-wood/	-	Natural Wood
+200	attribute	en	4650	i	/color/natural/	-	Natural
+200	attribute	en	5349	i	/color/off-white-beige-blue-mustard-rust/	-	Off White, Beige, Blue, Mustard, Rust
+200	attribute	en	5521	i	/color/off-white-star/	-	Off White & Star
+200	attribute	en	526	i	/color/off-white/	-	Off white
+200	attribute	en	512	i	/color/orange/	-	Orange
+200	attribute	en	514	i	/color/pink/	-	Pink
+200	attribute	en	304	i	/color/purple/	-	Purple
+200	attribute	en	102	i	/color/red/	-	Red
+200	attribute	en	4470	i	/color/sage-green/	-	Sage Green
+200	attribute	en	4020	i	/color/silver/	-	Silver
+200	attribute	en	5520	i	/color/terracotta/	-	Terracotta
+200	attribute	en	103	i	/color/white/	-	White
+200	attribute	en	57	i	/color/yellow/	-	Yellow
+200	attribute	en	5544	i	/material/3d-print-pla/	-	3D Print (PLA)
+200	attribute	en	5380	i	/material/acacia-wood/	-	Acacia Wood
+200	attribute	en	5163	i	/material/bamboo-cotton-fiber-ropes/	-	Bamboo & Cotton Fiber Ropes
+200	attribute	en	4069	i	/material/bamboo-glass/	-	Bamboo, Glass
+200	attribute	en	4070	i	/material/bamboo/	-	Bamboo
+200	attribute	en	5519	i	/material/ceramic/	-	Ceramic
+200	attribute	en	3658	i	/material/ceramics/	-	Ceramics
+200	attribute	en	5606	i	/material/chinaberry-wood-metal/	-	Chinaberry Wood, Metal
+200	attribute	en	5430	i	/material/chinaberry-wood-natural-jute/	-	Chinaberry Wood & Natural Jute
+200	attribute	en	5383	i	/material/chinaberry-wood-rope/	-	Chinaberry Wood, Rope
+200	attribute	en	5426	i	/material/chinaberry-wood/	-	Chinaberry Wood
+200	attribute	en	5165	i	/material/cotton-fiber-rope-natural-wooden-dowel/	-	Cotton Fiber Rope & Natural Wooden Dowel
+200	attribute	en	4471	i	/material/cotton-macrame-cord-decorative-beads/	-	Cotton Macramé Cord & Decorative Beads
+200	attribute	en	5188	i	/material/cotton-macrame-cord-fabric-lining-wooden-handles-structured-frame/	-	Cotton Macramé Cord, Fabric Lining, Wooden Handles & Structured Frame
+200	attribute	en	4469	i	/material/cotton-macrame-cord-natural-wooden-beads/	-	Cotton Macramé Cord & Natural Wooden Beads
+200	attribute	en	5194	i	/material/cotton-macrame-cord-wooden-beads-structured-frame/	-	Cotton Macramé Cord, Wooden Beads & Structured Frame
+200	attribute	en	5179	i	/material/cotton-macrame-cord-wooden-beads/	-	Cotton Macramé Cord & Wooden Beads
+200	attribute	en	5196	i	/material/cotton-macrame-cord-wooden-dowel/	-	Cotton Macramé Cord & Wooden Dowel
+200	attribute	en	4440	i	/material/cotton-macrame-cord/	-	Cotton macrame cord
+200	attribute	en	5198	i	/material/cotton-rope-natural-wood/	-	Cotton Rope & Natural Wood
+200	attribute	en	5191	i	/material/cotton-rope-wooden-beads/	-	Cotton Rope & Wooden Beads
+200	attribute	en	5209	i	/material/cotton-rope/	-	Cotton Rope
+200	attribute	en	5128	i	/material/cotton/	-	cotton
+200	attribute	en	5487	i	/material/dried-grape-wood/	-	Dried Grape Wood
+200	attribute	en	5428	i	/material/dried-olive-wood-natural-linen/	-	Dried Olive Wood & Natural Linen
+200	attribute	en	5433	i	/material/dried-olive-wood/	-	Dried Olive Wood
+200	attribute	en	4616	i	/material/fabric/	-	fabric
+200	attribute	en	3042	i	/material/fiber-and-wood/	-	Fiber and wood
+200	attribute	en	532	i	/material/fiber-glass/	-	Fiber, Glass
+200	attribute	en	1633	i	/material/fiber-metal-wood/	-	Fiber, Metal, Wood
+200	attribute	en	318	i	/material/fiber-metal/	-	Fiber, Metal
+200	attribute	en	533	i	/material/fiber-wood-glass/	-	Fiber, Wood, Glass
+200	attribute	en	275	i	/material/fiber-wood/	-	Fiber, Wood
+200	attribute	en	301	i	/material/fiber/	-	Fiber
+200	attribute	en	4662	i	/material/fiberglass/	-	Fiberglass
+200	attribute	en	289	i	/material/iron/	-	Iron
+200	attribute	en	5206	i	/material/jute-rope-wooden-clips/	-	Jute Rope & Wooden Clips
+200	attribute	en	5200	i	/material/jute-rope/	-	Jute Rope
+200	attribute	en	4618	i	/material/khazaf/	-	khazaf
+200	attribute	en	5396	i	/material/leather/	-	Leather
+200	attribute	en	4508	i	/material/mdf/	-	Mdf
+200	attribute	en	3959	i	/material/metal-and-wood/	-	Metal and Wood
+200	attribute	en	4170	i	/material/metal/	-	Metal
+200	attribute	en	5490	i	/material/natural-jute-rope-metal/	-	Natural Jute Rope & Metal
+200	attribute	en	5432	i	/material/natural-olive-wood-branches/	-	Natural Olive Wood Branches
+200	attribute	en	4507	i	/material/natural-solid-oak-wood/	-	Natural Solid Oak Wood
+200	attribute	en	5456	i	/material/natural-wood-and-oven-baked-duco-paint/	-	Natural Wood And Oven-Baked Duco Paint
+200	attribute	en	5451	i	/material/natural-wood-and-white-carrara-marble/	-	Natural Wood And White Carrara Marble
+200	attribute	en	5485	i	/material/natural-wood-natural-aru-veneer/	-	Natural Wood & Natural Aru Veneer
+200	attribute	en	5450	i	/material/natural-wood-steel-and-dubar-thread/	-	Natural Wood, Steel, And Dubar Thread
+200	attribute	en	5435	i	/material/natural-wood/	-	Natural Wood
+200	attribute	en	5601	i	/material/olive-wood-metal/	-	Olive Wood, Metal
+200	attribute	en	5492	i	/material/olive-wood-natural-jute-rope-metal/	-	Olive Wood, Natural Jute Rope & Metal
+200	attribute	en	5491	i	/material/olive-wood-natural-rope-metal/	-	Olive Wood, Natural Rope & Metal
+200	attribute	en	5427	i	/material/olive-wood-treated-linen/	-	Olive Wood & Treated Linen
+200	attribute	en	4769	i	/material/pampo/	-	pampo
+200	attribute	en	3659	i	/material/paper-wood/	-	Paper, Wood
+200	attribute	en	4065	i	/material/paper/	-	Paper
+200	attribute	en	5533	i	/material/pla/	-	PLA+
+200	attribute	en	3815	i	/material/polyester/	-	Polyester
+200	attribute	en	5180	i	/material/premium-cotton-macrame-cord-natural-wood/	-	Premium Cotton Macramé Cord & Natural Wood
+200	attribute	en	5141	i	/material/premium-fiber-cord-dark-wooden-dowel/	-	Premium Fiber Cord & Dark Wooden Dowel
+200	attribute	en	5143	i	/material/premium-fiber-cord-jute-rope-wooden-dowels/	-	Premium Fiber Cord, Jute Rope & Wooden Dowels
+200	attribute	en	5160	i	/material/premium-fiber-cord-natural-bamboo-rod/	-	Premium Fiber Cord & Natural Bamboo Rod
+200	attribute	en	5167	i	/material/premium-fiber-cord-natural-driftwood-branch/	-	Premium Fiber Cord & Natural Driftwood Branch
+200	attribute	en	5171	i	/material/premium-fiber-cord-natural-wood-branch/	-	Premium Fiber Cord & Natural Wood Branch
+200	attribute	en	5138	i	/material/premium-fiber-cord-natural-wood-frame/	-	Premium Fiber Cord & Natural Wood Frame
+200	attribute	en	5155	i	/material/premium-fiber-cord-natural-wooden-dowel-with-brass-caps/	-	Premium Fiber Cord & Natural Wooden Dowel with Brass Caps
+200	attribute	en	5136	i	/material/premium-fiber-cord-natural-wooden-dowel/	-	Premium Fiber Cord & Natural Wooden Dowel
+200	attribute	en	5174	i	/material/premium-fiber-cord-solid-light-wood-arch/	-	Premium Fiber Cord & Solid Light Wood Arch
+200	attribute	en	5170	i	/material/premium-fiber-cord-solid-wood-frame/	-	Premium Fiber Cord & Solid Wood Frame
+200	attribute	en	5173	i	/material/premium-fiber-cord-solid-wood-frames/	-	Premium Fiber Cord & Solid Wood Frames
+200	attribute	en	5157	i	/material/premium-fiber-cord-stained-wood-frame/	-	Premium Fiber Cord & Stained Wood Frame
+200	attribute	en	5132	i	/material/premium-fiber-cord-wood-backing/	-	Premium Fiber Cord & Wood Backing
+200	attribute	en	5149	i	/material/premium-fiber-cord-wood-beads-dark-wooden-dowel/	-	Premium Fiber Cord, Wood Beads & Dark Wooden Dowel
+200	attribute	en	5176	i	/material/premium-fiber-cord-wood-beads-natural-driftwood-branch/	-	Premium Fiber Cord, Wood Beads & Natural Driftwood Branch
+200	attribute	en	5178	i	/material/premium-fiber-cord-wood-beads-natural-wooden-dowel/	-	Premium Fiber Cord, Wood Beads & Natural Wooden Dowel
+200	attribute	en	5146	i	/material/premium-fiber-cord-wood-beads-wooden-dowel/	-	Premium Fiber Cord, Wood Beads & Wooden Dowel
+200	attribute	en	5130	i	/material/premium-fiber-cord-wooden-dowel/	-	Premium Fiber Cord & Wooden Dowel
+200	attribute	en	5144	i	/material/premium-fiber-cord/	-	Premium Fiber Cord
+200	attribute	en	5161	i	/material/premium-fiber-roving-natural-wooden-dowel-gold-rings/	-	Premium Fiber Roving, Natural Wooden Dowel & Gold Rings
+200	attribute	en	5158	i	/material/premium-fiber-yarn-natural-wooden-dowel-gold-rings/	-	Premium Fiber Yarn, Natural Wooden Dowel & Gold Rings
+200	attribute	en	5139	i	/material/premium-jute-rope-natural-wooden-dowel/	-	Premium Jute Rope & Natural Wooden Dowel
+200	attribute	en	5151	i	/material/premium-macrame-cord-natural-wooden-dowel/	-	Premium Macramé Cord & Natural Wooden Dowel
+200	attribute	en	5604	i	/material/railway-sleeper-wood-glass-metal/	-	Railway Sleeper Wood, Glass, Metal
+200	attribute	en	5602	i	/material/railway-sleeper-wood-jute-rope-metal/	-	Railway Sleeper Wood, Jute Rope, Metal
+200	attribute	en	5480	i	/material/reclaimed-sleeper-wood-natural-rope/	-	Reclaimed Sleeper Wood & Natural Rope
+200	attribute	en	5436	i	/material/reclaimed-sleeper-wood/	-	Reclaimed Sleeper Wood
+200	attribute	en	5212	i	/material/solid-wood-cotton-rope/	-	Solid Wood & Cotton Rope
+200	attribute	en	5454	i	/material/steel-and-clear-glass-surface/	-	Steel And Clear Glass Surface
+200	attribute	en	5453	i	/material/steel-and-dubar-thread/	-	Steel And Dubar Thread
+200	attribute	en	5449	i	/material/steel-and-mdf-wood-surface/	-	Steel And Mdf Wood Surface
+200	attribute	en	5460	i	/material/steel-and-mdf-wood/	-	Steel And Mdf Wood
+200	attribute	en	5459	i	/material/steel-and-natural-wood/	-	Steel And Natural Wood
+200	attribute	en	5452	i	/material/steel-and-pure-rattan-and-the-surface-is-clear-glass/	-	Steel And Pure Rattan, And The Surface Is Clear Glass.
+200	attribute	en	5448	i	/material/steel-and-pure-rattan/	-	Steel And Pure Rattan
+200	attribute	en	5455	i	/material/steel-and-rattan-pure-and-the-surface-is-black-glass/	-	Steel And Rattan Pure, And The Surface Is Black Glass.
+200	attribute	en	5458	i	/material/steel-and-rattan-pure-natural-wood-surface-and-oven-baked-duco-paint/	-	Steel And Rattan Pure, Natural Wood Surface And Oven-Baked Duco Paint
+200	attribute	en	5461	i	/material/steel-and-tape/	-	Steel And Tape
+200	attribute	en	5457	i	/material/steel-natural-wood-and-duco-oven-paint/	-	Steel, Natural Wood, And Duco Oven Paint
+200	attribute	en	5462	i	/material/steel-strip-and-mdf-wood-surface/	-	Steel, Strip, And Mdf Wood Surface
+200	attribute	en	3759	i	/material/wood-glass/	-	Wood, Glass
+200	attribute	en	4518	i	/material/wood-mirror/	-	wood, mirror
+200	attribute	en	5382	i	/material/wood-rope/	-	Wood, Rope
+200	attribute	en	4495	i	/material/wood-upholstery-fabric/	-	wood, Upholstery Fabric
+200	attribute	en	292	i	/material/wood/	-	wood
+200	attribute	en	5410	i	/material/woven-fiber/	-	Woven Fiber
+200	attribute	en	274	i	/style/bohemian/	-	Bohemian
+200	attribute	en	1198	i	/style/minimalist/	-	Minimalist
+200	attribute	en	1199	i	/style/modern/	-	Modern
+200	attribute	en	5600	i	/style/rustic-modern/	-	Rustic, Modern
+200	attribute	en	1200	i	/style/rustic/	-	Rustic
+200	attribute	en	1201	i	/style/vintage/	-	Vintage
+200	attribute	en	4566	i	/weight/215gr/	-	215gr
+200	attribute	en	4568	i	/weight/250gr/	-	250gr
+200	attribute	en	4570	i	/weight/365gr/	-	365gr
+200	attribute	en	4565	i	/weight/650gr/	-	650gr
+200	attribute	en	4574	i	/weight/765gr/	-	765gr
+200	attribute	en	4563	i	/weight/800gr-1650-0-0/	-	800gr 1650 0 0
+200	attribute	ar	5318	i	/ar/color/%d8%a3%d8%a8%d9%8a%d8%b6/	-	أبيض
+200	attribute	ar	4475	i	/ar/color/%d8%a3%d8%ae%d8%b6%d8%b1/	-	أخضر
+200	attribute	ar	200	i	/ar/color/%d8%a7%d8%ad%d9%85%d8%b1/	-	احمر
+200	attribute	ar	774	i	/ar/color/%d8%a7%d8%ae%d8%b6%d8%b1/	-	اخضر
+200	attribute	ar	862	i	/ar/color/%d8%a7%d8%b2%d8%b1%d9%82-%d8%b3%d9%85%d8%a7%d9%88%d9%8a/	-	ازرق سماوي
+200	attribute	ar	195	i	/ar/color/%d8%a7%d8%b5%d9%81%d8%b1/	-	اصفر
+200	attribute	ar	784	i	/ar/color/%d8%a7%d9%88%d9%81-%d9%88%d8%a7%d9%8a%d8%aa/	-	اوف وايت
+200	attribute	ar	1239	i	/ar/color/%d8%a8%d8%b1%d8%aa%d9%82%d8%a7%d9%84%d9%89/	-	برتقالى
+200	attribute	ar	4721	i	/ar/color/%d8%a8%d8%b1%d8%aa%d9%82%d8%a7%d9%84%d9%8a-%d9%88%d8%a7%d8%b3%d9%88%d8%af/	-	برتقالي واسود
+200	attribute	ar	405	i	/ar/color/%d8%a8%d9%86%d9%81%d8%b3%d8%ac%d9%89/	-	بنفسجى
+200	attribute	ar	3496	i	/ar/color/%d8%a8%d9%88%d8%b1%d8%ac%d9%88%d9%86%d8%af%d9%8a/	-	بورجوندي
+200	attribute	ar	5365	i	/ar/color/%d8%a8%d9%8a%d8%ac%d8%8c-%d8%a3%d9%88%d9%81-%d9%88%d8%a7%d9%8a%d8%aa/	-	بيج، أوف وايت
+200	attribute	ar	5565	i	/ar/color/%d8%aa%d9%8a%d8%b1%d8%a7%d9%83%d9%88%d8%aa%d8%a7/	-	تيراكوتا
+200	attribute	ar	4605	i	/ar/color/%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%89/	-	خشبي طبيعى
+200	attribute	ar	4527	i	/ar/color/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%89/	-	خشب طبيعى
+200	attribute	ar	5493	i	/ar/color/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	خشب طبيعي
+200	attribute	ar	1387	i	/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%89/	-	رمادى
+200	attribute	ar	5558	i	/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%8a-%d8%ae%d8%b1%d8%b3%d8%a7%d9%86%d8%a9/	-	رمادي خرسانة
+200	attribute	ar	202	i	/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%8a/	-	رمادي
+200	attribute	ar	4656	i	/ar/color/%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	طبيعي
+200	attribute	ar	4023	i	/ar/color/%d9%81%d8%b6%d9%8a/	-	فضي
+200	attribute	ar	4166	i	/ar/color/%d9%83%d8%ad%d9%84%d9%89/	-	كحلى
+200	attribute	ar	379	i	/ar/color/%d9%85%d8%aa%d8%b9%d8%af%d8%af-%d8%a7%d9%84%d8%a3%d9%84%d9%88%d8%a7%d9%86/	-	متعدد الألوان
+200	attribute	ar	795	i	/ar/color/%d9%88%d8%b1%d8%af%d9%89/	-	وردى
+200	attribute	ar	210	i	/ar/color/beige-ar/	-	بيج
+200	attribute	ar	211	i	/ar/color/black-ar/	-	اسود
+200	attribute	ar	212	i	/ar/color/blue-ar/	-	ازرق
+200	attribute	ar	201	i	/ar/color/brown/	-	بنى
+200	attribute	ar	3818	i	/ar/color/gold/	-	ذهبي
+200	attribute	ar	3861	i	/ar/color/multi-color/	-	Multi color
+200	attribute	ar	199	i	/ar/color/white/	-	ابيض
+200	attribute	ar	1294	i	/ar/dimensions/12080-cm-ar/	-	120*80 سم
+200	attribute	ar	1297	i	/ar/dimensions/180120-%d8%b3%d9%85-ar/	-	180*120 سم
+200	attribute	ar	929	i	/ar/dimensions/9060-cm-ar/	-	90*60 Cm
+200	attribute	ar	5443	i	/ar/material/%d8%a3%d8%ba%d8%b5%d8%a7%d9%86-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	أغصان خشب الزيتون الطبيعي
+200	attribute	ar	5422	i	/ar/material/%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%85%d9%86%d8%b3%d9%88%d8%ac%d8%a9/	-	ألياف منسوجة
+200	attribute	ar	402	i	/ar/material/%d8%a3%d9%84%d9%8a%d8%a7%d9%81/	-	ألياف
+200	attribute	ar	4097	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-2/	-	الألياف والخشب
+200	attribute	ar	1242	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-ar/	-	الألياف والخشب
+200	attribute	ar	376	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	-	الألياف والخشب
+200	attribute	ar	422	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af%d9%86/	-	الألياف والمعادن
+200	attribute	ar	850	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%b2%d8%ac%d8%a7%d8%ac/	-	الألياف وزجاج
+200	attribute	ar	856	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88-%d8%b2%d8%ac%d8%a7%d8%ac-%d9%88%d8%ae%d8%b4%d8%a8/	-	الألياف و زجاج وخشب
+200	attribute	ar	430	i	/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81/	-	الألياف
+200	attribute	ar	1342	i	/ar/material/%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af%d9%86-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	-	المعادن والخشب
+200	attribute	ar	5247	i	/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88-%d9%88%d8%ad%d8%a8%d8%a7%d9%84-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%a7%d9%84%d9%82%d8%b7%d9%86%d9%8a%d8%a9/	-	بامبو وحبال من الألياف القطنية
+200	attribute	ar	4083	i	/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88-%d9%88-%d8%b2%d8%ac%d8%a7%d8%ac/	-	بامبو و زجاج
+200	attribute	ar	4084	i	/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88/	-	بامبو
+200	attribute	ar	5400	i	/ar/material/%d8%ac%d9%84%d8%af/	-	جلد
+200	attribute	ar	5507	i	/ar/material/%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%af%d9%86/	-	حبال الجوت الطبيعي والمعدن
+200	attribute	ar	5256	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1%d8%a7%d8%aa-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	-	حبل ألياف عالي الجودة وإطارات من الخشب الصلب
+200	attribute	ar	5241	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%85%d8%b5%d8%a8%d9%88%d8%ba/	-	حبل ألياف عالي الجودة وإطار خشبي مصبوغ
+200	attribute	ar	5224	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84/	-	حبل ألياف عالي الجودة وإطار من الخشب الطبيعي
+200	attribute	ar	5229	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa-%d9%88%d9%82%d8%b6%d8%a8%d8%a7%d9%86-%d8%ae/	-	حبل ألياف عالي الجودة وحبل جوت وقضبان خشبية
+200	attribute	ar	5260	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d8%ba%d8%b5%d9%86-%d9%85%d9%86/	-	حبل ألياف عالي الجودة وخرز خشبي وغصن من الأخشاب الطبيعية التي جرفتها المياه
+200	attribute	ar	5232	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae/	-	حبل ألياف عالي الجودة وخرز خشبي وقضيب خشبي
+200	attribute	ar	5262	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85/	-	حبل ألياف عالي الجودة وخرز خشبي وقضيب من الخشب الطبيعي
+200	attribute	ar	5254	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ba%d8%b5%d9%86-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	حبل ألياف عالي الجودة وغصن خشبي طبيعي
+200	attribute	ar	5251	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ba%d8%b5%d9%86-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d8%ae%d8%b4%d8%a7%d8%a8-%d8%a7/	-	حبل ألياف عالي الجودة وغصن من الأخشاب الطبيعية التي جرفتها المياه
+200	attribute	ar	5218	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%a7%d8%b9%d8%af%d8%a9-%d8%ae%d9%84%d9%81%d9%8a%d8%a9-%d8%ae%d8%b4%d8%a8/	-	حبل ألياف عالي الجودة وقاعدة خلفية خشبية
+200	attribute	ar	5227	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%af%d8%a7%d9%83%d9%86/	-	حبل ألياف عالي الجودة وقضيب خشبي داكن
+200	attribute	ar	5216	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a/	-	حبل ألياف عالي الجودة وقضيب خشبي
+200	attribute	ar	5244	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%a8%d8%a7%d9%85%d8%a8%d9%88/	-	حبل ألياف عالي الجودة وقضيب من البامبو الطبيعي
+200	attribute	ar	5222	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84/	-	حبل ألياف عالي الجودة وقضيب من الخشب الطبيعي
+200	attribute	ar	5257	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d9%88%d8%b3-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b5/	-	حبل ألياف عالي الجودة وقوس من الخشب الصلب الفاتح
+200	attribute	ar	5230	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9/	-	حبل ألياف عالي الجودة
+200	attribute	ar	5225	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b7%d8%a8/	-	حبل جوت عالي الجودة وقضيب من الخشب الطبيعي
+200	attribute	ar	5285	i	/ar/material/%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa/	-	حبل جوت
+200	attribute	ar	5276	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a/	-	حبل قطني وخرز خشبي
+200	attribute	ar	5283	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	حبل قطني وخشب طبيعي
+200	attribute	ar	5294	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a/	-	حبل قطني
+200	attribute	ar	4473	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%81%d8%a7%d8%ae%d8%b1/	-	حبل قطن مكرمية فاخر
+200	attribute	ar	4474	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	حبل قطن مكرمية وخرز خشبي طبيعي
+200	attribute	ar	4476	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%b2%d8%ae%d8%b1%d9%81%d9%8a/	-	حبل قطن مكرمية وخرز زخرفي
+200	attribute	ar	4461	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/	-	حبل قطن مكرمية
+200	attribute	ar	5236	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7/	-	حبل مكرمية عالي الجودة وقضيب من الخشب الطبيعي
+200	attribute	ar	5264	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	حبل مكرمية قطني عالي الجودة وخشب طبيعي
+200	attribute	ar	5273	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%a8%d8%b7%d8%a7%d9%86%d8%a9-%d9%82%d9%85%d8%a7%d8%b4%d9%8a%d8%a9-%d9%88%d9%85%d9%82%d8%a7%d8%a8%d8%b6-%d8%ae/	-	حبل مكرمية قطني وبطانة قماشية ومقابض خشبية وإطار داعم
+200	attribute	ar	5279	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d8%af%d8%a7%d8%b9%d9%85/	-	حبل مكرمية قطني وخرز خشبي وإطار داعم
+200	attribute	ar	5263	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a/	-	حبل مكرمية قطني وخرز خشبي
+200	attribute	ar	5266	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d9%84%d9%84%d8%b2%d9%8a%d9%86%d8%a9/	-	حبل مكرمية قطني وخرز للزينة
+200	attribute	ar	5281	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a/	-	حبل مكرمية قطني وقضيب خشبي
+200	attribute	ar	5259	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a/	-	حبل مكرمية قطني
+200	attribute	ar	5249	i	/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%a7%d9%84%d9%82%d8%b7%d9%86%d9%8a%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7/	-	حبل من الألياف القطنية وقضيب من الخشب الطبيعي
+200	attribute	ar	390	i	/ar/material/%d8%ad%d8%af%d9%8a%d8%af/	-	حديد
+200	attribute	ar	5245	i	/ar/material/%d8%ad%d8%b2%d9%85-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%ba%d9%8a%d8%b1-%d9%85%d8%ba%d8%b2%d9%88%d9%84%d8%a9-%d8%b9%d8%a7%d9%84%d9%8a%d8%a9-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a/	-	حزم ألياف غير مغزولة عالية الجودة وقضيب من الخشب الطبيعي وحلقات ذهبية
+200	attribute	ar	4619	i	/ar/material/%d8%ae%d8%b0%d9%81/	-	خذف
+200	attribute	ar	5390	i	/ar/material/%d8%ae%d8%b4%d8%a8%d8%8c-%d8%ad%d8%a8%d9%84/	-	خشب، حبل
+200	attribute	ar	3765	i	/ar/material/%d8%ae%d8%b4%d8%a8%d8%b2%d8%ac%d8%a7%d8%ac/	-	خشب,زجاج
+200	attribute	ar	4541	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a3%d8%b1%d9%88-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	خشب أرو طبيعي
+200	attribute	ar	4531	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d8%b3%d9%81%d9%86%d8%ac/	-	خشب , اسفنج
+200	attribute	ar	5391	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa%d8%8c-%d8%ad%d8%a8%d9%84/	-	خشب الزنزلخت، حبل
+200	attribute	ar	5441	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa-%d9%88%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	خشب الزنزلخت والجوت الطبيعي
+200	attribute	ar	5437	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa/	-	خشب الزنزلخت
+200	attribute	ar	5439	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81-%d9%88%d8%a7%d9%84%d9%83%d8%aa%d8%a7%d9%86-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	خشب الزيتون المجفف والكتان الطبيعي
+200	attribute	ar	5444	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81/	-	خشب الزيتون المجفف
+200	attribute	ar	5508	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%a7%d9%84%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%af%d9%86/	-	خشب الزيتون والحبال الطبيعية والمعدن
+200	attribute	ar	5438	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%a7%d9%84%d9%83%d8%aa%d8%a7%d9%86-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d9%84%d8%ac/	-	خشب الزيتون والكتان المعالج
+200	attribute	ar	5509	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%a7%d9%84%d9%85%d8%b9/	-	خشب الزيتون وحبال الجوت الطبيعي والمعدن
+200	attribute	ar	5384	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b3%d9%86%d8%b7/	-	خشب السنط
+200	attribute	ar	5504	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b9%d9%86%d8%a8-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81/	-	خشب العنب المجفف
+200	attribute	ar	5497	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af-%d8%a7%d8%b3%d8%aa%d8%ae%d8%af%d8%a7%d9%85%d9%87-%d9%88%d8%a7%d9%84%d8%ad%d8%a8%d8%a7%d9%84/	-	خشب الفلنكات المعاد استخدامه والحبال الطبيعية
+200	attribute	ar	5447	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af-%d8%a7%d8%b3%d8%aa%d8%ae%d8%af%d8%a7%d9%85%d9%87/	-	خشب الفلنكات المعاد استخدامه
+200	attribute	ar	5615	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	-	خشب زنزلخت، معدن
+200	attribute	ar	5609	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%8a%d8%aa%d9%88%d9%86%d8%8c-%d8%ad%d8%a8%d8%a7%d9%84-%d8%ac%d9%88%d8%aa-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	-	خشب زيتون، حبال جوت طبيعية، معدن
+200	attribute	ar	5610	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%8a%d8%aa%d9%88%d9%86%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	-	خشب زيتون، معدن
+200	attribute	ar	5297	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b5%d9%84%d8%a8-%d9%88%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a/	-	خشب صلب وحبل قطني
+200	attribute	ar	5471	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7%d9%86-%d8%af%d9%88%d9%83%d9%88-%d9%81%d8%b1%d9%86/	-	خشب طبيعي ودهان دوكو فرن
+200	attribute	ar	5466	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%b1%d8%ae%d8%a7%d9%85-%d8%a7%d8%a8%d9%8a%d8%b6-%d9%83%d8%b1%d8%a7%d8%b1%d8%a9/	-	خشب طبيعي ورخام ابيض كرارة
+200	attribute	ar	5465	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d9%8a%d8%b7-%d8%af%d9%88%d8%a8%d8%a7%d8%b1/	-	خشب طبيعي وستيل وخيط دوبار
+200	attribute	ar	5502	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d9%82%d8%b4%d8%b1%d8%a9-%d8%a3%d8%b1%d9%88-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9/	-	خشب طبيعي وقشرة أرو طبيعية
+200	attribute	ar	5446	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	خشب طبيعي
+200	attribute	ar	5611	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa%d8%8c-%d8%ad%d8%a8%d8%a7%d9%84-%d8%ac%d9%88%d8%aa%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	-	خشب فلنكات، حبال جوت، معدن
+200	attribute	ar	5613	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa%d8%8c-%d8%b2%d8%ac%d8%a7%d8%ac%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	-	خشب فلنكات، زجاج، معدن
+200	attribute	ar	4551	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d9%85%d8%b1%d8%a7%d9%8a%d8%a9/	-	خشب , مراية
+200	attribute	ar	3663	i	/ar/material/%d8%ae%d8%b4%d8%a8-%d9%88-%d9%88%d8%b1%d9%82/	-	خشب و ورق
+200	attribute	ar	392	i	/ar/material/%d8%ae%d8%b4%d8%a8/	-	خشب
+200	attribute	ar	5242	i	/ar/material/%d8%ae%d9%8a%d9%88%d8%b7-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a%d8%a9-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	-	خيوط ألياف عالية الجودة وقضيب من الخشب الطبيعي وحلقات ذهبية
+200	attribute	ar	5464	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	-	ستيل والسطح خشب ام دي اف
+200	attribute	ar	5469	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%b4%d9%81%d8%a7%d9%81/	-	ستيل والسطح زجاج شفاف
+200	attribute	ar	5475	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	-	ستيل وخشب ام دي اف
+200	attribute	ar	5472	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7%d9%86-%d8%af%d9%88%d9%83%d9%88-%d9%81%d8%b1%d9%86/	-	ستيل وخشب طبيعي ودهان دوكو فرن
+200	attribute	ar	5474	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	-	ستيل وخشب طبيعي
+200	attribute	ar	5468	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d9%8a%d8%b7-%d8%af%d9%88%d8%a8%d8%a7%d8%b1/	-	ستيل وخيط دوبار
+200	attribute	ar	5473	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%a7%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7/	-	ستيل وراتان بيور والسطح خشب طبيعي ودهان دوكو فرن
+200	attribute	ar	5470	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%a7%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%a7%d8%b3%d9%88%d8%af/	-	ستيل وراتان بيور والسطح زجاج اسود
+200	attribute	ar	5467	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%b4%d9%81%d8%a7%d9%81/	-	ستيل ورتان بيور والسطح زجاج شفاف
+200	attribute	ar	5463	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1/	-	ستيل ورتان بيور
+200	attribute	ar	5477	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b4%d8%b1%d9%8a%d8%b7-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	-	ستيل وشريط والسطح خشب ام دي اف
+200	attribute	ar	5476	i	/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b4%d8%b1%d9%8a%d8%b7/	-	ستيل وشريط
+200	attribute	ar	3662	i	/ar/material/%d8%b3%d9%8a%d8%b1%d8%a7%d9%85%d9%8a%d9%83/	-	سيراميك
+200	attribute	ar	5590	i	/ar/material/%d8%b7%d8%a8%d8%a7%d8%b9%d8%a9-%d8%ab%d9%84%d8%a7%d8%ab%d9%8a%d8%a9-%d8%a7%d9%84%d8%a3%d8%a8%d8%b9%d8%a7%d8%af-%d9%85%d9%86-pla/	-	طباعة ثلاثية الأبعاد من PLA
+200	attribute	ar	4694	i	/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1%d8%ac%d9%84%d8%a7%d8%b3/	-	فايبرجلاس
+200	attribute	ar	5556	i	/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3/	-	فايبر جلاس
+200	attribute	ar	5214	i	/ar/material/%d9%82%d8%b7%d9%86/	-	قطن
+200	attribute	ar	4617	i	/ar/material/%d9%82%d9%85%d8%a7%d8%b4/	-	قماش
+200	attribute	ar	4180	i	/ar/material/%d9%85%d8%b9%d8%af%d9%86/	-	معدن
+200	attribute	ar	5671	i	/ar/material/%d9%88%d8%b1%d9%82%d8%8c-%d8%ae%d8%b4%d8%a8/	-	ورق، خشب
+200	attribute	ar	4066	i	/ar/material/%d9%88%d8%b1%d9%82/	-	ورق
+200	attribute	ar	4590	i	/ar/material/metal/	-	Metal
+200	attribute	ar	3816	i	/ar/material/polyester/	-	بوليستر
+200	attribute	ar	1208	i	/ar/style/%d8%a8%d8%b3%d9%8a%d8%b7/	-	بسيط
+200	attribute	ar	1232	i	/ar/style/%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%89/	-	بوهيمى
+200	attribute	ar	5608	i	/ar/style/%d8%b1%d9%8a%d9%81%d9%8a%d8%8c-%d8%ad%d8%af%d9%8a%d8%ab/	-	ريفي، حديث
+200	attribute	ar	1272	i	/ar/style/modern-ar/	-	حديث
+200	attribute	ar	1271	i	/ar/style/rustic-ar/	-	ريفى
+200	attribute	ar	1273	i	/ar/style/vintage-ar/	-	كلاسيكى
 200	product	en	125640	p	/product/%d8%b4%d9%86%d8%b7%d8%a9-%d9%83%d9%84%d8%aa%d8%b4-7/	-	شنطة كلتش
 200	product	en	134999	p	/product/%d9%81%d8%a7%d9%86%d9%88%d8%b3-%d8%b1%d9%85%d8%b6%d8%a7%d9%86/	-	Ramadan lantern
 200	product	en	146906	s	/product/1-bar-stool-2/	-	1 bar stool
@@ -6398,13 +6778,69 @@
 200	product	ar	156007	s	/ar/product/boho-ceiling-lamp-7/	-	Boho ceiling lamp
 200	product	ar	156008	s	/ar/product/boho-ceiling-lamp-8/	-	Boho Ceiling lamp
 200	product	ar	156000	s	/ar/product/boho-ceiling-lamp/	-	Boho ceiling lamp
+200	product	ar	151127	i	/ar/product/calligraphy-candle-cup-2/	-	Calligraphy Candle cup
+200	product	ar	151189	i	/ar/product/calligraphy-decoupage-bottle/	-	Calligraphy Decoupage Bottle
+200	product	ar	151073	i	/ar/product/calligraphy-serving-tray-4/	-	Calligraphy Serving Tray
+200	product	ar	150993	i	/ar/product/car-hanging/	-	Car Hanging
 200	product	ar	155951	s	/ar/product/ceiling-light-unit-2/	-	Ceiling Light unit
 200	product	ar	155952	s	/ar/product/ceiling-light-unit-3/	-	Ceiling Light unit
 200	product	ar	155953	s	/ar/product/ceiling-light-unit-4/	-	Ceiling Light unit
 200	product	ar	155954	s	/ar/product/ceiling-light-unit-5/	-	Ceiling Light unit
+200	product	ar	170284	i	/ar/product/chair-55/	-	CHAIR
+200	product	ar	177786	i	/ar/product/chinaberry-wood-stump-side-table/	-	Chinaberry Wood Stump Side Table
+200	product	ar	183688	i	/ar/product/colorful-moments-bundle/	-	Colorful Moments Bundle
+200	product	ar	158820	i	/ar/product/curtain-holders-10-pieces/	-	Curtain Holders (10 pieces)
+200	product	ar	74785	i	/ar/product/curtain-tiebacks-12/	-	2 Curtain Tiebacks
+200	product	ar	74719	i	/ar/product/cushion-cover-4/	-	Cushion Cover
+200	product	ar	74721	i	/ar/product/cushion-cover-5/	-	2 Cushion Cover
+200	product	ar	74723	i	/ar/product/cushion-cover-6/	-	2 Cushion Cover
+200	product	ar	74725	i	/ar/product/cushion-cover-7-2/	-	2 Cushion Cover
+200	product	ar	74727	i	/ar/product/cushion-cover-8-2/	-	Cushion Cover
+200	product	ar	74729	i	/ar/product/cushion-cover-9-2/	-	Cushion Cover
+200	product	ar	158823	i	/ar/product/decor-collection-10/	-	Macramé Wall Décor Set – 3 Pieces
+200	product	ar	158814	i	/ar/product/decor-collection-2/	-	Decor set (5 pieces)
+200	product	ar	158815	i	/ar/product/decor-collection-3/	-	Macrame set (3 pieces)
+200	product	ar	158816	i	/ar/product/decor-collection-4/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	158817	i	/ar/product/decor-collection-5/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	158818	i	/ar/product/decor-collection-6/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	158819	i	/ar/product/decor-collection-7/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	158821	i	/ar/product/decor-collection-8/	-	Macramé Wall Décor Set – 3 Pieces
+200	product	ar	158822	i	/ar/product/decor-collection-9/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	158813	i	/ar/product/decor-collection/	-	Macrame Wall Decor Set – 3 Pieces
+200	product	ar	151129	i	/ar/product/decoupage-bucket-planter/	-	Decoupage Bucket Planter
+200	product	ar	151157	i	/ar/product/decoupage-coaster-set-3/	-	2 Decoupage Coaster Set
+200	product	ar	151075	i	/ar/product/decoupage-serving-tray-10/	-	Decoupage Serving Tray
+200	product	ar	151071	i	/ar/product/decoupage-serving-tray-9/	-	Decoupage Serving Tray
+200	product	ar	151045	i	/ar/product/decoupage-serving-tray-with-costers-2/	-	Decoupage Serving Tray with costers
+200	product	ar	151043	i	/ar/product/decoupage-serving-tray-with-costers/	-	Decoupage Serving Tray with costers
+200	product	ar	151175	i	/ar/product/decoupage-wooden-box-3/	-	Decoupage Wooden Box
+200	product	ar	151177	i	/ar/product/decoupage-wooden-box-4/	-	Decoupage Wooden Box
+200	product	ar	151179	i	/ar/product/decoupage-wooden-box-5/	-	Decoupage Wooden Box
+200	product	ar	151181	i	/ar/product/decoupage-wooden-box-6/	-	Decoupage Wooden Box
+200	product	ar	151185	i	/ar/product/decoupage-wooden-box-8/	-	Decoupage Wooden Box
+200	product	ar	151187	i	/ar/product/decoupage-wooden-box-9/	-	Decoupage Wooden Box
+200	product	ar	183584	i	/ar/product/floral-macrame-curtain/	-	Floral Macramé Curtain
+200	product	ar	151093	i	/ar/product/hair-bandana-5/	-	Hair Bandana
+200	product	ar	151085	i	/ar/product/hair-bandana/	-	Hair Bandana
+200	product	ar	113126	i	/ar/product/hanging-chair-5/	-	Hanging Chair
+200	product	ar	177781	i	/ar/product/long-neck-acacia-wood-vase/	-	Long-Neck Acacia Wood Vase
+200	product	ar	177778	i	/ar/product/low-disc-acacia-wood-vase/	-	Low Disc Acacia Wood Vase
 200	product	ar	156001	s	/ar/product/macrame-ceiling-lamp-2/	-	Macrame Ceiling Lamp
 200	product	ar	156009	s	/ar/product/macrame-ceiling-lamp-3/	-	Macrame Ceiling Lamp
 200	product	ar	155999	s	/ar/product/macrame-ceiling-lamp/	-	Macrame Ceiling Lamp
+200	product	ar	133004	i	/ar/product/macrame-clock/	-	ساعة مكرمية
+200	product	ar	158570	i	/ar/product/macrame-curtain-167/	-	Macrame Curtain
+200	product	ar	158571	i	/ar/product/macrame-curtain-168/	-	Macrame Curtain
+200	product	ar	158573	i	/ar/product/macrame-curtain-170/	-	Macrame Curtain
+200	product	ar	158574	i	/ar/product/macrame-curtain-171/	-	Macrame Curtain
+200	product	ar	158575	i	/ar/product/macrame-curtain-172/	-	Macrame Curtain
+200	product	ar	158576	i	/ar/product/macrame-curtain-173/	-	Macrame Curtain
+200	product	ar	158577	i	/ar/product/macrame-curtain-174/	-	Macrame Curtain
+200	product	ar	158579	i	/ar/product/macrame-curtain-176/	-	Macrame Curtain
+200	product	ar	158581	i	/ar/product/macrame-curtain-178/	-	Macrame Curtain
+200	product	ar	158584	i	/ar/product/macrame-curtain-181/	-	Macrame Curtain
+200	product	ar	124924	i	/ar/product/macrame-feathers-19/	-	Macrame Feathers
+200	product	ar	74760	i	/ar/product/macrame-feathers/	-	Macrame feathers
 200	product	ar	155964	s	/ar/product/macrame-lantern-10/	-	Macrame Lantern
 200	product	ar	155965	s	/ar/product/macrame-lantern-11/	-	Macrame Lantern
 200	product	ar	155966	s	/ar/product/macrame-lantern-12/	-	Macrame Lantern
@@ -6449,7 +6885,31 @@
 200	product	ar	155962	s	/ar/product/macrame-lantern-8/	-	Macrame Lantern
 200	product	ar	155963	s	/ar/product/macrame-lantern-9/	-	Macrame Lantern
 200	product	ar	155955	s	/ar/product/macrame-lantern/	-	Macrame Lantern
+200	product	ar	182210	i	/ar/product/macrame-plant-holder/	-	Macrame Plant Holder
+200	product	ar	131029	i	/ar/product/macrame-shelf-4/	-	Macrame Shelf
+200	product	ar	183842	i	/ar/product/macrame-wall-decor-70/	-	Macrame Wall Decor
+200	product	ar	183844	i	/ar/product/macrame-wall-decor-copy/	-	Macrame Wall Decor
+200	product	ar	132177	i	/ar/product/macrame-wall-hanging-copy/	-	Macrame wall hanging
+200	product	ar	151109	i	/ar/product/mirror-door/	-	mirror Door
+200	product	ar	125080	i	/ar/product/photo-display-14/	-	Photo Display
+200	product	ar	74733	i	/ar/product/plant-hanger-12/	-	plant hanger
+200	product	ar	183710	i	/ar/product/ramadan-jute-wall-decor/	-	Ramadan Jute Wall Decor
+200	product	ar	151069	i	/ar/product/retro-portrait-tray/	-	Retro Portrait Tray
+200	product	ar	177783	i	/ar/product/ring-acacia-wood-vase/	-	Ring Acacia Wood Vase
+200	product	ar	177777	i	/ar/product/rounded-acacia-wood-vase/	-	Rounded Acacia Wood Vase
 200	product	ar	160367	s	/ar/product/sofa/	-	Sofa
+200	product	ar	151135	i	/ar/product/tableau-quran-2/	-	tableau Quran
+200	product	ar	177784	i	/ar/product/tall-acacia-wood-bottle-vase/	-	Tall Acacia Wood Bottle Vase
+200	product	ar	177779	i	/ar/product/tall-cylindrical-acacia-wood-vase/	-	Tall Cylindrical Acacia Wood Vase
+200	product	ar	177782	i	/ar/product/tapered-acacia-wood-vase/	-	Tapered Acacia Wood Vase
+200	product	ar	183570	i	/ar/product/tissue-roll-hanger/	-	Tissue Roll Hanger
+200	product	ar	177780	i	/ar/product/two-teardrop-acacia-wood-vases/	-	Two Teardrop Acacia Wood Vases
+200	product	ar	151161	i	/ar/product/vintage-newspaper-coaster-set/	-	3 Newspaper Coaster Set
+200	product	ar	151163	i	/ar/product/vintage-photo-coaster-set-2/	-	3 Vintage Photo Coaster Set
+200	product	ar	151159	i	/ar/product/vintage-photo-coaster-set/	-	3 Vintage Photo Coaster Set
+200	product	ar	183678	i	/ar/product/wall-decor-autumn-leaves-set/	-	Wall Decor Autumn Leaves Set
+200	product	ar	151107	i	/ar/product/wall-mirror/	-	Wall Mirror
+200	product	ar	177785	i	/ar/product/wooden-candle-lantern/	-	Wooden Candle Lantern
 200	page	en	18115	s	/about-us/	-	About Us
 200	page	en	31979	s	/accessories/	-	Accessories
 200	page	en	41575	s	/account-management/	-	Account Management
@@ -6672,6 +7132,12 @@
 200	post	ar	143373	s	/ar/%d9%85%d8%b3%d8%aa%d9%82%d8%a8%d9%84-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d9%81%d9%8a-%d8%a7%d9%84%d8%b4%d8%b1%d9%82-%d8%a7%d9%84%d8%a3%d9%88%d8%b3%d8%b7-%d8%a7%d9%84%d8%a7%d8%aa/	-	مستقبل الهاندميد في الشرق الأوسط: الاتجاهات والفرص
 200	post	ar	143371	s	/ar/%d9%85%d9%86-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-%d8%a7%d9%84%d8%b9%d9%85%d9%84-%d8%a5%d9%84%d9%89-%d8%a7%d9%84%d8%b9%d9%85%d9%8a%d9%84-%d9%86%d8%b5%d8%a7%d8%a6%d8%ad-%d8%a7%d9%84%d8%b4%d8%ad%d9%86-%d9%88/	-	من طاولة العمل إلى العميل: نصائح الشحن والتوصيل لبائعي الهاندميد
 200	post	ar	41942	s	/ar/from-passion-to-profit-steps-to-enhance-your-handicraft-revenue/	-	من الشغف إلى الربح: تحويل أحلامك فى مجال الحرف اليدوية إلى عمل مزدهر
+200	topic	en	16	i	/category/decoration/	-	Decoration
+200	topic	en	19	i	/category/inspiration/	-	Inspiration
+200	topic	ar	4061	i	/ar/category/%d8%a5%d9%84%d9%87%d8%a7%d9%85/	-	إلهام
+200	topic	ar	4060	i	/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/	-	ديكور
+200	topic	ar	162	i	/ar/category/decoration-ar/	-	الديكور
+200	topic	ar	166	i	/ar/category/inspiration-ar/	-	الإلهام
 200	project	en	21	s	/project-cat/accessories/
 200	project	en	30	s	/project-cat/decor/
 200	project	en	34	s	/project-cat/furniture/

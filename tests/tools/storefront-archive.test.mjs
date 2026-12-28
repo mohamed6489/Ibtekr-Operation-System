@@ -52,8 +52,9 @@ test('the database: a table is exact, or between its two counts when the open sh
 test('the lists S0 waits for hold no code, key or secret; and what take.sh refuses', () => {
   const s = site();
   try {
-    const r = sh('take.sh', ['lists', s.out], s.www, s.env); assert.equal(r.code, 0, r.text);
-    assert.deepEqual(readdirSync(join(s.out, 'lists')).sort(), ['api-keys.tsv', 'child-theme.sha256', 'dokan_selling.json', 'dokan_withdraw.json', 'plugins.csv', 'redirects.tsv', 'snippets.tsv', 'themes.csv', 'webhooks.tsv']);
+    const feed = join(s.www, 'wp-content/uploads/woo-feed/google/xml'); mkdirSync(feed, { recursive: true }); writeFileSync(join(feed, 'main.xml'), '<rss/>'); writeFileSync(join(feed, 'index.html'), '');
+    const r = sh('take.sh', ['lists', s.out], s.www, s.env); assert.equal(r.code, 0, r.text); assert.match(readFileSync(join(s.out, 'lists/feeds.tsv'), 'utf8'), /^woo-feed\/google\/xml\/main\.xml\t6\t\d{4}-\d\d-\d\d\n$/);
+    assert.deepEqual(readdirSync(join(s.out, 'lists')).sort(), ['api-keys.tsv', 'child-theme.sha256', 'dokan_selling.json', 'dokan_withdraw.json', 'feeds.tsv', 'plugins.csv', 'redirects.tsv', 'snippets.tsv', 'themes.csv', 'webhooks.tsv']);
     const lists = readFileSync(join(dir, 'take.sh'), 'utf8').match(/^lists\(\) \{[\s\S]*?^\}/m)[0];
     for (const w of ['consumer_key', 'consumer_secret', 'truncated_key', 'delivery_url', ' secret', 'user_email', 'user_pass', 'p.post_content code']) assert.ok(!lists.includes(w), `lists: ${w}`);
     const inside = sh('take.sh', ['archive', join(s.www, 'wp-content/backup')], s.www, s.env); assert.equal(inside.code, 2); assert.match(inside.text, /anyone could download it/);

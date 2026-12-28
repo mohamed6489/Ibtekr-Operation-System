@@ -4,7 +4,8 @@
 # folder it is given — a private one, outside public_html:
 #
 #   bash take.sh lists   <folder>   a few seconds: the lists S0 waits for (plugins, WPCode snippets by name, the child theme's files, Rank
-#                                   Math's redirects, who uses the legacy REST, Dokan's money settings). No code, key, password or customer
+#                                   Math's redirects, the product feeds' addresses, who uses the legacy REST, Dokan's money settings). No code,
+#                                   key, password or customer
 #   bash take.sh archive <folder>   the lists + the whole database + themes, mu-plugins and the snippets' code, encrypted
 #   bash take.sh uploads <folder>   wp-content/uploads, encrypted, in parts of 1.9 GB (needs as much free space as the pictures take)
 #
@@ -36,6 +37,8 @@ lists() {
   if has woocommerce_api_keys; then table api-keys.tsv "select key_id, description, permissions, last_access from ${p}woocommerce_api_keys"; fi
   if has wc_webhooks; then table webhooks.tsv "select webhook_id, status, name, topic, api_version, date_modified from ${p}wc_webhooks"; fi
   for o in dokan_selling dokan_withdraw; do run option get "$o" --format=json > "$out/lists/$o.json" 2>/dev/null || rm -f "$out/lists/$o.json"; done
+  # the product feeds Google, Meta and TikTok fetch by address: the new site must answer on the same ones
+  if [ -d wp-content/uploads/woo-feed ]; then (cd wp-content/uploads && find woo-feed -type f ! -name 'index.*' -printf '%p\t%s\t%TY-%Tm-%Td\n' | sort) > "$out/lists/feeds.tsv"; echo "take: feeds.tsv — $(wc -l < "$out/lists/feeds.tsv") files"; fi
   child="$(run option get stylesheet)"; (cd wp-content/themes/"$child" && find . -type f -size -2M -exec sha256sum {} + | sort -k2) > "$out/lists/child-theme.sha256"
   echo "take: child theme «$child» — $(wc -l < "$out/lists/child-theme.sha256") files"
 }

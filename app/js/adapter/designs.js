@@ -27,5 +27,25 @@
     return ok(r) ? (r.data || []) : [];
   }
 
-  window.IBDesigns = { forOrder, forOrders };
+  /**
+   * The review's own read: every design that is in one of the four lists, with the order's number and the customer's name, so a list row
+   * can say whose design it is without a second round trip per row.
+   */
+  async function forReview() {
+    const cl = c();
+    if (!cl) return [];
+    const r = await cl.from('designs').select(COLS).in('status', ['pending_review', 'needs_changes', 'approved', 'printed']).order('updated_at', { ascending: true }).limit(300);
+    if (r.error) return [];
+    const rows = r.data || [];
+    const ids = [...new Set(rows.map((x) => String(x.order_id || '')).filter((x) => /^\d+$/.test(x)))];
+    let orders = {};
+    if (ids.length) {
+      // the customer's name is on the orders view: `orders` itself grants the team nothing but status_custom (0095)
+      const o = await cl.from('orders_v').select('id, customer_name, customer_phone').in('id', ids);
+      if (!o.error) orders = Object.fromEntries((o.data || []).map((x) => [String(x.id), x]));
+    }
+    return rows.map((x) => ({ ...x, order_no: x.order_id, customer: (orders[String(x.order_id)] || {}).customer_name || '', phone: (orders[String(x.order_id)] || {}).customer_phone || '' }));
+  }
+
+  window.IBDesigns = { forOrder, forOrders, forReview };
 })();

@@ -85,7 +85,10 @@
   const NOTIF0 = SET('notifications', 'التشغيل', 'التنبيهات'); const NOTIF = NOTIF0.concat([TAB('تفاصيل التنبيهات')]);
   const genTab = () => one('#pg-settings [data-nf-view="general"]');
   const NOTIFGEN = NOTIF0.concat([S('افتح تاب «عام».', genTab, { skip: () => { const t = genTab(); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' })]);
-  const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
+  const NR_REP = () => all('[data-nr-rule]').find((r) => r.querySelector('[data-nr-mode="report"]')) || null; // the tree marks it «تقرير»
+  const inRep = (sel) => () => { const r = NR_REP(); return r ? r.querySelector(sel) : null; };
+  const nrSec = (k) => () => inTop('[data-nr-sec="' + k + '"]');
+  const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]'; // 0320 (28 Dec): its five walks open the report from this row
   // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
   const LISTS = SET('lists', 'التشغيل', 'القوائم والحالات'); const AISET = SET('ai', 'الربط والأدوات', 'تعليمات الذكاء الاصطناعي');
   const LIST_MENU = '[data-lists] button[aria-label="إجراءات"]';
@@ -218,7 +221,8 @@
   // the campaign (2026-11-06-phase-9-5-marketing.md): its four steps from the address (#marketing-campaign-<n>)
   const campStep = () => { const m = /^#marketing-campaign-(\d)$/.exec(w.location ? w.location.hash : ''); return m ? Number(m[1]) : 0; };
   const CP_NEXT = '.wiz-foot .cp-next';
-  const atCamp = (n, sel) => () => (campStep() === n ? one(sel) : null);
+  // a finder is a selector or a function of its own (the blog's tab is found by its words)
+  const atCamp = (n, sel) => () => (campStep() === n ? (typeof sel === 'function' ? sel() : one(sel)) : null);
   const CAMPAIGN = [
     S('«التفاصيل»: اختار هدف الكامبين.', atCamp(1, '[data-cw-goal] [role="radio"]'), { any: '[data-cw-goal] [role="radio"]', skip: () => campStep() > 1 || !!one('[data-cw-goal] [role="radio"][aria-pressed="true"]') }),
     TYPE('اكتب الفكرة العامة — كل ما تحكي أكتر، الكلام يطلع أقرب لإبتكر (وفيه ✨ يكتبها بالـ AI).', atCamp(1, '#cw-idea'), { skip: () => campStep() > 1, hint: 'اكتب وبعدين اخرج من الخانة — أو «التالي» لو مكتوبة' }),
@@ -295,6 +299,36 @@
     'bulk.pending': BULK('إزاي أحوّل مجموعة منتجات لـ «في انتظار المراجعة»', 'تحويل لفي انتظار المراجعة', 'أكّد «حوّل لفي انتظار المراجعة» — المنشور منهم بيختفي من الموقع لحد ما يتراجع ويتنشر.'),
     'bulk.publish': BULK('إزاي أنشر مجموعة منتجات', 'نشر', 'أكّد «انشر» — المنتجات بتظهر للعملاء على الموقع.'),
     'bulk.delete': BULK('إزاي أمسح مجموعة منتجات', 'مسح', 'أكّد «انقل للمهملات» — المنتجات بتروح مهملات الموقع وتقدر ترجّعها خلال 30 يوم.'),
+    // «منتجات بالكلام» (Safwat 26 Dec · his four decisions 27 Dec): the same work asked in the chat instead of the bulk bar — the words,
+    // the plan card, the count over five asking for a confirmation, and the two ways (the assistant in the member's place, or the system's
+    // own popup). The manual way is the bulk bar's own tours above — the teacher links to them, he does not repeat them.
+    'ai.products.move': { title: 'إزاي تنقل منتجات بالكلام للمساعد', done: 'كده خلصت ✓ — العدد اللي في النتيجة هو اللي اتنقل، وكل حاجة مسجّلة في «سجل الحركة».',
+      steps: [NAV('products', 'المنتجات'), NAV('ai', 'الذكاء الاصطناعي'), Object.assign(TAB('التشغيل الذكي'), { lost: 'المساعد ده مش ظاهر ليك — مين يشتغل معاه بيحدده الأدمن من إعدادات المساعد.' }),
+        S('اكتب طلبك في خانة الشات زي ما إنت بتتكلم: «انقل منتجات قسم السجاد لقسم المفروشات».', () => one('#mk-ask'), { type: true, prefer: 'below', lost: 'خانة الكتابة مش قدامي — افتح تاب «التشغيل الذكي» الأول وأنا هستنى.' }),
+        S('دوس «ابعت» — المساعد بيستلم الطلب من الكلام ده.', () => one('[data-mk-ask]'), { prefer: 'below', lost: 'زرار «ابعت» مش قدامي — جنب خانة الكتابة، وشكله سهم.' }),
+        S('المساعد بيرد بكارت الخطة: العدد والأمثلة. بص على العدد الأول — لازم يطابق اللي إنت شايفه في الصفحة.', () => one('[data-mk-plan]'), { prefer: 'below', lost: 'الكارت لسه مجاش — لو المساعد سألك سؤال، رد عليه، والكارت هيظهر.' }),
+        S('دوس «راجع الخطة».', () => one('[data-mk-plan-open]'), { prefer: 'below' }),
+        S('لو القسم له فروع، المساعد بيسألك: القسم لوحده ولا الفروع معاه؟ اختار، ولو «فروع معيّنة» علّم اللي عايزه.', () => inTop('[data-plan-sub]'), { skip: () => !inTop('[data-plan-sub]') }),
+        S('لو الطقم أكتر من ٥ منتجات، الزرار بيقول «أكد ونفّذ» — دوسة أولى بتسألك تاني، والتانية بتنفّذ. اتأكد من العدد قبل التانية.', () => inTop('[data-plan-confirm="yes"]'), { skip: () => !inTop('[data-plan-confirm="yes"]') }),
+        S('اختار الطريق: «أنا أعملها» المساعد ينفّذها بصلاحياتك، ولا «اعملها في السيستم» يفتحلك بوب أب الصفحة وإنت اللي تدوس.', () => inTop('[data-plan-system]'), { prefer: 'below' }),
+        S('في السيستم: الصفحة هتفتح والمنتجات متعلّمة — دوس «تغيير القسم» في الشريط اللي فوق الجدول.', () => one(BULKBAR + ' [data-bulk="category"]'), { prefer: 'below', skip: () => !one(BULKBAR) }),
+        S('أنا أعملها: المساعد بينفّذ وبيقول النتيجة — العدد اللي اتنقل، والفاشلين لو فيه.', () => inTop('[data-plan-result]'), { skip: () => !inTop('[data-plan-result]'), lost: 'النتيجة لسه مجتش — استنى ثانية، ولو الشات اتقفل افتحه، الرد محفوظ في المحادثة.' })] },
+    'ai.products.draft': { title: 'إزاي تشيل منتجات من الموقع بالكلام', done: 'كده خلصت ✓ — المنتجات بقت مسودة واختفت من الموقع. لو عايز تحذف فعلاً، إنت اللي بتعملها من «المهملات».',
+      steps: [NAV('products', 'المنتجات'), NAV('ai', 'الذكاء الاصطناعي'), Object.assign(TAB('التشغيل الذكي'), { lost: 'المساعد ده مش ظاهر ليك — مين يشتغل معاه بيحدده الأدمن من إعدادات المساعد.' }),
+        S('قول للمساعد: «شيل منتجات قسم السجاد من الموقع» — «شيل» هنا معناها مسودة، مش حذف.', () => one('#mk-ask'), { type: true, prefer: 'below' }),
+        S('دوس «ابعت».', () => one('[data-mk-ask]'), { prefer: 'below', lost: 'زرار «ابعت» جنب خانة الكتابة — شكله سهم.' }),
+        S('المساعد مابيمسحش: بيقولك إن الحذف بيعمله حد من الفريق بإيده من «المهملات»، وبيعرض عليك المسودة. اقبل البديل.', () => one('[data-mk-plan]'), { prefer: 'below', lost: 'الكارت لسه مجاش — لو المساعد سألك سؤال، رد عليه الأول.' }),
+        S('دوس «راجع الخطة» وراجع العدد — أكتر من ٥ بيطلب تأكيد صريح بدوسة تانية.', () => one('[data-mk-plan-open]'), { prefer: 'below' }),
+        S('اختار الطريق: «أنا أعملها» ولا «اعملها في السيستم».', () => inTop('[data-plan-system]'), { prefer: 'below' }),
+        S('لو عايز تحذف فعلاً: تاب «المهملات» في صفحة المنتجات، علّم، ودوس «انقل للمهملات». المساعد مابيدوسش هنا.', () => one(BULKBAR + ' [data-bulk="trash"]'), { skip: () => !one(BULKBAR), lost: 'زرار الحذف مش ظاهر — يبقى مش معاك صلاحية «حذف منتجات». اطلبها من الأدمن.' })] },
+    'ai.products.add': { title: 'إزاي تضيف منتجات بالكلام للمساعد', done: 'كده خلصت ✓ — المنتجات بتتضاف مسودة، وتكمّل صورها ووصفها من صفحتها وبعدين تنشرها.',
+      steps: [NAV('products', 'المنتجات'), NAV('ai', 'الذكاء الاصطناعي'), Object.assign(TAB('التشغيل الذكي'), { lost: 'المساعد ده مش ظاهر ليك — مين يشتغل معاه بيحدده الأدمن من إعدادات المساعد.' }),
+        S('اكتب: «حط منتجات من الشيت ده» أو «ضيف منتج جديد لمبتكر …» — المساعد بيفهم الحالة والمبتكر من كلامك.', () => one('#mk-ask'), { type: true, prefer: 'below' }),
+        S('دوس «ابعت» — الرد بيوصلك في الشات.', () => one('[data-mk-ask]'), { prefer: 'below', lost: 'زرار «ابعت» جنب خانة الكتابة — شكله سهم.' }),
+        S('الكارت بيقول إيه اللي فهمه: الحالة (شيت / واتساب / صور) والمبتكر والقسم.', () => one('[data-mk-plan]'), { prefer: 'below' }),
+        S('دوس «راجع الخطة» — الخطة بتفتح في بوب أب خطوة خطوة.', () => one('[data-mk-plan-open]'), { prefer: 'below' }),
+        // الملفات (الشيت والصور) هي حاجة العضو نفسه: المشوار بيقف عند الزرار اللي بعدها
+        S('لو الحالة «شيت جاهز»، ابعته في الشات الأول — وبعدين «أنا أعملها» بيفتح استوديو المنتجات بالحالة اللي قالها، وتكمّل الملفات والمعاينة من هناك. المنتجات بتتضاف مسودة.', () => inTop('[data-plan-run]'), { end: true, prefer: 'below', lost: 'زرار التنفيذ مش قدامي — الخطة لازم تكون مفتوحة الأول («راجع الخطة»).' })] },
     // المبتكرين
     'add.maker': { done: 'المبتكر اتضاف — ومتجره على الموقع وبراند باسمه اتعملوا معاه.', steps: [NAV('vendors', 'المبتكرين'), S('اضغط «+ إضافة مبتكر».', btn('إضافة مبتكر'), { prefer: 'below' }),
       FORM('املا بيانات المبتكر مرحلة مرحلة — هقولك كل خانة، و«التالي» بين المراحل الأربعة — وفي الآخر «إضافة المبتكر».')] },
@@ -346,6 +380,35 @@
     'delete.sub': { steps: ordSubs2.concat([S('اضغط «مسح المنتج» على المنتج.', () => all('button').find((el) => /مسح المنتج/.test(el.textContent || '')) || null), FORM('اختار السبب واضغط زرار المسح — المنتج بيتشال من الأوردر الفرعي على الموقع.')]) },
     // التصميمات
     'add.design': { done: 'الكامبين اتجدولت ✓ — تابعها من «سجل النشر» و«الخطة الإعلانية».', steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين'))].concat(CAMPAIGN) },
+    // البلوج (Safwat 26–27 Dec — docs/superpowers/plans/2026-12-27-blog.md): the article in two versions published as one WPML pair, and
+    // the categories added / renamed / deleted from the same screen
+    'blog.write': { title: 'إزاي أكتب مقال بلوج وأنشره', done: 'المقال اتنشر على الموقع بالنسختين ✓ — «حدّث النسختين» بيعدّلهم في أي وقت.', steps: [
+      NAV('marketing', 'التسويق'), TAB('إنشاء'),
+      S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين')),
+      S('«التفاصيل»: اختار هدف الكامبين.', atCamp(1, '[data-cw-goal] [role="radio"]'), { any: '[data-cw-goal] [role="radio"]', skip: () => campStep() > 1 }),
+      TYPE('اكتب الفكرة العامة — دي اللي هيتكتب منها المقال.', atCamp(1, '#cw-idea'), { skip: () => campStep() > 1 }),
+      S('في «الميديا» اختار تاب «بلوج».', atCamp(1, () => all('[role="tab"]').find((el) => /^بلوج/.test((el.textContent || '').trim()))), { hint: 'التابات: فيديو · بوستات · كاروسيل · بلوج', lost: 'مش لاقي تاب «بلوج» — يمكن الكامبين قديمة ومفتوحة على نوع تاني: ارجع لـ «التسويق» › «إنشاء» وابدأ كامبين جديدة.' }),
+      TYPE('اكتب عدد المقالات، واختار القسم.', atCamp(1, '#cw-n-blog'), { hint: '٣ مقالات بالكتير في الكامبين — ولو القسم اللي عايزه مش في القايمة، «إدارة الأقسام» جنبه' }),
+      S('اضغط «متابعة للبناء» — الـ AI بيكتب مسودة النسختين.', atCamp(1, CP_NEXT), { skip: () => campStep() > 1, wait: () => campStep() > 1, waitText: 'بيكتب المسودة…' }),
+      FORM('«البناء»: اكتب العربي، وبعدها تاب «إنجليزي» — العنوان والوصف والكلمة المفتاحية والنص، وصورة الغلاف ووصفها، وبعدين «متابعة للمراجعة».', { box: () => (campStep() === 2 ? one('[data-blog-card]') : null), fields: '[data-blog-card] input, [data-blog-card] textarea', primary: () => one(CP_NEXT), done: () => campStep() > 2, skip: () => campStep() > 2, hint: 'النسختين لازم يبقوا مكتوبين قبل «متابعة»' }),
+      S('«المراجعة»: بصّ على مراجعة SEO لكل نسخة — اللي عليه أحمر لازم يتظبط قبل النشر.', atCamp(3, '[data-blog-seo]'), { skip: () => campStep() > 3, hint: '«طبّق» جنب أي اقتراح بيحطه في مكانه' }),
+      S('اضغط «متابعة للنشر».', atCamp(3, CP_NEXT), { skip: () => campStep() > 3, wait: () => campStep() > 3, hint: 'مقفول طول ما فيه حاجة حمرا' }),
+      S('«النشر والتحميل»: اضغط «انشر النسختين على الموقع».', atCamp(4, '[data-blog-publish]'), { skip: () => campStep() > 4, wait: () => campStep() > 4, waitText: 'بننشر على الموقع…', lost: 'مفيش زرار نشر؟ لو فيه بند أحمر أو نسخة ناقصة، النشر مقفول — ارجع خطوة «المراجعة».' })] },
+    'blog.cats': { title: 'إزاي أضيف قسم للمدونة', done: 'القسم اتعمل في اللغتين ✓', steps: [
+      NAV('marketing', 'التسويق'), TAB('إنشاء'),
+      S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين')),
+      S('في «الميديا» اختار تاب «بلوج».', atCamp(1, () => all('[role="tab"]').find((el) => /^بلوج/.test((el.textContent || '').trim()))), { lost: 'مش لاقي تاب «بلوج» — الكامبين ممكن تكون مفتوحة على نوع تاني.' }),
+      S('دوس «إدارة الأقسام» جنب خانة القسم.', atCamp(1, '[data-blog-cats]'), { hint: 'جنب «القسم» في تاب «بلوج»' }),
+      S('اضغط «+ قسم جديد» في آخر النافذة.', () => one('[data-blog-cat-save]'), { hint: 'الاسم بالعربي وبالإنجليزي، وبعدها «أضف»', lost: 'لو النافذة فيها أقسام بس ومفيش خانات، دوس «إغلاق» وارجع تفتحها — الخانات بتبان في آخرها.' }),
+      FORM('اكتب الاسم بالعربي وبالإنجليزي، وبعدها «أضف» — القسم بيتعمل في اللغتين مترابط.', { box: () => (one('[data-blog-cat-form]') ? one('[data-blog-cat-form]').closest('.modal, .dlg, dialog') : null), fields: '[data-blog-cat-form] input', primary: () => one('[data-blog-cat-save]'), hint: 'الاسم الإنجليزي لو فاضي بياخد العربي' })] },
+    // 0325 review #11: تركيب جسر المدونة على الموقع — مشواره على شاشة «الربط بالمنصات» (خطوات الملف نفسه في «إزاي…»)
+    // the site's data the bridge needs — nothing on the page tests the bridge itself (blog-publish «ping» has no button yet): its first draft does
+    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', done: 'بيانات الموقع جاهزة ✓ — فاضل ملف ibtekr-blog-bridge.php في wp-content/mu-plugins على الموقع، وأول مسودة من تاب «بلوج» بتأكدلك إنه شغّال.', steps: INTEG.concat([
+      S('اختار تاب «الموقع والبيانات».', () => one('[data-itabs] [role="tab"]', 'الموقع والبيانات'), { prefer: 'below' }),
+      S('افتح كارت الموقع.', () => one('[data-integ-open="woo"]'), { hint: 'كارت WooCommerce — أول كارت في التاب' }),
+      LOOK('«مستخدم WordPress» لازم يكون محرر أو أعلى، و«باسورد التطبيق» اللي جنبه متسجّل.', () => one('#w-wp_user')),
+      LOOK('و«السماح بالكتابة على الموقع» مفتوح.', () => one('#w-push')),
+      LOOK('غيّرت حاجة؟ «اختبار الاتصال» وبعدها «احفظ المفاتيح». ده بيتأكد من مفاتيح الموقع، مش من الجسر نفسه.', () => one('[data-woo-test]'))]) },
     'edit.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «افتح» على الكامبين اللي عايز تعدّلها.', () => one('main table tbody button', 'افتح'), { any: 'main table tbody button' })].concat(CAMPAIGN) },
     'delete.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «⋮» على الكامبين.', () => one('main button[aria-label="إجراءات"]'), { any: 'main button[aria-label="إجراءات"]' }),
       S('اختار «احذف الكامبين».', item('احذف الكامبين')), FORM('أكّد الحذف — الكامبين بتتشال من «آخر الشغل».')] },
@@ -404,6 +467,14 @@
     'delete.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('البراند مابيتمسحش — اختار «نقل لمبتكر تاني».', item('نقل لمبتكر')),
       FORM('اختار المبتكر والتاريخ واضغط زرار النقل.')] },
     // the settings (2026-11-29-settings-chat.md): a platform's link, a role and its permissions, an alert — the admin's
+    // 0324 (Safwat 27 Dec — مساعد المحتوى والـSEO): the Search Console card, the one screen this package adds. Its steps are the
+    // integrations' own two, then the card's form — the card renders from the server (settings-admin returns CARDS), so the tour
+    // finds it by its name rather than by a row added to the page by hand
+    'content.gsc': { title: 'إزاي أربط Search Console', steps: INTEG.concat([
+      S('اختار تاب «الموقع والبيانات».', () => one('[data-itabs] [role="tab"]', 'الموقع والبيانات'), { prefer: 'below' }),
+      S('دوس «ربط» على كارت «Google Search Console» — آخر كارت في التاب.', () => { const b = all('[data-integ-connect]').find((el) => { const c = el.closest('.card') || el.parentElement; return !!c && has(c, 'Search Console'); }); return b || null; },
+        { lost: 'مفيش كارت اسمه «Google Search Console» في التاب ده — التابات فوق الكروت، والكارت آخر واحد في «الموقع والبيانات».' }),
+      FORM('الصق ملف مفتاح حساب الخدمة (JSON) كامل، واكتب اسم الخاصية — زي sc-domain:ibtekr.club — ودوس «حفظ واختبار».')]) },
     'add.integration': { steps: INTEG.concat([S('اختار نوع الربط من التابات اللي فوق الكروت.', () => one('[data-itabs] [role="tab"]'), { any: '[data-itabs] [role="tab"]', skip: () => !!one('[data-integ-connect]'), hint: 'أي نوع' }),
       S('اضغط «ربط» على كارت المنصة.', () => one('[data-integ-connect]'), { any: '[data-integ-connect]' }), FORM('حط المفتاح واضغط «حفظ واختبار» — بيتحفظ في الخزنة ومابيظهرش تاني.')]) },
     'edit.integration': { steps: INTEG.concat([S('اضغط «إيقاف مؤقت» أو «غيّر المفتاح» على كارت المنصة المربوطة.', () => one('[data-integ-pause]') || one('[data-integ-connect]'), { any: '[data-integ-pause], [data-integ-connect], [data-integ-test], [data-integ-resume]',
@@ -707,6 +778,48 @@
       S('افتح تاب «واتساب».', () => one('[data-itabs] [role="tab"]', 'واتساب'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
       S('اضغط «+ رقم واتساب».', () => one('#pg-settings [data-wa-add]'), { prefer: 'below' }),
       FORM('اختار الرقم ده لمين (العملاء · المبتكرين · الفريق) واكتب اسمه لو عايز — واضغط «إضافة الرقم».', { box: waAddBox })]) },
+    // 0320's Part D (28 Dec — the five tours its notes wrote and its diff never coded) and 0322's own: the weekly report from the alerts'
+    // elements, its recipients, its WhatsApp line, reading it in the bell, and stopping it — the words are the notes' own, the anchors are
+    // the hooks those two packages added. A popup ends its tour (the member fills it and presses its own button).
+    'report.build': { title: 'إزاي أعمل تقرير أسبوعي من التنبيهات', done: 'كده عندك تقرير أسبوعي من عناصر التنبيهات نفسها — بيتبني مرة في الأسبوع على السيرفر، ومش بيلف على حاجة كل دقيقة.', steps: NOTIF.concat([
+      S('اختار القسم اللي التقرير يظهر تحته، ودوس «تنبيه» جنبه.', () => one('[data-nr-add]'), { any: '[data-nr-add]', lost: 'مفيش قسم فرعي؟ اعمل واحد الأول من زرار «قسم فرعي» في القسم الكبير، وبعدها «تنبيه».' }),
+      TYPE('اكتب اسم التقرير — ده اللي هيبان في أول رسالة واتساب.', () => inTop('#nr-name'), { lost: 'الاسم لحد ٨٠ حرف، من غير < >.' }),
+      LOOK('في «تفاصيل التنبيه» اختار أول عنصر: العنصر › النوع › الوضع — يعني إيه اللي التقرير يجمعه.', nrSec('what'), { lost: 'لو العنصر مش ظاهر، يبقى التقرير في قسم «المساعدين» — العناصر هناك «الذكاء الاصطناعي» بس. غيّر القسم.' }),
+      LOOK('عايز عناصر تانية في نفس التقرير؟ دوس «عنصر تاني» وكرّر — لحد ٥ عناصر غير الأول.', () => inTop('[data-nr-cond-add]'), { lost: 'أكتر من ٥ مينفعش — ده حد السيستم. اعمل تقرير تاني للأربعة الزيادة.' }),
+      S('في «الطريقة والأهمية» اختار «تقرير» — مش «فردي».', () => inTop('[data-nr-mode-pick="report"]'), { skip: () => !!inTop('[data-nr-mode-pick="report"][aria-checked="true"]'), lost: '«تقرير» بيخلي كل العناصر في رسالة واحدة بجدول. لو مش لاقيها، يبقى العنصر «العملاء» — ده فردي بس.' }),
+      LOOK('في «وقت الإرسال» اختار «ميعاد محدد» وحط الساعة — ٩:٠٠ ص مثلًا.', nrSec('when'), { lost: '«لحظي» مش متاح للتقرير — التقرير ميعاد، مش حدث.' }),
+      LOOK('في «مرات التكرار» اختار «أسبوعيًا».', nrSec('repeat'), { lost: 'لو مش لاقي «أسبوعيًا»، دوّر في القايمة — هي التالتة بعد ٢٤ و٤٨ ساعة.' }),
+      LOOK('في «تفاصيل الإرسال» علّم «الجرس» و«واتساب».', nrSec('send'), { lost: '«واتساب» بيظهر بعد ما المفتاح العام يتفتح — شوف شرح «إزاي أوصّل التقرير على واتساب».' }),
+      FORM('راجع التقرير ودوس «حفظ» — لو قال «اختار الوضع»: ناقص عنصر أو نوع، ارجع للعنصر الأول.', { only: 'button' })]) },
+    'report.who': { title: 'إزاي أختار مين يوصله: أعضاء بعينهم ولا الدور', done: '«لكل عضو» معناه كل واحد يشوف اللي يخصه هو؛ «لكل دور» معناه الفريق كله يشوف نفس الصورة. اختار على حسب اللي محتاجه.', steps: NOTIF.concat([
+      S('افتح التقرير من الشجرة: «⋮» على صفه.', inRep('button[aria-label="إجراءات"]'), { any: NR_MENU, lost: 'مش لاقي التقرير؟ دوّر في تاب «تفاصيل التنبيهات» — هو اللي عليه علامة «تقرير».' }),
+      S('اختار «تعديل».', item('تعديل')),
+      LOOK('في «تفاصيل الإرسال» تحت «المستلم» فيه «أعضاء بعينهم»: اختار الناس اللي عايزهم — أو سيبها فاضية وخلي الأدوار هي اللي تختار.', () => inTop('[data-nr-users]'), { lost: 'الأعضاء الموقوفين مش بيوصلهم حاجة، حتى لو مختارهم.' }),
+      LOOK('تحتها اختار: «كل واحد يشوف شغله» ولا «الدور كله يشوف نفس الحاجة».', () => inTop('[data-nr-scope]'), { lost: '«الدور كله» بيبعت نفس المحتوى لكل اللي في الدور — استخدمها لما تكون عايز صورة واحدة للفريق.' }),
+      LOOK('اختار المستوى: الكل، المديرين، ولا الموظفين.', () => inTop('[data-nr-audience]'), { lost: '«الإدارة» بيوصلها دايمًا لو هي في المستلم.' }),
+      FORM('دوس «حفظ». لو قال إن العضو عنده تقرير تاني في نفس اليوم: ده تحذير مش خطأ، هيوصله الاتنين.', { only: 'button' })]) },
+    'report.whatsapp': { title: 'إزاي أوصّل التقرير على واتساب', done: 'التقرير بيوصل واتساب من رقم الفريق، والجرس بيفضل فيه نسخة كاملة. لو الرقم مش مربوط، مفيش رسالة — والجرس بيقولك السبب. وبعد الإضافة: «الإعدادات › التنبيهات › عام» وفيه شغّل «إرسال التنبيهات بواتساب»، ولو على Meta اكتب اسم القالب المعتمد، واتأكد إن كل عضو عنده موبايل في ملفه — عضو من غير موبايل بيوصله الجرس بس.', steps: INTEG.concat([
+      S('افتح تاب «واتساب».', () => one('[data-itabs] [role="tab"]', 'واتساب'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
+      S('دوس «+ رقم واتساب».', () => one('#pg-settings [data-wa-add]'), { prefer: 'below' }),
+      FORM('«الرقم ده لمين؟» = «الفريق» (تنبيهات الأعضاء بتطلع منه، مش من رقم العملاء)، و«بيشتغل في إيه؟» لازم فيه التنبيهات — واضغط «إضافة الرقم». وبعدها الربط: بالـ QR من موبايل الرقم (مجاني)، أو على Meta (رسمي، بقالب معتمد).', { box: waAddBox })]) },
+    'report.read': { title: 'إزاي أقرا التقرير اللي وصل', done: 'التقرير اللي في الجرس هو الأصل — فيه كل السطور، حتى اللي اتقصّت من رسالة الواتساب.', steps: [
+      S('افتح الجرس من فوق.', () => one('.topbar .notif-btn'), { skip: () => !!one('.menu.notif'), prefer: 'below', lost: 'مش لاقي الجرس — يمكن الشاشة صغيرة والزرار جوه «المزيد».' }),
+      S('افتح «تقرير الأسبوع» (أو الاسم اللي اتكتب له) — لو مش قدامك اختار قسمه من الجنب.', () => one('.menu.notif .ntf-item', 'تقرير'), { any: '.menu.notif .ntf-item', skip: () => !!one('[data-alert-report]'), hint: 'اسمه هو الاسم اللي اتكتب في التنبيهات', lost: 'مفيش تقرير النهاردة؟ التقرير بيوصل يوم واحد في الأسبوع. لو فات ومش لاقيه، دوّر في «الكل».' }),
+      LOOK('هتلاقي جدول: العنصر، التنبيه، التفاصيل، صاحبه — والشرايح اللي فوق بتفلتر بعنصر واحد.', () => one('[data-alert-report]'), { lost: 'لو الجدول فاضي، يبقى الأسبوع ده مفيهوش حاجة عندك — وده كويس.' }),
+      LOOK('دوس على أي صف يفتح حاجته — أوردر، محادثة، منتج.', () => one('[data-ar-row]'), { lost: 'الصف مش بيفتح؟ يبقى الحاجة اتشالت. التقرير صورة وقت ما اتكتب.' }),
+      LOOK('«مشاركة / تحميل» بتبعت الجدول زي ما هو — الأسماء والسطور بس، مفيش تليفون ولا عنوان.', () => inTop('[data-ap-act="share"]') || inTop('[data-share]'))] },
+    'report.off': { title: 'إزاي أوقف التقرير أو أغيّر ميعاده', done: 'تغيير الاسم أو المستلم مش بيبعت الأسبوع تاني — بس تغيير العناصر أو الميعاد بيبدأ حساب جديد. وعايز تشوفه قبل ما يبعت؟ «شغّل المحرك دلوقتي (تجربة)» في «عام» بيوريك التقرير من غير ما يتبعت.', steps: NOTIF.concat([
+      LOOK('جنب التقرير في الشجرة فيه مفتاح «شغّال» — اقفله وهو مش هيبعت تاني، وإعداداته بتفضل زي ما هي. عايز الميعاد بس؟ سيبه وكمّل.', inRep('[role="switch"], input[type="checkbox"]'), { lost: 'المفتاح مش ظاهر؟ افتح «⋮» › «تعديل» وشيل علامة «مفعّل».' }),
+      S('عايز تغيّر اليوم أو الساعة؟ دوس «⋮» على صفه.', inRep('button[aria-label="إجراءات"]'), { any: NR_MENU }),
+      S('اختار «تعديل».', item('تعديل')),
+      LOOK('في «وقت الإرسال» غيّر الساعة.', nrSec('when')),
+      LOOK('وفي «مرات التكرار» كل قد إيه يتبعت.', nrSec('repeat')),
+      FORM('دوس «حفظ» — تغيير الوقت بيعيد حساب الأسبوع من جديد، مش هيبعت مرتين.', { only: 'button' })]) },
+    // 0322 (28 Dec): the legal assistant's walk — the notes' own words («اسألني عن القانون المصري … هجاوب من مكتبة مصادر، وأقولك مصدري»)
+    'legal.ask': { title: 'إزاي أسأل المساعد القانوني وأشوف مصدره', done: 'الإجابة بتيجي من مكتبة المصادر: الجواب في سطر، وبعده بلوك «المصدر» باسمه ورابطه وتاريخ قراءته، وآخر سطر «أنا مش بديل عن محاسب أو محامي». ولو المكتبة مفيهاش مصدر، بيقول كده ومابيخمّنش.', steps: [NAV('ai', 'الذكاء الاصطناعي'),
+      Object.assign(TAB('الشؤون القانونية'), { lost: 'المساعد ده مش ظاهر ليك — مين يشتغل معاه بيحدده الأدمن من إعدادات المساعد.' }),
+      TYPE('اكتب سؤالك القانوني في الخانة — مثال: «حد التسجيل في القيمة المضافة كام؟».', () => one('#mk-ask'), { hint: 'سؤال واحد في المرة — والمصدر بيظهر مع الإجابة' }),
+      S('دوس «ابعت» — الإجابة بتيجي ومعاها بلوك «المصدر».', () => one('[data-mk-ask]'), { prefer: 'below', lost: 'زرار «ابعت» جنب خانة الكتابة — شكله سهم.' })] },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
       S('اختار الفترة من فوق — هذا الشهر · الشهر اللي فات · فترة من الكاليندر.', () => one('main [data-rp-btn], main .rp-btn, main [aria-haspopup="dialog"]'), { lost: 'زرار الفترة فوق التقرير — لو مش ظاهر استنى التقرير يحمّل.' }),
       FILL('اختار الفترة واضغط «تطبيق» — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => top() || one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
@@ -715,16 +828,16 @@
   const SETTINGS = [
     ['الشركة والفريق', [['general', 'عام', ['set.general']], ['team', 'الفريق والصلاحيات', ['add.role', 'edit.role', 'delete.role', 'edit.teammate']],
       ['hr', 'الموارد البشرية', ['set.hr', 'add.holiday', 'add.leave', 'add.schedule']], ['docs', 'الأوراق الرسمية', ['add.doc']], ['brand', 'الهوية البصرية', ['set.brand']]]],
-    ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa']],
+    ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa', 'report.whatsapp', 'content.gsc']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.images', 'set.aiRules', 'set.agent', 'set.photos', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.waDefault', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'report.build', 'report.who', 'report.off', 'set.waDefault', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
       ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
   const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.images': 'img', 'set.aiRules': 'img', 'set.agent': 'agents', 'set.photos': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
-    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'wa' };
+    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'wa', 'report.whatsapp': 'wa' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
   // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours
@@ -847,10 +960,28 @@
     if (/تقرير (مخصص|خاص|جديد|ذكي)|تقارير مخصصه|تخصيص (ال)?تقارير|(اضيف|ضيف|اضف|احفظ) تقرير/.test(t)) return 'report.custom';
     return '';
   }
+  // 0320 Part D and 0322 (28 Dec): the weekly report's five walks and the legal assistant's. «تقرير مخصص» is decided in newSaid before
+  // this, and a bare «إزاي أطلع تقرير» still falls through to the reports page's own tour.
+  function reportSaid(t) {
+    if (!/تقرير|تقارير/.test(t)) return /(مساعد|الشئون|الشؤون).{0,12}قانوني|قانونيه/.test(t) && /(اسال|سؤال|مصدر|اجابه)/.test(t) ? 'legal.ask' : '';
+    if (/اسبوعي|كل اسبوع/.test(t)) return 'report.build';
+    if (/مين يوصله|المستلم|اعضاء بعينهم|الدور كله|لكل عضو|لكل دور/.test(t)) return 'report.who';
+    if (/واتساب/.test(t)) return 'report.whatsapp';
+    if (/(اقرا|قراءه|اللي وصل|وصلني)/.test(t)) return 'report.read';
+    if (/(اوقف|وقف|ايقاف|ميعاد|موعد|اغير ميعاد)/.test(t)) return 'report.off';
+    return '';
+  }
   function detect(text) {
     const t = norm(text); if (!t || !HOW.test(' ' + t + ' ')) return '';
+    // «بالكلام» / «من الشات» / «للمساعد» (Safwat 26 Dec): the product work asked in the assistant's chat — its own guides, before the bulk bar's
+    if (/(بالكلام|من الشات|في الشات|للمساعد|chat)/.test(t) && /منتج|product/.test(t)) {
+      if (/(اشيل|شيل|اخرج|اطلع|مسح|احذف|delete|remove)/.test(t)) return 'ai.products.draft';
+      if (/(اضيف|ضيف|احط|حط|ارفع|add|upload)/.test(t)) return 'ai.products.add';
+      return 'ai.products.move';
+    }
     if (GROUP.test(t) && /منتج|product/.test(t)) { const b = BULKS.find(([, re]) => re.test(t)); if (b) return b[0]; }
     const nw = newSaid(t); if (nw) return nw;
+    const rp = reportSaid(t); if (rp) return rp; // 0320's five and 0322's, before «تقرير» takes them
     const x = EXTRA.find(([, re]) => re.test(t)); if (x) return x[0];
     const st = settingSaid(t); if (st) return st;
     const ar = arSaid(t); if (ar) return ar;

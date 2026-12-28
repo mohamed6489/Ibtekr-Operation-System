@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { LANGS, SCREENS, WIDTHS, gridOf, isTracker, matrix, plainError } from '../../tools/storefront/pages.mjs';
 import { FIVE, middle, missingOf, numbersOf, tapsOf } from '../../tools/storefront/perf.mjs';
 import { GUEST, holdBack, refusal } from '../../tools/storefront/guest.mjs';
-import { linesOf, lostIn, textOf } from '../../tools/storefront/search.mjs';
+import { arabicNames, blindIn, fewIn, holds, linesOf, namedWith, textOf } from '../../tools/storefront/search.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
 const SHOTS = 'docs/storefront/old-site/';
@@ -45,12 +45,19 @@ test('the numbers: each measured page has all of them, from three runs', () => {
   assert.deepEqual(missingOf([{ screen: 'home', lang: 'ar' }]).slice(0, 2), ['home en', 'category ar']);
 });
 
-test('the search words: each group is one meaning, every word has its number, and none is in two groups', () => {
-  const file = read('tests/fixtures/search-2026-12.json'), d = JSON.parse(file), all = d.groups.flatMap((g) => Object.keys(g));
-  assert.equal(file, textOf(d)); assert.deepEqual([d.site, d.lang], ['https://ibtekr.club', 'ar']);
-  assert.ok(all.length >= 50, 'the brief asks for fifty words'); assert.equal(new Set(all).size, all.length); assert.ok(all.every((w) => w.length > 2 && !/[,،]/.test(w)));
-  for (const g of d.groups) { assert.ok(Object.keys(g).length > 1); assert.ok(Object.values(g).every(Number.isInteger)); assert.ok(Math.max(...Object.values(g)) > 0); }
-  assert.deepEqual(lostIn({ وسادة: 162, كوشن: 41, مخدة: 12, خدادية: 0 }), ['مخدة', 'خدادية']); assert.equal(linesOf([{ فاظة: 319, فازة: 2 }, { لوحة: 97, تابلوه: 2 }]), 'فاظة, فازة\nلوحة, تابلوه');
+test('the search words: each group is one meaning, held to the shop\'s own product names', () => {
+  const file = read('tests/fixtures/search-2026-12.json'), d = JSON.parse(file), all = d.groups.flatMap((g) => Object.keys(g.words)), names = arabicNames(read('tests/fixtures/urls-2026-12.txt'));
+  assert.equal(file, textOf(d)); assert.deepEqual([d.site, d.lang, names.length], ['https://ibtekr.club', 'ar', 3133]);
+  assert.ok(all.length >= 50, 'the brief asks for fifty words'); assert.equal(new Set(all).size, all.length); assert.ok(all.every((w) => w.length > 1 && !/[,،]/.test(w)));
+  for (const g of d.groups) {
+    const words = Object.keys(g.words); assert.ok(words.length > 1); assert.ok(g.named > 0); assert.equal(g.named, namedWith(names, words).length, `${words[0]}: the products named with a word of the group`);
+    for (const [w, n] of Object.entries(g.words)) assert.ok(n.length === 3 && n.every(Number.isInteger) && n[1] <= n[2], w);
+  }
+  for (const [name, word] of [['مرآة حائط', 'مراة'], ['طقم المرايا', 'مرايا'], ['مكرميه بالرف', 'رف'], ['صائد احلام كبير', 'صائد الأحلام'], ['Macrame Shelf', 'macrame']]) assert.ok(holds(name, word), `${name} ← ${word}`);
+  for (const [name, word] of [['امرأة', 'مرآة'], ['مزهرية', 'زهرية'], ['مفرش', 'رف'], ['كوبري', 'كوب']]) assert.ok(!holds(name, word), `${name} is not ${word}`);
+  // the plan's numbers
+  assert.deepEqual([all.length, d.groups.length, d.groups.flatMap(fewIn).length, d.groups.flatMap(blindIn).length], [99, 20, 51, 22]);
+  const group = { named: 9, words: { مزهرية: [7, 3, 3], فاظة: [319, 0, 3], رف: [0, 0, 0] } }; assert.deepEqual([blindIn(group), fewIn(group)], [['فاظة', 'رف'], ['رف']]); assert.equal(linesOf([group, { words: { لوحة: [97, 3, 3], تابلوه: [2, 1, 1] } }]), 'مزهرية, فاظة, رف\nلوحة, تابلوه');
 });
 
 test('one Lighthouse result → our numbers; the middle run is a whole run', () => {

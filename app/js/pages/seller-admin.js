@@ -397,7 +397,10 @@
       const sec = K.Section(D[k].name, body, null, { th: false, cols: false, sub: (w.on === false ? 'مقفولة' : 'شغّالة') + ' · التوقيت في «حالات الزائر»' });
       sec.setAttribute('data-sel-words-card', 'state-' + k); return sec;
     });
-    return [head, greetCard, offerCard, occSection()].concat(stateCards, st.may ? saveBar(WORD_KEYS, saveWords) : null);
+    // the states' cards are data: their names and how many there are grow with the shop, so the map keeps one line for them
+    // (review S1-v2 E3, red line 7 — the same as seller-admin's products grid)
+    const stateGrid = stateCards.length ? h('div', { class: 'sel-states', 'data-teach-skip': '' }, ...stateCards) : null;
+    return [head, greetCard, offerCard, occSection(), stateGrid].filter(Boolean).concat(st.may ? saveBar(WORD_KEYS, saveWords) : []);
   }
 
   // ------------------------------------------------------------------ «المناسبات»

@@ -1,0 +1,10 @@
+# The redirect table of the new ibtekr.club (package storefront-0; decided in questions 1 and 14): the only addresses that answer 301.
+# Rank Math's own table is still to be added below — it can only be exported from the WordPress admin (Rank Math › Redirections).
+# from	to	why
+/product-category/%d8%ba%d9%8a%d8%b1-%d9%85%d8%b5%d9%86%d9%81/	/shop/	products without a category
+/product-category/uncategorized/	/shop/	products without a category
+/project-cat/accessories/	/product-category/decor/accessories/	the 2021 Projects archive
+/project-cat/decor/	/product-category/decor/	the 2021 Projects archive
+/project-cat/furniture/	/product-category/furniture/	the 2021 Projects archive
+/project-cat/kitchen/	/product-category/kitchen-ware/	the 2021 Projects archive
+/project-cat/lighting/	/product-category/lighting/	the 2021 Projects archive

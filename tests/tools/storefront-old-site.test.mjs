@@ -48,7 +48,7 @@ test('one Lighthouse result → our numbers; the middle run is a whole run', () 
 
 test('no phone, mail address or key in any file of the package', () => {
   const walk = (p) => (statSync(root + p).isDirectory() ? readdirSync(root + p).flatMap((f) => walk(p + '/' + f)) : [p]);
-  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|perf)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
+  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|redirects|perf)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
   assert.ok(files.length > 12);
   const bad = [];
   for (const f of files) {

@@ -23,9 +23,9 @@ async function signIn(page, hash) {
 }
 const at = () => new Date().toISOString();
 const order = (id) => mock.orders.find((o) => o.id === id);
-const rateOn = (page, id) => page.locator(`#orders .card[data-o="${id}"] .band [data-brate-of="${id}"]`);
+const rateOn = (page, id) => page.locator(`#orders .card[data-o="${id}"] .oc-meta [data-brate-of="${id}"]`); // the card's line under the head (card v7)
 
-test('the order card: the rate beside «طريقة الدفع» — number, word, colour and the arrow; «جديد على بوسطة»; an order still waiting shows a dash', async ({ page }) => {
+test('the order card: the rate with its name — number, word, colour and the arrow; «جديد على بوسطة»; an order still waiting shows a dash', async ({ page }) => {
   Object.assign(order(181668), { bosta_rate: 85, bosta_rate_state: 'rated', bosta_rate_trend: 'down', bosta_rate_at: at() });
   Object.assign(order(180686), { bosta_rate: 35.5, bosta_rate_state: 'rated', bosta_rate_trend: null, bosta_rate_at: at() });
   Object.assign(order(180656), { bosta_rate: null, bosta_rate_state: 'new', bosta_rate_trend: null, bosta_rate_at: at() });
@@ -33,8 +33,6 @@ test('the order card: the rate beside «طريقة الدفع» — number, word
   await expect(page.locator('#orders #list .card')).toHaveCount(3);
   const high = rateOn(page, 181668);
   await expect(high).toContainText('نجاح الاستلام:');
-  // next to the payment method, in the green band
-  expect(await high.evaluate((el) => !!el.previousElementSibling && el.previousElementSibling.textContent.includes('طريقة الدفع'))).toBe(true);
   const hb = high.locator('.brate');
   await expect(hb).toHaveText('85% · عالية↓');
   await expect(hb).toHaveClass(/s-ok/);
@@ -44,8 +42,8 @@ test('the order card: the rate beside «طريقة الدفع» — number, word
   await expect(low).toHaveText('35.5% · ضعيفة'); await expect(low).toHaveClass(/s-err/); await expect(low.locator('.arr')).toHaveCount(0);
   const fresh = rateOn(page, 180656).locator('.brate');
   await expect(fresh).toHaveText('جديد على بوسطة'); await expect(fresh).toHaveClass(/s-proc/);
-  // the band keeps the payment method and the rest as they were
-  await expect(page.locator('#orders .card[data-o="181668"] .band')).toContainText('الدفع عند الاستلام');
+  // the payment method stays on the card, in its cells
+  await expect(page.locator('#orders .card[data-o="181668"] .oc-cells .c-pay')).toContainText('الدفع عند الاستلام');
   // a new order whose rate is still on its way: a dash that says so
   Object.assign(order(181668), { bosta_rate: null, bosta_rate_state: null, bosta_rate_trend: null, bosta_rate_at: null });
   await page.evaluate(() => window.IBOrders && window.IBOrders.refetch && window.IBOrders.refetch(['181668']));

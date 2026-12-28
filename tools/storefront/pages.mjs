@@ -7,7 +7,8 @@ export const WIDTHS = [390, 820, 1440]; // phone · tablet · desktop, the three
 export const HEIGHTS = { 390: 844, 820: 1180, 1440: 900 };
 
 // `needs`: what must exist before the screen can be opened — nothing (a plain GET), a guest cart with one product, or an
-// order that was just placed. Only the first kind is opened without the owner's approval: the other two write to WooCommerce.
+// order that was just placed. Only the first kind is opened without the owner's approval: the other two write to WooCommerce
+// (guest.mjs, on a copy of the site only).
 export const SCREENS = [
   { key: 'home', name: 'الهوم', ar: '/ar/', en: '/', needs: null },
   { key: 'category', name: 'القسم', ar: '/ar/product-category/furniture-ar/', en: '/product-category/furniture/', needs: null },
@@ -19,11 +20,12 @@ export const SCREENS = [
   { key: 'cart', name: 'السلة', ar: '/ar/cart/', en: '/cart/', needs: 'cart' },
   { key: 'checkout', name: 'الدفع', ar: '/ar/checkout/', en: '/checkout/', needs: 'cart' },
   { key: 'thanks', name: 'شاشة الشكر', ar: '/ar/checkout/order-received/', en: '/checkout/order-received/', needs: 'order' },
+  { key: 'cart-empty', name: 'السلة وهي فاضية', ar: '/ar/cart/', en: '/cart/', needs: null }, // beside the six the package asks for
 ];
 
 /** Hosts whose requests are never sent while we look at the site: a check must not count as a visitor, an ad click or a sale. */
 export const TRACKERS = ['google-analytics.com', 'analytics.google.com', 'googletagmanager.com', 'googleadservices.com', 'doubleclick.net',
-  'connect.facebook.net', 'facebook.com/tr', 'analytics.tiktok.com', 'clarity.ms', 'static.cloudflareinsights.com', 'snap.licdn.com', 'ct.pinterest.com', 'bat.bing.com'];
+  'connect.facebook.net', 'facebook.com/tr', 'analytics.tiktok.com', 'clarity.ms', 'static.cloudflareinsights.com', 'snap.licdn.com', 'ct.pinterest.com', 'bat.bing.com', 'googlesyndication.com', 'google.com/pagead', 'google.com/ccm', 'stats.wp.com', 'pixel.wp.com'];
 export const isTracker = (url) => TRACKERS.some((t) => String(url).includes(t));
 
 /** The screens × languages × widths, in reading order; `file` is the picture's name. */
@@ -38,6 +40,7 @@ export function gridOf(shots, { base, day, missing }) {
   const show = { 390: 120, 820: 170, 1440: 260 }, at = new Map(shots.map((s) => [`${s.screen}-${s.lang}-${s.width}`, s]));
   const head = LANGS.flatMap((l) => WIDTHS.map((w) => `${l === 'ar' ? 'عربي' : 'إنجليزي'} ${w}`));
   const cell = (s, l, w) => { const r = at.get(`${s.key}-${l}-${w}`); return r ? `<a href="${r.files[1].file}"><img src="${r.files[0].file}" width="${show[w]}" alt="${s.name} — ${l} ${w}"></a>` : '—'; };
-  const rows = SCREENS.map((s) => { const empty = shots.some((r) => r.screen === s.key && r.empty_cart); return `| **${s.name}${empty ? ' (فاضية)' : ''}** | ${LANGS.flatMap((l) => WIDTHS.map((w) => cell(s, l, w))).join(' | ')} |`; });
-  return `# شكل ${base.replace(/^https?:\/\//, '')} — ${day}\n\nالصورة = اللي بيفتح الأول، والضغطة عليها = الصفحة كلها. الموقع الجديد بيتصوّر بنفس الأمر (\`node tools/storefront/shots.mjs --base …\`) وبنفس الأسامي، فكل صورة بتتقارن باللي اسمها زيها. \`shots.json\` فيه البصمات والناقص.\n\n| الشاشة | ${head.join(' | ')} |\n|${' --- |'.repeat(head.length + 1)}\n${rows.join('\n')}\n${missing ? `\n**ناقص ${missing} شاشة** — محتاجين سلة فيها منتج أو أوردر، والاتنين كتابة على ووكومرس بموافقة.\n` : ''}`;
+  const copied = (s) => shots.some((r) => r.screen === s.key && !r.url.startsWith(base + '/')); // taken on the copy, not on the site itself
+  const rows = SCREENS.map((s) => `| **${s.name}**${copied(s) ? '<br>(نسخة التجربة)' : ''} | ${LANGS.flatMap((l) => WIDTHS.map((w) => cell(s, l, w))).join(' | ')} |`);
+  return `# شكل ${base.replace(/^https?:\/\//, '')} — ${day}\n\nالصورة = اللي بيفتح الأول، والضغطة عليها = الصفحة كلها. الموقع الجديد بيتصوّر بنفس الأمر (\`node tools/storefront/shots.mjs --base …\`) وبنفس الأسامي، فكل صورة بتتقارن باللي اسمها زيها. \`shots.json\` فيه البصمات والناقص.\n\n| الشاشة | ${head.join(' | ')} |\n|${' --- |'.repeat(head.length + 1)}\n${rows.join('\n')}\n${missing ? `\n**ناقص ${missing} شاشة** — محتاجين سلة فيها منتج أو أوردر، والاتنين كتابة على ووكومرس بموافقة.\n` : ''}${SCREENS.some(copied) ? '\nالشاشات اللي عليها «نسخة التجربة» اتصوّرت هناك بسلة زائر واحدة وأوردر تجربة واحد باسم وهمي (اتلغى بعدها): طريقة الدفع اللي باينة «عند الاستلام» بس، وعلى الحي بتبان معاها طرق Paymob. شريط «نسخة تجريبية» مخفي، ورقم الأوردر متغطي بأصفار.\n' : ''}`;
 }

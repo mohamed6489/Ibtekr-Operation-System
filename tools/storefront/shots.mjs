@@ -2,22 +2,26 @@
 // docs/superpowers/plans/2026-12-28-storefront-0.md): each screen in Arabic and English at 390, 820 and 1440.
 //
 //   node tools/storefront/shots.mjs --out docs/storefront/old-site [--only home,product] [--base https://…]
+//   node tools/storefront/shots.mjs --out docs/storefront/old-site --session <session.json> --only cart,checkout,thanks
 //
 // Two pictures a screen: `<screen>-<lang>-<width>.webp` is what opens first (at twice the pixels), `…-full.webp` the whole
 // page. Opens pages only. A cart, the checkout and the thank-you page need something written to WooCommerce first
-// (pages.mjs `needs`); without it the cart is taken empty and the other two are listed as missing. Requests to the ad and
-// analytics hosts are blocked, so a picture is not counted as a visit.
+// (pages.mjs `needs`): they are opened with the session guest.mjs made on a copy of the site, without the copy's own banner and
+// with the order's number covered; without a session they are listed as missing. Requests to the ad and analytics hosts are
+// blocked, so a picture is not counted as a visit.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { SITE, gridOf, isTracker, matrix } from './pages.mjs';
+import { LANGS, SITE, gridOf, isTracker, matrix } from './pages.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : def; };
-const out = arg('out'), only = (arg('only', '') || '').split(',').filter(Boolean), base = arg('base', SITE);
+const out = arg('out'), only = (arg('only', '') || '').split(',').filter(Boolean);
+const guest = arg('session') ? JSON.parse(readFileSync(arg('session'), 'utf8')) : null, base = arg('base', guest?.site ?? SITE);
 if (!out) { console.error('shots: --out <folder> is required'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 const FULL_MAX = 16000; // WebP stops at 16,383 pixels a side
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const sandboxChromium = '/opt/pw-browsers/chromium';
 const browser = await chromium.launch(existsSync(sandboxChromium) ? { executablePath: sandboxChromium } : {});
 
@@ -38,12 +42,17 @@ async function webp(png, quality) {
 
 async function take(m) {
   const phone = m.width < 1024;
-  const ctx = await browser.newContext({ viewport: { width: m.width, height: m.height }, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce', locale: m.lang === 'ar' ? 'ar-EG' : 'en-US', timezoneId: 'Africa/Cairo' });
+  const ctx = await browser.newContext({ viewport: { width: m.width, height: m.height }, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce', locale: m.lang === 'ar' ? 'ar-EG' : 'en-US', timezoneId: 'Africa/Cairo', ...(m.needs ? { storageState: guest.storage } : {}) });
   await ctx.route('**/*', (r) => (isTracker(r.request().url()) ? r.abort() : r.continue()));
   const page = await ctx.newPage();
   try {
-    const url = m.url.replace(SITE, base), res = await page.goto(url, { waitUntil: 'load', timeout: 90000 });
+    const plain = m.url.replace(SITE, base), url = m.needs === 'order' ? `${plain}${guest.order.id}/?key=${guest.order.key}` : plain, res = await page.goto(url, { waitUntil: 'load', timeout: 90000 });
     if (new URL(page.url()).pathname !== new URL(url).pathname) return { ...m, missing: `sends to ${new URL(page.url()).pathname}` };
+    if (m.needs === 'cart' && !(await page.locator('.cart_item').count())) return { ...m, missing: 'the cart of this session is empty' };
+    await page.addStyleTag({ content: '#ibtekr-quiet{display:none!important}' });
+    if (m.needs === 'order') await page.evaluate((id) => { // the repository is public: the order's number is written as zeros
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.data.includes(id)) n.data = n.data.replaceAll(id, '0'.repeat(id.length));
+    }, String(guest.order.id));
     // the site draws its sliders and late pictures only after a visitor moves: walk down the page as a reader would (it grows on
     // the way), wait for its pictures, then come back up
     await page.mouse.move(120, 300);
@@ -70,24 +79,27 @@ async function take(m) {
     const full = await webp(await whole(), 0.6);
     const names = [m.file, m.file.replace('.webp', '-full.webp')];
     writeFileSync(join(out, names[0]), top); writeFileSync(join(out, names[1]), full);
-    return { screen: m.screen, lang: m.lang, width: m.width, url, status: res?.status() ?? null, page_height: height, ...(m.needs === 'cart' ? { empty_cart: true } : {}), files: names.map((f, i) => ({ file: f, bytes: [top, full][i].length, sha256: createHash('sha256').update([top, full][i]).digest('hex') })) };
+    return { screen: m.screen, lang: m.lang, width: m.width, url: plain, status: res?.status() ?? null, page_height: height, files: names.map((f, i) => ({ file: f, bytes: [top, full][i].length, sha256: createHash('sha256').update([top, full][i]).digest('hex') })) };
   } finally { await ctx.close(); }
 }
 
-const todo = matrix().filter((m) => (only.length ? only.includes(m.screen) : m.needs !== 'order' && m.screen !== 'checkout'));
-const rows = [], queue = [...todo];
-await Promise.all(Array.from({ length: 3 }, async () => {
-  for (let m = queue.shift(); m; m = queue.shift()) {
-    const r = await take(m).catch((e) => ({ screen: m.screen, lang: m.lang, width: m.width, missing: String(e.message).split('\n')[0] }));
-    rows.push(r); console.log(`${m.file} ${r.missing ? 'MISSING — ' + r.missing : r.files.map((f) => Math.round(f.bytes / 1024) + ' KB').join(' + ')}`);
-  }
-}));
+const can = (m) => !m.needs || (m.needs === 'order' ? guest?.order : guest), rows = [];
+for (const lang of LANGS) { // one language at a time: the shop writes a cart's lines again in the language of the page that is open
+  const queue = matrix().filter((m) => m.lang === lang && can(m) && (!only.length || only.includes(m.screen)));
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let m = queue.shift(); m; m = queue.shift()) {
+      const r = await take(m).catch((e) => ({ screen: m.screen, lang: m.lang, width: m.width, missing: String(e.message).split('\n')[0] }));
+      rows.push(r); console.log(`${m.file} ${r.missing ? 'MISSING — ' + r.missing : r.files.map((f) => Math.round(f.bytes / 1024) + ' KB').join(' + ')}`);
+    }
+  }));
+}
 await browser.close();
 const list = join(out, 'shots.json'), before = existsSync(list) ? JSON.parse(readFileSync(list, 'utf8')).shots : [];
 const key = (r) => `${r.screen}-${r.lang}-${r.width}`, all = new Map([...before, ...rows.map(({ name, height, needs, file, ...r }) => r)].map((r) => [key(r), r]));
 const wanted = matrix().map((m) => key({ screen: m.screen, lang: m.lang, width: m.width }));
 const shots = wanted.map((k) => all.get(k)).filter((r) => r && !r.missing);
 const missing = wanted.filter((k) => !shots.some((r) => key(r) === k));
-writeFileSync(list, JSON.stringify({ taken: new Date().toISOString().slice(0, 10), site: base, wanted: wanted.length, have: shots.length, missing, shots }, null, 1) + '\n');
-writeFileSync(join(out, 'README.md'), gridOf(shots, { base, day: new Date().toISOString().slice(0, 10), missing: missing.length }));
+const site = existsSync(list) ? JSON.parse(readFileSync(list, 'utf8')).site : base; // screens added from a copy do not make it the site of the folder
+writeFileSync(list, JSON.stringify({ taken: today, site, wanted: wanted.length, have: shots.length, missing, shots }, null, 1) + '\n');
+writeFileSync(join(out, 'README.md'), gridOf(shots, { base: site, day: today, missing: missing.length }));
 console.log(`${shots.length} / ${wanted.length} screens`);

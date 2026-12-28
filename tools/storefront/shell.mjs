@@ -98,7 +98,7 @@ function menusIn(html) {
   return {
     offer: [...(d.querySelector('.header-banner')?.querySelectorAll('.e-parent,.elementor-top-section') ?? [])].map(text), tagline: text(bar?.querySelector('.wd-header-text')), said,
     top: links(bar).filter((x) => x.href.startsWith('https://ibtekr.club')), social: links(foot).filter((x) => !x.href.startsWith('https://ibtekr.club')), nav: links(nav, depth), member: links(d.querySelector('.whb-header-bottom')).slice(-1),
-    drawer: links(d.querySelector('[data-elementor-type="popup"]')), bottom: links(d.querySelector('.wd-toolbar')), posts: links(foot?.querySelector('.woodmart-recent-posts')), lists,
+    drawer: links(d.querySelector('[data-elementor-type="popup"]')), bottom: links(d.querySelector('.wd-toolbar')), posts: links(foot?.querySelector('.woodmart-recent-posts')), images: [...(foot?.querySelectorAll('.recent-posts-thumbnail') ?? [])].map((a) => [a.getAttribute('href'), a.querySelector('img')?.getAttribute('data-lazy-src') ?? a.querySelector('img')?.getAttribute('src')]), lists,
   };
 }
 function headIn(html) {
@@ -143,7 +143,7 @@ async function main() {
       const near = [...m.top, ...m.nav, ...m.bottom, ...m.lists.flatMap((l) => l.links)].map((x) => [cased(SPELL[x.label] ?? x.label), opens(x.href)]).filter(([l, to]) => l && to && langOf(to) === lang), same = Object.fromEntries(near.reverse());
       const names = Object.fromEntries([...rows.filter((r) => r.kind === 'brand' && r.lang === lang).map((r) => [r.path, r.name]), ...near.filter(([, to]) => /shop-by-brand/.test(to)).map(([l, to]) => [to, l])]), gone = [];
       const menu = (list) => { const r = menuOf(list.filter((x) => x.label || /filter_brand/.test(x.href)).map((x) => ({ ...x, turn: /^(English|العربية)$/.test(x.label) })), opens, lang, same, names); gone.push(...r.gone); return r.links; };
-      menus[lang] = { offer: m.offer.map(offerOf).find(Boolean) ?? null, tagline: m.tagline, said: m.said, top: menu(m.top), nav: menu(m.nav), member: menu(m.member), drawer: menu(m.drawer), bottom: menu(m.bottom), lists: m.lists.map((l) => ({ title: l.title, links: menu(l.links) })), posts: menu(m.posts), social: menu(m.social), gone };
+      menus[lang] = { offer: m.offer.map(offerOf).find(Boolean) ?? null, tagline: m.tagline, said: m.said, top: menu(m.top), nav: menu(m.nav), member: menu(m.member), drawer: menu(m.drawer), bottom: menu(m.bottom), lists: m.lists.map((l) => ({ title: l.title, links: menu(l.links) })), posts: menu(m.posts).map((x) => ({ ...x, image: m.images.find(([h]) => opens(h) === x.to)?.[1] ?? null })), social: menu(m.social), gone };
     }
     const home = jobs.find((j) => j.kind === 'home').head, nodes = (kind) => nodesOf(jobs.find((j) => j.kind === kind && j.lang === 'ar').head.ld), pick = (kind, ...types) => nodes(kind).filter((n) => types.includes(n['@type'])).map(tidy);
     const heads = jobs.map(({ kind, lang, path, got, head: h }) => ({ kind, lang, path, status: got.status, ...(got.to ? { to: pathOf(got.to) } : { title: h.title, description: h.description, robots: h.robots, canonical: h.canonical, hreflang: h.hreflang, prev: h.prev, next: h.next, h1: h.h1, og: { type: h.og['og:type'], locale: h.og['og:locale'], image: h.og['og:image'] ?? null }, ld: nodesOf(h.ld).map((n) => [n['@type']].flat().join(' ')) }) }));

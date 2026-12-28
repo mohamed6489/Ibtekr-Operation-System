@@ -22,6 +22,7 @@ test('every link of the menus is a page of the link file, by its own address, in
       assert.equal(open.get(x.to)?.status, 200, `${lang}: ${x.label} → ${x.to}`); assert.ok(!sent.has(x.to) && !empty.has(x.to), x.to); assert.ok(turn || langOf(x.to) === lang, `${lang}: ${x.label} → ${x.to}`);
       assert.ok(x.label && x.label === (SPELL[x.label] ?? x.label) && !/^\d|\s{2}/.test(x.label), x.label);
     }
+    assert.ok(m.posts.length === 2 && m.posts.every((x) => x.image.startsWith(SITE + '/wp-content/uploads/')));
     assert.ok(m.social.length === 5 && m.social.every((x) => /^https:\/\/www\.[a-z]+\.com\/\S+$/.test(x.to) && !/utm|is_from|sender/.test(x.to)));
     assert.deepEqual(m.nav.filter((x) => x.d === 1).length, 4); assert.ok(m.nav.every((x, i) => i === 0 ? x.d === 0 : x.d <= m.nav[i - 1].d + 1), 'nothing hangs under nothing');
   }

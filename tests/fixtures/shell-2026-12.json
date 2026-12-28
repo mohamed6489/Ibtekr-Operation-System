@@ -113,8 +113,18 @@
     }
    ],
    "posts": [
-    {"d":0,"label":"How to Style Your Living Room with Macramé Wall Decor","to":"/how-to-style-your-living-room-with-macrame-wall-decor/"},
-    {"d":0,"label":"Bohemian Home Decor Guide: The Best Handmade Pieces for a Boho Look","to":"/bohemian-home-decor-guide-the-best-handmade-pieces-for-a-boho-look/"}
+    {
+     "d": 0,
+     "label": "How to Style Your Living Room with Macramé Wall Decor",
+     "to": "/how-to-style-your-living-room-with-macrame-wall-decor/",
+     "image": "https://ibtekr.club/wp-content/uploads/2026/04/1.-How-to-Style-Your-Living-Room-with-Macrame-Wall-Decor-75x60.webp"
+    },
+    {
+     "d": 0,
+     "label": "Bohemian Home Decor Guide: The Best Handmade Pieces for a Boho Look",
+     "to": "/bohemian-home-decor-guide-the-best-handmade-pieces-for-a-boho-look/",
+     "image": "https://ibtekr.club/wp-content/uploads/2026/04/2.-Bohemian-Home-Decor-Guide_-The-Best-Handmade-Pieces-for-a-Boho-Look-75x60.webp"
+    }
    ],
    "social": [
     {"d":0,"label":"Facebook","to":"https://www.facebook.com/profile.php?id=61557039052467","was":{"label":"Facebook-f"}},
@@ -235,12 +245,14 @@
     {
      "d": 0,
      "label": "كيف تزيّني صالونك بالماكراميه: دليلك الشامل لاختيار أجمل قطع الحائط",
-     "to": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b2%d9%8a%d9%91%d9%86%d9%8a-%d8%b5%d8%a7%d9%84%d9%88%d9%86%d9%83-%d8%a8%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d8%af%d9%84%d9%8a%d9%84%d9%83-%d8%a7/"
+     "to": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b2%d9%8a%d9%91%d9%86%d9%8a-%d8%b5%d8%a7%d9%84%d9%88%d9%86%d9%83-%d8%a8%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d8%af%d9%84%d9%8a%d9%84%d9%83-%d8%a7/",
+     "image": "https://ibtekr.club/wp-content/uploads/2026/04/1.-How-to-Style-Your-Living-Room-with-Macrame-Wall-Decor-75x60.webp"
     },
     {
      "d": 0,
      "label": "دليل الديكور البوهيمي: أجمل قطع الهاندميد لتحقيق الإطلالة البوهو في بيتك",
-     "to": "/ar/%d8%af%d9%84%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%8a%d9%83%d9%88%d8%b1-%d8%a7%d9%84%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%8a-%d8%a3%d8%ac%d9%85%d9%84-%d9%82%d8%b7%d8%b9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af/"
+     "to": "/ar/%d8%af%d9%84%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%8a%d9%83%d9%88%d8%b1-%d8%a7%d9%84%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%8a-%d8%a3%d8%ac%d9%85%d9%84-%d9%82%d8%b7%d8%b9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af/",
+     "image": "https://ibtekr.club/wp-content/uploads/2026/04/2.-Bohemian-Home-Decor-Guide_-The-Best-Handmade-Pieces-for-a-Boho-Look-75x60.webp"
     }
    ],
    "social": [

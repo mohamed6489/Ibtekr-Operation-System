@@ -24,6 +24,7 @@ import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
 import { parseWrite, parseStudio, parsePrompts, parseExtract, parseCategoryName, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, cleanCategoryName, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
 import { parseAlertWrite, cleanAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
+import { parseSellerWords, cleanSellerWords } from '../../supabase/functions/_shared/ai-content.js'; // 0326: the seller's words translated at save time
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
 import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tables, RPCs, team-admin and the bucket hr-docs
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
@@ -3165,6 +3166,24 @@ export async function installSupabaseMock(page, opts = {}) {
         const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : parsed.req.target === 'customer' ? 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
+      }
+      // 0326 (S1-v2 §5b — Safwat 28 Dec): the seller's words translated at save time — who edits «تخيّل» (the admin or the seller's own
+      // right), the body and the answer by the server's own parseSellerWords / cleanSellerWords; the answer is mock.aiAnswer('seller_words', req)
+      // → { items: [{ id, en }] } (else a stock English that keeps [name] and {amount}); mock.seller.translateFail = the translation is down.
+      if (action === 'seller_words') {
+        if (!u || !(isAdmin(u) || imagineCanEdit(mock.imagine, u, isAdmin))) return json(401, { error: 'unauthorized' });
+        const parsed = parseSellerWords(b); if (parsed.error) return json(400, parsed);
+        const req = parsed.req; mock.aiCalls.push({ action, by: u.email, items: req.items.map((x) => x.id) });
+        (mock.seller.translate = mock.seller.translate || []).push({ items: req.items });
+        if (mock.seller && mock.seller.translateFail) return json(502, { error: 'ai_error' });
+        const fail = mock.aiFail;
+        if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('seller_words', req) : null;
+        const stock = { items: req.items.map((x) => ({ id: x.id, en: 'The seller says: ' + String(x.ar || '').replace(/\[([^\]]+)\]/g, '[$1]').replace(/\{([^}]+)\}/g, '{$1}') })) };
+        const out = cleanSellerWords(a && Array.isArray(a.items) ? a : stock, req) || stock;
+        const run = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'studio', source: 'product', label: 'كلمات البائع · ' + req.items.length, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 400, output_tokens: 80, cost_usd: 0.0008, output: null };
+        mock.aiRuns.push(run);
+        return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.0008, run_id: run.id });
       }
       // Safwat 22 Dec (2026-12-22-category-ai.md decision 3): a new category's name in the other language — who makes a category (the admin or
       // products.add = F), the body and the answer by the server's own parseCategoryName / cleanCategoryName; the answer is

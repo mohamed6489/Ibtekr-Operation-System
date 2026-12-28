@@ -247,8 +247,8 @@ language sql stable security definer set search_path = public as $$
                        and q.c1 < 0.8 * q.c0 and q.i1 >= 0.9 * q.i0)
   );
 $$;
-revoke execute on function public.seo_counts() from public, anon;
-grant execute on function public.seo_counts() to authenticated, service_role;
+revoke execute on function public.seo_counts() from public, anon, authenticated; -- security review 28 Dec: only the tick (service_role) counts
+grant execute on function public.seo_counts() to service_role;
 
 -- ---------------------------------------------------------------- 6. the assistant itself — one row, not a second assistant
 -- 0129 already inserted it: id 'content', «المحتوى الذكي», perm products.view, sees {tickets}, role «المحتوى». The merge renames it

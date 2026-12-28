@@ -752,8 +752,13 @@ async function extraPriceOf(db: Db, row: Json): Promise<number> {
   const v = (Array.isArray(row.doc?.variants) && row.doc.variants[0]) || {};
   const open = Array.isArray(v.order) && v.order.length ? v.order : (Array.isArray(v.areas) ? v.areas.map((a: Json) => a.id) : []);
   if (!open.length) return 0;
-  const areas = await areasOf(db, row.design_product_id);
-  return open.reduce((sum: number, id: string) => sum + (Number(areas.find((a: Json) => String(a.id) === String(id))?.extra_price) || 0), 0);
+  // with the design itself: a face closed since is still on it, still printed, and still paid for
+  const areas = await areasOf(db, row.design_product_id, row);
+  return open.reduce((sum: number, id: string) => {
+    const a = areas.find((x: Json) => String(x.id) === String(id));
+    if (!a) fail('design_areas', { code: 'missing' }); // a face with no row has no price: no line, never a line for less
+    return sum + (Number(a!.extra_price) || 0);
+  }, 0);
 }
 
 /** What a line's choices are called in the customer's language, so the store can name the line it could not add («الأسود، مقاس L»). */

@@ -87,7 +87,7 @@ test('the page’s configuration is a list of names: no token, no customer, no p
   });
   // 0334: the page is also told which choice opens an area, and which template it starts on (P3)
   // 0335 (P4): the page is also told which question opens an area, and what that question is
-  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect', opt: null, optValue: null, first: null, page: null, question: null });
+  assert.deepEqual(out.areas[0], { id: 'a1', ar: 'قدّام', en: 'Front', w: 205, h: 90, lock: false, price: 0, shape: 'rect', opt: null, optValue: null, first: null, page: null, question: null, pic: null });
   assert.equal(out.fonts[0].def, true);
   assert.equal(out.templates[0].art, '<rect/>');
   assert.equal(JSON.stringify(out).includes('token'), false);

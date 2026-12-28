@@ -800,8 +800,11 @@ Deno.test('design editor: a face the product charges for is in the line’s pric
   assertEquals(await priceNow([front], 0), 250);
   // the back opened: the product's price plus the back's own 25, and the browser never named either
   assertEquals(await priceNow([front, back], 1), 275);
-  // and closed again: back to the product's price
-  assertEquals(await priceNow([front], 2), 250);
+  // the team closes the back since (0349): a design that is on it still prints it, and still pays for it
+  db.patch('design_areas', back, { off: true });
+  assertEquals(await priceNow([front, back], 2), 275);
+  // and closed by the customer: back to the product's price
+  assertEquals(await priceNow([front], 3), 250);
 });
 
 // ---------------------------------------------------------------- the settings and what the team closes («الإعدادات» · «المنتجات» · «القوالب»)

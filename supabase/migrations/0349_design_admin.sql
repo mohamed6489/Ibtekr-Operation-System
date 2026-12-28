@@ -53,7 +53,7 @@ language sql immutable set search_path = public as $$
   select jsonb_build_object(
     'on', true, 'en', true, 'btn_ar', 'ابدأ التصميم', 'btn_en', 'Start designing',
     'types', '["JPG","PNG","WebP"]'::jsonb, 'mb', 20, 'sharp', 'normal',
-    'warn', '{"weak":"tell","hole":"tell","same":"tell","out":"stop","over":"stop"}'::jsonb,
+    'warn', '{"weak":"tell","hole":"stop","same":"tell","out":"stop","over":"stop"}'::jsonb,
     'sure_ar', 'راجعت التصميم، والكلام مكتوب صح', 'sure_en', 'I’ve checked my design, and the words are spelled right',
     'review', 'all', 'late_h', 24, 'edits', 'both', 'agree', true, 'link_days', 7, 'nudge_days', 3, 'giveup_days', 5,
     'after', 'deposit', 'dep', 50, 'file_min', 60, 'drafts_days', 30, 'originals_days', 90,
@@ -136,13 +136,14 @@ create or replace function public.design_rule_stamp() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare c jsonb;
 begin
-  if new.order_item_id is not null and old.order_item_id is null and new.rule is null then
+  -- a copy made for an order line is born on it (0330, 0345): the rule is taken then too
+  if new.order_item_id is not null and new.rule is null and (tg_op = 'INSERT' or old.order_item_id is null) then
     c := public.design_cfg(); new.rule := jsonb_build_object('review', c -> 'review', 'after', c -> 'after', 'dep', c -> 'dep');
   end if;
   return new;
 end $$;
 drop trigger if exists designs_rule on public.designs;
-create trigger designs_rule before update on public.designs for each row execute function public.design_rule_stamp();
+create trigger designs_rule before insert or update on public.designs for each row execute function public.design_rule_stamp();
 -- the ones that are here already came under the rules as they are today
 update public.designs set rule = jsonb_build_object('review', 'all', 'after', public.design_cfg() -> 'after', 'dep', public.design_cfg() -> 'dep') where order_item_id is not null and rule is null;
 do $$
@@ -502,6 +503,20 @@ language sql stable security definer set search_path = public as $$
     join public.orders o on o.id = d.order_id and o.deleted_at is null and o.status not in ('ملغي', 'فشل', 'استرجاع')
 $$;
 
+/* The family of a design is every design that prints from the same original: its versions, the copies of any of them, and theirs. */
+create or replace function public.design_originals_spent(p_design uuid, p_orig int, p_days int) returns boolean
+language sql stable security definer set search_path = public as $$
+  with recursive fam(id) as (
+    select p_design
+    union
+    select d.id from fam f join public.designs m on m.id = f.id
+      join public.designs d on d.copied_from = m.id or d.id = m.copied_from or (m.variant_group is not null and d.variant_group = m.variant_group)
+  )
+  select coalesce(bool_or(d.status = 'printed'), false)
+     and not coalesce(bool_or((d.status <> 'printed' or d.printed_at is null or d.printed_at > now() - make_interval(days => p_orig))
+                              and (d.order_id is not null or d.updated_at > now() - make_interval(days => p_days))), false)
+    from fam join public.designs d on d.id = fam.id
+$$;
 create or replace function public.design_files_plan(p_limit int default 500)
 returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -523,10 +538,8 @@ begin
         and not exists (select 1 from public.design_products p where p.fields::text like '%design-lib:' || o.name || '%') order by o.created_at limit v_lim) o;
   end if;
   -- the originals of a design that was printed long enough ago, with every design that shares them printed too
-  select coalesce(jsonb_agg(x.storage_path), '[]'::jsonb) into v_old from (select s.storage_path from public.design_assets s join public.designs g on g.id = s.design_id
-    where s.kind = 'original' and exists (select 1 from public.designs d where (d.id = g.id or d.copied_from = g.id or (g.variant_group is not null and d.variant_group = g.variant_group)) and d.status = 'printed')
-      and not exists (select 1 from public.designs d where (d.id = g.id or d.copied_from = g.id or (g.variant_group is not null and d.variant_group = g.variant_group))
-                       and (d.status <> 'printed' or d.printed_at is null or d.printed_at > now() - make_interval(days => v_orig)) and (d.order_id is not null or d.updated_at > now() - make_interval(days => v_days))) limit v_lim) x;
+  select coalesce(jsonb_agg(x.storage_path), '[]'::jsonb) into v_old from (select s.storage_path from public.design_assets s
+    where s.kind = 'original' and public.design_originals_spent(s.design_id, v_orig, v_days) limit v_lim) x;
   select coalesce(jsonb_agg(d.id), '[]'::jsonb) into v_designs from (select x.id from public.designs x
     where x.order_id is null and x.status in ('draft', 'in_cart') and x.updated_at < now() - make_interval(days => v_days) and public.design_spent(x.id, v_days) order by x.updated_at limit v_lim) d;
   return jsonb_build_object('buckets', jsonb_build_object('designs', v_photos || v_old, 'design-print', v_prints, 'design-lib', v_lib), 'designs', v_designs, 'originals', v_old);
@@ -543,7 +556,11 @@ end $$;
 create or replace function public.design_originals_done(p_paths text[]) returns integer
 language plpgsql security definer set search_path = public as $$
 declare c int;
-begin delete from public.design_assets where storage_path = any (coalesce(p_paths, '{}'::text[])) and kind = 'original'; get diagnostics c = row_count; return c; end $$;
+begin
+  -- asked again: a copy may have been made since the plan was read
+  delete from public.design_assets where storage_path = any (coalesce(p_paths, '{}'::text[])) and kind = 'original'
+    and public.design_originals_spent(design_id, (public.design_cfg() ->> 'originals_days')::int, (public.design_cfg() ->> 'drafts_days')::int);
+  get diagnostics c = row_count; return c; end $$;
 
 -- ---------------------------------------------------------------- who calls what
 do $$
@@ -554,7 +571,7 @@ begin
     execute 'revoke execute on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated, service_role';
   end loop;
   foreach f in array array['design_defaults()', 'design_settings_bad(jsonb)', 'design_page_rules()', 'design_rule_stamp()', 'design_count(text, text)', 'design_stats_count()', 'design_seen(uuid, text)', 'design_product_missing(uuid)',
-    'design_tell_due()', 'design_files_plan(int)', 'design_files_done(uuid[])', 'design_originals_done(text[])'] loop
+    'design_tell_due()', 'design_originals_spent(uuid, int, int)', 'design_files_plan(int)', 'design_files_done(uuid[])', 'design_originals_done(text[])'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon, authenticated'; execute 'grant execute on function public.' || f || ' to service_role';
   end loop;
 end $$;

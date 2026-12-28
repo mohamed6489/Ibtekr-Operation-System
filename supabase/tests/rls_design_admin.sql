@@ -112,5 +112,15 @@ do $$ declare d uuid := '00000000-0000-4000-8000-0000000d9e01'; begin
   perform pg_temp.ok(public.design_tell_due() @> jsonb_build_array(jsonb_build_object('id', d, 'kind', 'nudge')), 'asked four days ago');
   update public.designs set told = array['nudge'] where id = d; perform pg_temp.ok(not public.design_tell_due() @> jsonb_build_array(jsonb_build_object('id', d)), 'once');
 end $$;
+-- ---------------- the originals: every design that prints from them, and the rule of a copy born on an order line
+do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); g uuid := gen_random_uuid(); v uuid := gen_random_uuid(); c uuid := gen_random_uuid(); begin
+  insert into public.designs (id, design_product_id, token_hash, status, printed_at, order_id, variant_group) values (g, p, repeat('1', 64), 'printed', now() - interval '900 days', 9910091, g), (v, p, repeat('2', 64), 'printed', now() - interval '900 days', 9910091, g);
+  perform pg_temp.ok(public.design_originals_spent(g, 90, 30), 'printed long ago, every version of it');
+  insert into public.designs (id, design_product_id, token_hash, status, copied_from) values (c, p, repeat('3', 64), 'draft', v);
+  perform pg_temp.ok(not public.design_originals_spent(g, 90, 30), 'a copy of its other version is being made now');
+  insert into public.order_items (id, order_id, product_id, name, qty, total, vendor_id) values (9920092, 9910091, 9900091, 'Mug', 1, 250, '00000000-0000-4000-8000-0000000d90c1');
+  insert into public.designs (design_product_id, token_hash, status, copied_from, order_id, order_item_id) values (p, repeat('4', 64), 'pending_review', g, 9910091, 9920092);
+  perform pg_temp.ok((select rule ->> 'after' from public.designs where token_hash = repeat('4', 64)) = 'confirmed', 'born on a line, with the rules of its day');
+end $$;
 rollback;
 \echo rls_design_admin ok

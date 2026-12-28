@@ -258,7 +258,7 @@ export function cleanDoc(input, ctx = {}) {
 }
 
 /** The alert notes the customer read and went past (PLAN section 4): a known kind and a known choice, nothing else. */
-export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable'];
+export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole'];
 export function cleanNotes(input) {
   if (!Array.isArray(input)) return [];
   return input.slice(0, 20).flatMap((n) => {

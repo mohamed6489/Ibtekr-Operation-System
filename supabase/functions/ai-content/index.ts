@@ -58,6 +58,7 @@ import { vaultEnv } from '../_shared/secrets.js';
 import { AGENT_NAME } from '../_shared/campaign-draft.js';
 import { LEGACY_AGENTS, agentBase, dataBlock, kbFor, seesOf } from '../_shared/ai-agents.js';
 import { sourcesBlock, sourcesOf } from '../_shared/agent-sources.js';
+import { figureRefusal, figureUnbacked, LINES, libraryBlock, needsDraft, needsHandoff, route as legalRoute } from '../_shared/legal.js';
 import { OPEN as TEAM_OPEN, teamBlock, teamSummary } from '../_shared/agent-team.js';
 import { cleanKbRewrite, kbRewriteRequest, parseKbRewrite } from '../_shared/agent-kb.js';
 import { alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../_shared/alert-write.js';
@@ -753,6 +754,16 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   const rows = (Array.isArray(rows0) ? rows0 : []).filter((r: Json) => (r.source ?? defaultCo) === cfg.provider);
   const run0 = { created_by: uid, action: 'marketing', source: 'agent', label: line(req.question, 200) };
   const base = LEGACY_AGENTS.includes(req.agent) ? '' : agentBase(row) + REQ_RULE;
+  // «الشؤون القانونية» (Safwat 27 Dec: «المساعد مش بيحفظ القانون — بنعمله مكتبة مصادر ثابتة… ويرد منها ويقولك مصدره»): its knowledge is
+  // the fixed library, read only for the question asked — no table, no crawl, no tick. The block is the only law it is given, so an
+  // answer that names a figure outside it is refused below instead of reaching the member (figureUnbacked). Nothing else is read for it.
+  const legalDay = cairoParts(Date.parse(deps.now())).day;
+  // 0322 review: a follow-up («طب ونسبتها كام؟») names no family of its own — the member's last turns go with the question to the route
+  const legalCtx = req.agent === 'legal' ? (Array.isArray(rows0) ? rows0 : []).filter((t: Json) => t.role === 'user').slice(0, 3).reverse().map((t: Json) => String(t.text ?? '')).join(' ') : '';
+  const legalText = req.agent === 'legal' ? libraryBlock(req.question, legalDay, legalCtx) : '';
+  // 0322 review: the two refusals the library already words were never said. A request to write legal paper is refused before any
+  // model call — the assistant never drafts — and a question that needs a person carries the handoff line after its answer.
+  if (req.agent === 'legal' && needsDraft(req.question)) return json(200, { result: 'ok', text: LINES.draft + '\n\n' + LINES.notSub, actions: [], tools: [], report: [], model: cfg.model, cost_usd: 0 });
   const team = await teamOf(member, legacy, req.agent); const teamIds = team.map((a) => a.id);
   // the owner 17 Nov: the warehouse assistant knows the makers' and categories' exact names (the member's reads) to plan product work
   let plan: { vendors: Json[]; products: Json[]; categories: Json[] } | null = null; let catalog = '';
@@ -782,9 +793,9 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   // own client. An answer that names a figure while nothing was given is refused below, before it is shown or kept.
   // (security review 26 Dec: the buyer's ads numbers and the developer's site checks count for every agent row, not only before 0120;
   // a read that failed or was refused is no data; the team's requests block carries counts)
-  let hadData = !!data || (Array.isArray(site) && site.length > 0) || readOk || !!teamText;
+  let hadData = !!data || (Array.isArray(site) && site.length > 0) || readOk || !!teamText || !!legalText; // the legal library is its data
   const past = (Array.isArray(rows) ? rows : []).slice().reverse();
-  const ctx0: Json = { model: cfg.model, effort: cfg.effort, history: agentHistory(past), cfg: agentCfg, data, site, base, dataText, teamText, team, catalog, shareRule: sharing ? shareRule(req.agent, share) : '', sources: cfg.sources ?? '' };
+  const ctx0: Json = { model: cfg.model, effort: cfg.effort, history: agentHistory(past), cfg: agentCfg, data, site, base, dataText, teamText, team, catalog, shareRule: sharing ? shareRule(req.agent, share) : '', sources: cfg.sources ?? '', legalText };
   const clean = (answer: Json) => cleanAgent(answer, req.agent, teamIds);
   // decision 9: the message's level first (a message with files keeps the assistant's own level — the light model does not see them)
   const size = (req.files ?? []).length ? undefined : { turns: past.map((r: Json) => ({ role: r.role, text: r.text })), question: req.question, build: (k: Cfg) => agentRequest(req, { ...ctx0, model: k.model, effort: k.effort }) };
@@ -827,6 +838,9 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     c = c2; cost += c2.cost;
   }
   const out = c.out; out.need = null; out.sources = sources;
+  // the legal guard, in the same spirit as the figure guard below: a number the library never gave is not shown, and no turn is kept
+  if (req.agent === 'legal' && out.text && figureUnbacked(out.text, legalText).length) out.text = figureRefusal(legalRoute(req.question, legalDay, legalCtx).entries);
+  if (req.agent === 'legal' && out.text && needsHandoff(req.question)) out.text = out.text.trimEnd() + '\n\n' + LINES.handoff; // «دي حاجة محتاجة محامي أو محاسب»
   if (Array.isArray(out.plan) && out.plan.length && plan) out.plan = resolvePlan(out.plan, plan); else out.plan = [];
   if (await stopped()) return halt(); // the answer came after the member stopped it: nothing is kept
   // the owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): an answer that names a figure

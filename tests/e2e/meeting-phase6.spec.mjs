@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
+import { openDrawer } from './orders-ui.mjs';
 
 // The meeting of 23 Nov — phase 6, the inventory and the products (docs/superpowers/plans/2026-11-23-meeting.md): the SKU fills the
 // product and its maker in «استلام في المخزن» (the count's «+ قطعة» too) and another maker asks first [#38]; «فقد» — a lost return on the
@@ -83,7 +84,7 @@ test('[#39] the orders page: a product set «مرتجع للمخزن» and «ف�
   await signIn(page);
   await page.evaluate(() => { location.hash = 'orders'; });
   const card = page.locator('#orders .card[data-o="181668"]'); await expect(card).toBeVisible();
-  const tg = card.locator('[data-tg]').first(); if ((await tg.getAttribute('aria-label')) === 'فتح') await tg.click();
+  await openDrawer(page, '181668');
   await expect(page.locator('#orders select[data-ss="5002"]')).toBeVisible();
   await page.locator('#orders select[data-ss="5002"]').selectOption('مرتجع للمخزن');
   const m = modal(page, 'مرتجع للمخزن — فرعي #181670');

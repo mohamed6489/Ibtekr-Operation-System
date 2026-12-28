@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { openDrawer } from './orders-ui.mjs';
 
 // Single-seller mode (docs/superpowers/plans/2026-11-17-stores-single.md T2 — the owner 17 Nov: «زرار اسموا تفعيل البيع الفردي بيلغي
 // المبتكرين و الاوردرات الفرعية»): the switch in «الإعدادات › عام» writes the row «store»; then the makers' page leaves the menu, the
@@ -44,10 +45,11 @@ test('single mode: no makers page, no makers tabs in accounts and reports, the o
   await expect(page.locator('#reports [role=tab]', { hasText: 'تقارير الأوردرات' }).first()).toBeVisible();
   await expect(page.locator('#reports [role=tab]', { hasText: 'تقارير المبتكرين' })).toHaveCount(0);
   await page.locator('.sidebar .nav-item[data-page="orders"]').click();
-  await page.waitForTimeout(800);
-  const txt = await page.evaluate(() => { const el = document.getElementById('orders'); const r = el && el.shadowRoot; if (!r) return ''; const tg = r.querySelector('[data-tg]'); if (tg) tg.click(); return new Promise((res) => setTimeout(() => res(r.textContent), 400)); });
-  expect(txt).toContain('المنتجات (');
-  expect(txt).not.toContain('الأوردرات الفرعية (');
+  // its drawer: one row of products — no maker's name on it, no «الأوردرات الفرعية»
+  const d = await openDrawer(page, '181668');
+  await expect(d.locator('.omk > .orow-bar b')).toHaveText(['المنتجات', 'المنتجات']);
+  await expect(d.locator('.dsum .ds.sub span')).toHaveText('المنتجات');
+  await expect(d).not.toContainText('الأوردرات الفرعية'); await expect(d).not.toContainText('Art Craft');
   await page.evaluate(() => { location.hash = 'settings-general'; });
   await expect(page.locator('[data-store-single]')).toHaveAttribute('aria-checked', 'true');
 });

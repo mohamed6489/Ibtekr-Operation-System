@@ -112,14 +112,18 @@ test('an archived order is read-only: its card, its popup and the adapter refuse
   await expect(c).toHaveAttribute('data-arch', '');
   await expect(c.locator('select[data-st="179900"]')).toBeDisabled();
   await expect(c.locator('[data-more]').first()).toBeDisabled();
-  await expect(c.locator('[data-tg="179900"]')).toBeEnabled(); // open / fold still works
+  await expect(c.locator('select[data-cf="179900"]')).toBeDisabled();
+  await expect(c.locator('.oc-id')).toBeEnabled(); // reading it still works
   await expect(c.locator('[data-osel="179900"]')).toBeEnabled(); // and the selection, to take it out
-  await page.evaluate(() => window.OrdersApp.details('179900', 'info'));
+  await c.locator('.oc-id').click();
   const dlg = page.locator('#orders #cdlg');
   await expect(dlg.locator('[data-arch-note]')).toContainText('الأوردر ده في الأرشيف');
   await expect(dlg.locator('[data-arch-pill]')).toBeVisible();
   await expect(dlg.locator('[data-eok]')).toBeHidden();
   await expect(dlg.locator('#dbody textarea, #dbody select').first()).toBeDisabled();
+  // the status and the confirmation in the drawer's head are locked too, and it has no ⋮
+  await expect(dlg.locator('#dmeta select[data-f="st"]')).toBeDisabled(); await expect(dlg.locator('#dmeta select[data-f="cf"]')).toBeDisabled();
+  await expect(dlg.locator('.dact [data-more]')).toHaveCount(0);
   await dlg.locator('.cf [data-cc]').click();
   // the adapter refuses before the server (and the server's guard refuses a member's write too — the mock's 42501)
   const r = await page.evaluate(() => window.IBOrders.setOrderStatus('179900', 'جاري التنفيذ'));

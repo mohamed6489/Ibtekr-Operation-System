@@ -11,10 +11,14 @@ test.beforeEach(async ({ page }) => {
   mock = await installSupabaseMock(page);
   const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const order = mock.orders[0];
+  // P9: the design itself — a document the same render.js draws, its print place, and the font it names
+  mock.designAreas = [{ id: 'a0000000-0000-4000-8000-0000000000a1', design_product_id: 'b0000000-0000-4000-8000-000000000001', side: 'front', name_ar: 'الوش', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', position: 0 }];
+  mock.designFonts = [{ id: 'f1', family: 'Cairo', weight: 700, active: true }];
+  const DOC = { w: 205, h: 90, bg: '#FFFFFF', objs: [{ k: 'text', x: 30, y: 55, w: 145, z: 8, t: 'كركديه ساقع', font: 'f1', color: '#2E2A1B' }] };
   mock.designs = [
-    { id: 'd0000000-0000-4000-8000-000000000001', no: 1052, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'pending_review', order_id: order.id, order_item_id: 1, copied_from: null, locked_at: null, created_at: at(40), updated_at: at(30), status_at: at(30), doc_version: 4, confirmed_version: 4, preview_path: null, print_path: null, approved_at: null },
-    { id: 'd0000000-0000-4000-8000-000000000002', no: 1053, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'needs_changes', order_id: order.id, order_item_id: 2, copied_from: null, locked_at: null, created_at: at(10), updated_at: at(3), status_at: at(3), doc_version: 2, confirmed_version: 2, preview_path: null, print_path: null, approved_at: null },
-    { id: 'd0000000-0000-4000-8000-000000000003', no: 1050, design_product_id: 'p1', variation_id: null, lang: 'ar', status: 'approved', order_id: order.id, order_item_id: 3, copied_from: null, locked_at: null, created_at: at(20), updated_at: at(6), status_at: at(6), doc_version: 3, confirmed_version: 3, preview_path: null, print_path: 'x/y.pdf', approved_at: at(6) },
+    { id: 'd0000000-0000-4000-8000-000000000001', no: 1052, design_product_id: 'b0000000-0000-4000-8000-000000000001', doc: DOC, area_id: 'a0000000-0000-4000-8000-0000000000a1', variation_id: null, lang: 'ar', status: 'pending_review', order_id: order.id, order_item_id: 1, copied_from: null, locked_at: null, created_at: at(40), updated_at: at(30), status_at: at(30), doc_version: 4, confirmed_version: 4, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000002', no: 1053, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'needs_changes', order_id: order.id, order_item_id: 2, copied_from: null, locked_at: null, created_at: at(10), updated_at: at(3), status_at: at(3), doc_version: 2, confirmed_version: 2, preview_path: null, print_path: null, approved_at: null },
+    { id: 'd0000000-0000-4000-8000-000000000003', no: 1050, design_product_id: 'b0000000-0000-4000-8000-000000000001', variation_id: null, lang: 'ar', status: 'approved', order_id: order.id, order_item_id: 3, copied_from: null, locked_at: null, created_at: at(20), updated_at: at(6), status_at: at(6), doc_version: 3, confirmed_version: 3, preview_path: null, print_path: 'x/y.pdf', approved_at: at(6) },
   ];
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
@@ -57,6 +61,14 @@ test('the design popup opens from its row, with the six actions its status allow
   await expect(pop.locator('h2')).toContainText('D-1052');
   const acts = await pop.locator('[data-do]').allTextContents();
   expect(acts).toEqual(['وافق عليه', 'اطلب تعديل', 'عدّله إنت', 'اطبعه زي ما هو']);
+  // P9 (the owner, 28 Dec): the design itself is in the popup, drawn at the print's own aspect — a reviewer approves what he can see
+  const draw = pop.locator('[data-pt-draw]');
+  await expect(draw).toBeVisible();
+  await expect(draw.locator('svg')).toHaveCount(1);
+  await expect(draw).toContainText('كركديه ساقع');
+  await expect(pop.locator('.dr-view-cap')).toContainText('205×90 سم');
+  const box = await draw.boundingBox();
+  expect(Math.round((box.width / box.height) * 100) / 100).toBeGreaterThan(205 / 90 - 0.35); // the print's aspect, within the SVG's own padding
   await page.screenshot({ path: 'test-results/shots/design-review-popup-1440.png', fullPage: false });
   await pop.getByRole('button', { name: 'إغلاق' }).click();
   await expect(page.locator('#pg-design-review .dr-pop')).toHaveCount(0);

@@ -123,7 +123,9 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   orders: ['id', 'status_custom'], // 0095: the column grants a member reads on orders itself (the rest through orders_v)
   // 0310: the team reads the design of an order (grant: id, no, design_product_id, variation_id, lang, status, order_id, order_item_id,
   // copied_from, locked_at, created_at, updated_at); 0914 adds the approval's columns to the same row
-  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at', 'status_at', 'doc_version', 'confirmed_version', 'preview_path', 'print_path', 'approved_at'],
+  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at', 'status_at', 'doc_version', 'confirmed_version', 'preview_path', 'print_path', 'approved_at', 'doc', 'area_id'],
+  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'position'],
+  design_fonts: ['id', 'family', 'weight', 'active'],
   woo_states: ['code', 'name', 'updated_at'],
   brands: ['id', 'name', 'code', 'aliases', 'store_vendor_id', 'origin_vendor_id', 'created_by', 'created_at', 'updated_at'], // 0013 (phase 3.2): the select grants are table-level
   brand_owners: ['id', 'brand_id', 'vendor_id', 'since', 'return_on', 'reason', 'set_by', 'created_at'],
@@ -157,7 +159,7 @@ const NOT_FILTERS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict'
 // loaded orders, the images / permalinks of their skus and (Realtime) the names of makers it does not know yet
 const LIKE_FILTERS = { activity_log: ['action'], products: ['permalink'] };
 const ILIKE_FILTERS = { products: ['sku', 'name'] }; // count-add-piece: «إضافة قطعة» searches the mirror by a part of the SKU or the name (ilike.%x%) // the HR page's «سجل الحركات»: action=like.hr.% (PostgREST's like, % or * as the wildcard)
-const IN_FILTERS = { designs: ['status', 'order_id', 'id'], alert_reads: ['alert_id'], orders_v: ['id'], order_items: ['order_id', 'id'], sub_orders: ['order_id', 'id'], products: ['sku', 'id', 'permalink'], vendors: ['id'], image_imports: ['status'], activity_log: ['action'] }; // image_imports: the sets still to import (0026)
+const IN_FILTERS = { designs: ['status', 'order_id', 'id'], design_areas: ['design_product_id', 'id'], design_fonts: ['id'], alert_reads: ['alert_id'], orders_v: ['id'], order_items: ['order_id', 'id'], sub_orders: ['order_id', 'id'], products: ['sku', 'id', 'permalink'], vendors: ['id'], image_imports: ['status'], activity_log: ['action'] }; // image_imports: the sets still to import (0026)
 // products.js (phase 5): the records are the rows that are not Arabic — or=(lang.is.null,lang.neq.ar) is the one `or` it sends
 const OR_FILTERS = { products: { '(lang.is.null,lang.neq.ar)': (r) => r.lang == null || r.lang !== 'ar' } };
 // products.js: product_commissions with a rate only (rate=not.is.null)
@@ -2042,8 +2044,8 @@ export async function installSupabaseMock(page, opts = {}) {
         rows.forEach((r) => Object.assign(r, b)); mock.profileWrites.push({ by: u.id, ...b });
         return json(200, rows.map((r) => ({ id: r.id })));
       }
-      const emulated = /^\/rest\/v1\/(user_prefs|activity_log|alerts|alert_reads|designs)$/.exec(path);
-      const METHODS = { user_prefs: ['GET', 'POST', 'DELETE'], activity_log: ['GET'], alerts: ['GET'], alert_reads: ['GET', 'POST'], designs: ['GET'] };
+      const emulated = /^\/rest\/v1\/(user_prefs|activity_log|alerts|alert_reads|designs|design_areas|design_fonts)$/.exec(path);
+      const METHODS = { user_prefs: ['GET', 'POST', 'DELETE'], activity_log: ['GET'], alerts: ['GET'], alert_reads: ['GET', 'POST'], designs: ['GET'], design_areas: ['GET'], design_fonts: ['GET'] };
       if (emulated && METHODS[emulated[1]].includes(method)) {
         const t = emulated[1]; const f = readFilters(url.searchParams, t); const sel = readSelect(t, url.searchParams.get('select'));
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: only eq. filters (and in. on alert_reads.alert_id) are emulated, got ' + f.bad });
@@ -2062,6 +2064,9 @@ export async function installSupabaseMock(page, opts = {}) {
         if (t === 'alerts') return answer(mock.alerts.filter((a) => visible(a) && f.match(a)));
         // RLS designs_select (0310): the designs of an order, with orders.view — a draft still with the customer is not the team's
         if (t === 'designs') return answer((mock.designs || []).filter((d) => d.order_id != null && hasPerm(u, 'orders.view') !== 'N' && f.match(d)));
+        // P9: the places and the fonts the review popup draws a design with — the product's own configuration, readable by any member
+        if (t === 'design_areas') return answer((mock.designAreas || []).filter((a) => f.match(a)));
+        if (t === 'design_fonts') return answer((mock.designFonts || []).filter((a) => f.match(a)));
         if (t === 'alert_reads') {
           // RLS alert_reads_select (0006): own marks; alert_reads_insert: own marks of a visible alert. Granted select + insert only.
           if (method === 'GET') return answer(mock.alertReads.filter((r) => r.user_id === u.id && f.match(r)));

@@ -1,7 +1,7 @@
 // «أسئلة» whose answers land on pages of the product's own: the storybook and the box of chocolates, as the prototype has them (page/book.js,
 // page/choc.js). SHOTS=<folder> keeps a picture of every step.
 import { expect, test } from '@playwright/test';
-import { openProduct, optsOf, orderOf, saves, sheetsOf } from './design-kit.mjs';
+import { leave, openProduct, optsOf, orderOf, saves, sheetsOf } from './design-kit.mjs';
 import { pngOf } from './png.mjs';
 
 const wide = (page) => page.setViewportSize({ width: 1440, height: 900 });
@@ -64,7 +64,7 @@ for (const [w, h] of [[1440, 900], [820, 1180], [390, 844]]) test(`on ${w}: the 
     for (const x of [page.locator('.quiz .qf'), page.locator('.quiz .pgbox')]) await expect(x).toBeInViewport({ ratio: 0.5 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     if (w >= 1024) { const [a, b] = await Promise.all(['.quiz .ask', '.quiz .show'].map((s) => page.locator(s).boundingBox())); expect(Math.round(a.width + b.width), 'no empty column').toBeGreaterThanOrEqual(w - 2); }
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
 });
 

@@ -31,7 +31,11 @@ export const TELL = { warn: { hole: 'tell' } };
 export const CONFIG = (lang, rowsIn = rows, shape = null, prod = { name: 'المج السحري', price: 250 }, rules = TELL) => configOf({ rules, product: { id: 16, name: prod.name, image_url: STORE + '/wp-content/uploads/mug.webp', price: prod.price }, ...rowsIn, lang, shape: shape || { name_buttons: ['المج', 'mug'] }, // the mug's own name on the buttons, as its row has it (tools/design-seed)
   limits: { photos: 40, maxBytes: 20971520, chars: 60, textPx: 200 } });
 
+/** Between two openings in one test: leave the page while its server is still ours, then take the routes off. Taken off with the page
+ *  open, its last save looked for the real server (the CI of e3f91141). */
+export const leave = async (page) => { await page.goto('about:blank'); await page.unrouteAll({ behavior: 'ignoreErrors' }); };
 export async function open(page, opts = {}) {
+  await page.context().route(new URL(FN).origin + '/**', (r) => r.abort()); // under the page's own routes: nothing here ever reaches the real one
   const calls = [], errors = [];
   const prod = opts.product || { name: 'المج السحري', price: 250 };
   let asset = 0; // opts.many: every photo has a name of its own

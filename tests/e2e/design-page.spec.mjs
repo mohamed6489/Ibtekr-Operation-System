@@ -3,7 +3,7 @@
 // configOf — not a configuration made up for the test. How it is opened is design-kit.mjs.
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { FN, PAGE, PX, STORE, carry, mug, objsOf, open, openProduct, optsOf, orderOf, rows, saves, seed, sheetsOf, sizeOf, waitSheets } from './design-kit.mjs';
+import { FN, PAGE, PX, STORE, carry, leave, mug, objsOf, open, openProduct, optsOf, orderOf, rows, saves, seed, sheetsOf, sizeOf, waitSheets } from './design-kit.mjs';
 import { near, pngOf, shown } from './png.mjs';
 
 test('Arabic on a phone: the page opens on the first template, drawn whole, and the tab that is open says so', async ({ page }) => {
@@ -230,7 +230,7 @@ test('every tab at the three sizes in both languages', async ({ page }) => {
         }
       }
       expect(errors, `${w} ${lang}`).toEqual([]);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
   }
 });
@@ -265,7 +265,7 @@ test('a picked line, a picked picture, and the preview', async ({ page }) => {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${dir}/preview-${w}-${lang}.png` });
       expect(errors, `${w} ${lang}`).toEqual([]);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
   }
 });
@@ -520,7 +520,7 @@ test('item 6: the occasions are one row on a phone and on a tablet, and the temp
     expect(m.rows, `${w}: one row of occasions, not a full line each`).toBe(1);
     expect(m.gap, `${w}: the templates are right under that row`).toBeLessThan(120);
     expect(errors).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
 });
 
@@ -618,7 +618,7 @@ test('the review’s pictures: templates, picked words with the toolbar awake, a
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${dir}/try7-text-${w}-${lang}.png` });
       expect(first.errors, `${w} ${lang}`).toEqual([]);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
       // a design that is already in the cart: the screen that says so
       const cart = await open(page, { status: 'in_cart' });
       await page.goto(PAGE + '?product=16&lang=' + lang);
@@ -626,7 +626,7 @@ test('the review’s pictures: templates, picked words with the toolbar awake, a
       await page.waitForTimeout(200);
       await page.screenshot({ path: `${dir}/try7-incart-${w}-${lang}.png` });
       expect(cart.errors, `${w} ${lang} in cart`).toEqual([]);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
   }
   // 1440: the words
@@ -640,7 +640,7 @@ test('the review’s pictures: templates, picked words with the toolbar awake, a
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${dir}/try7-text-1440-${lang}.png` });
     expect(errors, `1440 ${lang}`).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
 });
 
@@ -724,7 +724,7 @@ test('P3: the six board-backed shapes open from their rows — pieces, engrave, 
     const areas = p.areas.map((a, i) => ({ id: `${key}-${a.side}`, design_product_id: 'dp', side: a.side, name_ar: a.ar, name_en: a.en, w_mm: a.w, h_mm: a.h, clip: a.clip, locked: false, extra_price: 0, position: i, opt: null, opt_value: null, first_template: a.first }));
     const shape = { shape: p.shape, print: p.print, ink: p.ink, tools: p.tools, copy: p.copy, multi: p.multi, gate: p.gate, pages: p.pages, fields: p.fields };
     const photos = {};
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
     const { calls, errors } = await open(page, { rows: { ...rows, areas }, shape });
     await page.goto(PAGE + '?product=16&lang=' + (key === 'tee' ? 'en' : 'ar'));
     // «الطبقات» is there when there is something to order: a product that is one photo and nothing else has none (REVIEW point 18)
@@ -1826,7 +1826,7 @@ test('P5: the month products’ preview keeps the paper’s own proportion at 14
       expect(room.height, `${key} at ${w}: the room`).toBeGreaterThan(h * 0.33);
       expect(b.height > room.height * 0.8 || b.width > room.width * 0.8, `${key} at ${w} is not small in a corner: ${b.width}×${b.height} in ${room.width}×${room.height}`).toBe(true);
       expect(errors, `${key} ${w}`).toEqual([]);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
   }
 });
@@ -1874,7 +1874,7 @@ test('P5: the canvas is drawn per direction at its own size, and the hood’s ba
       await page.screenshot({ path: `${dir}/canvas-${d}-${w}.png` });
     }
     expect(errors).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
 });
 
@@ -1938,7 +1938,7 @@ test('the words are looked at: a short name at the side of the mug is not «طا
   test.setTimeout(90_000); // the page is opened six times, each with the mug drawn by the processor on CI
   await page.setViewportSize({ width: 1440, height: 900 });
   const said = async (doc, rules = STOPS) => { const { errors, calls } = await openProduct(page, 'mug', { lang: 'ar', rules, doc }); await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(page.locator('.pv h1')).toBeVisible(); await page.waitForTimeout(400); const out = await page.locator('.pv .note:not(.good) p').allTextContents(); expect(errors).toEqual([]); return { out, calls }; };
-  const next = async () => { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.evaluate(() => localStorage.clear()); };
+  const next = async () => { await page.evaluate(() => localStorage.clear()); await leave(page); };
   expect((await said(cup([word({ x: 178, y: 45, mw: 176 })], 'mug-blank'))).out).toEqual([]); await next(); // the room it was given hangs over the edge, the word does not
   expect((await said(cup([word({ x: 196, y: 45 })], 'mug-blank'))).out).toEqual(['كلام طالع برّه مساحة الأمان وممكن يتقص']);
   // «صلّحها» puts it back inside by itself, and the line goes
@@ -1973,7 +1973,7 @@ test('the design is made on the product\'s own picture: where the place is marke
     // and the same in the preview
     await page.getByRole('button', { name: /عاين/ }).first().click(); const big = page.locator('.pv .thing'); await expect(big.locator('.dsg > svg')).toBeVisible(); await expect.poll(() => big.locator('.ds').evaluate((n) => getComputedStyle(n).maskImage !== 'none')).toBe(cut);
     expect(near((await shown(big, [0.13, 0.13]))[0], cut ? [120, 84, 58] : RED, 30)).toBe(true); expect(await big.evaluate((n) => n.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
-    expect(errors).toEqual([]); await page.unrouteAll({ behavior: 'ignoreErrors' });
+    expect(errors).toEqual([]); await leave(page);
   }
 });
 
@@ -2007,7 +2007,7 @@ test('a product that turns on its own picture: its print is laid flat on the boa
     await expect(page.locator('.pv .views button')).toHaveText(['قدّام', 'يمين', 'شمال']); await page.locator('.pv .views button', { hasText: 'قدّام' }).click(); await page.waitForTimeout(700);
     const box = await big.boundingBox(), far = Math.min(350, box.width / 2 - 10), y = box.y + box.height / 2; for (let d = 0; d < 350; d += far) { await page.mouse.move(box.x + box.width / 2, y); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 - Math.min(far, 350 - d), y, { steps: 4 }); await page.mouse.up(); }
     expect(near(await mid(big), RED, 60), 'its back').toBe(false); if (w < 761) await expect(page.locator('.pv .spin')).toHaveClass(/gone/);
-    expect(errors, w + ' ' + pic).toEqual([]); await page.unrouteAll({ behavior: 'ignoreErrors' });
+    expect(errors, w + ' ' + pic).toEqual([]); await leave(page);
   }
 });
 
@@ -2061,7 +2061,7 @@ test('P5: the mug is its photographs with the design round it, turned by hand ov
     // back to the design and here again: it still turns
     await page.getByRole('button', { name: 'ارجع عدّل' }).click(); await page.getByRole('button', { name: /عاين/ }).first().click(); await expect(big).toBeVisible(); if (magic) await expect(heat).toHaveValue('0');
     expect(errors, `${w}`).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
   // a cup that is engraved: a real template on it first, and the etching reads on the cup itself — a glass the page draws, with the
   // design's marks made white and frosted over it (his review of 11:10 PM: «show me the same thing on a cup», not on a notebook)
@@ -2098,7 +2098,7 @@ test('P5: the mug is its photographs with the design round it, turned by hand ov
     expect(geo.bodyR - geo.faceR, 'glass to the right of the etching').toBeGreaterThan(20);
     await page.screenshot({ path: `${dir}/cup-engrave-${w}.png` });
     expect(e2, `${w}`).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
   }
 });
 

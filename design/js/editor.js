@@ -244,8 +244,19 @@ const SHADE = 'linear-gradient(to top,#000,transparent),linear-gradient(to right
 const HUES = 'linear-gradient(to right,red,#ff0 16.6%,lime 33.3%,cyan 50%,blue 66.6%,#f0f 83.3%,red)';
 
 /** Everything the screen needs, and nothing else: the words, the product's own configuration, the design, and how to save it. */
+const round2 = (v) => Math.round(v * 100) / 100;
+/** The design on the product's own picture: both are one drawing, so the place is the picture's own whatever the screen is. */
+function onPicture(pic, svg) {
+  const n = (v) => Math.round(v * 100) / 100, url = String(pic.url).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(pic.w)} ${n(pic.h)}" role="img"><image href="${url}" width="${n(pic.w)}" height="${n(pic.h)}"/><g class="ds">${svg.replace('<svg ', `<svg x="${n(pic.x * pic.w)}" y="${n(pic.y * pic.h)}" width="${n(pic.bw * pic.w)}" height="${n(pic.bh * pic.h)}" preserveAspectRatio="none" `)}</g></svg>`;
+}
+
 export function mount(host, o) {
-  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone, review = null, asked = null, sent = null } = o;
+  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone, review = null, asked = null, sent = null, look = null, build = null } = o;
+  // the settings' own rules, and what is on the page for this design alone (closed by the team since) is drawn and not offered
+  const rules = config.rules || {}, offered = (l) => (l || []).filter((x) => !x.hid);
+  const MIMES = { JPG: 'image/jpeg', PNG: 'image/png', WebP: 'image/webp' }, kinds = (Array.isArray(rules.types) && rules.types.length ? rules.types : Object.keys(MIMES)).filter((k) => MIMES[k]);
+  const accept = kinds.map((k) => MIMES[k]).join(',');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
@@ -377,6 +388,7 @@ export function mount(host, o) {
   const T = (k, ...a) => { const v = t[k]; return typeof v === 'function' ? v(...a) : v; };
   const fonts = (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 }));
   const familyOf = (id) => fonts.find((f) => f.id === id)?.family || id || 'Cairo';
+  const photoHint = () => T('photoRule', Math.round(((config.limits && config.limits.maxBytes) || 20 * 1024 * 1024) / (1024 * 1024)), kinds);
   const tplOf = (id) => (config.templates || []).find((x) => x.id === id) || null;
   // the drawing of a template, and the part of it that sits over the photo; a template's own units come with it
   const artOf = (id, over) => { const one = tplOf(id); return one ? (over ? (one.over || '') : (one.art || '')) : ''; };
@@ -681,14 +693,14 @@ export function mount(host, o) {
     const steps = el('ol', { class: 'steps' }, ...[0, 1, 2].map((i) => el('li', { text: T('steps')[i], ...(i === now ? { 'aria-current': 'step' } : {}) })));
     // «اتحفظ» stands there with its tick from the moment the page opens: a new design opens on a template and is saved at once, and
     // a line that only appears after the first save looks like the design was never kept (REVIEW item 7)
-    const status = state.conflict ? null
+    const status = build || state.conflict ? null
       : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; state.rateLimited = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: state.rateLimited ? T('busyNow') : T('saveFailed') }))
         : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
           : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
     // «عاين» does not open before the album's pages and before the answers the product asks for: the album at nought of twenty photos
     // and the book with no words were reaching «أضف للسلة» (P5, the design group's point 3)
     const ready = !gateShut() && !unanswered();
-    const next = state.step === 'design' && !design.locked && ready ? el('button', { class: 'btn gold', type: 'button', text: previewLabel(), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
+    const next = state.step === 'design' && !design.locked && ready ? el('button', { class: 'btn gold', type: 'button', text: build ? build.names.preview : previewLabel(), onclick: () => { state.step = 'preview'; if (look) look(); drawAll(); } }) : null;
     setKids(bar, back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
   }
 
@@ -768,12 +780,13 @@ export function mount(host, o) {
   const hasLayers = allowedTabs.has('layers') || allowedTabs.has('text') || allowedTabs.has('tpl') || allowedTabs.has('bg');
   // a product whose row says `copy` takes the same design on every piece, so the row of faces offers «انسخه على الباقي»
   const copyAll = !!(config.shape && config.shape.copy) && areas.length > 1;
-  const TAB_KEYS = ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => (k === 'layers' ? hasLayers : allowedTabs.has(k)));
+  const TAB_KEYS = build ? build.tabs : ['item', 'tpl', 'photo', 'text', 'bg', 'layers'].filter((k) => (k === 'layers' ? hasLayers : allowedTabs.has(k)));
   if (!TAB_KEYS.includes(state.tab)) state.tab = TAB_KEYS[0];
-  const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
+  const TAB_ICON = { item: ICON.tpl, tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers, art: ICON.photo, frame: ICON.tpl };
+  const tabName = (k) => (build && build.names[k]) || T('tabs')[k];
   function drawTabs() {
     setKids(tabs, ...TAB_KEYS.map((k) => {
-      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), 'data-tab': k, title: T('tabs')[k] }, icon(TAB_ICON[k]), el('span', { text: T('tabs')[k] }));
+      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), 'data-tab': k, title: tabName(k) }, icon(TAB_ICON[k]), el('span', { text: tabName(k) }));
       b.onclick = () => { state.tab = k; drawTabs(); drawPanel(); };
       return b;
     }));
@@ -781,7 +794,7 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the panels, tab by tab
   function panelTemplates(body) {
-    const tpls = config.templates || [];
+    const tpls = offered(config.templates);
     const chips = el('div', { class: 'chips' });
     const all = el('button', { class: 'chip', type: 'button', text: T('allOccasions'), 'aria-pressed': String(!state.occ) });
     all.onclick = () => { state.occ = null; drawPanel(); };
@@ -855,7 +868,7 @@ export function mount(host, o) {
   function panelPhotos(body) {
     // several pictures in one go (review of p3-fix1, point 10): the field took one file, and the memory game and the album are made
     // of twelve and forty
-    const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
+    const input = el('input', { type: 'file', accept, multiple: true, hidden: true });
     const sel = hist.doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
     // a product whose sheet has more than one place for a picture: «ارفع صورك كلها مرة واحدة», the prototype's own button
     const many = variantFrames() > 1;
@@ -870,7 +883,7 @@ export function mount(host, o) {
     // a picture picked on the board brings its own tools: zoom, the two moves, the frame's shape, and the button that swaps it
     // (REVIEW item 11) — the prototype's own set, in its own order
     if (sel) addKids(body, photoTools(sel));
-    addKids(body, el('div', { class: 'drop' }, up, input, el('small', { text: many ? T('uploadAllNote') : T('photoHint') })));
+    addKids(body, el('div', { class: 'drop' }, up, input, el('small', { text: many ? T('uploadAllNote') : photoHint() })));
     // a photo the customer deleted leaves «صوري» at once: it is out of the design, so it is not one of the pictures they may put
     // back, and a photo put on the design after that was one the server had already thrown away (REVIEW item 2)
     const mine = Object.keys(photos).filter((id) => livePhotos.has(id));
@@ -1015,7 +1028,12 @@ export function mount(host, o) {
       const d = D.clone(hist.doc);
       const def = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'cairo' };
       const one = D.addText(d, { font: def.id, text: T('emptyText') });
-      if (one) state.sel = one.id;
+      if (one) {
+        state.sel = one.id;
+        // «اسم بس»: the place the settings gave the name, in hundredths of the print area
+        const nb = single && config.shape.nameBox;
+        if (nb) { one.x = round2(d.w * (nb[0] + nb[2] / 2) / 100); one.y = round2(d.h * (nb[1] + nb[3] / 2) / 100); one.mw = round2(d.w * nb[2] / 100); one.z = round2(Math.max(2, d.h * nb[3] / 100 * 0.8)); }
+      }
       hist.end(); hist.push(d); commit();
     };
     if (!sel) {
@@ -1063,7 +1081,14 @@ export function mount(host, o) {
     };
     ta.onblur = () => hist.end();
     addKids(body, el('label', { class: 'f' }, el('span', { text: T('yourWords') }), ta, count));
-    const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...(config.fonts || []).map((f) => {
+    // a template is drawn once and read in both languages: the English words beside the Arabic ones
+    if (build) {
+      const en = el('textarea', { rows: 2, dir: 'ltr', 'aria-label': build.english, value: sel.en || '' });
+      en.oninput = () => { const d = D.clone(hist.doc), x = d.objs.find((q) => q.id === sel.id); if (x) x.en = en.value; hist.edit(d); };
+      en.onblur = () => hist.end();
+      addKids(body, el('label', { class: 'f' }, el('span', { text: build.english }), en));
+    }
+    const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...offered(config.fonts).map((f) => {
       const b = el('button', { type: 'button', 'aria-label': f[lang] || f.id, title: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id), text: lang === 'en' ? 'Abc' : 'ابتكر' });
       b.style.setProperty('font-family', `'${familyOf(f.id)}'`);
       b.onclick = () => setText({ f: f.id });
@@ -1291,7 +1316,9 @@ export function mount(host, o) {
       open.onclick = () => openLatest();
       addKids(body, el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
     }
-    if (state.tab === 'item') panelItem(body);
+    if (build && build.panels[state.tab]) build.panels[state.tab](body, { el, addKids, icon, ICON, photoTools, doc: hist.doc, area, sel: hist.doc.objs.find((x) => x.id === state.sel) || null, select, redraw: drawAll,
+      change: (fn) => { const d = D.clone(hist.doc), keep = fn(d); if (keep !== undefined) state.sel = keep; hist.end(); hist.push(d); commit(); } });
+    else if (state.tab === 'item') panelItem(body);
     else if (state.tab === 'tpl') panelTemplates(body);
     else if (state.tab === 'photo') panelPhotos(body);
     else if (state.tab === 'text') panelText(body);
@@ -1414,7 +1441,7 @@ export function mount(host, o) {
     board.hidden = shut;
     tools.hidden = shut;
     if (!shut) { setKids(gateEl, ); return; }
-    const pick = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
+    const pick = el('input', { type: 'file', accept, multiple: true, hidden: true });
     const add = el('button', { class: 'btn green big', type: 'button', text: have ? T('gateMore') : T('gatePick') });
     add.onclick = () => pick.click();
     pick.onchange = async () => {
@@ -1896,9 +1923,9 @@ export function mount(host, o) {
   }
 
   async function addPhoto(file, btn, into = null) {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { addKids(panel, el('p', { class: 'err', text: T('photoHint') })); return; }
+    if (!accept.split(',').includes(file.type)) { addKids(panel, el('p', { class: 'err', text: photoHint() })); return; }
     const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
-    if (file.size > limit) { addKids(panel, el('p', { class: 'err', text: T('photoHint') })); return; }
+    if (file.size > limit) { addKids(panel, el('p', { class: 'err', text: photoHint() })); return; }
     btn.setAttribute('aria-disabled', 'true');
     const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
     if (!start.ok) {
@@ -2016,7 +2043,7 @@ export function mount(host, o) {
     const doc = (histories.get(vkey(pick.v.id, shown.id)) || hist).doc;
     // the five alerts of this sheet (P5): what is wrong on the paper the customer is looking at, and the way to fix it
     // what the template itself gives, so «untouched» is the same set of objects and not a guess
-    const notesAt = (d0, a0) => { const row = a0.first ? tplOf(a0.first) : null; return notesForSheet({ doc: d0, area: a0, px: Object.fromEntries(sizes),
+    const notesAt = (d0, a0) => { const row = a0.first ? tplOf(a0.first) : null; return notesForSheet({ rules, doc: d0, area: a0, px: Object.fromEntries(sizes),
       pristine: row ? D.applyTemplate(D.newDoc({ area: { w: a0.w, h: a0.h } }), row).objs : null,
       shape: { ...(config.shape || {}), first: a0.first || null, fonts: (config.fonts || []).map((f) => f.id), dpi: config.shape && config.shape.dpi } }); };
     const notes = notesAt(doc, shown);
@@ -2044,6 +2071,13 @@ export function mount(host, o) {
     else shot.innerHTML = pvSvg;
     // «المج 3D»: a mug is shown round, and every other product flat (P5). The 3D is the page's own transform, with no WebGL: where the
     // browser cannot turn a box in space, the flat picture is what it gets — the same design, never a broken one
+    // the product's own plain picture, with the design where it is printed on it (its place is marked in the settings)
+    if (shown.pic && !(config.shape && config.shape.mug)) {
+      const engraved = config.shape && config.shape.print === 'engrave';
+      const wrap = el('div', { class: 'onpic' + (engraved ? ' engrave' : '') });
+      wrap.innerHTML = onPicture(shown.pic, engraved ? renderSvg({ ...doc, bg: null }, { w: doc.w, h: doc.h, shape: shown.shape || 'rect' }, drawOpts('pic')) : pvSvg);
+      setKids(shot, wrap);
+    }
     const mugShape = !!(config.shape && config.shape.mug);
     const canTurn = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('transform-style', 'preserve-3d');
     if (mugShape) {
@@ -2057,6 +2091,7 @@ export function mount(host, o) {
       const toggle = el('button', { type: 'button', class: 'btn line roundtoggle', text: state.mug3d ? T('flat') : T('round') });
       toggle.onclick = () => { state.mug3d = !state.mug3d; drawPreview(); };
       addKids(shot, toggle);
+    } else if (shown.pic) { /* drawn above */
     } else if (config.shape && config.shape.print === 'engrave' && config.shape.draw === 'cup') {
       // a cup: the glass drawn here, the design etched into its face (his review of 11:10 PM — the etching has to read on the cup)
       const wrap = el('div', { class: 'engraved oncup' });
@@ -2076,6 +2111,12 @@ export function mount(host, o) {
     }
     // the step the prototype shows before the cart: «شكله عاجبك؟», the product and the template it came from, the sentence that
     // fixes the copy, and «أضف للسلة · السعر» closed until the customer ticks it (REVIEW item 13). The picture stays big beside them
+    if (build) {
+      const keep = el('button', { class: 'btn gold', type: 'button', text: build.names.save }); keep.onclick = () => build.save(hist.doc);
+      const again = el('button', { class: 'btn line', type: 'button', text: T('keepEditing') }); again.onclick = () => { state.step = 'design'; drawAll(); };
+      setKids(preview, el('div', { class: 'pvwrap' }, shot, el('section', { class: 'pvs' }, el('h1', { text: build.names.title }), el('p', { class: 's', text: build.names.note }), keep, again)));
+      return;
+    }
     const art = doc.objs.find((x) => x.k === 'art' && x.over !== true);
     const tpl = art ? tplOf(art.tpl) : null;
     const price = priceNow();
@@ -2091,6 +2132,7 @@ export function mount(host, o) {
     const fixers = {
       clamp: (note) => { const next = fixNote(note, doc, shown); if (!next) return false; const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; h.push(next); state.sel = null; commit(); drawAll(); return true; },
       photos: () => { state.step = 'design'; state.tab = 'photo'; drawAll(); return true; },
+      photo: (note) => { state.step = 'design'; state.tab = 'photo'; if (String(shown.id) !== String(area.id)) goArea(shown.id); state.sel = note.id; drawAll(); return true; },
       templates: () => { state.step = 'design'; state.tab = 'tpl'; drawAll(); return true; },
       bigger: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.z = Math.max(Number(o.z) || 0, 2); h.push(next); commit(); drawAll(); return true; },
       font: (note) => { const h = histories.get(vkey(pick.v.id, shown.id)); if (!h) return false; const next = D.clone(h.doc); const o = (next.objs || []).find((x) => x && x.id === note.id); if (!o) return false; o.f = (config.fonts || [])[0]?.id; h.push(next); commit(); drawAll(); return true; },
@@ -2142,7 +2184,7 @@ export function mount(host, o) {
         el('span', { class: 'tname cut', text: tpl ? (tpl[lang] || tpl.id) : T('fromScratch') }),
         el('span', { class: 'no num', text: 'D-' + (design.no || '') })),
       notesList,
-      el('label', { class: 'check' }, box, el('span', { text: T('confirm') })),
+      el('label', { class: 'check' }, box, el('span', { text: (rules.sure && rules.sure[lang]) || T('confirm') })),
       el('p', { class: 's', text: T('confirmNote') }),
       go,
       back,

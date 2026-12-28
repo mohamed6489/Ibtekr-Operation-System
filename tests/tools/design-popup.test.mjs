@@ -110,5 +110,5 @@ test('the review’s eight: the arity, the decision, the banner, the keyboard, t
   assert.doesNotMatch(popup, /location\.assign\(/);
   // 8. a copy the server refused shows no button at all
   assert.match(read('tools/wp-snippets/ibtekr-design.php'), /elseif \( \$res && 403 === \$res\['code'\] \)/);
-  assert.match(read('tools/wp-snippets/ibtekr-design.php'), /'page' => '', 'ids' => array\(\), 'at' => time\(\)/);
+  assert.match(read('tools/wp-snippets/ibtekr-design.php'), /'page' => '', 'ids' => array\(\), 'btn' => \$btn, 'at' => time\(\)/);
 });

@@ -4,11 +4,15 @@
 //   empty      a face or a page with nothing on it at all
 //   untouched  the design is still the product's own first template: nothing was made
 //   cut        something hangs over the edge of the print area, and the edge of the paper is not printed
+//   hole       a photo place of the template that has no photo in it
 //   unreadable words too small for the paper, or a font this product does not have
 // A note is only raised when its own fact is true: an empty face raises `empty`, never `cut`; a cup nobody touched raises `untouched`,
 // never `weak`. Plain ESM, no DOM, no I/O, so the same rules run in the page and in the tests.
 
-export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable'];
+export const NOTE_KINDS = ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole'];
+/** The settings' own names for them («الإعدادات › قبل ما يضيف للسلة»), and what each may say: `stop` · `tell` · `off`. */
+const RULE_OF = { weak: 'weak', hole: 'hole', untouched: 'same', cut: 'out', unreadable: 'over' };
+const SLACK = { easy: 0.45, normal: 0.9, strict: 1 };
 /** A text smaller than this, in millimetres, is not readable on paper. */
 export const MIN_READABLE_MM = 2;
 const n = (v, d = NaN) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : d);
@@ -34,15 +38,15 @@ export function isCut(o, area) {
 }
 
 /** Does this photo have the pixels its place needs, at the product's own dpi? Unknown pixel sizes are not called weak. */
-export function isWeak(o, area, px, dpi) {
+export function isWeak(o, area, px, dpi, slack = SLACK.normal) {
   if (o.k !== 'photo' && !(o.k === 'frame' && o.p)) return false;
   const asset = px && px[o.p];
   const a = n(asset?.w, 0), b = n(asset?.h, 0);
   if (!a || !b) return false;
   const rate = n(dpi, 0) || 150;
   const needW = (n(o.w, 0) / 25.4) * rate, needH = (n(o.h, 0) / 25.4) * rate;
-  // a tenth of slack: a picture a hair under is not a blur
-  return a < needW * 0.9 || b < needH * 0.9;
+  // a tenth of slack: a picture a hair under is not a blur — more or less of it where the settings say so
+  return a < needW * slack || b < needH * slack;
 }
 
 /** The design is still the template the product opened on, exactly as the page made it: nothing added, moved or written over. The page
@@ -62,15 +66,24 @@ export function isUntouched(doc, area, shape, pristine) {
 }
 
 /** The notes for one sheet: its own objects, its own size, the product's own numbers. */
-export function notesForSheet({ doc, area, shape = {}, px = {}, lang = 'ar', pristine = null }) {
+export function notesForSheet({ rules = null, ...one }) {
+  const warn = rules && isObj(rules.warn) ? rules.warn : {};
+  const all = sheetNotes(one, SLACK[rules && rules.sharp] || SLACK.normal);
+  // «ماغيّرتش فيه حاجة» says it all by itself, unless an empty photo place is what stops the order
+  return all.filter((x) => x.k !== 'hole' || warn.hole === 'stop' || !all.some((y) => y.k === 'untouched'))
+    .flatMap((x) => { const say = warn[RULE_OF[x.k]]; return say === 'off' ? [] : [say ? { ...x, level: say === 'stop' ? 'error' : 'warning' } : x]; });
+}
+function sheetNotes({ doc, area, shape = {}, px = {}, pristine = null }, slack) {
   const out = [];
   const objs = (Array.isArray(doc?.objs) ? doc.objs : []).filter((o) => isObj(o) && o.off !== true);
   const fonts = Array.isArray(shape.fonts) ? shape.fonts : null;
   if (!objs.length) return [{ k: 'empty', id: 'empty', level: 'warning', fix: 'templates' }];
-  if (isUntouched(doc, area, shape, pristine)) return [{ k: 'untouched', id: 'untouched', level: 'warning', fix: 'templates' }];
+  // a place with no photo prints as a grey block, whoever drew it
+  for (const o of objs) if (o.k === 'frame' && !o.p) out.push({ k: 'hole', id: o.id, level: 'warning', fix: 'photo' });
+  if (isUntouched(doc, area, shape, pristine)) return [{ k: 'untouched', id: 'untouched', level: 'warning', fix: 'templates' }, ...out];
   for (const o of objs) {
     if (isCut(o, area)) out.push({ k: 'cut', id: o.id, level: 'error', fix: 'clamp' });
-    if (isWeak(o, area, px, shape.dpi)) out.push({ k: 'weak', id: o.id, level: 'warning', fix: 'photos' });
+    if (isWeak(o, area, px, shape.dpi, slack)) out.push({ k: 'weak', id: o.id, level: 'warning', fix: 'photos' });
     if (o.k === 'text') {
       const small = n(o.z, 0) < Math.max(MIN_READABLE_MM, n(shape.minText, 0));
       const missing = fonts && o.f && !fonts.includes(String(o.f));
@@ -81,14 +94,14 @@ export function notesForSheet({ doc, area, shape = {}, px = {}, lang = 'ar', pri
 }
 
 /** Every sheet of the document the customer is on, and the notes of each — one list, with the sheet it belongs to. */
-export function notesFor({ doc, areas = [], shape = {}, px = {}, lang = 'ar' }) {
+export function notesFor({ doc, areas = [], shape = {}, px = {}, lang = 'ar', rules = null }) {
   const sheets = doc && Number(doc.v) === 3 && Array.isArray(doc.variants)
     ? (doc.variants.find((v) => v.id === doc.active) || doc.variants[0])?.areas || []
     : (Array.isArray(doc?.areas) ? doc.areas : doc ? [doc] : []);
   const out = [];
   for (const sheet of sheets) {
     const area = areas.find((a) => a.id === sheet.id) || { w: sheet.w, h: sheet.h };
-    for (const note of notesForSheet({ doc: sheet, area, shape, px, lang })) out.push({ ...note, area: sheet.id });
+    for (const note of notesForSheet({ doc: sheet, area, shape, px, lang, rules })) out.push({ ...note, area: sheet.id });
   }
   return out;
 }
@@ -117,6 +130,7 @@ export const NOTE_TEXT = {
     empty: 'الوش ده فاضي: مفيش عليه أي حاجة.',
     untouched: 'التصميم لسه زي ما فتحته بالظبط — ماغيّرتش فيه حاجة.',
     cut: 'فيه حاجة طالعة بره مكان الطباعة، والجزء اللي بره مش هيتطبع.',
+    hole: 'فيه مكان صورة لسه فاضي، وهيتطبع فاضي.',
     unreadable: 'الكلام ده صغير أوي للورق، أو الخط مش متاح للمنتج ده.',
   },
   en: {
@@ -124,8 +138,9 @@ export const NOTE_TEXT = {
     empty: 'This face is empty: there is nothing on it.',
     untouched: 'The design is still exactly the template it opened on — nothing was changed.',
     cut: 'Something hangs over the edge of the print area, and what is over the edge is not printed.',
+    hole: 'A photo place is still empty, and it prints empty.',
     unreadable: 'These words are too small for the paper, or this font is not one the product has.',
   },
 };
-export const FIX_TEXT = { ar: { clamp: 'صلّحها', photos: 'صورة أوضح', templates: 'ابدأ من قالب', bigger: 'كبّر الكلام', font: 'خط تاني' },
-  en: { clamp: 'Fix it', photos: 'A sharper picture', templates: 'Start from a template', bigger: 'Make the words bigger', font: 'Another font' } };
+export const FIX_TEXT = { ar: { clamp: 'صلّحها', photos: 'صورة أوضح', photo: 'حط صورة', templates: 'ابدأ من قالب', bigger: 'كبّر الكلام', font: 'خط تاني' },
+  en: { clamp: 'Fix it', photos: 'A sharper picture', photo: 'Add a photo', templates: 'Start from a template', bigger: 'Make the words bigger', font: 'Another font' } };

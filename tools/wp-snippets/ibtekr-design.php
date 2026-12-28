@@ -120,20 +120,33 @@ function ibtekr_design_after( $job ) {
 
 /* ------------------------------------------------------------------ أنهي منتجات بتتصمم */
 
+/** كلام الزرار من إعدادات السيستم: نص عادي وقصير، وأي حاجة تانية = الكلام الأصلي. */
+function ibtekr_design_words( $btn ) {
+	$out = array();
+	foreach ( array( 'ar', 'en' ) as $l ) {
+		$text = is_array( $btn ) && isset( $btn[ $l ] ) && is_string( $btn[ $l ] ) ? trim( sanitize_text_field( $btn[ $l ] ) ) : '';
+		if ( '' !== $text ) {
+			$out[ $l ] = mb_substr( $text, 0, 24 );
+		}
+	}
+	return $out;
+}
+
 function ibtekr_design_refresh() {
 	$old = get_option( IBTEKR_DESIGN_LIST );
 	$old = is_array( $old ) && isset( $old['page'], $old['ids'] ) ? $old : array( 'page' => '', 'ids' => array() );
-	$new = array( 'page' => $old['page'], 'ids' => $old['ids'], 'at' => time() - 9 * MINUTE_IN_SECONDS ); // السيرفر ماردّش: آخر قايمة شغّالة، وبنسأله تاني بعد دقيقة
+	$btn = isset( $old['btn'] ) && is_array( $old['btn'] ) ? $old['btn'] : array();
+	$new = array( 'page' => $old['page'], 'ids' => $old['ids'], 'btn' => $btn, 'at' => time() - 9 * MINUTE_IN_SECONDS ); // السيرفر ماردّش: آخر قايمة شغّالة، وبنسأله تاني بعد دقيقة
 	$res = ibtekr_design_call( 'products', array(), 4 );
 	if ( $res && 200 === $res['code'] && isset( $res['data']['ids'], $res['data']['page'] ) && is_array( $res['data']['ids'] ) ) {
-		$new = array( 'page' => esc_url_raw( (string) $res['data']['page'] ), 'ids' => array_values( array_filter( array_map( 'absint', $res['data']['ids'] ) ) ), 'at' => time() );
+		$new = array( 'page' => esc_url_raw( (string) $res['data']['page'] ), 'ids' => array_values( array_filter( array_map( 'absint', $res['data']['ids'] ) ) ), 'btn' => ibtekr_design_words( isset( $res['data']['btn'] ) ? $res['data']['btn'] : null ), 'at' => time() );
 	} elseif ( $res && 403 === $res['code'] ) {
 		// السيرفر رفض عنوان الموقع ده (نسخة تانية بنفس السر): مفيش زرار تصميم خالص، وزرار ووكومرس بيرجع مكانه بدل ما يودّي العميل لصفحة حية
-		$new = array( 'page' => '', 'ids' => array(), 'at' => time() );
+		$new = array( 'page' => '', 'ids' => array(), 'btn' => $btn, 'at' => time() );
 	}
 	update_option( IBTEKR_DESIGN_LIST, $new, true );
 	// المنتج اللي اتفتح أو اتقفل للتصميم: صفحته المحفوظة في الكاش (WP Rocket) بتتعمل من جديد بالزرار الصح
-	$same = $new['page'] === $old['page'] ? array_intersect( $new['ids'], $old['ids'] ) : array();
+	$same = $new['page'] === $old['page'] && $new['btn'] === $btn ? array_intersect( $new['ids'], $old['ids'] ) : array();
 	foreach ( array_diff( array_unique( array_merge( $new['ids'], $old['ids'] ) ), $same ) as $id ) {
 		clean_post_cache( $id );
 	}
@@ -163,13 +176,20 @@ function ibtekr_design_is( $product_id ) {
 
 /* ------------------------------------------------------------------ الزرار */
 
+/** الكلام اللي على الزرار بلغة الصفحة. */
+function ibtekr_design_word() {
+	$list = ibtekr_design_list();
+	$btn  = isset( $list['btn'] ) && is_array( $list['btn'] ) ? $list['btn'] : array();
+	return ibtekr_design_t( isset( $btn['ar'] ) ? $btn['ar'] : 'ابدأ التصميم', isset( $btn['en'] ) ? $btn['en'] : 'Start designing' );
+}
+
 function ibtekr_design_button( $product ) {
 	$list = ibtekr_design_list();
 	$url  = add_query_arg( array( 'product' => $product->get_id(), 'lang' => ibtekr_design_lang() ), $list['page'] . '/' );
 	return sprintf(
 		'<a class="button alt elementor-button ibtekr-design-button" data-ibtekr-design href="%s">%s</a>',
 		esc_url( $url ),
-		esc_html( ibtekr_design_t( 'ابدأ التصميم', 'Start designing' ) )
+		esc_html( ibtekr_design_word() )
 	);
 }
 
@@ -484,7 +504,7 @@ function ibtekr_design_line_price( $line, $secret ) {
 /* ------------------------------------------------------------------ من غير تصميم مايدخلش السلة */
 
 function ibtekr_design_first() {
-	return ibtekr_design_t( 'المنتج ده بيتصمم الأول. افتح صفحته ودوس «ابدأ التصميم».', 'This product is designed first. Open its page and press “Start designing”.' );
+	return ibtekr_design_t( 'المنتج ده بيتصمم الأول. افتح صفحته ودوس «' . ibtekr_design_word() . '».', 'This product is designed first. Open its page and press “' . ibtekr_design_word() . '”.' );
 }
 
 add_filter(

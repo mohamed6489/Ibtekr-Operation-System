@@ -16,9 +16,15 @@ export function leave(url) {
 /** Say one thing to the page that framed us (the review's popup in the system waits for «ibtekr-design-saved»); no frame = nothing said. */
 export const tell = (type) => { if (parent) window.parent.postMessage({ type }, parent); return !!parent; };
 
+/** The system's own editor (js/studio.js): what it sends us after hello, and an answer with more than a name. */
+let studio = null;
+export const onStudio = (fn) => { studio = fn; };
+export const answer = (type, data = {}) => { if (parent) window.parent.postMessage({ ...data, type }, parent); };
+
 addEventListener('message', (e) => {
   if (!framed() || e.source !== window.parent || !ALLOWED.includes(e.origin)) return;
-  if (!e.data || typeof e.data !== 'object' || e.data.type !== 'ibtekr-design-open') return;
+  if (!e.data || typeof e.data !== 'object' || !['ibtekr-design-open', 'ibtekr-design-studio'].includes(e.data.type)) return;
+  if (e.data.type === 'ibtekr-design-studio') { if (parent === e.origin && studio) studio(e.data); return; }
   parent = e.origin;
   window.parent.postMessage({ type: 'ibtekr-design-ready' }, parent);
 });

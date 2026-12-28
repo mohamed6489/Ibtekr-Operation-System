@@ -105,8 +105,8 @@ test('unreadable: a font the product does not have is an error, and a font it ha
   assert.deepEqual(kinds(notesForSheet({ doc: sheet([text({ f: 'cairo' })]), area: AREA, shape: { fonts: ['cairo', 'aref'] } })), []);
 });
 
-test('the five kinds are the server’s own, each has a sentence in both languages, and every note is one of them', () => {
-  assert.deepEqual(NOTE_KINDS, ['weak', 'empty', 'untouched', 'cut', 'unreadable']);
+test('the six kinds are the server’s own, each has a sentence in both languages, and every note is one of them', () => {
+  assert.deepEqual(NOTE_KINDS, ['weak', 'empty', 'untouched', 'cut', 'unreadable', 'hole']);
   for (const k of NOTE_KINDS) {
     assert.equal(typeof NOTE_TEXT.ar[k], 'string');
     assert.equal(typeof NOTE_TEXT.en[k], 'string');
@@ -115,4 +115,12 @@ test('the five kinds are the server’s own, each has a sentence in both languag
   assert.deepEqual(all.map((x) => x.k).sort(), ['cut', 'empty']);
   assert.deepEqual(all.map((x) => x.area), ['a1', 'a1']);
   assert.equal(boxOf({ k: 'photo', x: 10, y: 10, w: 4, h: 4 }).l, 8);
+});
+
+test('a photo place with no photo is said, and the settings make any note a stop, a word or nothing', () => {
+  const frame = { id: 'f1', k: 'frame', x: 50, y: 50, w: 40, h: 40, a: 0, sh: 'rect' };
+  const one = (rules) => notesFor({ doc: { v: 3, active: 'v1', variants: [{ id: 'v1', areas: [sheet([frame, photo({ x: 2, w: 90 })])] }] }, areas: [AREA], shape: {}, rules }).map((x) => [x.k, x.level]);
+  assert.deepEqual(one(null).sort(), [['cut', 'error'], ['hole', 'warning']]);
+  assert.deepEqual(one({ warn: { hole: 'stop', out: 'tell' } }).sort(), [['cut', 'warning'], ['hole', 'error']]);
+  assert.deepEqual(one({ warn: { hole: 'off', out: 'off' } }), []);
 });

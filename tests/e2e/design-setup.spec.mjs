@@ -149,6 +149,14 @@ test('«معاينة على الموقع»: the design page’s own editor arriv
   await expect(site.locator('.go')).toBeVisible(); await site.locator('.go').evaluate((e) => e.click()); await expect(btn(site.frameLocator('.pop iframe'), 'عاين المج')).toBeVisible();
 });
 
+test('«منتج للتصميم» opened before the store’s products arrived: the list fills by itself, with what was typed kept', async ({ page }) => {
+  await open(page, 'products'); await page.waitForFunction(() => window.IBProducts.state() === 'ready'); await page.evaluate(() => { const P = window.IBProducts; window.__p = [P.state, P.list]; P.state = () => 'loading'; P.list = () => []; });
+  await btn(page, 'منتج للتصميم').first().click(); const m = M(page); await expect(m).toContainText('بنحمّل منتجات الموقع'); await m.locator('#ap-q').fill('شنطة');
+  const say = (state) => page.evaluate((x) => { const P = window.IBProducts; if (x) P.state = () => x; else [P.state, P.list] = window.__p; document.dispatchEvent(new CustomEvent('ib:products', { detail: {} })); }, state);
+  await say('error'); await expect(m).toContainText('منتجات الموقع ماتحمّلتش'); await expect(btn(m, 'جرّب تاني')).toBeVisible();
+  await say(''); await expect(m.locator('.da-r').filter({ hasText: 'شنطة قماش' })).toBeVisible(); await expect(m.locator('#ap-q')).toHaveValue('شنطة');
+});
+
 test('no product is open: the page does not say it is running until one is', async ({ page }) => {
   mock.design.setup.design_products.forEach((p) => { p.active = false; }); await open(page, 'products'); await expect(P(page).locator('.da-title')).toContainText('مفيش منتج مفتوح');
   await P(page).locator('tbody tr').filter({ hasText: 'المج السحري' }).getByRole('switch').click(); await expect(P(page).locator('.da-title')).toContainText('شغّالة');

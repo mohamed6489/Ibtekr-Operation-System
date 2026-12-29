@@ -8,6 +8,10 @@ const sandboxChromium = '/opt/pw-browsers/chromium';
 const launchOptions = existsSync(sandboxChromium) ? { executablePath: sandboxChromium } : {};
 // http-server 14.1.1 trips Node's DEP0066 warning on every run; silence just that one.
 const serverEnv = { NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=DEP0066'].filter(Boolean).join(' ') };
+const use = { ...devices['Desktop Chrome'], launchOptions };
+// The specs that walk every page of the system: a third of the run's time in 4% of its tests. A project of their own, so that CI
+// gives them parts of their own (.github/workflows/ci.yml); a run on a machine («npm run e2e», or a spec by its name) is as before.
+const WALKS = /(ui-rhythm|teach-map|teacher-tours|touch-targets|layer-keys)[^/]*\.spec\.mjs$/;
 export default defineConfig({
   testDir: 'e2e',
   reporter: 'list',
@@ -15,5 +19,8 @@ export default defineConfig({
   // the page's zone is the team's: IBOrders.today() and every local date of the page go by the browser's clock, and the app counts
   // its days in Cairo — on a runner in UTC the page was a day behind itself from 22:00Z to midnight (e2e/cairo.mjs)
   use: { baseURL, locale: 'ar-EG', timezoneId: 'Africa/Cairo' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions } }],
+  projects: [
+    { name: 'chromium', testIgnore: WALKS, use },
+    { name: 'walks', testMatch: WALKS, use },
+  ],
 });

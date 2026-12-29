@@ -1,0 +1,9 @@
+# Cloudflare answers a file of `assets` without asking the Worker, so the file's own header is the only one it gets.
+/_sf/*
+  cache-control: public, max-age=31536000, immutable
+  x-content-type-options: nosniff
+  referrer-policy: strict-origin-when-cross-origin
+
+/*
+  x-content-type-options: nosniff
+  referrer-policy: strict-origin-when-cross-origin

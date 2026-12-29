@@ -1,0 +1,6 @@
+// Everything that comes from the data goes through here before it becomes part of a page: a name typed in the dashboard, a menu line, an
+// offer. A tag is written as text, an attribute's quote cannot end the attribute, and nothing in a JSON-LD block can close its script.
+export const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+export const attr = esc;
+// a JSON-LD block: the same characters, escaped so that `</script>` inside a value cannot end the block
+export const jsonLd = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');

@@ -1,0 +1,12 @@
+# The shell as a Worker. No account number and no key here: the deploy is a person's, with their own login.
+name = "ibtekr-storefront"
+main = "storefront/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "storefront/public"
+binding = "ASSETS"
+
+# without this a Worker's s-maxage keeps nothing in front of it
+[cache]
+enabled = true

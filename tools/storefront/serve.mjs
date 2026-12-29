@@ -14,13 +14,13 @@ export function data() {
   const old = JSON.parse(read('tests/fixtures/shell-2026-12.json')), SITE = old.site;
   const rows = text('tests/fixtures/urls-2026-12.txt').map(([status, kind, lang, id, , path, to, name]) => ({ kind, lang, id: Number(id) || null, path, guest: status === '302' ? to : null, name: name || null }));
   const redirects = text('tests/fixtures/redirects-2026-12.txt').map(([from, to]) => ({ from, to }));
-  const path = (u) => (u ? u.replace(SITE, '') : null);
+  const path = (u) => (u ? u.replace(SITE, '') : null), home = JSON.parse(read('tests/fixtures/home-2026-12.json')).blocks;
   return async (name, args = {}) => {
     if (name === 'sf_links') return { rows, redirects };
     if (name === 'sf_site') return { ...old.menus[args.lang], verify: old.verify, theme: old.theme, icon: old.icon, ld: old.ld, logo: old.icon };
     if (name === 'sf_page') {
       const h = old.heads.find((x) => x.path === args.path);
-      return h ? { title: h.title, description: h.description, heading: h.h1[0] ?? h.title, html: '<p>the words of the page</p>', image: null, other: path(h.hreflang?.[h.lang === 'ar' ? 'en' : 'ar']), index: !/noindex/.test(h.robots) } : null;
+      return h ? { title: h.title, description: h.description, heading: h.h1[0] ?? h.title, html: '<p>the words of the page</p>', image: null, other: path(h.hreflang?.[h.lang === 'ar' ? 'en' : 'ar']), index: !/noindex/.test(h.robots), ...(h.kind === 'home' ? { blocks: home[h.lang] } : {}) } : null;
     }
     throw new Error('nobody defined ' + name);
   };

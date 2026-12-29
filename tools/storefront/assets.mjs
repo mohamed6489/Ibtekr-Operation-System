@@ -29,10 +29,10 @@ export function build() {
   };
   const fonts = {};
   for (const f of readdirSync(src + 'fonts').filter((f) => f.endsWith('.woff2')).sort()) fonts[f] = put(f, readFileSync(src + 'fonts/' + f));
-  const css = readFileSync(src + 'storefront.css', 'utf8')
+  const css = (readFileSync(src + 'storefront.css', 'utf8') + readFileSync(src + 'blocks.css', 'utf8'))
     .replace('__TOKENS__', tokens())
     .replace('__FONT_AR__', fonts['cairo-arabic.woff2']).replace('__FONT_LAT__', fonts['cairo-latin-basic.woff2']);
-  const files = { 'storefront.css': put('storefront.css', Buffer.from(css)), 'shell.js': put('shell.js', readFileSync(src + 'shell.js')) };
+  const files = { 'storefront.css': put('storefront.css', Buffer.from(css)), 'shell.js': put('shell.js', readFileSync(src + 'shell.js')), 'shop.js': put('shop.js', readFileSync(src + 'shop.js')) };
   for (const f of readdirSync(src + 'img').filter((f) => /\.(svg|webp|png)$/.test(f)).sort()) files[f] = put(f, readFileSync(src + 'img/' + f));
   const manifest = JSON.stringify(files, null, 1) + '\n';
   const was = existsSync(out + 'manifest.json') ? readFileSync(out + 'manifest.json', 'utf8') : '';

@@ -5,6 +5,7 @@ import { esc, href } from './escape.js';
 import { headBits } from './head.js';
 import { assets } from './assets.js';
 import { I, socialIcon } from './icons.js';
+import { blocks } from './blocks.js';
 
 const AR = (lang) => lang === 'ar';
 const T = (lang, en, ar) => (AR(lang) ? ar : en);
@@ -137,6 +138,7 @@ function mainOf(m, lang, p, kind) {
     out += `<p class="sf-ways">${link({ label: T(lang, 'The shop', 'المتجر'), to: AR(lang) ? '/ar/shop/' : '/shop/' }, 'sf-btn')}${link({ label: T(lang, 'Categories', 'الأقسام'), to: cats.to }, 'sf-btn')}${link({ label: T(lang, 'Home', 'الرئيسية'), to: AR(lang) ? '/ar/' : '/' }, 'sf-btn')}</p>`;
     return out;
   }
+  if (p.blocks && p.blocks.length) return `<h1 class="sf-sr">${esc(p.heading || p.title)}</h1>${blocks(p.blocks, lang)}`;
   const h1 = `<h1>${esc(p.heading || p.title)}</h1>`;
   if (p.html) return h1 + `<div class="sf-body">${p.html}</div>`;
   return h1 + `<p class="sf-note">${esc(T(lang, 'This page is still being built.', 'الصفحة دي لسه بتتبني.'))}</p>`;
@@ -151,7 +153,7 @@ export function page({ site, menus: m, lang, page: p, index, kind }) {
 <a class="sf-skip" href="#sf-main">${esc(T(lang, 'Skip to content', 'روح للمحتوى'))}</a>
 ${header(m, lang, { ...site, other }, offerBar(m, lang))}
 ${drawer(m, lang, { ...site, other })}
-<main class="sf-page" id="sf-main"><div class="sf-wrap">${mainOf(m, lang, p, kind)}</div></main>
+${p.blocks && p.blocks.length ? `<main class="sf-page sf-made" id="sf-main">${mainOf(m, lang, p, kind)}</main>` : `<main class="sf-page" id="sf-main"><div class="sf-wrap">${mainOf(m, lang, p, kind)}</div></main>`}
 ${footer(m, lang, site)}
 ${bottomBar(m, lang)}
 </body></html>`;

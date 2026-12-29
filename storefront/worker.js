@@ -110,7 +110,7 @@ export default {
       if (BUILT.includes(r.kind)) data = await readCached(env, 'sf_page', { path: its });
       if (BUILT.includes(r.kind) && !data && !r.rest) return notFound({ env, site, lang: pageLang, path: url.pathname, head: request.method === 'HEAD' });
       const base = data
-        ? { title: data.title || '', description: data.description || '', heading: data.heading || data.title || '', html: data.html || '', image: data.image || null }
+        ? { title: data.title || '', description: data.description || '', heading: data.heading || data.title || '', html: data.html || '', image: data.image || null, blocks: Array.isArray(data.blocks) ? data.blocks : [] }
         : waiting({ lang: pageLang, path: url.pathname, name: names.get(key) });
       const index = data && !r.rest ? data.index !== false : false;
       // the twin: a page that opens, or the language's home — never a link to a page that is not there

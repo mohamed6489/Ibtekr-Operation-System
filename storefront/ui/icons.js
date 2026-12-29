@@ -14,6 +14,7 @@ export const I = {
   menu: stroke('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   close: stroke('<path d="M6 6l12 12M18 6 6 18"/>'),
   home: stroke('<path d="M4 10.6 12 4l8 6.6V20H4z"/><path d="M9.8 20v-5.4h4.4V20"/>'),
+  quote: solid('<path d="M11 4 8 20H.6L3.6 4zM23.4 4l-3 16H13l3-16z"/>', 'ic sf-q'),
   store: stroke('<path d="M4 10.4h16V20H4z"/><path d="M4 10.4 5.6 4.6h12.8L20 10.4"/><path d="M9.6 20v-5.2h4.8V20"/>'),
   facebook: solid('<path d="M13.6 21v-7.1h2.4l.4-2.8h-2.8V9.3c0-.8.2-1.4 1.4-1.4h1.5V5.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2H8.2v2.8h2.4V21h3z"/>'),
   instagram: stroke('<rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.8"/><circle cx="17" cy="7" r="1" fill="currentColor" stroke="none"/>'),

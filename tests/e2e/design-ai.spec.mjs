@@ -21,7 +21,7 @@ test('العميل يدوس: صورة صغيرة من تصميمه بتتبعت�
   await view(page); const box = page.locator('.pvs .ai'), go = box.getByRole('button'); await expect(box).toContainText('نسخة تجريبية'); await expect(box).toContainText('Cloudflare'); await expect(box.locator('.ai-b')).toBeHidden(); await shot(page, 'ai-1');
   expect(asked(calls), 'من غير ضغطة مفيش حاجة بتتبعت').toHaveLength(0);
   await go.click(); await expect(box.locator('img')).toHaveAttribute('alt', 'تصميمك على صورة المنتج'); await expect(box).toContainText('الصورة دي للتخيّل. اللي هيتطبع هو تصميمك زي ما عملته.'); await expect(go).toHaveText('اعملها تاني'); await shot(page, 'ai-2');
-  const sent = asked(calls)[0]; expect(Object.keys(sent).sort()).toEqual(['action', 'id', 'pic', 'token']); expect(sent.pic).toMatch(/^data:image\/jpeg;base64,/); expect(sent.pic.length).toBeLessThan(90000);
+  const sent = asked(calls)[0]; expect(Object.keys(sent).sort()).toEqual(['action', 'id', 'pic', 'token', 'turnstile']); expect(sent.pic).toMatch(/^data:image\/jpeg;base64,/); expect(sent.pic.length).toBeLessThan(90000);
   const size = await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, sent.pic); expect(Math.max(...size)).toBeLessThan(512); expect(Math.min(...size)).toBeGreaterThanOrEqual(64);
   // التعليم على «راجعت التصميم» مابيمسحش الصورة
   await page.locator('#ok').check(); await expect(box.locator('img')).toBeVisible();

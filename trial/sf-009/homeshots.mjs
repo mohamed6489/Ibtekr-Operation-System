@@ -1,0 +1,11 @@
+// pictures of the home with its real pictures: node homeshots.mjs <tree> <out> [widths]
+import { createRequire } from 'node:module'; import { mkdirSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
+const [tree, out, ws] = process.argv.slice(2); const { chromium } = createRequire('/home/user/Ibtekr-Operation-System/')('playwright'); const { serve } = await import(pathToFileURL(`${tree}/tools/storefront/serve.mjs`)); mkdirSync(out, { recursive: true });
+const s = await serve(0), base = `http://127.0.0.1:${s.port}`, b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }), H = { 390: 844, 820: 1180, 1440: 900 };
+await Promise.all((ws ? ws.split(',') : Object.keys(H)).flatMap((w) => ['en', 'ar'].map(async (lang) => {
+  const c = await b.newContext({ viewport: { width: Number(w), height: H[w] }, hasTouch: w !== '1440', isMobile: w === '390' }), p = await c.newPage(); const bytes = { n: 0, img: 0 }, bad = []; p.on('pageerror', (e) => bad.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') bad.push(m.text().slice(0, 160)); }); p.on('response', async (r) => { try { const z = (await r.body()).length; bytes.n += z; if (/image/.test(r.headers()['content-type'] ?? '')) bytes.img += z; } catch { /* gone */ } });
+  await p.goto(`${base}/${lang === 'ar' ? 'ar/' : ''}`, { waitUntil: 'load', timeout: 60000 }); await p.waitForTimeout(2500); const first = { ...bytes }; await p.screenshot({ path: `${out}/top-${lang}-${w}.png` });
+  const H2 = await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } await Promise.all([...document.images].filter((i) => i.checkVisibility()).map((i) => i.complete || new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 6000); }))); scrollTo(0, 0); return document.body.scrollHeight; });
+  await p.waitForTimeout(400); await p.evaluate(() => { const b = document.querySelector('.sf-bottom'); if (b) b.style.display = 'none'; }); await p.screenshot({ path: `${out}/full-${lang}-${w}.png`, fullPage: true }); console.log(lang, w, 'height', H2, 'first view KB', Math.round(first.n / 1024), 'pictures', Math.round(first.img / 1024), 'whole KB', Math.round(bytes.n / 1024), bad.slice(0, 3).join(' | ')); await c.close();
+})));
+await b.close(); process.exit(0);

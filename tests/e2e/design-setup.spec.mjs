@@ -119,7 +119,7 @@ test('«منتج للتصميم»: one of the store’s, step by step to «اف�
   await next.click(); await expect(m).toContainText('اكتب العرض'); await expect(m.locator('#ps-w')).toBeFocused(); await m.locator('#ps-w').fill('28'); await m.locator('#ps-h').fill('٣٦'); await m.locator('#ps-h').press('Tab'); await expect(m.locator('.da-rect')).toBeVisible();
   await m.getByRole('radio', { name: /PNG شفاف للقماش/ }).check({ force: true }); await next.click(); await expect(m).toContainText('على مقاس الطباعة اللي كتبته'); await expect(m).toContainText('عرض 28'); const picked = await m.locator('.da-tl[aria-checked=true]').count(); await next.click();
   await expect(m.locator('#sh-full')).toHaveAttribute('aria-checked', 'true'); await expect(btn(his(page, '.da-live'), 'عاين التصميم')).toBeVisible(); await next.click();
-  await expect(m).toContainText('جرّبها كأنك العميل'); await btn(m, 'افتحه للعملاء').click(); await expect(m).toContainText('«شنطة قماش» اتفتح للعملاء');
+  await expect(m).toContainText('جرّبها كأنك العميل'); await btn(m, 'افتحه للعملاء').click(); await expect(m).toContainText('«شنطة قماش» اتفتح للعملاء'); await expect(m).toContainText('لو ملف التصميم متركّب هناك');
   const p = last('design_product_save').p; expect(p).toMatchObject({ product_id: 9301, active: true, shape: 'full', print: 'print', file: 'png', dpi: 300, tools: ['tpl', 'photo', 'text', 'bg'], fields: [] }); expect(p.templates).toHaveLength(picked);
   expect(p.areas).toHaveLength(1); const a = p.areas[0]; expect(a).toMatchObject({ side: 'front', w_mm: 280, h_mm: 360 }); expect([a.img_x, a.img_y, a.img_w, a.img_h].every((v) => v >= 0 && v <= 1)).toBe(true); expect(a.pic).toMatch(/^(design-lib:products\/|https:\/\/ibtekr\.club\/)/); if (a.pic.startsWith('design-lib:')) expect(mock.design.lib[a.pic.slice(11)].length).toBeGreaterThan(500);
   await btn(m, 'تمام').click(); await expect(P(page).locator('tbody tr').first()).toContainText('شنطة قماش'); await expect(P(page).locator('tbody tr').first()).toContainText('جديد');
@@ -147,6 +147,15 @@ test('«معاينة على الموقع»: the design page’s own editor arriv
   await page.route('**/js/studio.js', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.fallback(); }); // a slow network: js/frame.js there has answered the hello already
   await open(page, 'products'); await btn(P(page).locator('tbody tr').filter({ hasText: 'المج السحري' }), 'معاينة').click(); const site = his(page, '.da-site');
   await expect(site.locator('.go')).toBeVisible(); await site.locator('.go').evaluate((e) => e.click()); await expect(btn(site.frameLocator('.pop iframe'), 'عاين المج')).toBeVisible();
+});
+
+test('no product is open: the page does not say it is running until one is', async ({ page }) => {
+  mock.design.setup.design_products.forEach((p) => { p.active = false; }); await open(page, 'products'); await expect(P(page).locator('.da-title')).toContainText('مفيش منتج مفتوح');
+  await P(page).locator('tbody tr').filter({ hasText: 'المج السحري' }).getByRole('switch').click(); await expect(P(page).locator('.da-title')).toContainText('شغّالة');
+});
+
+test('no product at all: the page says what to do first', async ({ page }) => {
+  mock.design.setup.design_products.length = 0; await open(page, 'products'); await expect(P(page)).toContainText('لسه مفيش منتجات بتتصمم'); await expect(P(page)).not.toContainText('اختار حالة تانية');
 });
 
 test('ops: a new product shows them the templates to choose from, and not a button for a template they may not save', async ({ page }) => {

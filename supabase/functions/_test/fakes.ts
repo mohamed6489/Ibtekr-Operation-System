@@ -149,6 +149,7 @@ const COLUMNS: Record<string, string[]> = {
   inv_consolidation_items: ['consolidation_id', 'item_id'],
   product_lead_days: ['product_id', 'days', 'updated_at'],
   product_seller_lines: ['product_id', 'ar', 'en', 'source', 'basis', 'updated_at', 'updated_by'], // 0307 («البائع الذكي»)
+  seller_voice: ['product_id', 'lang', 'text_hash', 'voice', 'path', 'chars', 'at'], // 0316: one audio file a line
   hr_holidays: ['id', 'name', 'day', 'days', 'kind', 'status', 'created_by', 'created_at'],
   acc_subscriptions: ['name_key', 'status', 'hold_until', 'cycle', 'deleted_at', 'updated_by', 'updated_at', 'price_usd', 'plan', 'kind', 'name', 'ends', 'prior_usd', 'note'], // 0203, 0209
   acc_expenses: ['id', 'on_date', 'direction', 'category', 'beneficiary', 'beneficiary_other', 'amount', 'note', 'sub_name', 'sub_is_other', 'sub_ends', 'sub_alerts', 'sub_note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'details', 'staff_kind', 'reason', 'recovered_at'],
@@ -224,6 +225,7 @@ const SERIAL: Record<string, 'int' | 'uuid'> = { design_events: 'int', designs: 
 const UNIQUE: Record<string, string[][]> = {
   design_products: [['id'], ['product_id']], designs: [['id'], ['token_hash'], ['order_item_id']], design_links: [['hash']], // 0330
   design_assets: [['id'], ['design_id', 'storage_path']], design_rate: [['key', 'action', 'window_at']], design_product_templates: [['design_product_id', 'template_id']], // 0331
+  seller_voice: [['product_id', 'lang']], // 0316
   vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
   woo_webhook_events: [['id'], ['delivery_id']], woo_sync_log: [['id']], sync_state: [['key']], woo_states: [['code']],
@@ -237,6 +239,7 @@ const UNIQUE: Record<string, string[][]> = {
   notif_ext_out: [['id']], alert_reads: [['alert_id', 'user_id']], alert_state: [['source_key', 'entity_id', 'target']], tickets: [['id']], hr_requests: [['id']], hr_overtime: [['id']], hr_meetings: [['id']], hr_payroll: [['month']], inv_consolidations: [['id']], acc_expenses: [['id']], company_docs: [['id']],
 };
 const NOT_NULL: Record<string, string[]> = {
+  seller_voice: ['product_id', 'lang', 'text_hash', 'voice', 'path', 'chars'], // 0316
   status_map: ['system_status'], vendors: ['name', 'aliases', 'status'], products: ['name'],
   orders: ['number', 'customer_name', 'status', 'confirm', 'deposit', 'total', 'placed_at'],
   order_items: ['order_id', 'name', 'qty', 'total', 'status', 'pulled', 'removed'], sub_orders: ['order_id'],
@@ -248,6 +251,7 @@ const NOT_NULL: Record<string, string[]> = {
   mkt_posts: ['kind', 'name', 'platform', 'day', 'time', 'how', 'status', 'src'], mkt_suggestions: ['kind', 'campaign_id', 'title'], mkt_requests: ['kind', 'title'], mkt_video_jobs: ['campaign_id', 'piece', 'kind', 'created_by'], alerts: ['kind', 'title'], notif_ext_out: ['rule_id', 'entity_id', 'ch', 'body', 'at'], // 0217: vendor_id or order_id mkt_trends: ['batch', 'title', 'source', 'url', 'kind'], mkt_rival_ads: ['ad_id', 'page_name', 'url'], price_scans: ['name'], mkt_agent_chats: ['member_id', 'agent', 'title'], mkt_agent_messages: ['chat_id', 'role'],
 };
 const CHECK: Record<string, Record<string, unknown[]>> = {
+  seller_voice: { lang: ['ar', 'en'] }, // 0316
   mkt_trends: { kind: ['image', 'video', 'search'] }, // 0109 + 0175 (a Google Trends search)
   cs_customers: { created_from: ['orders', 'manual', 'import', 'channel'] }, cs_contacts: { platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'] },
   cs_conversations: { seg: ['customers', 'vendors', 'comments', 'team'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'wa12', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
@@ -257,7 +261,7 @@ const CHECK: Record<string, Record<string, unknown[]>> = {
   vendors: { status: ['active', 'leave', 'inactive'] },
   woo_webhook_events: { status: ['ok', 'ignored', 'duplicate', 'error'] },
   woo_sync_log: { kind: ['webhook', 'sync', 'push', 'manual', 'cron'], direction: [null, 'in', 'out'], result: ['ok', 'error', 'conflict', 'skipped'] },
-  ai_runs: { action: ['write', 'studio', 'image', 'marketing', 'assistant'], source: [null, 'data', 'image', 'product', 'studio', 'tool', 'edit', 'import', 'campaign', 'template', 'post', 'buyer', 'video', 'chat', 'filter', 'agent', 'trends', 'research'], status: ['pending', 'ok', 'refused', 'error', 'cap'] }, // image: 0025, import: 0026 (phase 5.4), buyer: 0053, video: 0054, assistant / chat / filter: 0059 (phase 12), agent: 0084
+  ai_runs: { action: ['write', 'studio', 'image', 'marketing', 'assistant', 'voice'], source: [null, 'data', 'image', 'product', 'studio', 'tool', 'edit', 'import', 'campaign', 'template', 'post', 'buyer', 'video', 'chat', 'filter', 'agent', 'trends', 'research', 'voice'], status: ['pending', 'ok', 'refused', 'error', 'cap'] }, // image: 0025, import: 0026 (phase 5.4), buyer: 0053, video: 0054, assistant / chat / filter: 0059 (phase 12), agent: 0084, voice: 0316 (the action) and 0430 (the source)
   image_imports: { source: ['magnific'], status: ['pending', 'ok', 'partial', 'error'], target: [null, 'tool', 'studio', 'batch'], batch_type: [null, 'Simple', 'Variable'] },
   image_shares: { status: ['pending', 'sent', 'error'] },
   notif_ext_out: { ch: ['whatsapp', 'email'], result: [null, 'queued', 'sent', 'failed', 'no_contact', 'not_linked', 'off', 'stale', 'opted_out'] }, // 0213, 0217
@@ -506,13 +510,13 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       info: async (path: string) => { calls.push({ op: 'info', table: bucket, args: { path } } as any); const b = opts.storage?.[`${bucket}/${path}`]; return b ? { data: { name: path, size: b.length }, error: null } : { data: null, error: { message: 'Object not found' } }; },
       // «تخيّل» (24 Dec): many links in one call — a missing file answers its own error, like the real one
       createSignedUrls: async (paths: string[], seconds: number) => { calls.push({ op: 'signs', table: bucket, args: { paths, seconds } } as any); return { data: paths.map((path) => (opts.storage?.[`${bucket}/${path}`] ? { path, signedUrl: `https://signed.test/${bucket}/${path}?token=t`, error: null } : { path, signedUrl: '', error: 'Object not found' })), error: null }; },
-      upload: async (path: string, body: Uint8Array | Blob, o: { contentType?: string; upsert?: boolean } = {}) => {
+      upload: async (path: string, body: Uint8Array | ArrayBuffer | Blob, o: { contentType?: string; upsert?: boolean } = {}) => {
         const call: Call = { op: 'upload', table: bucket, args: { path, contentType: o.contentType ?? null, upsert: !!o.upsert } };
         calls.push(call);
         const injected = opts.fail?.(call); if (injected) { call.error = injected; return { data: null, error: { message: injected.message } }; }
         if (!opts.storage) opts.storage = {};
         if (opts.storage[`${bucket}/${path}`] && !o.upsert) { call.error = err('409', 'The resource already exists'); return { data: null, error: { statusCode: '409', message: 'The resource already exists' } }; }
-        opts.storage[`${bucket}/${path}`] = body instanceof Uint8Array ? body : new Uint8Array(await (body as Blob).arrayBuffer());
+        opts.storage[`${bucket}/${path}`] = body instanceof Uint8Array ? body : new Uint8Array(body instanceof ArrayBuffer ? body : await (body as Blob).arrayBuffer());
         return { data: { path }, error: null };
       },
       // 4c2 (the sheets' day folders): list(prefix) = the names right under it — a folder for a deeper path, a file at its level

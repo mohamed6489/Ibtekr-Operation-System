@@ -272,6 +272,7 @@
   let info = null, pick = null, host = null, root = null, open = false;
   const voice = () => { const sy = window.speechSynthesis; if (!sy || !info || !info.say.voice) return null; const v = sy.getVoices().find((x) => (x.lang || '').toLowerCase().startsWith(LANG)); return v || null; };
   let audio = null;
+  const canHear = () => !!(info && info.say.voice && (info.voice || voice())); // a browser with no Arabic voice still plays the file — and needs its «اسكت»
   function talk(on) { const ic = root && root.querySelector('.ic'); if (ic) ic.classList.toggle('talk', !!on); }
   function speakBrowser(text) {
     const sy = window.speechSynthesis, v = voice(); if (!sy || !v) return;
@@ -281,8 +282,9 @@
   function playFile(url, text) {
     try {
       const a = new Audio(url); a.preload = 'auto'; audio = a;
-      const back = () => { if (audio === a) audio = null; talk(false); if (text) speakBrowser(text); };
-      a.onended = () => { if (audio === a) audio = null; talk(false); };
+      const over = () => { const mine = audio === a; if (mine) { audio = null; talk(false); } return mine; };
+      const back = () => { if (over() && text) speakBrowser(text); }; // once (a dead link says it twice), and never after «اسكت»: a pause refuses a play that had not begun
+      a.onended = over;
       a.onerror = back;
       talk(true);
       const r = a.play(); if (r && typeof r.catch === 'function') r.catch(back);
@@ -290,14 +292,15 @@
     } catch (e) { audio = null; return false; }
   }
   function speak(text) {
-    if (info && info.voice && playFile(String(info.voice), text)) return;
+    if (!info || !info.say.voice) return; // «الزائر يقدر يسمع الكلام» off: neither the file nor the browser's voice
+    if (info.voice && playFile(String(info.voice), text)) return;
     speakBrowser(text);
   }
   const hush = () => { try { if (audio) { audio.pause(); audio = null; } } catch (e) { /* no file */ } try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } talk(false); };
   const words = () => [pick && pick.line, pick && pick.offer, info.line, S.modeLine(info, LANG)].filter(Boolean).join(' ');
 
   function bubble() {
-    const m = S.modeLine(info, LANG), many = pick && pick.state === 'many' && info.say.imagine, hasV = !!voice();
+    const m = S.modeLine(info, LANG), many = pick && pick.state === 'many' && info.say.imagine, hasV = canHear();
     const ask = !mem.bday && !mem.askedB && mem.visits >= 2; // asked once, on a later visit; kept in his browser only
     const months = EN ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
     return `<div class="bb" id="ibs-bb" role="dialog" aria-label="${esc(W.icon)}"><button type="button" class="x" data-ibs="x" aria-label="${esc(W.close)}" title="${esc(W.close)}">×</button>
@@ -318,7 +321,7 @@ ${ask ? `<div class="bd"><p style="margin:0">${esc(W.bAsk)}</p><div class="r"><s
   function act(k) {
     if (k === 'icon') return toggle(!open);
     if (k === 'x') { hush(); S.silence(mem, Date.now()); save(); host.remove(); return; }
-    if (k === 'hear') { if (mem.quiet) { mem.quiet = false; speak(words()); } else { mem.quiet = true; hush(); } save(); draw(); return; }
+    if (k === 'hear') { mem.quiet = !mem.quiet; if (mem.quiet) hush(); save(); draw(); if (!mem.quiet) speak(words()); return; } // drawn first: the yarn winds while he talks
     if (k === 'imagine') { const I = window.IBImagine; if (I && I.open) I.open({ kind: 'piece', product: id }); else location.href = info.say.imagine; return; }
     if (k === 'bd-save') { const d = Number(root.querySelector('[data-ibs="bd-d"]').value), m = Number(root.querySelector('[data-ibs="bd-m"]').value); if (d && m) mem.bday = String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); mem.askedB = Date.now(); save(); draw(); return; }
     if (k === 'bd-no') { mem.askedB = Date.now(); save(); draw(); }

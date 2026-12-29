@@ -193,7 +193,7 @@ function arabicOnly(config) {
 }
 
 async function edit(design, config) {
-  await loadFonts(config.fonts);
+  await loadFonts(config.fonts, config.areas);
   mounted = mount(page, {
     t, lang, config, design,
     save: (args) => call('save', { id: mine.id, token: mine.token, ...args }),

@@ -23,7 +23,7 @@ export function studio(host) {
   onStudio(async (q) => {
     if (!q || !q.config || typeof q.config !== 'object' || !Array.isArray(q.config.areas) || !q.config.areas.length) return;
     const my = ++turn, lang = q.lang === 'en' ? 'en' : 'ar';
-    await loadFonts(q.config.fonts);
+    await loadFonts(q.config.fonts, q.config.areas);
     if (my !== turn) return; // a newer one arrived while the fonts were coming
     document.documentElement.lang = lang; document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
     mounted?.destroy?.();

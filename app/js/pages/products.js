@@ -12,10 +12,13 @@
   const PR = () => window.IBProducts;
   // a redraw replaces the page's nodes: the field being typed in gets the focus and its caret back by its id (the edit page lost
   // them at the first letter typed — comments decision 53)
+  // B5: the bundles page draws its tree with these functions, so a redraw while it is open is its own (brief §3.1). Only that page: a
+  // redraw that lands after the member moved to any other page stays «المنتجات»'s, as it always was — never the page he is typing in.
   const R = () => {
-    const root = document.getElementById('pg-products'); const a = document.activeElement; const id = a && a.id && root && root.contains(a) ? a.id : null; let s0 = null, e0 = null;
+    const page = window.IBPages.current === 'bundles' ? 'bundles' : 'products';
+    const root = document.getElementById('pg-' + page); const a = document.activeElement; const id = a && a.id && root && root.contains(a) ? a.id : null; let s0 = null, e0 = null;
     if (id) { try { s0 = a.selectionStart; e0 = a.selectionEnd; } catch (x) { s0 = null; } }
-    window.IBPages.render('products');
+    window.IBPages.render(page);
     const n = id ? document.getElementById(id) : null;
     if (n && n !== document.activeElement && !n.disabled) { try { n.focus({ preventScroll: true }); if (s0 != null && n.setSelectionRange) n.setSelectionRange(s0, e0); } catch (x) { /* not a text field */ } }
   };
@@ -381,22 +384,35 @@
     else K.toast(MSG[r.reason] || (r.reason === 'push_disabled' ? MSG.push_disabled : 'الترتيب ماتحفظش على الموقع — جرّب تاني'), 'error');
     R(); // the tree as the mirror has it now: the new order, or the old one back
   }
-  function catsView() {
-    const C = can(); const M = catModel(); const { L, byId, kids } = M;
+  // B5 (29 Dec — brief-B5-v2 §1): one tree, with an entry for a branch of the site's categories. The bundles page draws «الأقسام» with
+  // `catsView({ root })` — the main category «العروض المجمعة» — with its own count («عرض», not «منتج») and its own way out
+  // («شوف الصفحة»). Called with nothing it is the products page's tree, exactly as it was.
+  //   o.root    the branch's main category id: only what is under it is drawn, and «قسم رئيسي جديد» becomes «قسم جديد» under it
+  //   o.counts  (c) → how many of the page's own thing sit in the category (by default the products, in it and under it); null = not known,
+  //             and no number is written
+  //   o.unit    the word the count is said with («منتج» / «عرض»)
+  //   o.linkOf  (c) → the category's page on the site, null when it is not known: adds «شوف الصفحة» (never an item that does nothing)
+  //   o.bulk    false = no tick boxes and no bulk bar (the bundles page moves nothing in bulk)
+  function catsView(o) {
+    const opt = o || {}; const root = opt.root ? Number(opt.root) : 0;
+    const C = can(); const M = catModel(); const { byId, kids } = M;
+    const L = root ? M.L.filter((c) => M.subtree(root).includes(c.id)) : M.L;
     const q = st.catQ.trim().toLowerCase(); const hit = (c) => !q || c.name.toLowerCase().includes(q);
     const shown = new Set(); if (q) L.forEach((c) => { if (hit(c)) { let x = c; const seen = new Set(); while (x && !seen.has(x.id)) { seen.add(x.id); shown.add(x.id); x = x.parentId ? byId.get(x.parentId) : null; } } });
     const openRec = (c) => { clearFilters(); st.f.category = [c.path]; st.status = 'all'; go('products-records'); };
-    const menuOf = (c) => { const items = [M.sum(c.id).size ? { label: 'افتح في السجل', icon: 'eye', run: () => openRec(c) } : null,
+    const menuOf = (c) => { const items = [!root && M.sum(c.id).size ? { label: 'افتح في السجل', icon: 'eye', run: () => openRec(c) } : null,
+      opt.linkOf && opt.linkOf(c) ? { label: 'شوف الصفحة', icon: 'eye', run: () => { const u = opt.linkOf(c); if (u) window.open(u, '_blank', 'noopener'); } } : null,
       C.add ? { label: 'تعديل', icon: 'edit', run: () => editCat(c) } : null, C.add ? { label: 'إضافة قسم فرعي', icon: 'plus', run: () => newCat(c.id) } : null,
       C.add ? { label: 'حذف', icon: 'trash', danger: true, run: () => delCat(c) } : null].filter(Boolean);
       return items.length ? h('span', { class: 'cat-menu', 'data-cat-menu': String(c.id) }, K.RowMenu(items, 'إجراءات القسم ' + c.name)) : null; };
     const tog = (c, open) => h('button', { type: 'button', class: 'cat-tog', 'aria-expanded': String(open), 'aria-label': (open ? 'اقفل ' : 'افتح ') + c.name, 'data-cat-tog': String(c.id),
       onClick: () => { if (st.catOpen.has(c.id)) st.catOpen.delete(c.id); else st.catOpen.add(c.id); R(); } }, h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
-    const count = (c) => { const n = M.sum(c.id).size;
+    const count = (c) => { const n = opt.counts ? opt.counts(c) : M.sum(c.id).size;
+      if (opt.counts) return n == null ? null : h('span', { class: 'cat-count', 'data-cat-count': String(c.id) }, K.n0(n) + ' ' + (opt.unit || 'منتج'));
       return h('button', { type: 'button', class: 'cat-count', 'data-cat-prods': String(c.id), disabled: n ? null : '', 'aria-label': K.n0(n) + ' منتج في ' + c.name + (n ? ' — اعرضهم' : ''), onClick: () => catProducts(c) }, K.n0(n) + ' منتج'); };
     const name = (c, cls) => h('b', { class: cls + (q && hit(c) ? ' cat-hit' : '') }, c.name);
     // owner batch 14 Nov decision 9: a checkbox for the bulk bar, the category's small image and its slug
-    const pick = (c) => (C.add ? h('span', { class: 'cat-cb', 'data-cat-cb': String(c.id) }, K.Checkbox({ label: '', checked: st.catSel.has(c.id), onChange: (v) => { if (v) st.catSel.add(c.id); else st.catSel.delete(c.id); R(); } })) : null);
+    const pick = (c) => (C.add && opt.bulk !== false ? h('span', { class: 'cat-cb', 'data-cat-cb': String(c.id) }, K.Checkbox({ label: '', checked: st.catSel.has(c.id), onChange: (v) => { if (v) st.catSel.add(c.id); else st.catSel.delete(c.id); R(); } })) : null);
     const thumb = (c) => (c.image ? h('img', { class: 'cat-thumb', src: safeSrc(c.image), alt: '', loading: 'lazy', 'data-cat-thumb': String(c.id) }) : h('span', { class: 'cat-thumb none', 'aria-hidden': 'true' }, Icon('box', 'sm')));
     const slug = (c) => (c.slug ? h('code', { class: 'cat-slug', dir: 'ltr', 'data-cat-slug': String(c.id) }, c.slug) : null);
     // comments decision 56: the six-dot grip of a category that has siblings — when the mirror keeps the site's order (0108), the
@@ -417,27 +433,30 @@
       if (sortable && list.length > 1) catSortable(box, parent.id);
       return box;
     };
-    const mains = (kids.get(0) || []).filter((c) => !q || shown.has(c.id)).map((c) => {
+    const tops = kids.get(root) || [];
+    const mains = tops.filter((c) => !q || shown.has(c.id)).map((c) => {
       const ch = kids.get(c.id) || []; const open = q ? true : st.catOpen.has(c.id);
       return h('section', { class: 'cat-main' + (open && ch.length ? ' open' : ''), 'data-cat': String(c.id), 'data-cat-item': String(c.id) },
-        h('div', { class: 'cat-main-h' }, grip(c, (kids.get(0) || []).length), pick(c), ch.length ? tog(c, open) : h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }), thumb(c), name(c, 'cat-name'), slug(c),
+        h('div', { class: 'cat-main-h' }, grip(c, tops.length), pick(c), ch.length ? tog(c, open) : h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }), thumb(c), name(c, 'cat-name'), slug(c),
           ch.length ? h('span', { class: 'cat-n' }, subsLabel(ch.length)) : null, h('span', { class: 'grow' }), count(c), menuOf(c)),
         open && ch.length ? subBox(c, ch, 1) : null);
     });
-    const mainsBox = mains.length ? h('div', { class: 'cat-mains', 'data-cat-kids': '0' }, mains) : null;
-    if (mainsBox && sortable && mains.length > 1) catSortable(mainsBox, 0);
+    const mainsBox = mains.length ? h('div', { class: 'cat-mains', 'data-cat-kids': String(root) }, mains) : null;
+    if (mainsBox && sortable && mains.length > 1) catSortable(mainsBox, root);
     const search = h('input', { type: 'search', class: 'input', placeholder: 'دوّر على قسم…', 'aria-label': 'دوّر على قسم', value: st.catQ, onInput: (e) => { st.catQ = e.target.value; R(); setTimeout(() => { const i = document.querySelector('[data-cat-q]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); }, 'data-cat-q': '' });
-    const tops = (kids.get(0) || []).length;
     return [
       h('div', { class: 'cat-bar' }, search, h('span', { class: 'grow' }),
         // the meeting 23 Nov #8: one button that follows the tree — «اقفل الكل» once every branch is open, «افتح الكل» otherwise
         (() => { const br = L.filter((c) => (kids.get(c.id) || []).length); const allOpen = br.length > 0 && br.every((c) => st.catOpen.has(c.id));
           return br.length ? Button({ type: 'text', size: 'sm', label: allOpen ? 'اقفل الكل' : 'افتح الكل', attrs: { 'data-cat-toggle': allOpen ? 'close' : 'open' },
             onClick: () => { if (allOpen) st.catOpen.clear(); else br.forEach((c) => st.catOpen.add(c.id)); R(); } }) : null; })(),
-        C.add ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: 'قسم رئيسي جديد', attrs: { 'data-cat-new': '' }, onClick: () => newCat(null) }) : null),
-      h('p', { class: 't-small help cat-sum' }, 'أقسام الموقع · ' + K.n0(L.length) + ' — ' + K.n0(tops) + ' قسم رئيسي' + (sortable ? ' · اسحب القسم من النقط عشان ترتّبه — الترتيب بيتحفظ على الموقع' : '')),
-      catBulkBar(M),
-      mainsBox || K.Empty(q ? 'مفيش قسم بالاسم ده' : 'مفيش أقسام لسه', q ? 'جرّب كلمة تانية.' : 'الأقسام بتيجي من الموقع مع المزامنة.'),
+        C.add ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: root ? 'قسم جديد' : 'قسم رئيسي جديد', attrs: { 'data-cat-new': '' }, onClick: () => newCat(root || null) }) : null),
+      h('p', { class: 't-small help cat-sum' }, root
+        ? 'أقسام «العروض المجمعة» · ' + (tops.length ? subsLabel(tops.length) : 'لسه مفيش أقسام تحته') + (sortable && tops.length > 1 ? ' · اسحب القسم من النقط عشان ترتّبه — الترتيب بيتحفظ على الموقع' : '')
+        : 'أقسام الموقع · ' + K.n0(L.length) + ' — ' + K.n0(tops.length) + ' قسم رئيسي' + (sortable ? ' · اسحب القسم من النقط عشان ترتّبه — الترتيب بيتحفظ على الموقع' : '')),
+      opt.bulk === false ? null : catBulkBar(M),
+      mainsBox || K.Empty(q ? 'مفيش قسم بالاسم ده' : root ? 'مفيش أقسام تحت «العروض المجمعة» لسه' : 'مفيش أقسام لسه',
+        q ? 'جرّب كلمة تانية.' : root ? 'اعمل قسم جديد بالزرار اللي فوق — وهيبان هنا وفي خطوة «القسم» في الطقم.' : 'الأقسام بتيجي من الموقع مع المزامنة.'),
       C.add ? null : h('p', { class: 't-small help' }, 'إضافة الأقسام وتعديلها لصلاحية «إضافة منتجات».')];
   }
   // owner batch 14 Nov decision 9: the categories' bulk bar — «تغيير القسم الأب» (category_update parent, one by one) and «حذف» (the
@@ -479,7 +498,7 @@
   // the slug field of «قسم جديد» / «تعديل» — small English letters, digits and «-»; empty = the site makes one from the name
   const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   const slugErr = (v) => { const t = String(v || '').trim(); return !t ? null : t.length > 80 ? 'لحد 80 حرف' : SLUG_RE.test(t) ? null : 'حروف إنجليزي صغيرة وأرقام و«-» بس (من غير مسافات)'; };
-  const slugField = (f, e, set) => K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, { dir: 'ltr', placeholder: 'desk-lamps', help: 'فاضي = الموقع بيعمله من الاسم الإنجليزي' });
+  const slugField = (f, e, set, o) => K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, Object.assign({ dir: 'ltr', placeholder: 'desk-lamps', help: 'فاضي = الموقع بيعمله من الاسم الإنجليزي' }, o || {}));
   // B4: a category's image — cut square from the middle, at most 800 px a side, WebP (JPEG where the browser cannot write WebP); the
   // Blob goes to woo-sync (base64, IBStudio), the blob: URL is the popup's preview
   const CAT_IMG_SIDE = 800;
@@ -618,8 +637,8 @@
   // a slug no category of the mirror has: the name's own, else «-2», «-3» … after it
   const freeSlug = (base, L) => { if (!base) return ''; const used = new Set(L.map((c) => c.slug)); if (!used.has(base)) return base; for (let n = 2; n < 100; n += 1) { const x = base.slice(0, 76).replace(/-+$/, '') + '-' + n; if (!used.has(x)) return x; } return base; };
   const TR_WHY = { forbidden: 'الترجمة بالذكاء الاصطناعي مش متاحة ليك — اكتب الاسم بإيدك', not_configured: 'الذكاء الاصطناعي مش متوصّل — اكتب الاسم بإيدك', ai_cap: 'سقف الذكاء الاصطناعي للشهر ده خلص — اكتب الاسم بإيدك' };
-  function catNamer(L, parentPath) {
-    const auto = { en: false, ar: false }; const asked = { en: '', ar: '' }; let slugHand = false; let off = ''; let t = 0; let tFrom = ''; let ctl = null; let note = ''; let host = null; let F = null; let SET = null;
+  function catNamer(L, parentPath, lockSlug) {
+    const auto = { en: false, ar: false }; const asked = { en: '', ar: '' }; let slugHand = !!lockSlug; let off = ''; let t = 0; let tFrom = ''; let ctl = null; let note = ''; let host = null; let F = null; let SET = null;
     const other = (k) => (k === 'en' ? 'ar' : 'en');
     const put = (k, v) => { SET(k, v); const n = host && host.querySelector('#' + k); if (n && n.value !== v) n.value = v; };
     const say = (txt) => { note = txt; const n = host && host.querySelector('[data-cat-tr]'); if (n) n.textContent = txt; };
@@ -649,7 +668,8 @@
       fields: (f, e, set) => { F = f; SET = set; return [
         K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true, onInput: (v) => typed('en', v) }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true, onInput: (v) => typed('ar', v) })),
         h('p', { class: 't-small help cat-tr', 'data-cat-tr': '', 'aria-live': 'polite', style: 'margin:0' }, note),
-        K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, { dir: 'ltr', placeholder: 'desk-lamps', help: 'بيتكتب لوحده من الاسم الإنجليزي — ونفسه للنسخة العربي', onInput: (v) => { set('slug', v); slugHand = !!String(v).trim(); } })]; },
+        lockSlug ? slugField(f, e, set, { disabled: true, help: lockSlug })
+          : K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, { dir: 'ltr', placeholder: 'desk-lamps', help: 'بيتكتب لوحده من الاسم الإنجليزي — ونفسه للنسخة العربي', onInput: (v) => { set('slug', v); slugHand = !!String(v).trim(); } })]; },
       // the popup (its inputs are updated in place — no redraw under the member's typing); leaving a name box asks at once
       bind: (m) => { host = m.el; m.el.addEventListener('focusout', (e) => { const id = e.target && e.target.id; if (t && id === tFrom) ask(id); }); },
       // the slug sent: his, else the one made of the English name (the server sends the English term's own to the Arabic too)
@@ -657,16 +677,21 @@
       stop: () => { clearTimeout(t); t = 0; if (ctl) { ctl.abort(); ctl = null; } off = 'closed'; },
     };
   }
-  function newCat(parentId) {
+  // B5: `o.values` fills the form before it opens (the bundles page's «اعمل القسم الرئيسي» comes with its two names and `bundles`
+  // already written, and the member presses), `o.title` names it, `o.lockSlug` keeps its slug as it is and says why, and `o.after(r)` runs
+  // before the redraw with what was made (the bundle's step picks its new category).
+  function newCat(parentId, o) {
+    const opt = o || {};
     const L = PR().categories(); const parent = parentId ? L.find((c) => c.id === Number(parentId)) || null : null;
     let img = null;
     // category-ai decision 3: the names translated and the slug made by themselves (no IBAI = the two boxes as before)
-    const N = window.IBAI && window.IBAI.categoryName ? catNamer(L, parent ? catName(parent.path) : '') : null;
-    const form = K.form({ title: parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد', submitLabel: 'اعمل القسم', values: { en: '', ar: '', slug: '' },
+    const N = window.IBAI && window.IBAI.categoryName ? catNamer(L, parent ? catName(parent.path) : '', opt.lockSlug) : null;
+    const form = K.form({ title: opt.title || (parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد'), submitLabel: opt.submitLabel || 'اعمل القسم',
+      values: Object.assign({ en: '', ar: '', slug: '' }, opt.values || {}),
       onClose: () => { if (img) URL.revokeObjectURL(img.url); if (N) N.stop(); },
       note: U.InlineNote({ kind: 'warning', children: 'القسم بيتعمل على ووكومرس نفسه بالإنجليزي وترجمته العربي' + (parent ? ' تحت ترجمة القسم الأب' : '') + '.' + (N ? ' تكفي كتابة الاسم بلغة واحدة — التانية بتتكتب لوحدها بالذكاء الاصطناعي وتقدر تعدّلها.' : '') }),
       fields: (f, e, set, draw) => [parent ? h('p', { class: 't-small cat-parent', 'data-cat-parent': '' }, 'تحت: ', h('b', null, parent.path)) : null,
-        ...(N ? N.fields(f, e, set) : [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })), slugField(f, e, set)]),
+        ...(N ? N.fields(f, e, set) : [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })), slugField(f, e, set, opt.lockSlug ? { disabled: true, help: opt.lockSlug } : null)]),
         catImageField(() => img, (v) => { img = v; draw(); }, null, { hint: () => String(f.en || f.ar || '').trim() })],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const ar = catNameErr(f.ar, true); if (en) e.en = en; if (ar) e.ar = ar; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && L.some((c) => c.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
@@ -676,7 +701,8 @@
         S0.createCategory({ name_en: f.en.trim(), name_ar: f.ar.trim(), parent: parentId ? Number(parentId) : 0, slug: N ? N.slugOf(f) : String(f.slug || '').trim() || null, image: img ? img.blob : null }).then((r) => { m._busy = false;
           // decision 1: the Arabic translation takes the English slug — said when the site kept another one for it
           const slugNote = r.ok && r.arId && r.arSlug === 'different' ? ' — بس الموقع إدّى النسخة العربي Slug تاني' : '';
-          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? slugNote : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId && !slugNote ? 'success' : 'error'); R(); }
+          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? slugNote : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId && !slugNote ? 'success' : 'error');
+            if (opt.after) opt.after(r); R(); }
           else K.toast('القسم ماتعملش — ' + catFail(r), 'error'); });
         return false; } });
     if (N) N.bind(form);
@@ -809,7 +835,8 @@
       onClose: () => { if (img) URL.revokeObjectURL(img.url); },
       note: U.InlineNote({ kind: 'warning', children: 'التعديل بيتكتب على ووكومرس نفسه — القسم وترجمته العربي.' + (ar ? '' : ' القسم ده مالوش ترجمة عربي لسه: اكتب الاسم العربي وهتتعمل.') }),
       fields: (f, e, set, draw) => [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: !!ar })),
-        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null, { hint: () => String(f.en || f.ar || '').trim() }), // category-ai decision 2: the AI image only
+        slugField(f, e, set, c.slug === 'bundles' ? { disabled: true, help: 'الـ Slug «bundles» ثابت — صفحة العروض المجمعة على الموقع بتتقري بيه' } : null), // B5: §3.3
+        catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null, { hint: () => String(f.en || f.ar || '').trim() }), // category-ai decision 2: the AI image only
         cur.count != null ? h('p', { class: 't-small help', style: 'margin:0' }, 'على الموقع: ' + K.n0(cur.count) + ' منتج منشور في القسم ده.') : null],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const a = catNameErr(f.ar, !!ar); if (en) e.en = en; if (a) e.ar = a; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && String(f.slug).trim() !== slug0 && PR().categories().some((x) => x.id !== c.id && x.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
@@ -2219,5 +2246,5 @@
   // a deep link opened before the sign-in finished: draw again once the permissions are known
   document.addEventListener('ib:directory', () => { if (window.IBPages.current === 'products') R(); });
 
-  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, /* the page a product was opened from (its «رجوع») */ backFrom: (id, hash, label) => { st.back = /^[a-z0-9-]{1,60}$/.test(String(hash)) ? { id: Number(id), hash: String(hash), label: String(label || 'رجوع') } : null; }, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
+  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, catsView, catModel, newCat, editCat, delCat, catProducts, /* B5: the bundles page draws the site's tree with these */ /* the page a product was opened from (its «رجوع») */ backFrom: (id, hash, label) => { st.back = /^[a-z0-9-]{1,60}$/.test(String(hash)) ? { id: Number(id), hash: String(hash), label: String(label || 'رجوع') } : null; }, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
 })();

@@ -259,3 +259,52 @@ test('a low window: the calendar opens beside a date field in the middle of the 
   // the making days' bar has its width (it was drawn 0px wide)
   expect(await drawerLine(page, 5001).locator('.scnt .trk').evaluate((n) => n.getBoundingClientRect().width)).toBeGreaterThan(200);
 });
+
+// T1b (docs/superpowers/plans/2026-12-28-third-party.md): «المتجر» is orders.sold_on, and ⋮ of an order sold on a shop has its page there and its status there
+const PAGE_THERE = 'https://seller.example/orders/171-1'; // a name that is nobody's: the browser warms a link's host up when the mouse is over it
+const SHOP = (m) => { m.orders.find((o) => o.id === 181668).sold_on = 'amazon'; m.orders.find((o) => o.id === 180686).sold_on = null; m.tp.orders[0].url = PAGE_THERE; }; // 180656 stays the site's
+const refReads = () => mock.requests.filter((r) => r === 'GET /rest/v1/tp_orders').length;
+const orderMenu = async (page, id) => { await orderCard(page, id).locator('[data-more]').click(); const m = inside(page, '#mpop'); await expect(m).toBeVisible(); return m; };
+for (const size of [SIZES[0], SIZES[2]]) {
+  test(`${size[0]}px: «المتجر» on the card and in the drawer is the store the order was sold on — «—» when nobody read it, never «الموقع»`, async ({ page }) => {
+    await open(page, size, SHOP);
+    const store = (id) => orderCard(page, id).locator('.oc-cell.c-soldOn .oc-v');
+    await expect(store('181668')).toHaveText('أمازون'); await expect(store('180656')).toHaveText('الموقع');
+    await expect(store('180686')).toHaveText('—'); await expect(store('180686')).toHaveClass(/dash/);
+    const cell = (dlg) => dlg.locator('.dsk', { hasText: 'المتجر' }).locator('b');
+    const dlg = await openDrawer(page, '181668'); await expect(cell(dlg)).toHaveText('أمازون'); await closeDrawer(page);
+    await openDrawer(page, '180686'); await expect(cell(dlg)).toHaveText('—');
+  });
+  test(`${size[0]}px: ⋮ of an order sold on a shop — «افتح على المنصة» opens its page there, and «غيّر الحالة على المنصة» is locked, says why and does nothing`, async ({ page, context }) => {
+    await context.route('https://seller.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>seller central</title>' }));
+    await open(page, size, SHOP); expect(refReads()).toBe(0); // nothing is asked before a menu opens
+    let m = await orderMenu(page, '180656'); await expect(m.locator('[data-tpi]')).toHaveCount(0); await page.keyboard.press('Escape'); expect(refReads()).toBe(0);
+    m = await orderMenu(page, '181668');
+    const link = m.locator('a[data-tpi="platform_open"]'); await expect(link).toHaveText('افتح على المنصة');
+    await expect(link).toHaveAttribute('href', PAGE_THERE); await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const st = m.locator('[data-tpi="platform_status"]'); await expect(st).toHaveAttribute('aria-disabled', 'true');
+    await expect(st).toContainText('غيّر الحالة على المنصة'); await expect(st).toContainText('لسه بتتغيّر من لوحة أمازون نفسها');
+    await st.click({ force: true }); /* a real press: Playwright waits for a locked item to open */ await expect(m).toBeVisible(); expect(mock.tp.writes).toEqual([]); expect(mock.patches).toEqual([]);
+    const at = await m.boundingBox(); expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x + at.width).toBeLessThanOrEqual(size[0]);
+    // the arrows walk over the locked item and the link alike, and the link opens its own tab
+    await page.keyboard.press('Escape'); m = await orderMenu(page, '181668'); await page.keyboard.press('ArrowDown'); await expect(link).toBeFocused();
+    await page.keyboard.press('ArrowDown'); await expect(st).toBeFocused(); await page.keyboard.press('ArrowUp');
+    const tab = context.waitForEvent('page'); await page.keyboard.press('Enter'); expect((await tab).url()).toBe(PAGE_THERE);
+    await expect(m).toHaveCount(0); expect(refReads()).toBe(1); // the address is read once
+  });
+}
+test('⋮ in the drawer has them too; the item waits in its place for the address, and an order with none — or a read that failed — says so', async ({ page }) => {
+  let go = null; const held = new Promise((r) => { go = r; });
+  await open(page, SIZES[0], (m) => { SHOP(m); m.orders.find((o) => o.id === 180686).sold_on = 'jumia'; });
+  await page.route('**/rest/v1/tp_orders*', async (r) => { await held; await r.fallback(); });
+  const dlg = await openDrawer(page, '181668'); await dlg.locator('.dact [data-more]').click();
+  const menu = inside(page, '#cscrim #mpop'); const op = menu.locator('[data-tpi="platform_open"]');
+  await expect(op).toHaveAttribute('aria-busy', 'true'); const y = (await op.boundingBox()).y;
+  await page.keyboard.press('ArrowDown'); await expect(op).toBeFocused(); go();
+  await expect(op).toHaveAttribute('href', /171-1$/); await expect(op).toBeFocused(); expect((await op.boundingBox()).y).toBe(y);
+  await page.keyboard.press('Escape'); await closeDrawer(page); await page.unroute('**/rest/v1/tp_orders*');
+  const m = await orderMenu(page, '180686'); const none = m.locator('[data-tpi="platform_open"]');
+  await expect(none).toContainText('مفيش لينك للأوردر ده'); await expect(none).toHaveAttribute('aria-disabled', 'true'); await page.keyboard.press('Escape');
+  await page.route('**/rest/v1/tp_orders*', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+  await orderMenu(page, '180686'); await expect(none).toContainText('اللينك ماتقراش'); await expect(none).not.toContainText('مفيش لينك');
+});

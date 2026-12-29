@@ -57,18 +57,31 @@ test('the status translation: our word → the shop\'s word, and never a guessed
 test('the ⋮ items: nothing on a site order; on a platform order the two items, each with its reason when off', () => {
   assert.deepEqual(J(R.actionsOf({ soldOn: 'site' })), []);
   assert.deepEqual(J(R.actionsOf({ soldOn: null })), []);
-  const a = R.actionsOf({ soldOn: 'amazon', url: 'https://sellercentral.amazon.eg/orders/1', statusWord: 'Shipped', canStatus: true });
-  assert.equal(a.length, 2);
-  assert.equal(a[0].id, 'platform_status');
-  assert.equal(a[0].disabled, false);
-  assert.equal(a[1].id, 'platform_open');
-  assert.equal(a[1].href, 'https://sellercentral.amazon.eg/orders/1');
-  const off = R.actionsOf({ soldOn: 'amazon', statusWord: null, canStatus: true });
-  assert.equal(off[0].disabled, true);
-  assert.match(off[0].hint, /مالهاش كلمة/);
-  assert.equal(off[1].disabled, true, 'no link = the item is off');
-  assert.equal(R.actionsOf({ soldOn: 'amazon', statusWord: 'Shipped', canStatus: false })[0].hint, 'مش من صلاحياتك');
-  assert.equal(R.actionsOf({ soldOn: 'amazon', statusWord: 'Shipped', canStatus: true, archived: true })[0].hint, 'الأوردر في الأرشيف');
+  const SENT = ['amazon']; // a shop we write to
+  const of = (o, id, sent = SENT) => R.actionsOf(o, sent).find((x) => x.id === id);
+  const full = { soldOn: 'amazon', url: 'https://sellercentral.amazon.eg/orders/1', statusWord: 'Shipped', canStatus: true };
+  assert.deepEqual(J(R.actionsOf(full, SENT).map((x) => x.id)), ['platform_open', 'platform_status']);
+  assert.equal(of(full, 'platform_status').disabled, false);
+  assert.equal(of(full, 'platform_open').disabled, false);
+  assert.equal(of(full, 'platform_open').href, 'https://sellercentral.amazon.eg/orders/1');
+  assert.equal(of({ ...full, statusWord: null }, 'platform_status').disabled, true);
+  assert.match(of({ ...full, statusWord: null }, 'platform_status').hint, /مالهاش كلمة/);
+  assert.equal(of({ ...full, canStatus: false }, 'platform_status').hint, 'مش من صلاحياتك');
+  assert.equal(of({ ...full, archived: true }, 'platform_status').hint, 'الأوردر في الأرشيف');
+  for (const url of [undefined, '', 'http://amazon.eg/1', 'javascript:alert(1)']) {
+    const x = of({ ...full, url }, 'platform_open');
+    assert.equal(x.disabled, true, 'no https address = the item is off: ' + url);
+    assert.equal(x.href, ''); assert.equal(x.hint, 'مفيش لينك للأوردر ده');
+  }
+});
+
+test('«غيّر الحالة على المنصة» is off for every shop until its sender is there (T4), and says where the status is changed today', () => {
+  assert.deepEqual(J(R.STATUS_SENT), [], 'a shop joins this list with its sender, never before');
+  for (const [k, name] of [['amazon', 'أمازون'], ['noon', 'نون'], ['jumia', 'جوميا'], ['etsy', 'Etsy']]) {
+    const x = R.actionsOf({ soldOn: k, statusWord: 'Shipped', canStatus: true, url: 'https://x.example/1' }).find((i) => i.id === 'platform_status');
+    assert.equal(x.disabled, true, k);
+    assert.equal(x.hint, 'لسه بتتغيّر من لوحة ' + name + ' نفسها');
+  }
 });
 
 test('the matching: SKU then barcode then a name alone — which is always «محتاجة مراجعة»', () => {

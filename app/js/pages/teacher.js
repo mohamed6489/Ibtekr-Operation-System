@@ -110,8 +110,9 @@
   const chip = (S, h, id, onPick) => h('button', { type: 'button', class: 'chip tch-chip', 'data-tch-pick': id, onClick: () => onPick(id) }, S.titleOf(id).replace(/^إزاي /, ''));
   function menu(onPick) {
     const u = U(); const S = T(); if (!u || !S) return null; const { h } = u;
-    const groups = GROUPS.map(([label, ids]) => h('div', { class: 'tch-grp' }, h('small', { class: 'help' }, label),
-      h('div', { class: 'tch-chips' }, ids.filter((id) => S.get && S.titleOf(id)).map((id) => chip(S, h, id, onPick)))));
+    // a group whose tours are not written yet has no heading («الطرف التالت» was one with nothing under it)
+    const groups = GROUPS.map(([label, ids]) => [label, ids.filter((id) => S.get && S.titleOf(id))]).filter(([, ids]) => ids.length)
+      .map(([label, ids]) => h('div', { class: 'tch-grp' }, h('small', { class: 'help' }, label), h('div', { class: 'tch-chips' }, ids.map((id) => chip(S, h, id, onPick)))));
     // the settings: the page's tabs, and under each its cards — the member's own (what he may edit); the rest is the admin's
     const map = S.settingsMap ? S.settingsMap() : []; let hidden = 0;
     const sets = map.map((g) => { const secs = g.sections.map((s) => { const ids = s.tours.filter((id) => S.titleOf(id)); const mine = ids.filter(may); hidden += ids.length - mine.length;

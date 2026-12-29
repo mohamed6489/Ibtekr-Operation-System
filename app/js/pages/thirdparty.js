@@ -13,7 +13,7 @@
   const U = window.IBUI, K = window.IBKit;
   const { h, Button, Icon } = U;
   const T = () => window.IBThirdParty, R = () => window.IBThirdPartyRules;
-  const st = { key: null, tab: 'products', head: null, shop: null, rows: null, err: '', busy: false, q: '', filter: 'all' };
+  const st = { key: null, tab: 'products', head: null, shop: null, rows: null, err: '', busy: false, q: '', filter: 'all', pulling: false, lastPull: null };
   const money = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
   // C7: the day is the member's day, not the UTC date of the server's timestamp — yyyy-mm-dd in the browser's own zone
   const localDay = (v) => { const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA'); };
@@ -61,6 +61,7 @@
         h('div', { class: 'thp-acts' }, Button({ type: c.state === 'connected' ? 'default' : 'primary', label: 'ادخل المتجر', onClick: () => go(c.key) }))));
   }
   const fact = (label, value) => h('span', { class: 'thp-fact' }, h('small', null, label), h('b', null, value));
+  const METHOD = { sku: 'SKU', barcode: 'باركود', name: 'الاسم', manual: 'يدوي' }; // the match's way in words — never the stored key (the table and «قارن»)
   function listView() {
     const k = (st.head && st.head.kpis) || {};
     const cards = (st.head && st.head.stores) || [];
@@ -125,37 +126,160 @@
     if (!can.commission) say('نسب العمولة مش ظاهرة ليك — الحساب هيقف على «مش معروفة».', 'error');
     calc();
   }
+  // «اسحب منتجات جوميا» (T2): the server reads the catalogue and writes the matching — the page only asks and then reads the rows back.
+  // The line under the bar is the run's own numbers, and the cards' numbers are tp_products' after the reload.
+  async function pullNow() {
+    if (st.pulling) return;
+    st.pulling = true; st.err = ''; rerender();
+    const r = await T().pullProducts(st.key);
+    st.pulling = false;
+    if (!r.ok) { st.err = r.message; say(r.message, 'error'); rerender(); return; }
+    st.lastPull = r;
+    say('اتسحب ' + K.n0(r.read) + ' صف من ' + R().soldOnLabel(st.key) + (r.stopped === 'more' || r.stopped === 'time' ? ' — كمّل من مكانه' : ''), 'ok');
+    st.rows = null; await load();
+  }
+  function pullLine() {
+    const p = st.lastPull; if (!p) return null;
+    return h('div', { class: 'thp-facts', 'data-thp-last-pull': '' },
+      fact('مربوط', K.n0(p.matched)), fact('محتاجة مراجعة', K.n0(p.review)), fact('مش لاقيينه', K.n0(p.unmatched)),
+      fact('آخر سحب', K.n0(p.pages) + (p.pages === 1 ? ' صفحة' : ' صفحات')));
+  }
+  // «قارن»: the shop's image beside ours. A name-only match is decided here, and the same popup shows what a pull wrote.
+  function compareDialog(r) {
+    const can = T().can();
+    const side = (title, img, name, sku) => h('figure', null,
+      img ? h('img', { src: img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'thp-none' }, 'مفيش صورة'),
+      h('figcaption', null, name || '—', h('small', null, (title ? title + ' · ' : '') + (sku || 'بدون SKU'))));
+    const m = U.Modal({ title: 'قارن — ' + (r.product_name || r.channel_name || 'صف من المتجر'),
+      body: [h('div', { class: 'thp-compare' },
+          side('عندنا', r.product_image, r.product_name, r.product_sku),
+          side(R().soldOnLabel(st.key), r.channel_image, r.channel_name, r.channel_sku)),
+        h('div', { class: 'thp-facts' }, fact('الطريقة', METHOD[r.method] || '—'), fact('الحالة', r.state === 'matched' ? 'مطابق' : r.state === 'review' ? 'محتاجة مراجعة' : 'مش لاقيينه'),
+          r.variation_id ? fact('تركيبة', r.variation_id) : null)],
+      footer: [Button({ type: 'default', label: 'إغلاق', onClick: () => m.close() }),
+        // a name that agrees is the admin's to confirm; nothing that agrees is the admin's to link; a link is the admin's to take off
+        can.manage && r.state === 'review' && r.channel_ref ? Button({ type: 'primary', label: 'أكّد المطابقة', onClick: async (ev) => {
+          const el = ev && ev.currentTarget; if (el) { el.disabled = true; el.setAttribute('aria-busy', 'true'); }
+          const res = await T().confirm(st.key, r.channel_ref); m.close(); say(res.ok ? 'اتأكدت المطابقة' : res.message, res.ok ? 'ok' : 'error'); if (res.ok) load();
+          if (el && !res.ok) { el.disabled = false; el.removeAttribute('aria-busy'); }
+        } }) : null,
+        can.manage && r.state === 'unmatched' && r.channel_ref ? Button({ type: 'primary', label: 'اربط بمنتج', onClick: () => { m.close(); linkDialog(r); } }) : null,
+        can.manage && r.product_id && r.channel_ref ? Button({ type: 'text', label: 'فك الربط', onClick: async (ev) => {
+          const el = ev && ev.currentTarget; if (el) { el.disabled = true; el.setAttribute('aria-busy', 'true'); }
+          const res = await T().unlinkRef(st.key, r.channel_ref); m.close(); say(res.ok ? 'اتفك — السحب مش هيربطه تاني' : res.message, res.ok ? 'ok' : 'error'); if (res.ok) load();
+          if (el && !res.ok) { el.disabled = false; el.removeAttribute('aria-busy'); }
+        } }) : null,
+        can.manage && r.product_id && !r.channel_ref ? Button({ type: 'text', label: 'فك الربط', onClick: () => { m.close(); unlinkAsk(r); } }) : null] });
+  }
+  // «اربط بمنتج»: the admin types a SKU or a name, picks one of ours by the register's own search (IBProductFind — the rule for every
+  // place that picks a product by name), and — when the product has variations — says which one. The row is linked by its own ref.
+  let findIx = null;
+  // the register «اربط بمنتج» searches (IBProductFind, as marketing.js keeps it): built once the products are READY — never on a list
+  // still loading — and thrown away when the products, the makers' names or the settings change (single = the system's own mode)
+  function productIndex() {
+    const P = window.IBProducts;
+    if (!P || !window.IBProductFind || !P.list) return null;
+    if (P.state && P.state() !== 'ready') { findIx = null; if (P.ensure) P.ensure(); return null; } // the next keystroke asks again
+    if (!findIx) findIx = window.IBProductFind.index(P.list(), { single: !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single()) });
+    return findIx;
+  }
+  ['ib:products', 'ib:vendors', 'ib:settings'].forEach((ev) => document.addEventListener(ev, () => { findIx = null; }));
+  function linkDialog(row) {
+    const q = h('input', { class: 'input', id: 'thp-link-q', type: 'search', placeholder: 'SKU أو اسم المنتج', value: '', 'aria-label': 'ابحث عن منتج بالاسم أو الـSKU' });
+    const out = h('div', { class: 'thp-pick' });
+    const vars = h('div', { class: 'thp-pick' });
+    let pick = null; let variation = null;
+    const chosen = () => (pick ? [pick.id, variation || (row.variation_id || null)] : [null, null]);
+    const renderVars = (rows) => {
+      vars.replaceChildren(...(rows && rows.length
+        ? [h('span', { class: 'flabel' }, 'التركيبة'), h('div', { class: 'thp-pick' }, ...rows.map((v) => h('button', { type: 'button', class: 'thp-pick-row' + (variation === String(v.id) ? ' on' : ''),
+            onClick: () => { variation = String(v.id); renderVars(rows); } }, h('span', null, h('b', null, v.sku || ('#' + v.id)), h('small', null, [v.name, v.stock_status].filter(Boolean).join(' · '))))))]
+        : []));
+    };
+    const render = (rows) => {
+      out.replaceChildren(...(rows.length
+        // a result is IBProductFind's product ({ name, img, type: 'Variable' | 'Simple', sizes, colors, price, makerName, sku }): its name, then
+        // line / priceText (facts() reads a register record, not this) — and a Variable one asks for its variation
+        ? rows.map((r) => { const F = window.IBProductFind;
+          return h('button', { type: 'button', class: 'thp-pick-row' + (pick && pick.id === r.id ? ' on' : ''), onClick: async () => {
+            pick = r; variation = null; render(rows); renderVars([]);
+            if (r.type === 'Variable') { const res = await T().variations(r.id); if (res.ok) renderVars(res.rows || []); else say(res.message, 'error'); }
+          } }, r.img ? h('img', { src: r.img, alt: '', loading: 'lazy' }) : null,
+            h('span', null, h('b', null, r.name || r.sku || ('#' + r.id)), h('small', null, [F.line(r), F.priceText(r), r.makerName, r.sku].filter(Boolean).join(' · ')))); })
+        : [h('p', { class: 't-small sub' }, 'اكتب حرفين على الأقل من الـSKU أو الاسم')]));
+    };
+    const search = () => {
+      const text = String(q.value || '').trim(); if (text.length < 2) { render([]); return; }
+      const ix = productIndex(); if (!ix) { out.replaceChildren(h('p', { class: 't-small sub' }, 'بنقرا المنتجات…')); return; }
+      render((window.IBProductFind.find(ix, text) || []).slice(0, 20)); // the words as said, then word by word (the chat's own search)
+    };
+    let t = null;
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 250); });
+    // the products may still be loading when the box is typed in: the search runs again once they are here — v3 stayed on «بنقرا
+    // المنتجات…» until the next keystroke — and the listener leaves with the popup
+    const onReady = () => { if (!q.isConnected) { document.removeEventListener('ib:products', onReady); return; } findIx = null; search(); };
+    document.addEventListener('ib:products', onReady);
+    productIndex(); // the products start loading with the popup, before the first letter
+    render([]);
+    const m = U.Modal({ title: 'اربط «' + (row.channel_name || row.channel_sku || '') + '» بمنتج',
+      body: [h('p', { class: 't-small sub' }, 'الصف ده مالوش منتج عندنا. اختار المنتج اللي هو هو — والربط بيتحفظ بمرجع الصف في المتجر، فالسحب مايغيّروش.'),
+        h('div', { class: 'field thp-link-q' }, h('label', { class: 'search-field' }, Icon('search', 'sm'), q)), out, vars],
+      footer: [Button({ type: 'default', label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'اربط', onClick: async (ev) => {
+        if (!pick) { say('اختار منتج الأول', 'error'); return; }
+        if (pick.type === 'Variable' && !variation && !row.variation_id) { say('اختار التركيبة الأول', 'error'); return; }
+        const el = ev && ev.currentTarget; if (el) { el.disabled = true; el.setAttribute('aria-busy', 'true'); }
+        const [, v] = chosen();
+        const res = await T().linkRef(st.key, row.channel_ref, pick.id, v);
+        if (!res.ok) { if (el) { el.disabled = false; el.removeAttribute('aria-busy'); } say(res.message, 'error'); return; }
+        m.close(); say('اتربط', 'ok'); load();
+      } })] });
+  }
   function productsTab() {
     const rows = st.rows || [];
     const can = T().can();
-    const chip = (s) => K.Tag(s === 'matched' ? 'success' : s === 'review' ? 'orange' : 'neutral', s === 'matched' ? 'مطابق' : s === 'review' ? 'محتاجة مراجعة' : 'مش متطابق');
-    const METHOD = { sku: 'SKU', barcode: 'باركود', name: 'الاسم', manual: 'يدوي' }; // the match's way in words — never the stored key
+    const chip = (s) => K.Tag(s === 'matched' ? 'success' : s === 'review' ? 'orange' : 'neutral', s === 'matched' ? 'مطابق' : s === 'review' ? 'محتاجة مراجعة' : 'مش لاقيينه');
+    // a row the shop no longer lists, and a link the admin took off: said beside the state, never by hiding the row
+    const marks = (r) => h('span', { class: 'thp-marks' }, chip(r.state),
+      r.gone ? K.Tag('neutral', 'اتشال من المتجر') : null, r.link_refused ? K.Tag('orange', 'الربط مرفوض') : null);
     const head = ['منتجنا', 'SKU المتجر', 'ASIN', 'الطريقة', 'الحالة', 'السعر على المتجر'];
     if (can.commission) head.push('الهامش');
     head.push('');
     const body = st.rows == null ? h('p', { class: 't-small' }, 'بنحمّل منتجات المتجر…')
       : rows.length ? h('div', { class: 'thp-scroll' }, U.Table({ cls: 'dt', headers: head, rows: rows.map((r) => {
         const line = [
-          h('button', { type: 'button', class: 'link-btn', onClick: () => { location.hash = 'products-edit-' + r.product_id + '-data'; } }, r.product_name || r.product_sku || ('#' + r.product_id)),
-          r.channel_sku || '—', r.asin || '—', METHOD[r.method] || '—', chip(r.state), r.price == null ? '—' : money(r.price) + ' ج.م'];
+          r.product_id
+            ? h('button', { type: 'button', class: 'link-btn', onClick: () => { location.hash = 'products-edit-' + r.product_id + '-data'; } }, r.product_name || r.product_sku || ('#' + r.product_id))
+            : h('span', { class: 't-small sub' }, r.channel_name || '—'), // a row of the shop with no product of ours: «مش لاقيينه»
+          r.channel_sku || '—', r.asin || '—', METHOD[r.method] || '—', marks(r), r.price == null ? '—' : money(r.price) + ' ج.م'];
         if (can.commission) line.push(r.margin_pct == null ? '—' : money(r.margin_pct) + '%');
         line.push(h('span', { class: 'thp-row-acts' },
+          Button({ type: 'text', label: 'قارن', onClick: () => compareDialog(r) }),
           can.manage && can.commission ? Button({ type: 'text', label: 'السعر', onClick: () => priceDialog(r) }) : null,
-          can.manage ? Button({ type: 'text', label: 'فك', onClick: () => unlinkAsk(r) }) : null));
+          can.manage && r.product_id && r.channel_ref ? Button({ type: 'text', label: 'فك', onClick: () => unlinkRefAsk(r) }) : null,
+          can.manage && r.product_id && !r.channel_ref ? Button({ type: 'text', label: 'فك', onClick: () => unlinkAsk(r) }) : null));
         return line;
       }) }))
       : h('p', { class: 't-small sub' }, 'لسه مفيش منتجات اتسحبت من ' + R().soldOnLabel(st.key) + ' — بتوصل لما مطابقة المنتجات تشتغل بعد ما الحساب يتربط.');
     return [
       h('div', { class: 'thp-bar with-bar' },
-        K.SubTabs({ items: [{ id: 'all', label: 'الكل' }, { id: 'matched', label: 'مطابق' }, { id: 'review', label: 'مراجعة' }, { id: 'unmatched', label: 'مش متطابق' }], active: st.filter, onChange: (id) => { st.filter = id; st.rows = null; load(); }, label: 'حالة المطابقة' }),
+        K.SubTabs({ items: [{ id: 'all', label: 'الكل' }, { id: 'matched', label: 'مطابق' }, { id: 'review', label: 'مراجعة' }, { id: 'unmatched', label: 'مش لاقيينه' }], active: st.filter, onChange: (id) => { st.filter = id; st.rows = null; load(); }, label: 'حالة المطابقة' }),
         h('input', { class: 'input thp-q', type: 'search', placeholder: 'ابحث بـ SKU أو الاسم', value: st.q,
           onInput: (e) => { st.q = e.target.value; clearTimeout(st.qT); st.qT = setTimeout(() => { st.rows = null; load(); }, 350); } }),
-        Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع مطابقة المنتجات', 'aria-disabled': 'true' } }),
-        h('span', { class: 't-small sub' }, 'المزامنة بتشتغل مع مطابقة المنتجات'),
+        st.key === 'jumia' && can.manage
+          ? Button({ type: 'primary', label: st.pulling ? 'بنسحب…' : 'اسحب منتجات جوميا', disabled: st.pulling, onClick: pullNow })
+          : st.key === 'jumia'
+            ? Button({ type: 'default', label: 'اسحب منتجات جوميا', disabled: true, attrs: { title: 'السحب للي عنده «إدارة الطرف التالت»', 'aria-disabled': 'true' } })
+            : Button({ type: 'default', label: 'مزامنة المنتجات', disabled: true, attrs: { title: 'بتشتغل مع حزمة المتجر', 'aria-disabled': 'true' } }),
         Button({ type: 'default', label: 'حمّل شيت المتجر', onClick: exportSheet })),
+      pullLine(),
       K.TableSection({ title: 'المنتجات', sub: R().soldOnLabel(st.key) + ' · ' + (rows.length ? count(rows.length, 'منتج واحد', 'منتجين', 'منتج') : 'مفيش صفوف'), body, cls: 'thp-products', noun: ['منتج', 'المنتجات'] }),
       h('p', { class: 't-small sub' }, 'المطابقة بالترتيب: SKU ← باركود ← الاسم. الاسم لوحده ما بياكّدش مطابقة، بيروح لمراجعتك. الصور مقاساتها من صفحة كل متجر.'),
     ];
+  }
+  // a row the shop wrote: taking its link off keeps the row and marks it refused, and the pull never links it again (tp_product_unlink_ref)
+  function unlinkRefAsk(r) {
+    K.confirm({ title: 'تفك ربط الصف ده؟', text: '«' + (r.channel_name || r.channel_sku || '') + '» هيفضل في القايمة وعليه «الربط مرفوض»، والسحب الجاي ماهيربطهوش تاني. المنتج نفسه ما بيتغيّرش.', cancelLabel: 'سيبه', okLabel: 'فك الربط', okType: 'danger',
+      onOk: async () => { const res = await T().unlinkRef(st.key, r.channel_ref); say(res.ok ? 'اتفك — الصف فضل وعليه «الربط مرفوض»' : res.message, res.ok ? 'ok' : 'error'); if (res.ok) load(); } });
   }
   function unlinkAsk(r) {
     K.confirm({ title: 'تفك الربط؟', text: '«' + (r.product_name || r.product_sku) + '» هيتشال من ' + R().soldOnLabel(st.key) + '. السعر المسجل في سجله بيفضل.', cancelLabel: 'سيبها', okLabel: 'فك الربط', okType: 'danger',

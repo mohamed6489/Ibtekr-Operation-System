@@ -194,6 +194,7 @@ export function draw(canvas, plan, pictures = new Map()) {
       ctx.textBaseline = 'alphabetic';
       ctx.textAlign = o.anchor === 'start' ? 'left' : o.anchor === 'end' ? 'right' : 'center'; // the sheet's sides, whatever the language
       ctx.fillStyle = o.fill;
+      ctx.textRendering = 'geometricPrecision'; // a canvas shapes word by word and drops the font's own closing of a space («Aref Ruqaa»): the screen keeps it, so the file does too
       ctx.font = `${o.weight} ${o.size}px "${o.family}"`;
       const put = (how) => o.lines.forEach((line, i) => ctx[how](line, o.anchorX, o.y0 + i * o.lead));
       if (plan.look) dress(ctx, o, plan.look, s);

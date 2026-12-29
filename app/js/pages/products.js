@@ -543,83 +543,42 @@
      images tool (IBImages.create, shape 'category': 1080×1080, kept 800×800 WebP in the member's folder like the tool's), its cost said
      before «ولّد الصورة». «استخدم الصورة» hands it to the category's popup like a picked file (squareImage): nothing reaches the site
      before «اعمل القسم» / «احفظ على الموقع». */
-  const AI_WHY = { forbidden: 'الصلاحية دي مش عندك', invalid: 'في قيمة مش مقبولة — راجع الوصف أو الصورة', ai_cap: 'سقف صور الذكاء الاصطناعي للشهر ده خلص — الأدمن يقدر يزوّده من «إعدادات الصور»',
-    busy: 'الذكاء الاصطناعي مشغول دلوقتي — جرّب كمان شوية', not_configured: 'الذكاء الاصطناعي للصور مش متوصّل', ai_error: 'الذكاء الاصطناعي مارجّعش صورة سليمة — جرّب تاني' };
   function catAiImage(hint, done) {
-    const I = window.IBImages; if (!I || !I.create) { K.toast(MSG.network, 'error'); return; }
-    const S2 = { prompt: '', photo: null, running: false, result: null, err: '', wait: null };
+    const I = window.IBImages; const MP = window.IBModelPick; if (!I || !I.create || !MP) { K.toast(MSG.network, 'error'); return; }
+    const S2 = { prompt: '', photo: null };
     // 2026-12-23-ai-models-live.md decision 5 (Safwat — «خليني اختار الموقع و الاداة مش الاداة بس»): the platform, its model and the price
     // before «ولّد» — the one picker (IBModelPick); a reference photo lists the models that take one
-    const pick = window.IBModelPick ? window.IBModelPick.image({ id: 'cat-ai', size: '1080x1080', refs: () => (S2.photo ? 1 : 0), needRefs: () => !!S2.photo }) : null;
+    const pick = MP.image({ id: 'cat-ai', size: '1080x1080', refs: () => (S2.photo ? 1 : 0), needRefs: () => !!S2.photo });
     const ref = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-ai-ref': '',
       onChange: async (e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return;
         const p = await I.photoOf(fl); if (!p) { K.toast('الصورة دي مش مقروءة — جرّب JPG أو PNG أو WebP', 'error'); return; }
-        S2.photo = p; draw(); if (pick) pick.again(); } });
-    const drop = () => { if (S2.result) { URL.revokeObjectURL(S2.result.url); S2.result = null; } };
-    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => { drop(); S2.wait = null; },
-      canClose: () => { if (S2.running) { K.toast('استنى الصورة تخلص', ''); return false; } return true; } });
+        S2.photo = p; draw(); pick.again(); } });
+    // the run, a late one, a refusal and the cap: the one maker (IBModelPick.maker — the bundle's picture has it too)
+    const M = MP.maker({ mark: 'cat-ai', frame: I.SQUARE, alive: () => m.el.isConnected, draw: () => draw(), close: () => m.close(), change: 'الوصف أو الصورة' });
+    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => M.stop(), canClose: () => M.canClose() });
     m.el.setAttribute('data-cat-ai', '');
-    async function shown(r) {
-      if (r.ok && r.result === 'ok' && r.paths.length) {
-        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
-        if (d.ok && d.blob) return { blob: d.blob, url: URL.createObjectURL(d.blob) };
-        S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني'; return null;
-      }
-      S2.err = !r.ok ? (I.why(r) || AI_WHY[r.reason] || MSG.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر الوصف أو الصورة وجرّب تاني' : AI_WHY.ai_error;
-      return null;
-    }
-    // a platform that had not finished within the request: asked again every 10 s for a minute and a half, then «هات الصورة» by hand
-    async function follow(runId) {
-      const w = { runId }; S2.wait = w; draw();
-      const r = await window.IBModelPick.follow(runId, { frame: I.SQUARE, alive: () => S2.wait === w && m.el.isConnected });
-      if (S2.wait !== w || !m.el.isConnected) return;
-      if (r && r.ok && r.result === 'pending') { w.manual = true; draw(); return; }
-      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
-    }
-    async function fetchNow() {
-      const w = S2.wait; if (!w) return; S2.running = true; draw();
-      const r = await I.fetchRun(w.runId, I.SQUARE); S2.running = false;
-      if (r.ok && r.result === 'pending') { draw(); return; }
-      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
-    }
-    async function run() {
-      if (S2.running) return;
+    function go() {
       const prompt = S2.prompt.trim();
-      if (!prompt) { S2.err = 'اكتب وصف الصورة'; draw(); const t = m.el.querySelector('#cat-ai-prompt'); if (t) t.focus(); return; }
-      const v = pick && pick.value(); const no = pick ? pick.why() : null;
-      if (no) { S2.err = no; draw(); return; }
-      S2.running = true; S2.err = ''; S2.wait = null; drop(); draw();
-      const r = await I.create({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, tool: v ? v.tool : undefined, model: v ? v.model : undefined, image: S2.photo || null });
-      S2.running = false;
-      if (r.ok && r.result === 'pending' && r.runId) { if (m.el.isConnected) follow(r.runId); return; }
-      const res = await shown(r);
-      if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; }
-      S2.result = res; draw();
+      if (!prompt) { M.fail('اكتب وصف الصورة'); const t = m.el.querySelector('#cat-ai-prompt'); if (t) t.focus(); return; }
+      const no = pick.why(); if (no) { M.fail(no); return; }
+      const v = pick.value();
+      M.run({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, tool: v.tool, model: v.model, image: S2.photo || null });
     }
-    async function use() {
-      const res = S2.result; if (!res) return;
+    const use = () => M.use(async (res) => {
       const sq = await squareImage(res.blob);
-      if (!sq) { K.toast('ماقدرناش نجهّز الصورة — جرّب تاني', 'error'); return; }
-      sq.ai = true; done(sq); m.close();
-    }
+      if (!sq) { K.toast('ماقدرناش نجهّز الصورة — جرّب تاني', 'error'); return false; }
+      sq.ai = true; done(sq); return true; });
     function draw() {
+      const said = !!S2.prompt.trim(); // without a description the refusal is the field's own line
       m.setBody(...[
-        U.Textarea({ id: 'cat-ai-prompt', label: 'وصف الصورة', required: true, value: S2.prompt, rows: 3, error: S2.err && !S2.prompt.trim() ? S2.err : null,
+        U.Textarea({ id: 'cat-ai-prompt', label: 'وصف الصورة', required: true, value: S2.prompt, rows: 3, error: M.s.err && !said ? M.s.err : null,
           placeholder: 'مثال: ' + (hint ? hint + ' — ' : '') + 'أباجورات خوص بيج على ترابيزة خشب جنب شباك، نور دافي وخلفية فاتحة', onInput: (v) => { S2.prompt = v; } }),
         U.FieldShell({ id: 'cat-ai-refbox', label: 'صورة مرجعية (اختياري)', help: 'لو عايز الصورة لمنتج معيّن — الذكاء الاصطناعي بياخد المنتج من الصورة دي زي ما هو' },
           h('div', { class: 'cat-img' }, S2.photo ? h('img', { src: S2.photo.preview, alt: '', class: 'cat-img-prev', 'data-cat-ai-ref-prev': '' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة مرجعية'),
             ref, Button({ size: 'sm', label: S2.photo ? 'غيّر الصورة' : 'ارفع صورة', attrs: { 'data-cat-ai-ref-pick': '' }, onClick: () => ref.click() }),
-            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); if (pick) pick.again(); } }) : null)),
-        pick ? pick.el : null,
-        S2.running ? U.InlineNote({ children: S2.wait ? 'بنجيب الصورة…' : 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
-        S2.wait && !S2.running ? (() => { const n = U.InlineNote({ children: S2.wait.manual ? 'الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» كمان شوية' : 'الصورة لسه بتتعمل على المنصة — بنجيبها أول ما تخلص…' }); n.setAttribute('data-cat-ai-wait', ''); return n; })() : null,
-        S2.err && S2.prompt.trim() ? U.InlineNote({ kind: 'error', children: S2.err }) : null,
-        S2.result ? h('div', { class: 'cat-ai-out' }, h('img', { src: S2.result.url, alt: 'الصورة اللي اتولدت', 'data-cat-ai-prev': '' })) : null].filter(Boolean));
-      m.setFooter(...[Button({ label: 'إلغاء', onClick: () => { if (!S2.running) m.close(); } }),
-        S2.wait && S2.wait.manual ? Button({ label: 'هات الصورة', disabled: S2.running, attrs: { 'data-cat-ai-fetch': '' }, onClick: fetchNow }) : null,
-        S2.result ? Button({ label: 'ولّد تاني', disabled: S2.running, attrs: { 'data-cat-ai-again': '' }, onClick: run }) : null,
-        S2.result ? Button({ type: 'primary', label: 'استخدم الصورة', attrs: { 'data-cat-ai-use': '' }, onClick: use })
-          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running || !!S2.wait, attrs: { 'data-cat-ai-go': '' }, onClick: run })].filter(Boolean));
+            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); pick.again(); } }) : null)),
+        pick.el, ...M.notes({ err: said })]);
+      m.setFooter(...M.buttons({ go, use }));
     }
     draw();
     setTimeout(() => { const t = m.el.querySelector('#cat-ai-prompt'); if (t && m.el.isConnected) t.focus(); });

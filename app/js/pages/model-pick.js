@@ -1,7 +1,7 @@
 /* IBModelPick — one picker «المنصة ← الموديل ← السعر» for every page that makes an image with the AI
    (docs/superpowers/plans/2026-12-23-ai-models-live.md decisions 1, 2, 3, 5, 8 — Safwat 23 Dec: «خليني اختار الموقع و الاداة مش الاداة
    بس … الموديل اللي بيبان هنا مش كلهم … و الكريديت اللي هياخدها الموديل فعلا مش مكتوب»). Not a block.
-     IBModelPick.image({ id, size, refs, needRefs, value, onChange })  → { el, value(), refresh(), ready(), why(), again(), check() }
+     IBModelPick.image({ id, size, refs, needRefs, every, value, onChange })  → { el, value(), refresh(), ready(), why(), again(), check() }
        «المنصة»   every platform of the image catalog (IBImageTools.TOOLS — never the Space: it is made on Magnific's own site) with its
                   state: «مربوط» · «رصيده خلص» (Magnific API's last 402 — still picked: a recharge comes back with its next image) ·
                   «موقوف مؤقتًا» · «مش مربوط» (locked, its reason beside it); the usable first
@@ -18,6 +18,7 @@
      IBModelPick.pickLine(v)          → «على ‹المنصة› — ‹الموديل› ≈ ‹السعر› للصورة» from what is read already ('' when nothing is)
      IBModelPick.follow(runId, { frame, alive }) → an image the platform had not finished within its request, asked again every
                                       10 s (window.IB_FOLLOW_MS in a test) for a minute and a half → the final answer, or a pending one
+     IBModelPick.maker({ mark, frame, alive, draw, close, said, change }) → one image made in a popup: its states, their words and buttons
      IBModelPick.priceWords(tool, model, price) / videoWords(tool, price) / newWord(news, tool, id) → the words beside a model in any
                                       menu (the campaign's, the settings') — an image's price, a second's, «— جديد» */
 (function () {
@@ -58,7 +59,10 @@
     const tools = () => ((IT() && IT().TOOLS) || []).filter((t) => t.id !== 'space');
     const stateOf = (t) => { const r = S.r; if (!r) return 'loading'; if ((r.linked || []).includes(t.id)) return (r.low || []).includes(t.id) ? 'low' : 'on'; if (r.paused && (r.paused[t.id] || r.paused[t.link])) return 'paused'; return 'off'; };
     const usable = (t) => { const s = stateOf(t); return s === 'on' || s === 'low'; };
-    const modelsOf = (tool) => { const L = (IT() && IT().modelsOf(tool)) || []; return need() ? L.filter((m) => m.refs > 0) : L; };
+    // o.every (B2b, 29 Dec): each of the page's photos is another thing that has to be in the image (a bundle's pieces) — a model that takes
+    // fewer is locked with how many it takes, for the server hands a model its first photos only and a piece would be left out in silence
+    const few = (m) => !!o.every && m.refs > 0 && m.refs < refs();
+    const modelsOf = (tool) => { const L = (IT() && IT().modelsOf(tool)) || []; return need() ? L.filter((m) => m.refs > 0 && !few(m)) : L; };
     const news = (tool) => (S.r && S.r.news && Array.isArray(S.r.news[tool]) ? S.r.news[tool] : []);
     // the default (decision 8): the settings' products default when usable, else the first usable platform (one whose credits ran out
     // last — never the first pick while another works) and its first model
@@ -118,7 +122,7 @@
       // shows locked with why, never hidden
       const ms = S.tool ? ((IT() && IT().modelsOf(S.tool)) || []).map((m) => { const p = IM() && IM().priceOf ? IM().priceOf(S.tool, 'image', m.id) : null; const words = priceWords(S.tool, m, p);
         const noRef = need() && !(m.refs > 0); const noPrice = !!(p && p.none && S.tool === 'higgsfield' && !(p.upto));
-        return { value: m.id, label: m.name + (nw.includes(m.id) ? ' — جديد' : ''), hint: noRef ? 'مابياخدش صور مرجعية' : [words, m.note].filter(Boolean).join(' · ') || null, locked: noRef || noPrice }; }) : [];
+        return { value: m.id, label: m.name + (nw.includes(m.id) ? ' — جديد' : ''), hint: noRef ? 'مابياخدش صور مرجعية' : few(m) ? 'بياخد ' + (m.refs === 1 ? 'صورة واحدة' : m.refs === 2 ? 'صورتين' : m.refs + ' صور') + ' بس' : [words, m.note].filter(Boolean).join(' · ') || null, locked: noRef || few(m) || noPrice }; }) : [];
       box.replaceChildren(
         u.Select({ id: id + '-tool', label: 'المنصة', value: S.tool || '', search: false, placeholder: 'مفيش منصة مربوطة', options: L, onChange: (v) => { if (v === S.tool) return; S.tool = v; S.model = (modelsOf(v)[0] || {}).id || null; S.firstDone = true; changed(); loadPrices(v); } }),
         ms.some((o) => !o.locked) ? u.Select({ id: id + '-model', label: 'الموديل', value: S.model || '', options: ms, onChange: (v) => { if (v === S.model) return; S.model = v; S.firstDone = true; changed(); } })
@@ -185,5 +189,77 @@
     }
     return { ok: true, result: 'pending', runId };
   }
-  window.IBModelPick = { image, priceWords, videoWords, newWord, defaultImage, pickLine, follow };
+  /* One image made in a popup — «صورة القسم», «صورة الطقم» (B2b, 29 Dec) and any after them: the run, a platform that had not finished
+     within the request (asked again by itself, then «هات الصورة» by hand), a refusal, the cap, and a run that lands after the popup was
+     closed. The popup keeps its own fields and its own draw(); the states, their words and their buttons are here once.
+       maker({ mark, frame, alive, draw, close, said, change })
+         mark     the popup's prefix: data-<mark>-wait · -prev · -fetch · -again · -use · -go
+         frame    what a late image is cut to — the same as IBImages.create cuts this shape's own (null = the products' 7:8)
+         said(r)  the popup's own words for a refusal, null = the words here · change: what to change after «رفض الطلب»
+       → s { running, using, result: { blob, url }, err, wait } · run(req) · use(fn) (fn true = done, the popup closes) · fail(text) ·
+         notes({ err }) and buttons({ go, use, can }) for the body and the footer · canClose() · stop() on the popup's close */
+  const WHY = { forbidden: 'الصلاحية دي مش عندك', invalid: 'في قيمة مش مقبولة — راجع الوصف أو الصورة', ai_cap: 'سقف صور الذكاء الاصطناعي للشهر ده خلص — الأدمن يقدر يزوّده من «إعدادات الصور»',
+    busy: 'الذكاء الاصطناعي مشغول دلوقتي — جرّب كمان شوية', not_configured: 'الذكاء الاصطناعي للصور مش متوصّل', ai_error: 'الذكاء الاصطناعي مارجّعش صورة سليمة — جرّب تاني', network: 'في مشكلة في الاتصال — جرّب تاني' };
+  function maker(o) {
+    const s = { running: false, using: false, result: null, err: '', wait: null }; const at = (x) => ({ ['data-' + o.mark + '-' + x]: '' });
+    const free = (res) => { if (res) URL.revokeObjectURL(res.url); };
+    const drop = () => { free(s.result); s.result = null; };
+    // what happened is told under the popup's fields — below the fold on a phone: drawn, then brought into view
+    let told = null;
+    const show = () => { o.draw(); if (told && told.isConnected) told.scrollIntoView({ block: 'nearest' }); };
+    const fail = (text) => { s.err = text; show(); };
+    async function shown(r) {
+      const I = IM();
+      if (r && r.ok && r.result === 'ok' && r.paths.length) {
+        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
+        if (d.ok && d.blob) return { blob: d.blob, url: URL.createObjectURL(d.blob) };
+        s.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني'; return null;
+      }
+      s.err = !r || !r.ok ? ((o.said && r && o.said(r)) || I.why(r) || WHY[r && r.reason] || WHY.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر ' + o.change + ' وجرّب تاني' : WHY.ai_error;
+      return null;
+    }
+    async function land(r) { const res = await shown(r); if (!o.alive()) { free(res); return; } s.result = res; show(); }
+    // a request cut on its way is no answer: the image goes on at the platform and is paid for — the run is kept, «هات الصورة» asks again
+    const cut = (r) => { if (!r || r.ok || r.reason !== 'network') return false; s.err = WHY.network; return true; };
+    async function late(runId) {
+      const w = { runId }; s.wait = w; show();
+      const r = await follow(runId, { frame: o.frame, alive: () => s.wait === w && o.alive() });
+      if (s.wait !== w || !o.alive()) return;
+      if (cut(r) || (r.ok && r.result === 'pending')) { w.manual = true; show(); return; }
+      s.wait = null; await land(r);
+    }
+    async function fetchNow() {
+      const w = s.wait; if (!w || s.running) return; s.running = true; s.err = ''; show();
+      const r = await IM().fetchRun(w.runId, o.frame || null); s.running = false;
+      if (cut(r) || (r.ok && r.result === 'pending')) { show(); return; }
+      s.wait = null; await land(r);
+    }
+    async function run(req) {
+      if (s.running) return;
+      s.running = true; s.err = ''; s.wait = null; drop(); show();
+      const r = await IM().create(req); s.running = false;
+      if (r.ok && r.result === 'pending' && r.runId) { if (o.alive()) late(r.runId); return; }
+      await land(r);
+    }
+    async function use(fn) {
+      if (s.using || !s.result) return; s.using = true; s.err = ''; show();
+      let done = false; try { done = await fn(s.result); } finally { s.using = false; }
+      if (done) o.close(); else if (o.alive()) show();
+    }
+    const notes = (n) => { const u = U(); const say = (text, kind, x) => { const el = u.InlineNote(Object.assign({ children: text }, kind ? { kind } : {})); if (x) el.setAttribute('data-' + o.mark + '-' + x, ''); return el; };
+      const L = [s.running ? say(s.wait ? 'بنجيب الصورة…' : 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا') : null,
+        s.wait && !s.running ? say(s.wait.manual ? 'الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» كمان شوية' : 'الصورة لسه بتتعمل على المنصة — بنجيبها أول ما تخلص…', null, 'wait') : null,
+        s.err && !(n && n.err === false) ? say(s.err, 'error') : null,
+        s.result ? h('div', { class: 'cat-ai-out' }, h('img', Object.assign({ src: s.result.url, alt: 'الصورة اللي اتولدت' }, at('prev')))) : null].filter(Boolean);
+      told = L[L.length - 1] || null; return L; };
+    const buttons = (b) => { const B = U().Button; const off = s.running || s.using;
+      return [B({ label: 'إلغاء', onClick: () => { if (!off) o.close(); } }),
+        s.wait && s.wait.manual ? B({ label: 'هات الصورة', disabled: off, attrs: at('fetch'), onClick: fetchNow }) : null,
+        s.result ? B({ label: 'ولّد تاني', disabled: off || b.can === false, attrs: at('again'), onClick: b.go }) : null,
+        s.result ? B({ type: 'primary', label: s.using ? 'بنحفظ الصورة…' : 'استخدم الصورة', disabled: off, attrs: at('use'), onClick: b.use })
+          : B({ type: 'primary', icon: 'sparkle', label: s.running ? 'بنولّد…' : 'ولّد الصورة', disabled: off || !!s.wait || b.can === false, attrs: at('go'), onClick: b.go })].filter(Boolean); };
+    return { s, run, use, fail, notes, buttons, stop: () => { drop(); s.wait = null; },
+      canClose: () => { if (s.running || s.using) { window.IBKit.toast('استنى الصورة تخلص', ''); return false; } return true; } };
+  }
+  window.IBModelPick = { image, priceWords, videoWords, newWord, defaultImage, pickLine, follow, maker };
 })();

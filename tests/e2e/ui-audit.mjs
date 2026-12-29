@@ -14,7 +14,7 @@ import { expect } from '@playwright/test';
 //       its cells show (Safwat 26 Dec — decision 7: a cut name's whole text, or the old 640px floor, made it slide over nothing).
 // Only what is on the screen counts: the open page and the orders page's own root; a popup, a menu, the side menu and the top bar apart.
 // opt — for a page outside the system with class names of its own («تخيّل»'s customer page and its panel, ui-rhythm-imagine.spec.mjs):
-// root = what is measured, ctl / notCtl / skip = that page's own lists in place of the kit's
+// root = what is measured (a popup too), ctl / notCtl / skip = that page's own lists in place of the kit's
 export function audit(opt = {}) {
   const out = [];
   const vis = (e) => {
@@ -34,7 +34,10 @@ export function audit(opt = {}) {
   if (host && host.shadowRoot && vis(host)) { roots.push(host.shadowRoot); if (!(main && main.contains(host))) roots.push(host); }
   const all = (sel) => roots.flatMap((r) => [...r.querySelectorAll(sel)]);
   const SKIP = opt.skip || '.drawer, .scrim, .modal, .menu, [role=listbox], [role=menu], .ai-panel, [role=dialog], .sidebar, .topbar, .dp, .cal, #dpop, [data-sr-ui], .sr-grips, .ibt-tip, .tch-card, .to-top, [data-m-fab], .busy, .toast, .ntf, .tq-none';
-  const out0 = (e) => e.closest(SKIP) || (e.getRootNode && e.getRootNode().host && e.getRootNode().host.closest && e.getRootNode().host.closest(SKIP));
+  // a popup measured on its own (root: '.scrim .modal'): what the root itself sits in is not «apart» — it was, and the ruler counted nothing
+  // inside any popup and said «fine» (B2b review, 29 Dec)
+  const apart = (x) => { for (let s = x && x.closest ? x.closest(SKIP) : null; s; s = s.parentElement ? s.parentElement.closest(SKIP) : null) if (!(opt.root && main && s.contains(main))) return s; return null; };
+  const out0 = (e) => apart(e) || (e.getRootNode && e.getRootNode().host ? apart(e.getRootNode().host) : null);
   const R = (e) => e.getBoundingClientRect();
   const trail = (e) => { const out = []; for (let x = e; x && x.nodeType === 1 && out.length < 4; x = x.parentElement) out.push(x.tagName.toLowerCase() + (typeof x.className === 'string' && x.className ? '.' + x.className.trim().split(/\s+/).slice(0, 3).join('.') : '')); return out.join(' < '); };
   const say = (e) => {
@@ -56,6 +59,8 @@ export function audit(opt = {}) {
   const NOT_CTL = opt.notCtl || '.card, [data-sr-item], [role=tab], .tab, .chip, [role=option], [role=menuitem], [role=menuitemcheckbox], .opt, .cb, .sw, [role=switch], [role=checkbox], .sr-grip, .grip, [data-grip], .tag, .pill, .badge, .ntf-chip, .seg button, .st-seg button, .nr-role button, .list-chip button, .chip button, .tag button, .pill button, .pager, .star, .kpi, .tq-field input, label.input input, .search-field input, .date-field input, .date-field button, .search-field button, label.input button, .in input, .in button, .in select, .in textarea, .input input, .input button, .input select, .acc-h, summary';
   const ctlsRaw = all(CTL).filter((e) => vis(e) && !out0(e) && !e.matches(NOT_CTL) && !e.closest('table, .tbl, [role=grid], .cs-log, .cs-msgs, .chat, .mk-chat, .pv-chat') && R(e).width >= 16 && R(e).height >= 16);
   const ctls = ctlsRaw.filter((e) => !ctlsRaw.some((o) => o !== e && o.contains(e)));
+  // a popup always has its buttons: none counted = nothing was measured, which is not «fine»
+  if (opt.root && !ctls.length && (!main || main.closest('.modal, .drawer, [role=dialog]'))) out.push({ rule: 'R0', where: '(الصفحة)', what: 'الفحص مالقاش ولا كنترول جوه «' + opt.root + '»' });
   // a page of its own: a «control» as tall as a column is a class name that means something else there — the ruler is blind, never «fine»
   if (opt.root) ctls.filter((e) => R(e).height > 120).forEach((e) => out.push({ rule: 'R0', where: place(e), what: 'الفحص حسب «' + trail(e).split(' < ')[0] + '» كنترول طوله ' + Math.round(R(e).height) + 'px — ده بوكس مش كنترول' }));
   // neighbours: on one line (their heights overlap by most of the smaller) and close (0–40px apart side to side)

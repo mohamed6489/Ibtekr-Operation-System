@@ -2866,7 +2866,13 @@ export async function installSupabaseMock(page, opts = {}) {
         }
       } else {
         source = 'tool'; count = req.count; bucket = 'ai-images'; label = req.prompt || 'صورة';
-        if (req.source === 'image' && !req.image) { const p = product(req.productId); if (!p) return json(404, { error: 'not_found' }); if (!/^https:\/\//.test(p.image_url || '')) return json(400, { error: 'bad_request', field: 'image' }); label = p.name || label; productId = req.productId; }
+        if (req.shape === 'bundle') { // B2b: the pieces' own photos, read here — products.add, a model that takes them all, and every photo there
+          if (!add) return json(401, { error: 'unauthorized' });
+          if (picked && req.bundleIds.length > (ITc.model(picked.tool, picked.model).refs || 0)) return json(400, { error: 'bad_request', field: 'model' });
+          const gone = req.bundleIds.filter((id) => { const p = product(id); return !p || !/^https:\/\//.test(p.image_url || ''); });
+          if (gone.length) return json(400, { error: 'bad_request', field: 'reference', product_ids: gone });
+          label = 'صورة طقم · ' + (req.bundleName || req.bundleIds.map((id) => product(id).name).join(' + '));
+        } else if (req.source === 'image' && !req.image) { const p = product(req.productId); if (!p) return json(404, { error: 'not_found' }); if (!/^https:\/\//.test(p.image_url || '')) return json(400, { error: 'bad_request', field: 'image' }); label = p.name || label; productId = req.productId; }
         else if (req.productId) { const p = product(req.productId); if (!p) return json(404, { error: 'not_found' }); label = p.name || label; productId = req.productId; }
         if (req.shape === 'size') label += ' — المقاس'; // decision 15: the size drawing's run, like the server
         if (req.shape === 'category') label = 'صورة قسم · ' + label; // category-ai decision 4: a category's image, like the server

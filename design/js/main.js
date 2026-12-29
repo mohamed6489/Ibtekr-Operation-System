@@ -204,6 +204,7 @@ async function edit(design, config) {
     photoRestore: (args) => call('photo_restore', { id: mine.id, token: mine.token, ...args }),
     previewStart: (args) => call('preview_start', { id: mine.id, token: mine.token, ...args }),
     previewDone: (args) => call('preview_done', { id: mine.id, token: mine.token, ...args }),
+    aiPreview: config.ai && !design.review ? async (pic) => call('ai_preview', { id: mine.id, token: mine.token, pic, turnstile: config.turnstile ? await getToken(config.turnstile) : null }, 60_000) : null, // a picture takes a while
     uploadFile: (url, file, headers) => upload(url, file, headers),
     review: design.review || null, asked: design.asked || null,
     // an order's design went back to the team: the customer reads it did, and the team's own popup takes it from here

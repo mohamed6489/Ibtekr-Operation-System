@@ -78,6 +78,8 @@ test('the teacher in «الذكاء الاصطناعي»: his tab for everyone, 
   await expect(page.locator('#pg-ai [role="tab"]', { hasText: 'المعلم الذكي' })).toBeVisible();
   await page.locator('#pg-ai #mk-ask').fill('عايز أتعلم'); await page.locator('#pg-ai [data-mk-ask]').click();
   await expect(page.locator('#pg-ai [data-tch-menu]')).toBeVisible();
+  // a page whose tours are not written yet is not a heading with nothing under it
+  expect(await page.locator('#pg-ai [data-tch-menu] .tch-grp').evaluateAll((l) => l.filter((g) => !g.querySelector('.tch-chip')).map((g) => g.textContent.trim()))).toEqual([]);
   await page.locator('#pg-ai [data-tch-pick="report"]').click(); // a pick starts its tour
   await expect(tip(page)).toContainText('افتح «التقارير» من القايمة.'); await page.keyboard.press('Escape');
   // another assistant: «إزاي…» goes to the teacher

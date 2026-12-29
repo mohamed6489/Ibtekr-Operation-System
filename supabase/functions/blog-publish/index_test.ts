@@ -179,3 +179,19 @@ Deno.test('blog-publish: a long Arabic category key reaches the bridge whole', a
   const b = await press(liveDb(), site, { action: 'term', op: 'delete', term: { key } });
   assertEquals([b.result, key.length > 80, site.sent[0].key], ['ok', true, key]);
 });
+
+Deno.test('blog-publish: ping (OA-002) — the bridge’s version and languages, a site without it, wrong site keys, and a paused link is said, not hidden', async () => {
+  const ask = async (routes: (u: string) => Response, paused = false, env: Json = ON) => {
+    const db = fakeDb(camp()); if (paused) db.rpc = (name: string) => Promise.resolve({ data: name === 'integration_paused', error: null });
+    const d = deps(db, { publish: true }, env); d.fetch = ((u: string) => Promise.resolve(routes(String(u)))) as unknown as typeof fetch;
+    return await (await handler(req({ action: 'ping' }), d)).json();
+  };
+  const on = (u: string) => (u.includes('/ibtekr/v1/check') ? Response.json({ ok: true, ver: '1.1.0', langs: ['ar', 'en'], default: 'en' }) : Response.json([]));
+  const off = (u: string) => (u.includes('/ibtekr/v1/') ? Response.json({ code: 'rest_no_route' }, { status: 404 }) : Response.json([]));
+  assertEquals(await ask(on), { result: 'ok', bridge: true, ver: '1.1.0', langs: ['ar', 'en'], default: 'en', push: true, paused: false });
+  const held = await ask(on, true); assertEquals([held.bridge, held.paused], [true, true]);
+  const shut = await ask(on, false, { ...ON, WOO_PUSH_ENABLED: '0' }); assertEquals([shut.bridge, shut.push], [true, false]);
+  const none = await ask(off); assertEquals([none.reason, none.push, none.paused], ['bridge_missing', true, false]);
+  assertEquals((await ask(() => Response.json({}, { status: 401 }))).reason, 'auth');
+  assertEquals((await ask(on, false, {})).reason, 'not_configured');
+});

@@ -13,6 +13,7 @@
 //     { action: 'photo_start', id, token, mime, bytes } → { url, path }              one file, straight to its own link
 //     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides; the photo
 //                                                       becomes one of the eight in the same moment it is written (migration 0333)
+//     { action: 'ai_preview', id, token, pic }          → { image, left }            «شوفه بالذكاء الاصطناعي»: 429 'max' / 'day' · 403 'off'
 //     { action: 'to_cart', id, token }                 → { url }                     the store's page + a number that works once, 10 minutes
 //   the review's popup (the system's own address, a member's JWT, design_can('review')):
 //     { action: 'team_ways', id }                      → { mail } does the order have an e-mail (never the address)
@@ -34,6 +35,7 @@ import { designText } from '../_shared/design-msg.js';
 import { called, linkFor, orderMail, pageUrl, sayDesign } from '../_shared/design-tell.ts';
 import { designPaid, DESIGN_SEEN, printPaths } from '../_shared/portal.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
+import { DAY, MAX, PER_NET, TRIES, aiOn, makePicture, netOf, picIn } from '../_shared/design-ai.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
 
@@ -58,7 +60,7 @@ const PHOTO_MAX = 50 * 1024 * 1024;
 // connection from spending them (REVIEW items 4 and 21)
 // photo_done has its own key: a photo is one upload and one finish, and counting the finish against the upload's own limit made one
 // picture cost two of the forty (P3 · the photo cap)
-const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: [120, 60], confirm: [20, 60], preview: [40, 60] } as const; // [calls, minutes]
+const LIMITS = { start: [20, 60], save: [600, 60], photo: [40, 60], photo_done: [120, 60], confirm: [20, 60], preview: [40, 60], ai: [PER_NET, 1440] } as const; // [calls, minutes]
 // A start from one network address: 20 an hour is nothing for the shared address a phone network gives thousands of people, so it is
 // 200 while Turnstile is on, and the old 20 only where there is no Turnstile at all (REVIEW item 21)
 const START_OPEN = 200;
@@ -137,7 +139,7 @@ async function areasOf(db: Db, designProduct: string, d: Json | null = null): Pr
 /** The product's own shape — the row that says how it is designed (PLAN section 3). Everything the page does differently for a
  *  t-shirt, a board or an album comes from here: no line of this function names a product. */
 async function shapeOf(db: Db, designProduct: string): Promise<Json | null> {
-  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts, layout, card_mm, threads, draw, name_box, turn, faces, note, scene, frame', 'id', designProduct);
+  return await oneOf(db, 'design_products', 'id, product_id, shape, active, print, ink, ink_note, tools, copy, multi, gate, pages, photos, letters, safe, dpi, fields, name_buttons, mug, opts, layout, card_mm, threads, draw, name_box, turn, faces, note, scene, frame, ai', 'id', designProduct);
 }
 
 /** The safe margin in millimetres: the row's own finite number, and the plan's three where the row says nothing. `Number(null)` is
@@ -217,6 +219,8 @@ async function configPayload({ db, env }: { db: Deps['db']; env: Deps['env'] }, 
       areas, templates, fonts, occasions, lang, shape: shape ?? undefined,
       limits: { photos: photoCapOf(shape), maxBytes: mbOf(rules) * 1024 * 1024, chars: Number(shape?.letters) || 60, textPx: 200, safe: safeOf(shape) }, rules,
     })),
+    // «شوفه بالذكاء الاصطناعي»: picked for this product, and the tool is linked
+    ai: shape?.ai === true && aiOn(env),
     // Turnstile runs on every write, not only on the start: the page asks for a token when this key is here
     turnstile: env.DESIGN_TRIAL === '1' ? null : (env.TURNSTILE_SITE_KEY || null),
   };
@@ -1036,10 +1040,34 @@ async function previewDone({ db, env, now }: Deps, args: Json): Promise<Answer> 
   return [200, { path, w: got.w, h: got.h }];
 }
 
-/** The AI preview is closed (P5): the page has its button and the product has its own key, and this door answers 403 `off` without
- *  calling anything — no model, no image service, no money. The spending is a decision the owner has not taken yet. */
-async function aiPreview(_deps: Deps, _args: Json): Promise<Answer> {
-  return [403, { error: 'off' }];
+/** «شوفه بالذكاء الاصطناعي» (decision 58): the page's own small picture of the design, back as a photograph. Only for a product the team
+ *  picked it for, with the free tool linked; three for a design, and the day's own ceiling under what is free. Nothing is kept. */
+async function aiPreview({ db, env, fetchImpl }: Deps, args: Json, req: Request): Promise<Answer> {
+  if (!aiOn(env)) return [403, { error: 'off' }];
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  const shape = await shapeOf(db, d.design_product_id);
+  if (shape?.ai !== true) return [403, { error: 'off' }];
+  const pic = picIn(args.pic);
+  if (!pic) return [400, { error: 'pic' }];
+  const who = await human({ db, env, fetchImpl } as Deps, args, req);
+  if (who === 'off') return [403, { error: 'off' }];
+  if (who === 'no') return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
+  for (const [key, limit] of [['ai:' + d.id, TRIES], ['ai:' + netOf(clientIp(req)), PER_NET]] as const) {
+    const left = await within(db, key, 'ai', limit);
+    if (left === 'error') return [503, { error: 'limit' }];
+    if (left === 'over') return [429, { error: 'day' }];
+  }
+  const { data: got, error } = await db.rpc('design_ai_take', { p_id: d.id, p_hash: d.token_hash, p_max: MAX, p_day: DAY });
+  if (error) return [503, { error: 'limit' }];
+  if (got?.ok !== true) return got?.reason === 'max' || got?.reason === 'day' ? [429, { error: got.reason }] : got?.reason === 'locked' ? [409, { error: 'locked' }] : [404, { error: 'design' }];
+  const p = await productOf(db, d.design_product_id);
+  const made = await makePicture({ env, pic, name: p?.name, fetchImpl });
+  if (made.ok) return [200, { image: made.image, left: Number(got.left) || 0 }];
+  console.error('design ai_preview: ' + made.why + ' ' + made.status);
+  await db.rpc('design_ai_back', { p_id: d.id, p_hash: d.token_hash });
+  return made.why === 'day' ? [429, { error: 'day' }] : [502, { error: 'ai' }];
 }
 
 async function lock({ db, now }: Deps, args: Json): Promise<Answer> {
@@ -1063,8 +1091,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method' });
   const raw = await req.text();
   if (raw.length > DOC_BODY_MAX) return json(413, { error: 'too_big' });
-  // every call stays small except a save, whose body is the document itself
-  if (raw.length > BODY_MAX && !/"action"\s*:\s*"save"/.test(raw.slice(0, 200))) return json(413, { error: 'too_big' });
+  // every call stays small except a save, whose body is the document itself, and the AI preview's small picture
+  if (raw.length > BODY_MAX && !/"action"\s*:\s*"(save|ai_preview)"/.test(raw.slice(0, 200))) return json(413, { error: 'too_big' });
   let args: Json;
   try { args = JSON.parse(raw); } catch { return json(400, { error: 'bad_json' }); }
   const action = isObj(args) ? String(args.action ?? '') : '';
@@ -1093,7 +1121,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'photo_restore') return json(...await photoRestore(deps, args));
     if (action === 'open_link') return json(...await openLink(deps, args));
     if (action === 'look') return json(...await look(deps, args));
-    if (action === 'ai_preview') return json(...await aiPreview(deps, args));
+    if (action === 'ai_preview') return json(...await aiPreview(deps, args, req));
     return json(...await toCart(deps, args));
   } catch (e) {
     console.error('design ' + action + ': ' + errText(e));

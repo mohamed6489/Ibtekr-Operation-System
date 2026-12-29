@@ -18,6 +18,7 @@
   const INTRO = 'أنا المعلم الذكي — اسألني «إزاي…» في أي حاجة في السيستم (إزاي أضيف منتج · إزاي أوافق على طلب سحب · إزاي أطلع تقرير)، وأنا أشرحهالك على الشاشة نفسها: العلامة الدهبي بتوريك تدوس فين، ولما تدوس بتنقل للي بعدها. واسألني «يعني إيه…» أو «فين…» أو «… بيعمل إيه» عن أي صفحة أو تاب أو كارت، أو «اشرحلي الصفحة دي». أنا مابدوسش ولا بحفظ حاجة بدالك.';
   // 2026-11-30-teacher-to-the-end.md: the bulk bar's tours (several products at once); the settings' own come from the page's split
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']],
+    ['الطقم (عرض مجمّع)', ['add.bundle']], // B2 (28 Dec): pieces that already live on the site, sold together at one offer price
     ['المنتجات بالكلام', ['ai.products.move', 'ai.products.draft', 'ai.products.add']],
     ['مجموعة منتجات مرة واحدة', ['bulk.edit', 'bulk.price', 'bulk.stock', 'bulk.brand', 'bulk.maker', 'bulk.category', 'bulk.draft', 'bulk.pending', 'bulk.publish', 'bulk.delete']],
     ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker', 'maker.label']],
@@ -30,7 +31,8 @@
     ['الأوردرات', ['add.order', 'edit.order', 'delete.order', 'ord.quick', 'ord.quick.edit', 'ord.archive', 'ord.unarchive']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['الرسايل', ['cs.msg.delete']],
     ['شرايح العملاء والحملات', ['seg.add', 'camp.add', 'camp.pause', 'camp.live', 'camp.number', 'camp.safety']], // 2026-12-22-campaign-safety.md
-    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot', 'count.add', 'count.cancel']], ['تخيّل', ['imagine.look', 'imagine.buttons', 'imagine.shop', 'imagine.on']], ['بوابة المبتكرين', ['portal.decide', 'portal.approvers']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report', 'report.custom', 'report.build', 'report.who', 'report.whatsapp', 'report.off']], ['الجرس', ['bell.read', 'report.read']], // 0320 (28 Dec): the weekly report's five walks
+    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot', 'count.add', 'count.cancel']], ['تخيّل', ['imagine.look', 'imagine.buttons', 'imagine.shop', 'imagine.on']], ['بوابة المبتكرين', ['portal.decide', 'portal.approvers']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['البائع الذكي', ['seller.words', 'seller.occasion', 'seller.offer']], // seller-words-0326-review §4-1: one place for the words, and its two popups
+    ['التقارير', ['report', 'report.custom', 'report.build', 'report.who', 'report.whatsapp', 'report.off']], ['الجرس', ['bell.read', 'report.read']], // 0320 (28 Dec): the weekly report's five walks
     ['الذكاء الاصطناعي', ['add.ai', 'photo.find', 'legal.ask']], // 0322 (28 Dec): the legal assistant
     // «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md phase 2; its quick replies are its settings' — the settings list)
     ['الرد الآلي', ['ar.add.reply', 'ar.add.ask', 'ar.add.req', 'ar.edit', 'ar.delete', 'ar.move', 'ar.sub', 'ar.toggle', 'ar.bulk', 'ar.try', 'ar.learn']]];
@@ -108,8 +110,9 @@
   const chip = (S, h, id, onPick) => h('button', { type: 'button', class: 'chip tch-chip', 'data-tch-pick': id, onClick: () => onPick(id) }, S.titleOf(id).replace(/^إزاي /, ''));
   function menu(onPick) {
     const u = U(); const S = T(); if (!u || !S) return null; const { h } = u;
-    const groups = GROUPS.map(([label, ids]) => h('div', { class: 'tch-grp' }, h('small', { class: 'help' }, label),
-      h('div', { class: 'tch-chips' }, ids.filter((id) => S.get && S.titleOf(id)).map((id) => chip(S, h, id, onPick)))));
+    // a group whose tours are not written yet has no heading («الطرف التالت» was one with nothing under it)
+    const groups = GROUPS.map(([label, ids]) => [label, ids.filter((id) => S.get && S.titleOf(id))]).filter(([, ids]) => ids.length)
+      .map(([label, ids]) => h('div', { class: 'tch-grp' }, h('small', { class: 'help' }, label), h('div', { class: 'tch-chips' }, ids.map((id) => chip(S, h, id, onPick)))));
     // the settings: the page's tabs, and under each its cards — the member's own (what he may edit); the rest is the admin's
     const map = S.settingsMap ? S.settingsMap() : []; let hidden = 0;
     const sets = map.map((g) => { const secs = g.sections.map((s) => { const ids = s.tours.filter((id) => S.titleOf(id)); const mine = ids.filter(may); hidden += ids.length - mine.length;

@@ -24,7 +24,9 @@ import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's
 import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
 import { parseWrite, parseStudio, parsePrompts, parseExtract, parseCategoryName, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, cleanCategoryName, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
+import { parseBundle, cleanBundle } from '../../supabase/functions/_shared/ai-content.js'; // B2: «الطقم»'s copy — the pieces go by their ids, the server reads them
 import { parseAlertWrite, cleanAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
+import { parseSellerWords, cleanSellerWords } from '../../supabase/functions/_shared/ai-content.js'; // 0326: the seller's words translated at save time
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
 import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tables, RPCs, team-admin and the bucket hr-docs
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
@@ -3171,6 +3173,24 @@ export async function installSupabaseMock(page, opts = {}) {
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
       }
+      // 0326 (S1-v2 §5b — Safwat 28 Dec): the seller's words translated at save time — who edits «تخيّل» (the admin or the seller's own
+      // right), the body and the answer by the server's own parseSellerWords / cleanSellerWords; the answer is mock.aiAnswer('seller_words', req)
+      // → { items: [{ id, en }] } (else a stock English that keeps [name] and {amount}); mock.seller.translateFail = the translation is down.
+      if (action === 'seller_words') {
+        if (!u || !(isAdmin(u) || imagineCanEdit(mock.imagine, u, isAdmin))) return json(401, { error: 'unauthorized' });
+        const parsed = parseSellerWords(b); if (parsed.error) return json(400, parsed);
+        const req = parsed.req; mock.aiCalls.push({ action, by: u.email, items: req.items.map((x) => x.id) });
+        (mock.seller.translate = mock.seller.translate || []).push({ items: req.items });
+        if (mock.seller && mock.seller.translateFail) return json(502, { error: 'ai_error' });
+        const fail = mock.aiFail;
+        if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('seller_words', req) : null;
+        const stock = { items: req.items.map((x) => ({ id: x.id, en: 'The seller says: ' + String(x.ar || '').replace(/\[([^\]]+)\]/g, '[$1]').replace(/\{([^}]+)\}/g, '{$1}') })) };
+        const out = cleanSellerWords(a && Array.isArray(a.items) ? a : stock, req) || stock;
+        const run = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'studio', source: 'product', label: 'كلمات البائع · ' + req.items.length, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 400, output_tokens: 80, cost_usd: 0.0008, output: null };
+        mock.aiRuns.push(run);
+        return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.0008, run_id: run.id });
+      }
       if (action === 'design_words') { // «اعمل تصميمك» decision 50: design_can of the field's part (the admin here), the server's own checks; mock.aiAnswer('design_words', req) → { text }
         const p = parseDesignWords(b); if (p.error) return json(400, p); if (!u || !(isAdmin(u) || (mock.designCan && mock.designCan(u, DESIGN_FIELDS[p.req.field].can)))) return json(401, { error: 'unauthorized' });
         mock.aiCalls.push({ action, by: u.email, ...p.req }); if (mock.aiFail) return json(mock.aiFail === 'not_configured' ? 503 : 502, { error: mock.aiFail });
@@ -3210,6 +3230,24 @@ export async function installSupabaseMock(page, opts = {}) {
         const run = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'studio', source: 'studio', label: 'واتساب · ' + parsed.req.images.length + ' سكرين', product_id: null, batch_id: null, item_index: null, model: 'claude-opus-5-5', cost_usd: 0.04, status: 'ok', error: null, output: { rows: cleaned.rows.length } };
         mock.aiRuns.push(run);
         return json(200, { result: 'ok', rows: cleaned.rows, model: 'claude-opus-5-5', cost_usd: 0.04, run_id: run.id });
+      }
+      // B2 (28 Dec): «الطقم» — the bundle's name and description from its pieces. The pieces come by their ids and the server reads them
+      // from `products` (the shop's own records), never their names from the page; mock.bundleCalls keeps what was sent
+      if (action === 'bundle') {
+        if (!u || !(isAdmin(u) || hasPerm(u, 'products.add') === 'F')) return json(401, { error: 'unauthorized' });
+        const pb = parseBundle(b); if (pb.error) return json(400, pb);
+        const req = pb.req;
+        const rows = req.pieces.map((p) => (p.id ? mock.products.find((x) => Number(x.id) === Number(p.id)) : null)).filter(Boolean);
+        if (rows.length !== req.pieces.length) return json(404, { error: 'not_found' });
+        (mock.bundleCalls = mock.bundleCalls || []).push({ by: u.email, ids: req.pieces.map((p) => p.id), qty: req.pieces.map((p) => p.qty), category: req.category, discountPct: req.discountPct });
+        const fail = mock.aiFail;
+        if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('bundle', req) : null;
+        const stock = { nameAr: 'طقم ' + (rows[0].name || ''), nameEn: 'Bundle of ' + (rows[0].name || ''), descAr: 'قطع من المتجر بتتباع مع بعض.', descEn: 'Pieces of the shop sold together.' };
+        const out = cleanBundle(a || stock) || stock;
+        const run = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'studio', source: 'studio', tool: 'bundle', label: 'طقم · ' + (rows[0].name || ''), product_id: null, batch_id: null, item_index: null, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 400, output_tokens: 90, cost_usd: 0.0009, output: null };
+        mock.aiRuns.push(run);
+        return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.0009, run_id: run.id });
       }
       if (!['write', 'studio', 'prompts'].includes(action)) return json(400, { error: 'unknown_action' });
       const parsed = action === 'write' ? parseWrite(b) : action === 'prompts' ? parsePrompts(b) : parseStudio(b);

@@ -11,7 +11,8 @@
        commission comes off Ibtekr's share only): price = maker / (1 − commission − margin), rounded UP to the pound so the margin never
        lands under the target. The site's own effective rate is the margin when the admin does not set one.
    SOLD_ON_LABELS · PLATFORM_KEYS · TP_STATES · tpStateLabel(k) · soldOnLabel(k) · isPlatform(k) · toPlatformStatus(store, ours, map) ·
-   fromPlatformStatus(store, theirs, map) · actionsOf({ soldOn, archived, canStatus, url, statusWord }) · matchName(t) · matchOf(row, product) ·
+   fromPlatformStatus(store, theirs, map) · STATUS_SENT · actionsOf({ soldOn, archived, canStatus, url, statusWord }, sent) · matchName(t) ·
+   matchOf(row, product) ·
    bestMatch(row, products) · rateOf(rows, store, categoryId, on) · platformPrice({ makerPrice, commissionPct, marginPct }) ·
    platformPriceFromSite({ price, rate, fee, commissionPct, marginPct }) · marginOf({ price, commissionPct, makerPrice }) ·
    imageSpec(store) · imageFault(store, w, h, type) · sheetHeaders(store) · sheetRow(one, store, price) · dedupeKey(store, external) */
@@ -42,6 +43,8 @@
     noon: {}, jumia: {}, etsy: {},
   });
   const norm = (s) => String(s == null ? '' : s).trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  // the pull's index is built on this very key (review T2-v2 H6): one rule for the SKU, in the page and on the server
+  const matchKey = norm;
   function toPlatformStatus(store, ours, map) {
     if (!isPlatform(store)) return null;
     const m = obj(map) && Object.keys(obj(map)).length ? obj(map) : STATUS_MAP[store];
@@ -57,16 +60,20 @@
     const hit = Object.keys(m).find((x) => norm(m[x]) === want);
     return hit || null;
   }
-  // what the ⋮ menu gets beside the site's own actions: nothing on a site order; on a platform's, «غيّر الحالة على المنصة» (off while the
-  // order is archived, the member may not move statuses, or the shop has no word for this status) and «افتح على المنصة» (a link, when we
-  // have the order's address). The menu itself is block 29's (T1b); this only says what the two items are and why one is off.
-  function actionsOf(o) {
+  // The shops we send an order's status to. None yet: the sender is its own package (T4), and a shop's key joins this list with it. Until
+  // then «غيّر الحالة على المنصة» is off and says where the status is changed today — no button says it did what it did not do.
+  const STATUS_SENT = Object.freeze([]);
+  // what the ⋮ menu gets beside the site's own actions: nothing on a site order; on a platform's, «افتح على المنصة» (a link, when we have the
+  // order's address) and «غيّر الحالة على المنصة» (off while the shop is not one we write to, the shop has no word for this status, the order
+  // is archived, or the member may not move statuses). An item that is off is there with its reason. The menu itself is block 29's (T1b).
+  function actionsOf(o, sent = STATUS_SENT) {
     const a = obj(o); if (!isPlatform(a.soldOn)) return [];
-    const url = String(a.url || '').trim();
+    const url = /^https:\/\//.test(String(a.url || '').trim()) ? String(a.url).trim() : '';
+    const why = sent.indexOf(String(a.soldOn)) < 0 ? 'لسه بتتغيّر من لوحة ' + soldOnLabel(a.soldOn) + ' نفسها'
+      : !a.statusWord ? 'المنصة مالهاش كلمة للحالة دي — الترتيب في إعدادات المتجر' : a.archived ? 'الأوردر في الأرشيف' : a.canStatus === false ? 'مش من صلاحياتك' : '';
     return [
-      { id: 'platform_status', label: 'غيّر الحالة على المنصة', disabled: !!a.archived || a.canStatus === false || !a.statusWord,
-        hint: !a.statusWord ? 'المنصة مالهاش كلمة للحالة دي — الترتيب في إعدادات المتجر' : a.archived ? 'الأوردر في الأرشيف' : a.canStatus === false ? 'مش من صلاحياتك' : '' },
       { id: 'platform_open', label: 'افتح على المنصة', disabled: !url, href: url, hint: url ? '' : 'مفيش لينك للأوردر ده' },
+      { id: 'platform_status', label: 'غيّر الحالة على المنصة', disabled: !!why, hint: why },
     ];
   }
 
@@ -188,7 +195,7 @@
   // the platform sends the same order twice (Noon repeats its events): one key per shop and external order — the mirror order is written once
   const dedupeKey = (store, external) => String(store || '') + ':' + String(external == null ? '' : external).trim();
 
-  return { PLATFORM_KEYS, SOLD_ON_LABELS, TP_STATES, STATUS_MAP, IMAGES, isPlatform, tpStateLabel, soldOnLabel, toPlatformStatus,
-    fromPlatformStatus, actionsOf, matchName, matchOf, bestMatch, rateOf, platformPrice, platformPriceFromSite, marginOf, imageSpec,
+  return { PLATFORM_KEYS, SOLD_ON_LABELS, TP_STATES, STATUS_MAP, STATUS_SENT, IMAGES, isPlatform, tpStateLabel, soldOnLabel, toPlatformStatus,
+    fromPlatformStatus, actionsOf, matchName, matchKey, matchOf, bestMatch, rateOf, platformPrice, platformPriceFromSite, marginOf, imageSpec,
     imageFault, sheetHeaders, sheetRow, dedupeKey };
 });

@@ -207,7 +207,9 @@ const ACTIONS = ['imagine_coupons', 'exec_tick', 'exec_resume', 'states', 'categ
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
   'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete'];
 const PRODUCT_BATCH_MAX = 100;
-const ACCOUNTS_BATCH = 50; // stats requests per run (one per maker; the hourly cron goes round the list)
+// stats requests per run (one per maker, one after the other; the hourly cron goes round the list). 29 Dec: 50 of the 54 makers fell in
+// one run and 4 in the next — the long one took 145 of the 150 seconds a run has on a slow hour of the site, or was cut with nothing kept
+const ACCOUNTS_BATCH = 30;
 const STATEMENT_MAX_DAYS = 400;
 const STATEMENT_MAX_PAGES = 10;
 const STATES_PATH = 'wc/v3/data/countries/EG'; // a wc/ path: the WC keys authenticate it

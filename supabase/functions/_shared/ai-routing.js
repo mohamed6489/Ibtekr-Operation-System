@@ -48,6 +48,7 @@ export const KNOWN_MODELS = Object.freeze(['claude-fable-5-2', 'claude-mythos-5-
 export const COMMANDS = Object.freeze({
   filter: { tier: 'light' }, rewrite: { tier: 'light' }, translate: { tier: 'light' }, kb: { tier: 'light' }, alert: { tier: 'light' }, design: { tier: 'light' },
   write: { tier: 'mid' }, studio: { tier: 'mid' }, prompts: { tier: 'mid' }, marketing: { tier: 'mid' }, scenes: { tier: 'mid' }, agent: { tier: 'mid' },
+  bundle: { tier: 'mid' }, // B2: the bundle's copy, the studio's own level
   assistant: { tier: 'heavy' }, extract: { tier: 'heavy' }, buyer: { tier: 'heavy' }, research: { tier: 'heavy', min: 'mid' },
 });
 export const COMMAND_KEYS = Object.freeze(Object.keys(COMMANDS));

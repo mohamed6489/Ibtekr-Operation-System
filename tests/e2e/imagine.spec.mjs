@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE } from './supabase-mock.mjs';
-import { SHOP_OPEN } from './imagine-mock.mjs'; // decision 33: the shoppers' pictures — a tool of their own and the week's number
+import { SHOP_FREE, SHOP_OPEN } from './imagine-mock.mjs'; // decision 33: the shoppers' pictures — a tool of their own and the week's number
 
 // «تخيّل مع ابتكر» — the customer's page = the prototype as is (docs/superpowers/plans/2026-12-23-imagine.md part two, decisions 13 / 19)
 // on the mock's `imagine` function (imagine-mock.mjs — catalog / shelf / config / track through the same rules as the server): the home
@@ -211,6 +211,41 @@ test('«صورة حقيقية» of the room: made from its own pieces with no ph
   await page.locator('#spReal').click(); await expect(page.locator('#spBa input')).toBeVisible();
   expect(mock.imagine.shopCalls[1].photo).toMatch(/^data:image\/jpeg/); expect(mock.imagine.shopCalls[1].shape).toBe('wide'); expect(mock.imagine.shopCalls[1].room).toBe('living');
   await page.locator('#spReal').click(); await expect(page.locator('.v-result')).toContainText('صور الأسبوع ده خلصت');
+});
+// decision 37: the free tool (Cloudflare) has a share of the day — used up, every shopper's picture stops until it is back, and that is what is said
+test('the free tool\'s day is used up: said as the day (not the week) while a picture is asked for and when the page is opened after; the next day it is open again', async ({ page }) => {
+  mock.imgTools = { linked: ['cloudflare'], low: [] }; mock.imagine.cfg = { ...SELL, ...SHOP_FREE }; mock.imagine.shopLow = true;
+  await page.goto('/imagine.html#imagine-piece'); await page.locator('[data-sp-pid="170494"]').click(); await page.locator('#spNoPhoto').click(); await page.locator('[data-sp-vroom="living"]').click();
+  await page.locator('#spNext').click(); await expect(page.locator('.v-place')).toBeVisible(); await page.locator('#spNext').click();
+  await expect(page.locator('.sp-side .callout')).toHaveText('صور النهارده خلصت — جرّب بكرة.'); expect(mock.imagine.shopUsed).toBe(0); // the week's place came back
+  await expect(page.locator('#spReal')).toHaveCount(0); await expect(page.locator('.sp-side #spToRoom')).toBeVisible(); // not «جرّب تاني»: the same answer until tomorrow
+  // the same window: the steps of a photo are closed with the day's words
+  await page.locator('#spBack').click(); await expect(page.locator('.v-place')).toBeVisible(); await expect(page.locator('#spNext')).toBeDisabled(); await page.locator('#spBack').click(); await expect(page.locator('.v-photo .empty b')).toHaveText('صور النهارده خلصت'); await expect(page.locator('.v-photo .empty p')).toContainText('كل يوم، وبترجع بكرة'); await expect(page.locator('.v-photo .empty')).not.toContainText('الأسبوع');
+  // opened again the same day: the button is not promised, the link to it says why, and «ابني أوضتك» works without the picture
+  await shutPopup(page); await page.goto('/imagine.html'); await expect(page.locator('[data-st-start="room"]').first()).toBeVisible(); await expect(page.locator('[data-st-start="piece"]')).toHaveCount(0);
+  await page.evaluate(() => { location.hash = 'imagine-piece'; }); await expect(page.locator('.v-pick .empty b')).toHaveText('صور النهارده خلصت'); expect(mock.imagine.shopCalls).toHaveLength(1);
+  await page.locator('#spToRoom').click(); await expect(page.locator('.v-room')).toBeVisible();
+  // the next day
+  mock.imgTools.low = []; mock.imagine.shopLow = false; await shutPopup(page); await page.reload(); await expect(page.locator('[data-st-start="piece"]').first()).toBeVisible();
+});
+test('the day used up while a room\'s picture is asked for, in English too; the pieces and the cart stay', async ({ page }) => {
+  mock.imgTools = { linked: ['cloudflare'], low: [] }; mock.imagine.cfg = { ...SELL, ...SHOP_FREE }; mock.imagine.shopLow = true;
+  await page.goto('/imagine.html'); await buildRoom(page); await page.locator('[data-sp-view="real"]').click(); await page.locator('#spReal').click();
+  await expect(page.locator('.sp-ask .callout')).toHaveText('صور النهارده خلصت — جرّب بكرة.'); await expect(page.locator('#spReal')).toHaveCount(0); await expect(page.locator('[data-sp-add]')).toBeEnabled();
+  await shutPopup(page); await page.evaluate(() => localStorage.setItem('imagine-v1', JSON.stringify({ lang: 'en', cart: [], favs: [], replaced: {} }))); await page.goto('about:blank'); await page.goto('/imagine.html#imagine-piece'); await expect(page.locator('.v-pick .empty b')).toHaveText('Today’s photos are used up'); await expect(page.locator('.v-pick .empty p')).toContainText('back tomorrow');
+});
+// … and its model takes four photos at a time: the design's main pieces are the ones in the picture, and the shopper is told how many
+test('a design with more pieces than the picture takes: how many of them are in it is said; a picture with all of them says nothing', async ({ page }) => {
+  mock.imgTools = { linked: ['cloudflare'], low: [] }; mock.imagine.cfg = { ...SELL, ...SHOP_FREE };
+  await page.goto('/imagine.html'); await buildRoom(page); await expect(page.locator('[data-sp-ck]:checked')).toHaveCount(5);
+  await page.locator('[data-sp-view="real"]').click(); await page.locator('#spReal').click(); await expect(page.locator('#spBa img')).toBeVisible();
+  await expect(page.locator('#spSome')).toHaveText('الصورة فيها أهم ٤ قطع من ٥ في تصميمك.');
+  // four pieces: all of them are in it
+  await page.locator('[data-sp-ck]').last().click(); await expect(page.locator('.sp-ask')).toBeVisible(); await page.locator('#spReal').click(); await expect(page.locator('#spBa img')).toBeVisible(); await expect(page.locator('#spSome')).toHaveCount(0);
+  // inside his own photo the photo is one of the four
+  await page.locator('[data-sp-ck]').last().click(); await expect(page.locator('.sp-ask')).toBeVisible(); await page.locator('.sp-where [data-sp-photo]').setInputFiles(await photoOf(page, 1600, 1200)); await expect(page.locator('.sp-thumb')).toBeVisible();
+  await page.locator('#spReal').click(); await expect(page.locator('#spBa input')).toBeVisible(); await expect(page.locator('#spSome')).toHaveText('الصورة فيها أهم ٣ قطع من ٥ في تصميمك.');
+  expect(mock.imagine.shopCalls.map((c) => [c.items.length, !!c.photo])).toEqual([[5, false], [4, false], [5, true]]);
 });
 test('a picture still being made when the popup is closed: a word says it is ready and opens it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

@@ -188,12 +188,13 @@ test('history (decision 13): each image\'s place and platform — a run on a too
     run(12, { source: 'edit', tool: null, output: { provider: 'magnific', bucket: 'ai-images', paths: [ME + '/e.webp'] } }),
     run(13, { source: 'weird', tool: null, output: null }), // a source this page does not know: no place, never the code
     run(14, { source: 'tool', tool: null, label: 'probe', output: { probe: true, configured: true } }), // «اختبار الاتصال»: no image
+    run(15, { source: 'tool', tool: null, model: 'flux-2-klein-4b', output: { provider: 'cloudflare', bucket: 'imagine', paths: ['looks/c.png'] } }), // the free tool's own name, never «—»
   ];
   const { I } = load({ responses: { ai_runs: { data: rows, error: null } } });
   const r = await I.history(30);
   assert.deepEqual(plain(r.rows.map((x) => [x.id, x.place, x.platform])), [
     [1, 'tool', 'higgsfield'], [2, 'campaign', 'magnific'], [3, 'agent', 'higgsfield'], [4, 'studio', 'higgsfield'], [5, 'imagine', 'higgsfield'], [6, '', 'higgsfield'],
-    [7, 'campaign', 'magnific_any'], [8, 'import', 'magnific_any'], [9, 'tool', 'magnific_api'], [10, 'imagine', 'openai'], [11, 'agent', 'gemini'], [12, 'edit', 'magnific_any'], [13, '', '']]);
+    [7, 'campaign', 'magnific_any'], [8, 'import', 'magnific_any'], [9, 'tool', 'magnific_api'], [10, 'imagine', 'openai'], [11, 'agent', 'gemini'], [12, 'edit', 'magnific_any'], [13, '', ''], [15, 'imagine', 'cloudflare']]);
   assert.deepEqual(plain([r.rows[0].tool, r.rows[0].provider, r.rows[0].model, r.rows[5].bucket]), ['higgsfield_img', 'higgsfield', 'higgsfield-ai-soul-v2-standard', 'ai-images']);
 });
 
@@ -390,4 +391,22 @@ test('decision 12: credits_low is its own reason and words; it and the API key\'
   assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['magnific', 'magnific_api'], 'another refusal marks nothing');
   answer = { data: { result: 'ok', linked: ['magnific'], low: [], paused: {}, news: {} }, error: null };
   assert.deepEqual(plain((await I.tools({ fresh: true })).low), [], 'the server\'s next list is the word');
+});
+
+// 2026-12-23-imagine.md decision 37: Cloudflare is free by a share of the day — used up is no account to charge: its own words, and the hour
+// it comes back (00:00 UTC) on Cairo's clock, winter and summer
+test('decision 37: Cloudflare\'s free share of the day used up is said as that, with the hour it comes back in Cairo — and marks Cloudflare, not Magnific', async () => {
+  const at = async (iso) => {
+    const now = Date.parse(iso); class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
+    const fn = ({ body }) => (body.action === 'image_tools' ? { data: { result: 'ok', linked: ['cloudflare', 'magnific'], low: [], paused: {}, news: {} }, error: null } : fail(402, { error: 'credits_low', provider: 'cloudflare' }));
+    const { I, events } = load({ responses: { 'fn:ai-images': fn }, globals: { Date: Clock } }); await I.tools();
+    const r = await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'cloudflare', model: 'flux-2-klein-4b', count: 1 });
+    assert.deepEqual([r.ok, r.reason, r.provider], [false, 'credits_low', 'cloudflare']);
+    assert.deepEqual(plain((await I.tools()).low), ['cloudflare']); assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['cloudflare']);
+    return I.why(r);
+  };
+  const winter = await at('2026-12-29T21:40:00Z'); // 11:40 in the evening in Cairo
+  assert.ok(winter.startsWith('نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده الساعة ٢ ص'), winter); assert.ok(!/Magnific|كريدت|اشحن/.test(winter), winter);
+  assert.ok((await at('2026-12-30T00:00:00Z')).includes('الساعة ٢ ص'), 'the very moment it comes back: the next one');
+  assert.ok((await at('2026-07-10T09:00:00Z')).includes('الساعة ٣ ص'), 'an hour later on the summer clock');
 });

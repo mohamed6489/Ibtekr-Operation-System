@@ -45,6 +45,10 @@ begin
   exception when sqlstate '22023' then null; end;
   begin perform public.seller_settings_set('{"greetings":[{"ar":"أهلاً"},{},{},{},{},{},{}]}'); raise exception 'case seven greetings taken';
   exception when sqlstate '22023' then null; end;
+  -- the dates are optional on the page («من يوم (اختياري)»): an offer with none, and one with its start only, are saved — v3 refused both
+  -- (review 29 Dec: '' never matched the date, and the whole row was refused with it)
+  r := public.seller_settings_set('{"offers":[{"ar":"خصم","en":"","from":"","to":""},{"ar":"خصم تاني","from":"2026-12-20","to":""}]}');
+  if jsonb_array_length(r -> 'data' -> 'offers') <> 2 then raise exception 'case an offer with no dates failed: %', r; end if;
   begin perform public.seller_settings_set('{"offers":[{"ar":"خصم","from":"20-12-2026"}]}'); raise exception 'case a bad date taken';
   exception when sqlstate '22023' then null; end;
   begin perform public.seller_settings_set('{"sections":{"whatever":{"on":true}}}'); raise exception 'case a fifth type taken';

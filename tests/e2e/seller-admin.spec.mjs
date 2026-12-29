@@ -209,6 +209,21 @@ test('the offers: a list, each with its own two days', async ({ page }) => {
   expect(o.en).toBeTruthy();
 });
 
+// review 29 Dec: «من يوم (اختياري)» — the page let an offer go with no dates, and the server refused the whole row with it (0326's date
+// check asked for a date, not for one or nothing); the mock now refuses what the server refuses, so this walk is the server's answer too
+test('an offer with no dates is saved: the two days are optional', async ({ page }) => {
+  await openSeller(page);
+  await openWords(page);
+  await pg(page).locator('[data-sel-offer-add]').click();
+  await page.fill('#sel-of-ar-0', 'شحن مجاني على طول');
+  await pg(page).locator('[data-sel-save-btn]').click();
+  await expect(page.locator('.toast.show')).toContainText('اتحفظ');
+  const set = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
+  expect(set.length).toBe(1);
+  expect([set[0].p.offers[0].ar, set[0].p.offers[0].from, set[0].p.offers[0].to]).toEqual(['شحن مجاني على طول', '', '']);
+  expect(mock.seller.cfg.offers.length).toBe(1);
+});
+
 test('«فاضله على الشحن المجاني» carries its {المبلغ} chip — the number is the visitor\'s cart, not a number typed here', async ({ page }) => {
   await openSeller(page);
   await openWords(page);

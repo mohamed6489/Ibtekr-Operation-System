@@ -1142,8 +1142,8 @@
   }
   const genWhy = (r) => (r.ok ? 'الموديل رفض الصورة' : ((IM().why ? IM().why(r) : '') || why(r.reason)));
   // comments decision 47 («لو مفيش كريدت من اول صورة يقولي و يوقف اللي بيعمله»): a failure every next picture would meet too — the
-  // credit gone (ours for the month, or the provider's), the AI not set up, no permission — stops a bulk run where it is
-  const genStops = (r) => !!r && !r.ok && (r.reason === 'ai_cap' || (r.reason === 'ai_error' && r.status === 402) || r.reason === 'not_configured' || r.reason === 'not_linked' || r.reason === 'forbidden' || r.reason === 'model_gone' || r.reason === 'no_price');
+  // credit gone (ours for the month, the provider's, or the free one's day), the AI not set up, no permission — stops a bulk run where it is
+  const genStops = (r) => !!r && !r.ok && (r.reason === 'ai_cap' || r.reason === 'credits_low' || (r.reason === 'ai_error' && r.status === 402) || r.reason === 'not_configured' || r.reason === 'not_linked' || r.reason === 'forbidden' || r.reason === 'model_gone' || r.reason === 'no_price');
   // the size drawing is the product's (one per group, its first unit), and only for a product with a size
   const hasSize = (gi) => { const g = groups()[gi]; return !!g && g.rows.some((ri) => String(rows()[ri].size || '').trim()); };
   const sizeUnit = (u) => { const first = units().find((x) => x.gi === u.gi); return !!first && first.key === u.key; };

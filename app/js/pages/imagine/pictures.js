@@ -1,4 +1,4 @@
-/* «تخيّل مع ابتكر» — the panel's «الصور والتكلفة» (decisions 33 and 36 in docs/superpowers/plans/2026-12-23-imagine.md). Runs after
+/* «تخيّل مع ابتكر» — the panel's «الصور والتكلفة» (decisions 33, 36 and 37 in docs/superpowers/plans/2026-12-23-imagine.md). Runs after
    buttons-page.js on app/imagine-admin.html, on the page's own globals and IBImagineAdmin (panel.js).
    Two tools and what they cost: the one that makes the designs' pictures (settings «imagine».ai — any editor), and the one that makes a
    shopper's own picture (shop_ai · room_week · shop_each — the admin's): only a tool that answers in the call itself, so his photo is kept
@@ -7,9 +7,12 @@
 (function () {
   'use strict';
   const A = window.IBImagineAdmin, IT = window.IBImageTools; const $ = (id) => document.getElementById(id); const put = panelPut;
-  const SHOP = ['gemini', 'openai']; // the server's own two (imagine_settings_set — shop_ai)
+  const SHOP = ['cloudflare', 'gemini', 'openai']; // the server's own three (imagine_settings_set — shop_ai), the free one first
   const WEEK = 100, EACH = 4; // what a week starts with when the shoppers' pictures are opened (صفوت 24 ديسمبر), and the server's own for one visitor
   const DAY = 3; // … three hours' worth in a day at most (SHOP_DAY in _shared/imagine-room.js — tests/functions/imagine-shop.test.mjs compares the two)
+  // the free tool's share of a day in pictures, by its own rates (10,000 neurons: 104 a picture and 21 for each megapixel sent with it): his
+  // room and three pieces … his room and one piece
+  const FREE = [40, 60];
   let d = null; let busy = false; let bad = false; // d = the draft { ai, shop, week, each } · bad = the server did not say which tools are linked
 
   const pick = (x) => (x && x.tool ? { tool: x.tool, model: x.model || null } : null);
@@ -20,10 +23,11 @@
 
   const stateOf = A.toolWhy; // linked, out of credits, paused or not linked — in a word
   const usable = (id) => !A.toolsNow() || A.toolsNow().linked.includes(id);
+  const free = (id) => (IT.tool(id) || {}).unit === 'free'; // no price: a share of the account's own every day (decision 37)
   const modelsOf = (id) => IT.modelsOf(id).filter((m) => m.refs > 0); // a picture is made from the pieces' own photos: a model that takes them
   // one picture's price: { n, unit } as the tool says it, or null while it is not known
-  function priceOf(tool, m) { if (!m) return null; if (m.usd != null) return { n: m.usd, unit: 'usd' }; if (tool === 'magnific_api') return m.credits ? { n: m.credits, unit: 'credits' } : null; const p = window.IBImages && IBImages.priceOf(tool, 'image', m.id); return p && !p.none ? { n: p.amount, unit: p.unit, upto: p.upto } : null; }
-  const priceText = (p) => (!p ? '' : (p.upto ? 'لحد ' : '') + (p.unit === 'usd' ? '$' + (Math.round(p.n * 1000) / 1000) : nf(Math.ceil(p.n)) + ' كريدت'));
+  function priceOf(tool, m) { if (!m) return null; if (free(tool)) return { n: 0, unit: 'free' }; if (m.usd != null) return { n: m.usd, unit: 'usd' }; if (tool === 'magnific_api') return m.credits ? { n: m.credits, unit: 'credits' } : null; const p = window.IBImages && IBImages.priceOf(tool, 'image', m.id); return p && !p.none ? { n: p.amount, unit: p.unit, upto: p.upto } : null; }
+  const priceText = (p) => (!p ? '' : p.unit === 'free' ? 'مجاني' : (p.upto ? 'لحد ' : '') + (p.unit === 'usd' ? '$' + (Math.round(p.n * 1000) / 1000) : nf(Math.ceil(p.n)) + ' كريدت'));
   const news = (tool, id) => (((A.toolsNow() || {}).news || {})[tool] || []).includes(id);
 
   const toolSelect = (id, list, cur, first) => { const l = [...list].sort((a, b) => Number(usable(b)) - Number(usable(a))); return `<select class="inp" id="${id}">${first}${l.map((t) => { const s = stateOf(t); return `<option value="${t}" ${cur === t ? 'selected' : ''} ${usable(t) || cur === t ? '' : 'disabled'}>${esc(IT.tool(t).name)}${s ? ' — ' + s : ''}</option>`; }).join('')}</select>`; };
@@ -35,23 +39,28 @@
   // a tool that is not linked: where its key goes (the system's own page — never here)
   function trouble(tool) {
     const s = tool && stateOf(tool); if (!s) return ''; const name = esc(IT.tool(tool).short);
-    return `<div class="callout">${ic('info')}<span>${s === 'مش مربوطة' ? `<b>${name}</b> لسه مش مربوطة — ${A.isAdmin() ? 'حط مفتاحها في' : 'الأدمن بيربطها من'} <a href="index.html#settings-integrations" target="_top">«الربط بالمنصات»</a> وارجع هنا.${tool === 'gemini' && A.isAdmin() ? ' المفتاح بيتعمل من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>، ولازم يبقى عليه فوترة: صور Gemini مالهاش باقة مجانية.' : ''}` : s === 'موقوفة مؤقتًا' ? `<b>${name}</b> موقوفة مؤقتًا من «الربط بالمنصات».` : `رصيد <b>${name}</b> خلص — اشحنه والصور ترجع.`}</span></div>`;
+    return `<div class="callout">${ic('info')}<span>${s === 'مش مربوطة' ? `<b>${name}</b> لسه مش مربوطة — ${A.isAdmin() ? 'حط مفتاحها في' : 'الأدمن بيربطها من'} <a href="index.html#settings-integrations" target="_top">«الربط بالمنصات»</a> وارجع هنا.${tool === 'gemini' && A.isAdmin() ? ' المفتاح بيتعمل من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>، ولازم يبقى عليه فوترة: صور Gemini مالهاش باقة مجانية.' : ''}` : s === 'موقوفة مؤقتًا' ? `<b>${name}</b> موقوفة مؤقتًا من «الربط بالمنصات».` : free(tool) ? `نصيب <b>${name}</b> المجاني النهارده خلص — الصور بترجع لوحدها الساعة ${IBImages.dayBack()}.` : `رصيد <b>${name}</b> خلص — اشحنه والصور ترجع.`}</span></div>`;
+  }
+  // none of the shoppers' tools works: one that is only paused is said; else where a key goes — the free one, and where Gemini's is made
+  function noTool() {
+    const paused = SHOP.find((t) => stateOf(t) === 'موقوفة مؤقتًا'); if (paused) return trouble(paused);
+    return `<div class="callout">${ic('info')}<span>ولا أداة من دول مربوطة لسه — حط مفتاح واحدة منهم في <a href="index.html#settings-integrations" target="_top">«الربط بالمنصات»</a> وارجع هنا. <b>Cloudflare</b> مجانية بنصيب كل يوم. و<b>Gemini</b> مفتاحها بيتعمل من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>، ولازم يبقى عليه فوترة: صورها مالهاش باقة مجانية.</span></div>`;
   }
   function teamCard() {
     const x = d.ai, m = x && modelsOf(x.tool).find((y) => y.id === x.model), p = m && priceOf(x.tool, m);
     return `<div class="h2">${ic('image', 's')}صور التصميمات</div><p class="small muted">الأداة اللي بتعمل صورة الأوضة من صور القطع نفسها لما تدوس «ولّد الصورة» في أي تصميم.</p>
       <div class="field"><label for="px-tool">الأداة</label>${toolSelect('px-tool', IT.TOOLS.filter((t) => t.id !== 'space').map((t) => t.id), x && x.tool, x ? '' : '<option value="" selected>اختار الأداة…</option>')}</div>
-      ${x ? `<div class="field"><label for="px-model">الموديل</label>${modelSelect('px-model', x)}</div>${trouble(x.tool)}<p class="small">${p ? `الصورة بـ <b>${p.unit === 'usd' ? usd(p.n) : nf(Math.ceil(p.n)) + ' كريدت'}</b> تقريبًا.` : ''} السعر بالظبط بيظهر على الزرار قبل كل صورة.</p>` : ''}`;
+      ${x ? `<div class="field"><label for="px-model">الموديل</label>${modelSelect('px-model', x)}</div>${trouble(x.tool)}<p class="small">${p && p.unit === 'free' ? `الصورة <b>مجانية</b> من نصيب ${esc(IT.tool(x.tool).short)} كل يوم.` : p ? `الصورة بـ <b>${p.unit === 'usd' ? usd(p.n) : nf(Math.ceil(p.n)) + ' كريدت'}</b> تقريبًا.` : ''} السعر بالظبط بيظهر على الزرار قبل كل صورة.</p>` : ''}`;
   }
   function shopCard() {
     const adm = A.isAdmin(), x = d.shop, off = adm ? '' : 'disabled', m = x && modelsOf(x.tool).find((y) => y.id === x.model), p = m && priceOf(x.tool, m), used = Number(A.cfg().room_used) || 0, now = A.shop();
     return `<div class="row between"><div class="h2">${ic('pin', 's')}صور أوض العملاء</div><span class="tag ${now.on ? 'b-ok' : now.why ? 'b-warn' : ''}">${now.on ? 'شغّالة' : now.why ? esc(now.why) : 'مقفولة'}</span></div><p class="small muted">بتتعمل لما العميل يجرّب قطعة في صورة أوضته، أو يفرّشها بتصميم «ابني أوضتك».</p>
       <fieldset class="form px-f" ${off}><div class="field"><label for="px-shop">الأداة</label>${toolSelect('px-shop', SHOP, x && x.tool, `<option value="" ${x ? '' : 'selected'}>مقفولة — من غير صور للعملاء</option>`)}</div>
-      ${!x && adm && A.toolsNow() && !SHOP.some(usable) ? trouble('gemini') : ''}
-      ${x ? `<div class="field"><label for="px-smodel">الموديل</label>${modelSelect('px-smodel', x)}</div>${trouble(x.tool)}
+      ${!x && adm && A.toolsNow() && !SHOP.some(usable) ? noTool() : ''}
+      ${x ? `<div class="field"><label for="px-smodel">الموديل</label>${modelSelect('px-smodel', x)}</div>${m && m.refs < 6 ? `<p class="xs muted" id="px-refs">الموديل ده بياخد ${nf(m.refs)} صور في المرة: صورة الأوضة و${nf(m.refs - 1)} قطع بالكتير — التصميم الأكبر بتظهر فيه القطع الأساسية بس.</p>` : ''}${trouble(x.tool)}
         <div class="two"><div class="field"><label for="px-week">صور في الأسبوع لكل العملاء</label><input class="inp ltr num" id="px-week" type="number" inputmode="numeric" min="0" max="10000" step="10" value="${d.week}"></div><div class="field"><label for="px-each">لكل عميل في الساعة</label><input class="inp ltr num" id="px-each" type="number" inputmode="numeric" min="1" max="20" value="${d.each}"></div></div>` : ''}</fieldset>
-      ${x ? `<div class="px-sum"><div class="row between"><span class="small">أقصى تكلفة في الأسبوع</span><b id="px-cost">${p && p.unit === 'usd' ? usd(p.n * d.week) : '—'}</b></div><div class="row between"><span class="small">اتعمل الأسبوع ده</span><b class="num">${nf(used)} من ${nf(d.week)}</b></div><span class="progress" aria-hidden="true"><i class="${used >= d.week ? 'full' : ''}" style="width:${Math.min(100, Math.round(used / Math.max(1, d.week) * 100))}%"></i></span><p class="xs muted">الأسبوع بيبدأ يوم الاتنين. لما العدد يخلص الزرار بيختفي لحد الأسبوع اللي بعده. والعميل الواحد ليه ${nf(d.each * DAY)} في اليوم بالكتير، عشان مايخلّصش صور الأسبوع على غيره.</p></div>` : ''}
-      <p class="xs muted px-pr">${ic('info', 's')}<span>صورة العميل بتروح للأداة وترجع في نفس اللحظة وبتتمسح — مابتتحفظش عندنا. عشان كده الاختيار من الأداتين دول بس.</span></p>${adm ? '' : '<p class="small muted">دي للأدمن بس — إنت بتشوفها هنا.</p>'}`;
+      ${x ? `<div class="px-sum"><div class="row between"><span class="small">أقصى تكلفة في الأسبوع</span><b id="px-cost">${p && p.unit === 'usd' ? usd(p.n * d.week) : p && p.unit === 'free' ? 'مجاني' : '—'}</b></div><div class="row between"><span class="small">اتعمل الأسبوع ده</span><b class="num">${nf(used)} من ${nf(d.week)}</b></div><span class="progress" aria-hidden="true"><i class="${used >= d.week ? 'full' : ''}" style="width:${Math.min(100, Math.round(used / Math.max(1, d.week) * 100))}%"></i></span><p class="xs muted">الأسبوع بيبدأ يوم الاتنين. لما العدد يخلص الزرار بيختفي لحد الأسبوع اللي بعده. والعميل الواحد ليه ${nf(d.each * DAY)} في اليوم بالكتير، عشان مايخلّصش صور الأسبوع على غيره.</p>${free(x.tool) ? `<p class="xs muted" id="px-free">ونصيب ${esc(IT.tool(x.tool).short)} المجاني بيتجدد كل يوم الساعة ${IBImages.dayBack()}: من ${nf(FREE[0])} لـ ${nf(FREE[1])} صورة تقريبًا، ومنه صور التصميمات لو بتتعمل بيها. لو خلص الزرار بيختفي ويرجع لوحده. ولو الحساب على باقة Workers Paid مابيقفش، والزيادة بتتحسب عليه.</p>` : ''}</div>` : ''}
+      <p class="xs muted px-pr">${ic('info', 's')}<span>صورة العميل بتروح للأداة وترجع في نفس اللحظة وبتتمسح — مابتتحفظش عندنا. عشان كده الاختيار من الأدوات دي بس.</span></p>${adm ? '' : '<p class="small muted">دي للأدمن بس — إنت بتشوفها هنا.</p>'}`;
   }
 
   function adminPictures() {

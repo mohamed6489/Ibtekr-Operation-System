@@ -292,3 +292,18 @@ test('one the tool refuses does not stop the others: it is said, its design stay
   await expect.poll(() => pubs().length, { timeout: 30000 }).toBe(4);
   expect(paidFor()).toBe(4);
 });
+
+// decision 37: Cloudflare's share of the day is one answer for every picture still to make — the run stops at it, with the hour it comes back
+test('the free tool\'s day used up stops the run: no ask after the two made at the same time, its own words (never a cap, never «charge it»), and «كمّل» stays for tomorrow', async ({ page }) => {
+  await FAST(page); await signIn(page, ADMIN);
+  seedShelf();
+  mock.imagine.ai = { tool: 'cloudflare', model: 'flux-2-klein-4b' }; mock.imgTools = { linked: ['cloudflare'] };
+  mock.imagine.looks = SEED.LOOKS.slice(0, 4).map((x, i) => seedRow(x, i + 1)); mock.imagine.cfg = { seeded: SEED.LOOKS.map((x) => x.key) };
+  mock.imagine.gen = { low: true };
+  await page.goto('/imagine-admin.html');
+  await page.locator('#seedGo').click(); expect(await answer(page)).toContain('من غير صرف');
+  await expect(page.locator('#seedMsg')).toContainText(/نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده الساعة [٢٣] ص/, { timeout: 30000 }); await expect(page.locator('#seedMsg')).not.toContainText(/سقف|اشحن/);
+  expect(gens('imagine_room').length).toBe(2); expect(pubs().length).toBe(0); await expect(page.locator('#seedGo')).toHaveText('كمّل');
+  mock.imagine.gen = {}; mock.imgTools.low = []; await page.locator('#seedGo').click(); await answer(page);
+  await expect.poll(() => pubs().length, { timeout: 30000 }).toBe(4); expect(gens('imagine_room').length).toBe(6);
+});

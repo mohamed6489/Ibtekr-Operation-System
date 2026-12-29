@@ -22,7 +22,7 @@
     rooms: 'قايمة الغرف مش صالحة', sell: 'بيانات البيع مش صالحة (الخصم 0–50، الكوبون حروف وأرقام، رقم الواتساب)', questions: 'الأسئلة مش صالحة — سؤال الغرفة لازم يفضل', range: 'مدى الميزانية مش صالح',
     fashion: 'حالة الفاشون مش صالحة', room_week: 'عدد صور الأسبوع من 0 لـ 10000', rules: 'قواعد التصميم مش صالحة', roles: 'الأدوار مش صالحة', pals: 'لوحات الألوان مش صالحة', ai: 'أداة الصور مش صالحة',
     home: '«الواجهة الرئيسية» فيها خانة مش صالحة — العناوين من غير < >، والزرار بيودّي على مكان في الصفحة أو لينك على ibtekr.club', site: 'لينك الصفحة لازم يبقى على ibtekr.club', seeded: 'البيانات مش صالحة',
-    shop_ai: 'أداة صور العملاء لازم تكون Gemini أو OpenAI بموديل من موديلاتها', shop_each: 'عدد الصور للزائر في الساعة من 1 لـ 20',
+    shop_ai: 'أداة صور العملاء لازم تكون Cloudflare أو Gemini أو OpenAI بموديل من موديلاتها', shop_each: 'عدد الصور للزائر في الساعة من 1 لـ 20',
     buttons: '«الزراير» فيها خانة مش صالحة — كلام الزرار من 1 لـ 40 حرف من غير < >' };
   function refusal(error) {
     const code = error && error.code; const m = /invalid: (\w+)/.exec((error && error.message) || '');
@@ -209,6 +209,9 @@
     credit_cap: 'سقف الصرف الشهري للأداة دي خلص — الأدمن بيغيّره من «الإعدادات › الذكاء الاصطناعي».', ai_cap: 'سقف صرف الذكاء الاصطناعي الشهري خلص.',
     busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني.', quote: 'الأداة ماقالتش السعر — جرّب تاني.', closed: 'الصورة دي خلصت قبل كده.', not_found: 'الطلب ده مش موجود.' };
   const GEN_FIELD = { room: 'اختار نوع الغرفة الأول', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', notes: 'الوصف لحد 500 حرف من غير < >', items: 'القطع لحد 5 منتجات', ref: 'الصورة الحالية مش صالحة كمرجع', pieces: 'عدد القطع من 1 لـ 9' };
+  // a tool with nothing left (402 credits_low): Magnific's account is charged, the free tool's share of the day comes back by itself (decision 37)
+  const lowWord = (tool) => { const other = '، أو اختار أداة تانية من «الإعدادات › الصور والتكلفة».'; if (tool !== 'cloudflare') return 'رصيد كريدت حساب Magnific خلص — اشحنه من موقع Magnific' + other;
+    const I = window.IBImages; return 'نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده ' + (I && I.dayBack ? 'الساعة ' + I.dayBack() : 'بكرة') + other; };
   async function gen(body) {
     const c = cl(); if (!c) return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
     try {
@@ -220,6 +223,7 @@
         if (s === 401 || s === 403) return no('forbidden', 'توليد صور «تخيّل» مش من صلاحياتك.');
         if (s === 400) return no('invalid', GEN_FIELD[b && b.field] || 'البيانات مش صالحة.', { field: b && b.field });
         if (GEN_WORD[k]) return no(k, GEN_WORD[k], { status: b.status, path: typeof b.path === 'string' ? b.path : null });
+        if (k === 'credits_low') return no(k, lowWord(b.provider));
         if (s === 402) return no('cap', GEN_WORD.ai_cap);
         if (s === 503) return no('not_configured', GEN_WORD.not_configured);
         if (s === 502) return no('ai_error', 'الأداة ماعرفتش تعمل الصورة — جرّب تاني أو غيّر الوصف.');

@@ -2226,6 +2226,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
 // a tool's own price of one image before «ولّد» (never a number of ours for Magnific — simulate_cost; Higgsfield's estimate or its reserve)
 async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf: () => Promise<number>, pano: number | null, hfRefs: number): Promise<Response> {
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
+  if (pick.tool === 'cloudflare') return json(200, { result: 'ok', tool: 'cloudflare', model: pick.model, unit: 'free', amount: 0 }); // the account's free neurons a day
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
   // decision 3: the API key's four — our estimate of one image (the API answers no figure), on the images' monthly credits
   if (pick.tool === 'magnific_api') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'credits', amount: Number(IT.model(pick.tool, pick.model).credits) || null, est: true, ...((await apiIsLow(deps)) ? { low: true } : {}) });
@@ -2305,12 +2306,14 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
 }
 // an image made with a catalog tool's model (IBImageTools) — the campaign's pieces and «تخيّل»'s rooms (decision 12): the price, the cap,
 // the run, the tool and the file onto `bucket` at pathOf(ext); a generation not finished within the request = pending (its run asked again)
+const KEY_TOOLS: Record<string, string> = { openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', cloudflare: 'CLOUDFLARE_API_TOKEN' };
 async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz: string, size: { w: number; h: number }, refs: Ref[], base: Json, pathOf: (ext: string) => string, pano: number | null, bucket: string): Promise<Response> {
-  if (pick.tool === 'openai' || pick.tool === 'gemini') {
-    const mo = IT.model(pick.tool, pick.model); const prov = deps.providers?.[pick.tool];
-    if (!prov || !deps.env[pick.tool === 'openai' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY']?.trim()) return json(503, { error: 'not_configured', configured: false, provider: pick.tool });
-    const usd = deps.test ? 0 : Number(mo.usd ?? 0.2);
-    const run = await startRunUsd(deps, { ...base, model: mo.id }, usd, cfg.usdCap);
+  // the platforms asked by their own key: OpenAI and Gemini on the AI cap's dollars, Cloudflare free (nothing reserved, never held by that cap)
+  if (Object.hasOwn(KEY_TOOLS, pick.tool)) {
+    const mo = IT.model(pick.tool, pick.model); const prov = deps.providers?.[pick.tool]; const free = IT.tool(pick.tool).unit === 'free';
+    if (!prov || !deps.env[KEY_TOOLS[pick.tool]]?.trim()) return json(503, { error: 'not_configured', configured: false, provider: pick.tool });
+    const usd = deps.test || free ? 0 : Number(mo.usd ?? 0.2);
+    const run = await startRunUsd(deps, { ...base, model: mo.id }, usd, free ? null : cfg.usdCap);
     if (run.result === 'cap') return json(402, { error: 'ai_cap', provider: pick.tool }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
     const w = pano ? size.w * pano : size.w;
     try {
@@ -2664,8 +2667,8 @@ async function testCampaign(deps: Deps, args: Json): Promise<boolean> {
 function testDeps(deps: Deps): Deps {
   const prov = testProvider() as unknown as Provider;
   // the keys a tool checks for are there (a test one never reaches a tool); the Higgsfield key keeps its shape
-  const env = { ...deps.env, MAGNIFIC_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ELEVENLABS_API_KEY: 'test', HIGGSFIELD_API_KEY: 'test_key_0123456789' };
-  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null, deps.bridge ? () => accessToken(deps) : null) as unknown as Bridge,
+  const env = { ...deps.env, MAGNIFIC_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', CLOUDFLARE_API_TOKEN: 'test', ELEVENLABS_API_KEY: 'test', HIGGSFIELD_API_KEY: 'test_key_0123456789' };
+  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov, cloudflare: prov }, bridge: testBridge(deps.bridge ?? null, deps.bridge ? () => accessToken(deps) : null) as unknown as Bridge,
     higgsfield: testHiggsfield(deps.env.HIGGSFIELD_API_KEY ? deps.higgsfield ?? null : null) as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
 }
 async function withTest(res: Response): Promise<Response> {

@@ -65,7 +65,8 @@
         // decision 12 (the live test of 23 Dec): the linked account's credits all spent (402 credits_low) told apart from the images' cap
         const reason = b && b.error === 'not_linked' ? 'not_linked' : b && b.error === 'refused' ? 'refused' : b && b.error === 'nothing_sent' ? 'nothing_sent' : b && b.error === 'model_gone' ? 'model_gone' : b && b.error === 'credits_low' ? 'credits_low' : b && b.error === 'quote' && b.why === 'price' ? 'no_price' : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : s === 402 ? 'ai_cap' : s === 409 ? 'done' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : 'network';
         const prov = b && typeof b.provider === 'string' && /^[a-z_]{2,20}$/.test(b.provider) ? b.provider : b && typeof b.tool === 'string' && /^[a-z_]{2,20}$/.test(b.tool) ? b.tool : null;
-        const out = { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null, provider: prov };
+        const out = { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null, provider: prov,
+          ids: b && Array.isArray(b.product_ids) ? b.product_ids.map(Number) : null }; // B2b: the pieces whose photo the server could not read
         if (reason === 'credits_low' || (prov === 'magnific_api' && out.status === 402)) lowSeen(prov); // «رصيده خلص» on the list now
         return out;
       }
@@ -194,6 +195,8 @@
     if (q.image) body.image = { media_type: q.image.media_type, data: q.image.data };
     if (q.productId) body.product_id = Number(q.productId);
     if (q.shape === 'size') body.sizes = Array.isArray(q.sizes) ? q.sizes : []; // decision 15: the product's sizes for the dimension drawing
+    // B2b (29 Dec): a bundle's picture is made from its pieces — the ids go, the server reads their photos itself (never a link from the page)
+    if (q.shape === 'bundle') { body.product_ids = Array.isArray(q.productIds) ? q.productIds.map(Number).filter((x) => Number.isInteger(x) && x > 0) : []; if (q.bundleName) body.bundle_name = String(q.bundleName); }
     const r = await invoke(body);
     if (!r.ok) return r;
     // a category's image (category-ai decision 4) stays square: framed 800×800, not 7:8

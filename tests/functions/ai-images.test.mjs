@@ -71,7 +71,14 @@ test('parseEdit: an op on a studio path (with its batch) or a site product; inst
 
 test('parseCreate: text needs a prompt, image needs a photo or a product, custom needs a prompt; count 1–4; the image checked like the content tool', () => {
   const r = parseCreate({ source: 'image', shape: 'home', image: IMG, count: 2, size: '1080x1350' }).req;
-  assert.deepEqual(r, { source: 'image', prompt: '', shape: 'home', size: { w: 1080, h: 1350, id: '1080x1350' }, count: 2, model: 'seedream-5-pro', image: IMG, productId: null, sizes: null });
+  assert.deepEqual(r, { source: 'image', prompt: '', shape: 'home', size: { w: 1080, h: 1350, id: '1080x1350' }, count: 2, model: 'seedream-5-pro', image: IMG, productId: null, sizes: null, bundleIds: null, bundleName: null });
+  // B2b (29 Dec): a bundle's picture — one to four different pieces, the ids in their order, and nothing else with them
+  assert.deepEqual(parseCreate({ source: 'image', shape: 'bundle', product_ids: [3, 1, 2], bundle_name: 'x' }).req.bundleIds, [3, 1, 2]);
+  assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [3, 1, 2], bundle_name: 'x' }).req.bundleName, 'x');
+  assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [1, 1] }).field, 'product_ids');
+  assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [1, 2, 3, 4, 5] }).field, 'product_ids');
+  assert.equal(parseCreate({ source: 'text', shape: 'bundle', product_ids: [1] }).field, 'source');
+  assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [1], product_id: 1 }).field, 'image');
   assert.equal(parseCreate({ source: 'image', shape: 'studio', product_id: 7 }).req.productId, 7);
   assert.equal(parseCreate({ source: 'text', shape: 'studio' }).field, 'prompt');
   assert.equal(parseCreate({ source: 'image', shape: 'custom', image: IMG }).field, 'prompt');

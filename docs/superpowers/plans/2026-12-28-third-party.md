@@ -28,3 +28,14 @@
 
 ## الاختبارات
 `npm test` (2362: 2361 نجحوا، 1 متخطّى، 0 فشل) · `node --check` على كل ملف اتلمس · `tests/tools/orders-screen-cols.test.mjs` (كل عمود في `COLS.order`/`COLS.item` لازم يكون في `orders_screen` التلات قوايم — الاختبار اللي كان هيمسك غلطة `store`) · `tests/domain/thirdparty-rules.test.mjs` (الملفين متطابقين + القواعد) · `tests/adapter/thirdparty.test.mjs` (أسماء وسائط الـRPC والرفض) · `tests/domain/thirdparty-wiring.test.mjs` (الربط من `index.html` لحد خريطة السيستم) · `supabase/tests/rls_thirdparty.sql` (الرفض من السيرفر). `npm run names` و`deno check` محتاجين Deno — مش متاح في البيئة اللي اشتغلت فيها، ومكتوب في `test-run.txt`.
+
+## T2 — سحب منتجات جوميا ومطابقتها (`0353`، 29 ديسمبر)
+
+المراجعات والردود على Drive «كلود فايلز»: `answer-T2-v1.md` · `answer-T2-v2.md` (+ `T2-v2-proof.sql`) · `answer-T2-v3.md`.
+
+1. **المطابقة:** SKU ← باركود = «مطابق»، والاسم لوحده «محتاجة مراجعة»، ومفيش = «مش لاقيينه». المرشحين سجلاتنا بس (`recordsOf`)، والتركيبة من صفوف `products` اللي `type = 'variation'` بأبوها `raw.parent_id`. والفهرس بمفاتيح القاعدة نفسها (`matchKey` / `matchName`).
+2. **السحب** 100 صف في الصفحة و10 صفحات في الضغطة (أو 100 ثانية)، والـ cursor في `tp_pull_state` بيكمّل الضغطة الجاية. الدورة ليها بداية (`cycle_at`)، و«اتشال من المتجر» بيتحسب بيها مش بالضغطة.
+3. **قرار الأدمن بيعيش بعد السحب:** `tp_pull_write` جملة واحدة بتكتب خانات المتجر دايمًا، وخانات الربط لو محدش قرر. السعر والهامش (`tp_price_set`) برّه السحب.
+4. **الأفعال على صف متسحوب بمرجعه (`channel_ref`):** `tp_product_confirm` · `tp_product_link_ref` · `tp_product_unlink_ref`. و`tp_product_unlink` بتاع 0329 بقى للصفوف اليدوية بس.
+5. **مفيش أي كتابة على جوميا:** قراية الكتالوج بس.
+

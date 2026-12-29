@@ -80,6 +80,31 @@
       p_commission: x.commission == null ? null : Number(x.commission), p_margin: x.margin == null ? null : Number(x.margin),
       p_maker: x.maker == null ? null : Number(x.maker) });
   }
+  /** «اسحب منتجات جوميا»: the server reads the shop's catalogue and writes the matching into tp_products (the function `thirdparty`,
+   *  action products_pull — T2). The keys stay on the server and nothing is written to the shop; the answer's numbers are the rows it
+   *  wrote, and «كمّل من مكانه» is its own bookmark (tp_pull_state), so a run that stopped goes on from its page. */
+  async function pullProducts(key) {
+    if (!can().manage) return no('forbidden', 'سحب منتجات المتجر مش من صلاحياتك.');
+    const c0 = cl(); if (!c0) return no('network', 'مش متصل.');
+    const label = window.IBThirdPartyRules.soldOnLabel(key);
+    let body = null;
+    try {
+      const res = await c0.functions.invoke('thirdparty', { body: { action: 'products_pull', store: key } });
+      body = res.data;
+      if (res.error) {
+        // a refusal answers with its own word (400 · 403 · 429 · 502): supabase-js hands it back as the error's response
+        try { body = await res.error.context.json(); } catch (e) { body = null; }
+      }
+    } catch (e) { return no('network', 'مش متصل.'); }
+    if (!body) return no('network', 'السحب مامشيش — جرّب تاني.');
+    if (body.error === 'needs_link') return no('needs_link', 'اربط ' + label + ' من «الإعدادات › الربط بالمنصات» الأول.');
+    if (body.error === 'not_supported') return no('not_supported', 'السحب لسه بيتفعّل مع حزمة ' + label + '.');
+    if (body.error === 'rate') return no('rate', label + ' طلب نستنى شوية — جرّب تاني بعد دقيقة.', { retry_after: body.retry_after == null ? null : Number(body.retry_after) });
+    if (body.error === 'forbidden') return no('forbidden', 'السحب مش من صلاحياتك.');
+    if (body.error) return no(body.error, 'السحب وقف — ' + (body.step || body.error), { body });
+    return { ok: true, read: Number(body.read) || 0, matched: Number(body.matched) || 0, review: Number(body.review) || 0,
+      unmatched: Number(body.unmatched) || 0, pages: Number(body.pages) || 0, stopped: body.stopped || '', shop: body.shop || null };
+  }
   /** «غيّر الحالة على المنصة»: the request is queued for the server (tp_status_push) — the shop answers, and until it does the order
    *  stays open here. Nothing is written to a shop from this browser. */
   async function pushStatus(key, orderId, status) {
@@ -87,6 +112,37 @@
     const word = window.IBThirdPartyRules.toPlatformStatus(key, status);
     if (!word) return no('invalid', 'المنصة مالهاش كلمة للحالة دي — الترتيب في إعدادات المتجر.');
     return rpc('tp_status_push', { p_store: key, p_order: Number(orderId), p_status: word });
+  }
+  /** «أكّد المطابقة»: a row the rules put in «محتاجة مراجعة» (a name that agrees) becomes the link the admin decided — by its own ref
+   *  (tp_product_confirm, 0353). The pull writes the row, the admin says what it is. */
+  async function confirm(key, ref) {
+    if (!can().manage) return no('forbidden', 'تأكيد المطابقة مش من صلاحياتك.');
+    if (!ref) return no('invalid', 'الصف مالوش مرجع من المتجر.');
+    return rpc('tp_product_confirm', { p_store: key, p_ref: String(ref) });
+  }
+  /** «اربط بمنتج»: a row the rules found nothing for joins a product of ours (and its variation, when it is one) — by its ref
+   *  (tp_product_link_ref). */
+  async function linkRef(key, ref, productId, variation) {
+    if (!can().manage) return no('forbidden', 'ربط المنتجات مش من صلاحياتك.');
+    if (!ref) return no('invalid', 'الصف مالوش مرجع من المتجر.');
+    if (!(Number(productId) > 0)) return no('invalid', 'اختار منتج.');
+    return rpc('tp_product_link_ref', { p_store: key, p_ref: String(ref), p_product: Number(productId), p_variation: variation == null || variation === '' ? null : String(variation) });
+  }
+  /** «فك» a row the pull wrote: the link comes off, the row stays, and the pull never links it again until someone does it by hand
+   *  (tp_product_unlink_ref). 0329's tp_product_unlink deletes every row of the product, and the next pull brings them back linked. */
+  async function unlinkRef(key, ref) {
+    if (!can().manage) return no('forbidden', 'فك الربط مش من صلاحياتك.');
+    if (!ref) return no('invalid', 'الصف مالوش مرجع من المتجر.');
+    return rpc('tp_product_unlink_ref', { p_store: key, p_ref: String(ref) });
+  }
+  /** The variations of one of our products, for «اربط بمنتج» (tp_product_variations): a shop row that is a variation is its own row,
+   *  and the page never reads `raw` itself. The product's own, not trashed, never the Arabic copy. */
+  async function variations(productId) {
+    if (!can().manage) return no('forbidden', 'الربط مش من صلاحياتك.');
+    if (!productId) return no('invalid', 'اختار منتج الأول.');
+    // the page reads `rows` (rpc answers { ok, data }): the variations as a list, never undefined
+    const r = await rpc('tp_product_variations', { p_product: Number(productId) });
+    return r.ok ? { ok: true, rows: list(r.data) } : r;
   }
   /** The shop's own address for each order (tp_orders): the «افتح على المنصة» link, by our order id. Read once, cached. */
   let urls = null; let loading = null;
@@ -106,7 +162,7 @@
   }
   const urlOf = (orderId) => (urls && urls.get(String(orderId)) ? urls.get(String(orderId)).url || '' : '');
 
-  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, priceSet, pushStatus, orderRefs, urlOf };
+  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, linkRef, unlinkRef, confirm, variations, priceSet, pushStatus, pullProducts, orderRefs, urlOf };
   // the line (0104 «sync», topic 'thirdparty' from 0329's triggers): a change by anyone redraws the page — IBLive drops a topic nobody
   // registered, so the page's own event is raised here (this file loads before live.js: the hook waits for the page to be parsed)
   let hooked = false;

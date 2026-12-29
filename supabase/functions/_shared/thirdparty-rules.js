@@ -42,6 +42,8 @@
     noon: {}, jumia: {}, etsy: {},
   });
   const norm = (s) => String(s == null ? '' : s).trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  // the pull's index is built on this very key (review T2-v2 H6): one rule for the SKU, in the page and on the server
+  const matchKey = norm;
   function toPlatformStatus(store, ours, map) {
     if (!isPlatform(store)) return null;
     const m = obj(map) && Object.keys(obj(map)).length ? obj(map) : STATUS_MAP[store];
@@ -189,6 +191,6 @@
   const dedupeKey = (store, external) => String(store || '') + ':' + String(external == null ? '' : external).trim();
 
   return { PLATFORM_KEYS, SOLD_ON_LABELS, TP_STATES, STATUS_MAP, IMAGES, isPlatform, tpStateLabel, soldOnLabel, toPlatformStatus,
-    fromPlatformStatus, actionsOf, matchName, matchOf, bestMatch, rateOf, platformPrice, platformPriceFromSite, marginOf, imageSpec,
+    fromPlatformStatus, actionsOf, matchName, matchKey, matchOf, bestMatch, rateOf, platformPrice, platformPriceFromSite, marginOf, imageSpec,
     imageFault, sheetHeaders, sheetRow, dedupeKey };
 });

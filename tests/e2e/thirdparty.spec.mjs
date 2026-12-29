@@ -124,3 +124,175 @@ for (const w of [{ width: 820, height: 1000 }, { width: 390, height: 844 }]) {
     expect(mock.unhandled).toEqual([]);
   });
 }
+
+// T2 (0353 — review T2-v1): Jumia's products — the pull is the server's; the page asks, shows the line of what it wrote, lists a row with no
+// product of ours by the shop's own name (no link, no «فك»), and «قارن» puts the shop's image beside ours. The screens against the map,
+// and the popup on the three sizes against the rules of the UI (ui-audit — the same ruler ui-rhythm.spec holds).
+import { auditScreen } from './ui-audit.mjs';
+const JUMIA_ON = { thirdparty: { stores: [
+  { key: 'amazon', state: 'connected', last_sync_at: null, last_error: null, settings: {} },
+  { key: 'noon', state: 'needs_link', last_sync_at: null, last_error: null, settings: {} },
+  { key: 'jumia', state: 'connected', last_sync_at: null, last_error: null, settings: {} },
+  { key: 'etsy', state: 'needs_link', last_sync_at: null, last_error: null, settings: {} }] } };
+async function enterJumia(page) {
+  const card = page.locator('.thp-grid .card').filter({ hasText: 'جوميا' }).first();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'ادخل المتجر', exact: true }).click();
+  await expect(page.locator('.thp-head')).toContainText('جوميا');
+}
+
+test('Jumia (T2): «اسحب منتجات جوميا» asks the server, the line says what it wrote, an unmatched row shows by its own name, «قارن» opens both images', async ({ page }) => {
+  test.setTimeout(240000);
+  const mock = await setup(page, JUMIA_ON);
+  // the shop's image is a made-up https link: answered here, so nothing leaves the machine (a 1×1 PNG)
+  await page.route('https://jumia.mock/**', (r) => r.fulfill({ status: 200, contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
+  await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
+  await openPage(page);
+  await enterJumia(page);
+  const pull = page.getByRole('button', { name: 'اسحب منتجات جوميا', exact: true });
+  await expect(pull).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'مزامنة المنتجات', exact: true })).toHaveCount(0); // Jumia's own button, not the soon one
+  const res = await report(page, 'thirdparty › جوميا › المنتجات والأقسام');
+  await pull.click();
+  await expect(page.locator('[data-thp-last-pull]')).toContainText('مش لاقيينه');
+  await expect(page.locator('[data-thp-last-pull]')).toContainText('1 صفحة');
+  expect(mock.tp.writes.filter((w) => w.fn === 'products_pull').map((w) => w.args)).toEqual([{ action: 'products_pull', store: 'jumia' }]);
+  const rows = page.locator('#pg-thirdparty .thp-products tbody tr');
+  await expect(rows).toHaveCount(3);
+  // the row the pull matched to nothing of ours: the shop's own name, no link to a product, and «قارن» but no «فك»
+  const none = rows.filter({ hasText: 'حاجة مش عندنا' });
+  await expect(none.locator('button.link-btn')).toHaveCount(0);
+  await expect(none.getByRole('button', { name: 'فك', exact: true })).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'IBT-9001' }).getByRole('button', { name: 'فك', exact: true })).toHaveCount(1); // the matched row: by the shop's SKU (the name in the table is ours)
+  res.push(...await report(page, 'thirdparty › جوميا › after the pull'));
+  expect(res, res.join('\n')).toEqual([]);
+  // «قارن»: ours beside the shop's — no image of ours for a row with no product, the shop's image by its https link
+  await none.getByRole('button', { name: 'قارن', exact: true }).click();
+  const pop = page.locator('.modal').filter({ has: page.locator('.thp-compare') });
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('.thp-compare figure')).toHaveCount(2);
+  await expect(pop.locator('.thp-compare img')).toHaveAttribute('src', 'https://jumia.mock/7777.jpg');
+  await expect(pop.locator('.thp-none')).toHaveText('مفيش صورة');
+  await expect(pop).toContainText('مش لاقيينه');
+  await expect(pop).not.toContainText('none'); // the way it matched in words — never the stored key
+  await expect(pop.getByRole('button', { name: 'فك الربط', exact: true })).toHaveCount(0);
+  const bad = [];
+  for (const w of [{ width: 1440, height: 1000 }, { width: 820, height: 1000 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(w); await page.waitForTimeout(300);
+    const f = await auditScreen(page, { root: '.scrim .modal' });
+    bad.push(...f.map((x) => w.width + ' ' + x.rule + ' ' + x.where + ' — ' + x.what));
+  }
+  expect(bad, bad.join('\n')).toEqual([]);
+  expect(mock.unhandled).toEqual([]);
+});
+
+// v2 (review T2-v1): the three decisions the admin makes on a row the pull wrote — «أكّد المطابقة» (a name that agrees), «اربط بمنتج»
+// (nothing agreed), «فك» (the link comes off and the pull leaves it). Written, NOT run here (no browser in this environment).
+test('Jumia (T2 v2): «أكّد المطابقة» and «اربط بمنتج» and «فك» ask the server by the row’s own ref', async ({ page }) => {
+  test.setTimeout(240000);
+  const mock = await setup(page, JUMIA_ON);
+  await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
+  await openPage(page);
+  await enterJumia(page);
+  await page.getByRole('button', { name: 'اسحب منتجات جوميا', exact: true }).click();
+  const rows = page.locator('#pg-thirdparty .thp-products tbody tr');
+  await expect(rows).toHaveCount(3);
+  // a row for review: the popup offers «أكّد المطابقة», and the RPC is called with the row's ref
+  const review = rows.filter({ hasText: 'محتاجة مراجعة' }).first();
+  await review.getByRole('button', { name: 'قارن', exact: true }).click();
+  const pop = page.locator('.modal').filter({ has: page.locator('.thp-compare') });
+  await pop.getByRole('button', { name: 'أكّد المطابقة', exact: true }).click();
+  await expect(pop).toHaveCount(0);
+  expect(mock.tp.writes.filter((w) => w.fn === 'tp_product_confirm').map((w) => [w.args.p_store, typeof w.args.p_ref])).toEqual([['jumia', 'string']]);
+  // a row with nothing: the popup offers «اربط بمنتج», the picker finds one of ours, and the RPC is called with the ref and the product
+  const none = rows.filter({ hasText: 'مش لاقيينه' }).first();
+  await none.getByRole('button', { name: 'قارن', exact: true }).click();
+  await pop.getByRole('button', { name: 'اربط بمنتج', exact: true }).click();
+  const pick = page.locator('.modal').filter({ has: page.locator('.thp-pick') });
+  await expect(pick).toBeVisible();
+  // our products are searched (our SKU or name — «IBT-9001» is the shop's own SKU, not ours): «Cushion» is product 9001, a simple one
+  await pick.getByRole('searchbox').fill('Cushion');
+  await expect(pick.locator('.thp-pick-row').first()).toContainText('Cushion');
+  await pick.locator('.thp-pick-row').first().click();
+  await pick.getByRole('button', { name: 'اربط', exact: true }).click();
+  await expect(pick).toHaveCount(0);
+  const link = mock.tp.writes.filter((w) => w.fn === 'tp_product_link_ref').map((w) => w.args);
+  expect(link.map((a) => [a.p_store, typeof a.p_ref, a.p_product, a.p_variation])).toEqual([['jumia', 'string', 9001, null]]);
+  // «فك» on a pulled row goes by the ref, never by the product (which would delete every row of it) — and the row stays, refused
+  const pulled = rows.filter({ hasText: 'IBT-9001' }).first();
+  await pulled.getByRole('button', { name: 'فك', exact: true }).click();
+  const conf = page.locator('.modal').filter({ hasText: 'تفك ربط الصف ده؟' });
+  await conf.getByRole('button', { name: 'فك الربط', exact: true }).click();
+  expect(mock.tp.writes.filter((w) => w.fn === 'tp_product_unlink_ref').map((w) => w.args.p_ref)).toEqual(['v-9001']);
+  expect(mock.tp.writes.filter((w) => w.fn === 'tp_product_unlink')).toEqual([]); // the product's row was never deleted
+  await expect(rows.filter({ hasText: 'الربط مرفوض' }).first()).toBeVisible();
+  expect(mock.unhandled).toEqual([]);
+});
+
+test('a pull after «أكّد المطابقة» leaves the row the member confirmed (review T2-v2 H1)', async ({ page }) => {
+  const mock = await setup(page, JUMIA_ON);
+  await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
+  await openPage(page);
+  await enterJumia(page);
+  await page.getByRole('button', { name: 'اسحب منتجات جوميا', exact: true }).click();
+  const rows = page.locator('#pg-thirdparty .thp-products tbody tr');
+  await expect(rows).toHaveCount(3);
+  // the row for review is confirmed by hand, then the shop is pulled again
+  await rows.filter({ hasText: 'محتاجة مراجعة' }).first().getByRole('button', { name: 'قارن', exact: true }).click();
+  const pop = page.locator('.modal').filter({ has: page.locator('.thp-compare') });
+  await pop.getByRole('button', { name: 'أكّد المطابقة', exact: true }).click();
+  await expect(pop).toHaveCount(0);
+  await page.getByRole('button', { name: 'اسحب منتجات جوميا' }).click();
+  await expect(rows).toHaveCount(3);
+  const row = mock.tp.products.find((p) => p.channel_ref === 'v-9002');
+  expect([row.state, row.method]).toEqual(['matched', 'manual']); // the member's decision, not the rule's «review / name»
+  expect(row.confirmed_at).toBeTruthy();
+  expect(mock.unhandled).toEqual([]);
+});
+
+// the «اربط بمنتج» popup on the three sizes (review T2-v2 H7): the register's own search finds a product, and a variable product asks
+// which variation — the page never reads `raw` itself, and a row of the shop is never linked to a product that is not ours
+for (const S of [{ name: 'desktop 1440', viewport: { width: 1440, height: 1000 } },
+  { name: 'tablet 820', viewport: { width: 820, height: 1180 }, touch: true },
+  { name: 'phone 390', viewport: { width: 390, height: 844 }, touch: true }]) {
+  test.describe('اربط بمنتج · ' + S.name, () => {
+    test.use({ viewport: S.viewport, hasTouch: !!S.touch, isMobile: !!S.touch });
+    test('the picker finds a product by name and asks for its variation', async ({ page }) => {
+      test.setTimeout(180000);
+      const mock = await setup(page, JUMIA_ON);
+      // a variable product of ours and its variations, as the mirror keeps them (type 'variation', the parent in raw.parent_id): one live,
+      // one trashed — the trashed one is never offered (review T2-v3: v3's page compared the type to 'variable', the register says
+      // 'Variable', so a variable product was linked with no variation at all)
+      const base = mock.products.find((x) => x.id === 9001);
+      mock.products.push({ ...base, id: 9301, sku: 'IBT-LAMP-01', name: 'Bamboo Lamp', type: 'variable', translation_ids: { en: 9301 }, raw: { id: 9301 } },
+        { ...base, id: 9302, sku: 'IBT-LAMP-01-RED', name: 'Bamboo Lamp - Red', type: 'variation', translation_ids: { en: 9302 }, raw: { id: 9302, parent_id: 9301 } },
+        { ...base, id: 9303, sku: 'IBT-LAMP-01-OLD', name: 'Bamboo Lamp - Old', type: 'variation', status: 'trash', translation_ids: { en: 9303 }, raw: { id: 9303, parent_id: 9301 } });
+      await signIn(page); await openPage(page); await enterJumia(page);
+      await page.getByRole('button', { name: 'اسحب منتجات جوميا', exact: true }).click();
+      const rows = page.locator('#pg-thirdparty .thp-products tbody tr');
+      await expect(rows).toHaveCount(3);
+      await rows.filter({ hasText: 'مش لاقيينه' }).first().getByRole('button', { name: 'قارن', exact: true }).click();
+      const pop = page.locator('.modal').filter({ has: page.locator('.thp-compare') });
+      await pop.getByRole('button', { name: 'اربط بمنتج', exact: true }).click();
+      const pick = page.locator('.modal').filter({ has: page.locator('.thp-pick') });
+      await expect(pick).toBeVisible();
+      // the words in another order than the name (the register's search, word by word) find it, by its name with its facts under it
+      await pick.getByRole('searchbox').fill('lamp bamboo');
+      const first = pick.locator('.thp-pick-row').first();
+      await expect(first).toContainText('Bamboo Lamp'); await expect(first).toContainText('IBT-LAMP-01');
+      await first.click();
+      // a variable product: «التركيبة» appears with its live variation only, and «اربط» waits for it
+      await expect(pick.getByText('التركيبة')).toBeVisible();
+      await expect(pick.locator('.thp-pick-row').filter({ hasText: 'IBT-LAMP-01-OLD' })).toHaveCount(0);
+      await pick.getByRole('button', { name: 'اربط', exact: true }).click();
+      await expect(page.locator('.toast.show')).toContainText('اختار التركيبة الأول');
+      expect(mock.tp.writes.filter((w) => w.fn === 'tp_product_link_ref')).toEqual([]);
+      await pick.locator('.thp-pick-row').filter({ hasText: 'IBT-LAMP-01-RED' }).click();
+      await pick.getByRole('button', { name: 'اربط', exact: true }).click();
+      await expect(pick).toHaveCount(0);
+      expect(mock.tp.writes.filter((w) => w.fn === 'tp_product_link_ref').map((w) => [w.args.p_product, w.args.p_variation])).toEqual([[9301, '9302']]);
+      expect(mock.unhandled).toEqual([]);
+    });
+  });
+}

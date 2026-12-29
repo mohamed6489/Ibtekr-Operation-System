@@ -316,7 +316,9 @@ function startersOf(shape, areas, chosen, fonts) {
   const how = shape.shape, gate = Number(shape.gate) > 0, tools = Array.isArray(shape.tools) ? shape.tools : [], ink = colourOf(shape.ink), box = nameBoxOf(shape);
   const font = (fonts.find((f) => f.slug === 'aref-ruqaa' && !f.hid) || fonts.find((f) => f.is_default) || fonts[0] || {}).slug || 'cairo';
   const words = (ar, en, c, z, more) => ({ k: 'text', t: { ar, en }, f: font, c, z, x: 0.5, y: 0.5, al: 'center', a: 0, ...more }), one = (id, ar, en, bg, elements) => ({ id, ar, en, bg, elements });
-  const open = () => chosen.concat(list.map((t) => t.id));
+  const open = () => chosen.map((t) => t.id).concat(list.map((t) => t.id));
+  // it opens on the first one that says something: an empty place for a photo alone is a grey box over the whole product
+  const says = (t) => (t.elements || []).some((e) => e && e.k === 'text'), lead = () => ((!tools.length || tools.includes('text')) && (chosen.find(says) || {}).id) || open()[0];
   let list = [];
   if (how === 'photo') list = [one('photo', 'صورة', 'Photo', '#FFFFFF', (shape.mug && Array.isArray(shape.faces) && shape.faces.length ? shape.faces : ['all']).map((k) => at('rect', FACES[k] ?? 0.5, 0.5, FACES[k] ? 0.3 : 1, FACES[k] ? 0.86 : 1)))];
   else if (how === 'name') list = [one('name', 'اسم', 'Name', null, [words('اسمك', 'Your name', ink || colourOf((shape.threads || [])[0]) || (areas[0].pic_dark ? '#FFF7EF' : '#005642'), box[3] / 100 * 0.74, { x: (box[0] + box[2] / 2) / 100, y: (box[1] + box[3] / 2) / 100, mw: box[2] / 100 })])];
@@ -325,7 +327,7 @@ function startersOf(shape, areas, chosen, fonts) {
   else list = [...(tools.includes('photo') ? [one('full', 'صورة كاملة', 'Full photo', '#FFFFFF', [at('rect', 0.5, 0.5, 1, 1)])] : []), one('blank', 'من الأول', 'From scratch', tools.includes('bg') ? '#FFFFFF' : null, [])];
   const sides = areas.some((a, i) => String(a.side ?? a.id) !== String(i + 1)); // faces with names of their own, not «قطعة 1»، «قطعة 2»
   return { list, first: (i) => (how === 'photo' || how === 'name' ? list[0].id : gate ? PHOTOS_FIRST[i % PHOTOS_FIRST.length] : how === 'pages' ? (i ? 'ph-full' : 'ph-arch')
-    : how === 'options' && i ? 'blank' : how !== 'pieces' || !i ? open()[0] : sides ? open()[Math.min(1, open().length - 1)] : null) }; // the rest of a set waits for «انسخه على الباقي»
+    : how === 'options' && i ? 'blank' : how !== 'pieces' || !i ? lead() : sides ? open().find((id) => id !== lead()) || lead() : null) }; // the rest of a set waits for «انسخه على الباقي»
 }
 
 /** The place an answer is printed on when it is not its question's own: with the others, on the one place the product has. */
@@ -343,7 +345,7 @@ export const askedOf = (areas) => (areas || []).filter((a) => a.page_key).flatMa
 export function configOf(parts) {
   const lineOf = (n) => (n && typeof n === 'object' ? { ar: String(n.ar ?? ''), en: String(n.en ?? '') } : null);
   const { product, areas, templates, fonts, occasions, limits, lang = 'ar', shape = null, rules = {} } = parts;
-  const ink = ['engrave', 'cut'].includes(shape?.print) ? colourOf(shape?.ink) : null, start = startersOf(shape, areas ?? [], (templates ?? []).filter((t) => !t.hid && !t.page).map((t) => t.id), fonts ?? []);
+  const ink = ['engrave', 'cut'].includes(shape?.print) ? colourOf(shape?.ink) : null, start = startersOf(shape, areas ?? [], (templates ?? []).filter((t) => !t.hid && !t.page), fonts ?? []);
   // «المنتج بيلف»: the design is made on the print laid flat and seen going round the product's own picture — or round a drawn mug, when it has none
   const A0 = (areas ?? [])[0], T = shape?.mug && shape.turn && A0?.pic && Number(A0.pic_w) > 0 && Number(A0.pic_h) > 0 && Number(shape.turn.around) > 0 ? shape.turn : null;
   const wordsOf = (l) => elementsFor(l, lang).map((o) => (ink && o && o.k === 'text' ? { ...o, c: ink } : o));

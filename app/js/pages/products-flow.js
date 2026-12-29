@@ -29,8 +29,9 @@
   const filePick = (accept, multiple, onFiles) => { const inp = h('input', { type: 'file', accept, multiple: !!multiple, style: 'display:none' }); inp.addEventListener('change', () => { const f = [...inp.files]; inp.value = ''; if (f.length) onFiles(f); }); document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000); };
   const Card = (title, sub, body, acts) => h('section', { class: 'card sec fl-card', 'data-no-tq': '', 'data-no-cols': '', 'data-no-th': '' },
     h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, title), sub ? h('div', { class: 't-small sub' }, sub) : null), acts ? h('div', { class: 'acts-inline' }, acts) : null), [].concat(body).filter(Boolean));
-  const CASES = { sheet: 'شيت جاهز من المبتكر', whatsapp: 'داتا على الواتساب', photos: 'صور وعايز شيت' };
-  const STEPS = { data: ['البداية', 'المبتكر', 'البيانات', 'الأسعار', 'الصور', 'الرفع'], photos: ['البداية', 'المبتكر', 'الصور', 'الشيت'] };
+  const CASES = { sheet: 'شيت جاهز من المبتكر', whatsapp: 'داتا على الواتساب', photos: 'صور وعايز شيت', bundle: 'طقم (عرض مجمّع)' };
+  const STEPS = { data: ['البداية', 'المبتكر', 'البيانات', 'الأسعار', 'الصور', 'الرفع'], photos: ['البداية', 'المبتكر', 'الصور', 'الشيت'],
+    bundle: ['القطع', 'البيانات', 'السعر', 'الصور', 'الحفظ'] }; // B2: the bundle's own five — no maker step, the pieces carry theirs
   const SHOT_L = ['صورة 1 · في النص', 'صورة 2 · البيئة', 'صورة 3 · البيئة', 'صورة 4 · التفاصيل'];
   const REASON = { push_disabled: 'الكتابة على الموقع متقفلة (WOO_PUSH_ENABLED)', forbidden: 'مش مسموحلك', network: 'مشكلة في الاتصال — جرّب تاني', invalid: 'البيانات ناقصة أو مش صحيحة', missing: 'مش لاقيين الدفعة',
     images_first: 'ارفع الصور الأول — الشيت لينكاته من الصور', product_invalid_sku: 'الـ SKU ده موجود على الموقع', product_refused: 'الموقع رفض المنتج', author_failed: 'المبتكر ماتحطش على المنتج — جرّب تاني',
@@ -49,7 +50,7 @@
   // pricing already reads = margin ÷ (100 + margin)); the marketplace (the default) is untouched
   const SINGLE = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
   const singleRate = () => { const m = (window.IBSettings && window.IBSettings.store) ? Number(window.IBSettings.store().margin) : 30; return Math.round((m / (100 + m)) * 10000) / 100; };
-  const steps = () => { const L = st() && st().case === 'photos' ? STEPS.photos : STEPS.data; return SINGLE() ? L.map((x) => (x === 'المبتكر' ? 'البراند' : x)) : L; };
+  const steps = () => { const L = st() && st().case === 'bundle' ? STEPS.bundle : st() && st().case === 'photos' ? STEPS.photos : STEPS.data; return SINGLE() ? L.map((x) => (x === 'المبتكر' ? 'البراند' : x)) : L; };
   const isVar = () => st() && st().type === 'Variable';
   const hashFor = (n) => 'products-flow-' + (S.id || 'new') + '-' + n;
 
@@ -93,6 +94,7 @@
     if (!pre && PRE) { pre = PRE; PRE = null; }
     if (!ST() || !ST().can()) { K.toast('مش مسموحلك تضيف منتجات — اطلب صلاحية «إضافة منتجات»', 'error'); return; }
     let kase = pre && CASES[pre.kase] ? pre.kase : 'sheet'; let type = pre && pre.type === 'Variable' ? 'Variable' : 'Simple'; let m = null;
+    const typeNow = () => (kase === 'bundle' ? 'Bundle' : type); // B2: the bundle's own type, kept in studio_batches.type (0352)
     // the owner 18 Nov («لو بقولو للمخزن ضيف منتجات يسالني … و اختار يبتدي يعمل هو الخطوات و يديني معاينة»): the case and the type were
     // picked in the assistant's chat — no chooser; the batch starts and the chat's files go where the member would have dropped them
     if (pre && pre.auto) { begin(pre, kase, type); return; }
@@ -100,15 +102,17 @@
     const body = () => [h('div', { class: 'opt-grid', role: 'radiogroup', 'aria-label': 'الحالة' },
       opt(CASES.sheet, 'المبتكر بعت شيت فيه البيانات + صور المنتجات.', kase === 'sheet', () => { kase = 'sheet'; draw(); }),
       opt(CASES.whatsapp, 'سكرين شوتس من الواتساب بالبيانات + صور المنتجات — الـ AI بيقرا الداتا.', kase === 'whatsapp', () => { kase = 'whatsapp'; draw(); }),
-      opt(CASES.photos, 'المبتكر عنده صور بس وعايز شيت يملاه — بنعمله الشيت بالصور جواه.', kase === 'photos', () => { kase = 'photos'; draw(); })),
-    h('h3', { class: 't-h5 sub-h' }, 'نوع المنتجات'),
-    h('div', { class: 'opt-grid', role: 'radiogroup', 'aria-label': 'نوع المنتجات' },
-      opt('Simple', 'كل منتج صف واحد بسعره وصوره.', type === 'Simple', () => { type = 'Simple'; draw(); }),
-      opt('Variable', 'منتجات بألوان و/أو مقاسات — كل تركيبة صف.', type === 'Variable', () => { type = 'Variable'; draw(); }))];
+      opt(CASES.photos, 'المبتكر عنده صور بس وعايز شيت يملاه — بنعمله الشيت بالصور جواه.', kase === 'photos', () => { kase = 'photos'; type = 'Simple'; draw(); }),
+      opt(CASES.bundle, 'منتجات موجودة بتتباع مع بعض بسعر عرض — الطقم بيتحسب من قطعها ونسب ابتكر فيها.', kase === 'bundle', () => { kase = 'bundle'; type = 'Bundle'; draw(); })),
+    kase === 'bundle' ? U.InlineNote({ children: 'الطقم بيتحفظ نوعه «Bundle» — من غير Simple أو Variable: قطعه هي اللي ليها الألوان والمقاسات.' }) : [
+      h('h3', { class: 't-h5 sub-h' }, 'نوع المنتجات'),
+      h('div', { class: 'opt-grid', role: 'radiogroup', 'aria-label': 'نوع المنتجات' },
+        opt('Simple', 'كل منتج صف واحد بسعره وصوره.', type === 'Simple', () => { type = 'Simple'; draw(); }),
+        opt('Variable', 'منتجات بألوان و/أو مقاسات — كل تركيبة صف.', type === 'Variable', () => { type = 'Variable'; draw(); }))]];
     const draw = () => m.setBody(...body());
     m = U.Modal({ title: 'دفعة منتجات جديدة', body: body(), footer: [Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ابدأ', attrs: { 'data-flow-start': '' }, onClick: async () => {
       const s = blank(kase, type);
-      const r = await ST().create({ title: CASES[kase] + ' — ' + type + ' · ' + new Date().toISOString().slice(0, 10), type, state: s, step: 1 });
+      const r = await ST().create({ title: CASES[kase] + ' — ' + typeNow() + ' · ' + new Date().toISOString().slice(0, 10), type: typeNow(), state: s, step: 1 });
       if (!r.ok) { K.toast('مقدرناش نعمل الدفعة — ' + why(r.reason), 'error'); return; }
       m.close(); S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s }; S.step = 1; S.sel.clear(); S.results = null; go(hashFor(1));
       const files = pre && Array.isArray(pre.files) ? pre.files.filter(isImage) : [];
@@ -1650,6 +1654,235 @@
         h('span', { class: 'stp-n' }, stt === 'done' ? Icon('check', 'sm') : K.Num(String(n))), h('span', { class: 'stp-l' }, t))); }));
   }
   let stylesFor = null; // the batch the site's styles were last read for
+  // ---------------- B2 (28 Dec): «طقم (عرض مجمّع)» — the fourth card of «دفعة منتجات جديدة» ----------------
+  // Five steps of its own: the pieces (products already on the site), the copy and the category, the offer price (IBBundleRules:
+  // the discount comes off Ibtekr's share only and a maker is paid the same — decisions 1 and 6), one photo, and the save. Nothing is
+  // published from here: the site's button stays locked until the bundle is tried on the site (the brief), and the batch is a draft in
+  // studio_batches with type «Bundle» (0352). The pieces' numbers are read from the products' own records on every draw — the batch
+  // keeps their ids and how many of each, never a price.
+  const bndl = () => { const s = st();
+    if (!s.bundle || typeof s.bundle !== 'object') s.bundle = { pieces: [], nameEn: '', nameAr: '', descEn: '', descAr: '', categoryId: null, discountPct: 0, main: null };
+    if (!Array.isArray(s.bundle.pieces)) s.bundle.pieces = [];
+    return s.bundle; };
+  const BR = () => window.IBBundleRules || null;
+  const recOf = (id) => { const P = window.IBProducts; return P && P.get ? (P.get(id) || null) : null; };
+  // the register the pieces are searched with — the same one the rest of the system uses to pick a product by its name (IBProductFind):
+  // built once from the products' own list, thrown away when they change; null while they load, undefined without a register
+  let findIxCache = null;
+  function findIx() {
+    const P = window.IBProducts;
+    if (!P || !P.list || !window.IBProductFind) return undefined;
+    if (P.state && P.state() !== 'ready') { findIxCache = null; if (P.ensure) P.ensure(); return null; }
+    // single = the system's own mode (IBSettings.single — one maker, his name never shown), as marketing.js builds it: a bundle's pieces
+    // are several makers', and each result says whose it is
+    if (!findIxCache) findIxCache = window.IBProductFind.index(P.list(), { single: !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single()) });
+    return findIxCache;
+  }
+  ['ib:products', 'ib:vendors', 'ib:settings'].forEach((ev) => document.addEventListener(ev, () => { findIxCache = null; }));
+  // a piece read from the product's record: the name as the page writes it (the record has nameAr / nameEn, never `name`), and the stock
+  // from the hub (IBProducts.stockFor — the site's own quantity is the mirror's, not what we can actually ship)
+  const pieceOfRec = (id, qty) => { const R = BR(); const rec = recOf(id); if (!R || !rec) return null;
+    const cp = window.IBProducts && window.IBProducts.commissionParams ? window.IBProducts.commissionParams(rec) : null;
+    const P = window.IBProducts;
+    // a piece made to order (stockFor's «بالطلب»: no pieces anywhere and the site does not say «نفد») does not limit the bundle — its stock
+    // is unknown (null, skipped by stockOf), never 0, which would say the whole bundle is out
+    const s0 = P && P.stockFor ? P.stockFor(rec) : null;
+    const demand = !!(s0 && s0.kind === 'demand' && s0.whenOut !== 'out');
+    const stock = s0 && !demand && Number.isFinite(Number(s0.total)) ? Number(s0.total) : null;
+    const read = Object.assign({}, rec, { name: rec.nameAr || rec.nameEn || rec.sku || '', stock });
+    const p = R.pieceOf(read, qty, cp); return p ? Object.assign(p, { qty: Math.max(1, Math.floor(Number(qty) || 1)), demand }) : null; };
+  /** the bundle's pieces, read from the products' own records now (a product deleted on the site leaves the bundle, never a stale row) */
+  function bundlePieces() { return bndl().pieces.map((x) => pieceOfRec(x.productId, x.qty)).filter(Boolean); }
+  const bundleSet = (patch) => { Object.assign(bndl(), patch || {}); saveSheet(true); R(); };
+  // typing in a field is not a redraw: the value goes to the draft, and the sheet is saved once the typing stops. A redraw would take the
+  // caret with it (the field has no id of its own in a list of fields), which is what lost the search box's focus in v1.
+  let saveT = null;
+  // …but the numbers the field changes are redrawn, and only they: the two boxes that show money (the table and the rail) are built again
+  // in place, so the % typed shows its pounds as it is typed and the field keeps its caret.
+  function refreshMoney() {
+    const R0 = BR(); if (!R0) return; const b = bndl();
+    const f = document.querySelector('[data-bundle-facts]'); if (f && f.isConnected) f.replaceWith(bundleFacts(bundlePieces(), b.discountPct));
+    const rail = document.querySelector('[data-bundle-rail]'); if (rail && rail.isConnected) rail.replaceWith(bundleRail());
+    const over = document.querySelector('[data-bundle-overcap]');
+    if (over && over.isConnected) { const p = R0.priceOf(bundlePieces(), b.discountPct); over.replaceChildren(...(p.overCap ? [U.InlineNote({ kind: 'warning', children: overCapText(R0.capOf(bundlePieces(), 0)) })] : [])); }
+    // the step's own «التالي» and the save wait for a discount inside the ceiling (the brief: the bundle never sells at a loss)
+    const over2 = !!R0.priceOf(bundlePieces(), b.discountPct).overCap;
+    for (const b2 of document.querySelectorAll('[data-bundle-next-price], [data-bundle-save]')) { b2.disabled = over2; if (over2) b2.setAttribute('aria-disabled', 'true'); else b2.removeAttribute('aria-disabled'); }
+  }
+  const typeIn = (key, v) => { bndl()[key] = v; clearTimeout(saveT); saveT = setTimeout(() => saveSheet(true), 500); refreshMoney(); };
+  /** one field of the bundle's copy, built by the kit — a fixed id, a label bound to it, and «required» where the site needs it */
+  const bundleField = (key, label, o) => { const opt = o || {}; const id = 'bndl-f-' + key;
+    return opt.long
+      ? U.Textarea({ id, label, required: !!opt.required, rows: 3, value: bndl()[key] || '', onInput: (v) => typeIn(key, v) })
+      : U.TextInput({ id, label, required: !!opt.required, value: bndl()[key] || '', onInput: (v) => typeIn(key, v) }); };
+  // the ceiling said in words: the number when it is visible (never a discount above it), and «مش ظاهر» when the rates are not
+  // the ceiling as the rule floors it (one decimal — 18.6%): never rounded up past what the rule allows (19% on the screen would be refused)
+  const capPct = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 }) + '%';
+  const overCapText = (cap) => 'الخصم عدّى السقف' + (cap && !cap.unknown && cap.cap != null ? ' — أقصى خصم ' + capPct(cap.cap) : '') + ' — قلّل النسبة أو شيل قطعة.';
+  // the bundle's money, as the brief draws it: «سعر العرض · سعر المبتكر · نصيب ابتكر» for each piece, and the total under them
+  function bundleFacts(pieces, pct) {
+    const R0 = BR(); if (!R0) return U.InlineNote({ kind: 'warning', children: 'قواعد الطقم مش متحمّلة — اعمل تحديث للصفحة.' });
+    const price = R0.priceOf(pieces, pct);
+    const head = ['القطعة', 'سعر العرض', 'سعر المبتكر', 'نصيب ابتكر'];
+    const rows = pieces.map((p) => { const mk = R0.makerPriceOf(p); const ib = R0.ibtekrOf(p);
+      return [p.name || ('#' + p.productId) + (p.qty > 1 ? ' × ' + p.qty : ''), money(p.sale * p.qty), money(mk == null ? null : mk * p.qty), money(ib == null ? null : ib * p.qty)]; });
+    rows.push(['الإجمالي', money(price.total), money(price.makers), money(price.ibtekr)]);
+    return h('div', { 'data-bundle-facts': '' },
+      U.Table({ cls: 'dt', headers: head, rows }),
+      price.unknown ? U.InlineNote({ kind: 'warning', children: 'نسب ابتكر في قطعة مش ظاهرة ليك — الأرقام مش محسوبة، ومالهاش تخمين.' }) : null);
+  }
+  // the rail: what the bundle is, in one column, updated on every change (the products page's own editRail, same idea)
+  function bundleRail() {
+    const R0 = BR(); const b = bndl(); const pieces = bundlePieces();
+    const price = R0 ? R0.priceOf(pieces, b.discountPct) : { price: null, ibtekrAfter: null, unknown: true };
+    const cap = R0 ? R0.capOf(pieces, 0) : { cap: null, unknown: true };
+    const stock = R0 ? R0.stockOf(pieces) : null;
+    const fact = (k, v) => h('div', { class: 'bndl-fact' }, h('small', null, k), h('b', null, v));
+    return h('aside', { class: 'bndl-rail', 'data-bundle-rail': '' },
+      h('h3', { class: 't-h6' }, b.nameAr || b.nameEn || 'طقم من غير اسم'),
+      fact('القطع', String(pieces.length)),
+      fact('أوردرات فرعية', String(R0 ? R0.subCount(pieces, null) : '—')),
+      // an empty bundle has no numbers yet: «—», never «0%» / «0 ج.م» (review B2-v1, L2 — the rule answers 0 for no pieces)
+      fact('سقف الخصم', !pieces.length ? '—' : cap.unknown ? 'مش ظاهر' : (cap.cap == null ? '—' : capPct(cap.cap))),
+      fact('الخصم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.discount)),
+      fact('سعر الطقم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.price)),
+      fact('نصيب ابتكر', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.ibtekrAfter)),
+      fact('المتاح', !pieces.length ? '—' : stock == null ? (pieces.some((p) => p.demand) ? 'بالطلب' : 'مش معروف') : K.n0(stock)),
+      h('p', { class: 't-small sub' }, 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر ما بيتغيّرش.'));
+  }
+  function bundleCard(title, sub, body, acts) { return Card(title, sub, h('div', { class: 'bndl-body', 'data-bundle-card': '' }, body), acts); }
+  // step 1 — the pieces: search the site's products, add one with how many the bundle holds, take one out
+  function bundleStep1() {
+    const b = bndl();
+    const q = h('input', { class: 'input bndl-q', id: 'bndl-q', type: 'search', placeholder: 'دوّر على منتج بالاسم أو الـ SKU', value: S.bundleQ || '',
+      'aria-label': 'ابحث عن منتج', 'data-bundle-q': '',
+      onInput: (e) => { S.bundleQ = e.target.value; clearTimeout(S.bundleQT); S.bundleQT = setTimeout(() => { const box = document.querySelector('[data-bundle-found]'); if (box) box.replaceChildren(...foundNodes()); }, 250); } });
+    // the register: built once, thrown away when the products or the makers' names change (the same one marketing.js keeps). The words as
+    // said first, then every word anywhere — the chat's own search (no `phrase`: «bag macrame» finds «Macrame Bag»)
+    const foundOf = (text) => {
+      if (text.length < 2) return [];
+      const ix = findIx(); // null while the products load, undefined without a register
+      if (!ix || !window.IBProductFind) return [];
+      return (window.IBProductFind.find(ix, text) || []).slice(0, 20);
+    };
+    // the result rows, as their own nodes: the box they sit in is the only thing a search redraws (the input keeps its place), and the
+    // query is read when they are drawn — a list made at the step's own drawing would answer the box as it was then, never what is typed.
+    // A result is IBProductFind's product ({ name, img, sizes, colors, price, makerName, sku }): its name, then line / priceText — never
+    // facts(), which reads a register record
+    const foundNodes = () => {
+      const text = String(S.bundleQ || '').trim(); const F = window.IBProductFind; const found = foundOf(text);
+      return text.length < 2 ? []
+        : found.length ? [h('ul', { class: 'bndl-found' }, found.map((p) => h('li', null,
+            h('span', { class: 'bndl-found-main' }, p.img ? h('img', { src: p.img, alt: '', loading: 'lazy' }) : null,
+              h('span', null, h('b', null, p.name || p.sku || ('#' + p.id)),
+                h('small', null, [F.line(p), F.priceText(p), p.makerName, p.sku].filter(Boolean).join(' · ')))),
+            Button({ size: 'sm', type: 'default', label: 'ضيف', onClick: () => add(p) }))))]
+        : [U.InlineNote({ children: 'مفيش منتج بالاسم ده.' })];
+    };
+    const have = new Set(b.pieces.map((x) => String(x.productId)));
+    const add = (rec) => { if (have.has(String(rec.id))) { K.toast('المنتج ده في الطقم', 'error'); return; }
+      b.pieces.push({ productId: rec.id, qty: 1 }); S.bundleQ = ''; saveSheet(true); R(); };
+    const setQty = (i, v) => { b.pieces[i].qty = Math.max(1, Math.floor(Number(v) || 1)); saveSheet(true); R(); };
+    const drop = (i) => { b.pieces.splice(i, 1); saveSheet(true); R(); };
+    return [
+      bundleCard('قطع الطقم', 'منتجات موجودة على الموقع — الطقم بيتباع مع بعض، وكل قطعة ليها مبتكرها.',
+        [h('div', { class: 'bndl-search' }, h('label', { class: 'search-field' }, Icon('search', 'sm'), q)),
+          h('div', { class: 'bndl-found-box', 'data-bundle-found': '' }, ...foundNodes()),
+          b.pieces.length ? U.Table({ cls: 'dt bndl-pieces', headers: ['القطعة', 'الكمية', ''], rows: b.pieces.map((x, i) => {
+            const rec = recOf(x.productId);
+            return [rec ? (rec.nameAr || rec.nameEn || rec.sku || ('#' + x.productId)) : '#' + x.productId + ' (مش موجود)', // the record has no `name`
+              h('input', { class: 'input bndl-qty', type: 'number', min: '1', step: '1', value: String(x.qty || 1), 'aria-label': 'كمية القطعة ' + (i + 1), 'data-bundle-qty': String(i),
+                onChange: (e) => { bndl().pieces[i].qty = Math.max(1, Math.floor(Number(e.target.value) || 1)); clearTimeout(saveT); saveT = setTimeout(() => saveSheet(true), 500); refreshMoney(); } }),
+              Button({ size: 'sm', type: 'text', label: 'شيل', onClick: () => drop(i) })];
+          }) }) : U.InlineNote({ children: 'الطقم فاضي — ضيف قطعتين على الأقل.' }),
+          // one piece is not a bundle yet: said under its table (the card's head holds buttons only), and «التالي» waits for the second
+          b.pieces.length === 1 ? U.InlineNote({ kind: 'warning', children: 'ناقص قطعة — الطقم قطعتين على الأقل.' }) : null],
+        b.pieces.length >= 2 ? [Button({ type: 'primary', label: 'التالي: البيانات', attrs: { 'data-bundle-next-pieces': '' }, onClick: () => go(hashFor(2)) })] : null),
+    ];
+  }
+  // «اكتب بالذكاء الاصطناعي»: the instructions popup first (IBAIAsk — the owner 15 Nov), then the pieces go to the server by their ids and
+  // the answer fills the boxes that are still empty. Nothing the member wrote is overwritten, and nothing is saved here.
+  async function bundleAiCopy() {
+    const A = window.IBAI; const b = bndl();
+    if (!A || !A.bundle) return;
+    if (b.pieces.length < 2) { K.toast('الطقم محتاج قطعتين على الأقل', 'error'); return; }
+    const a = window.IBAIAsk ? await window.IBAIAsk({ title: 'اكتب بيانات الطقم بالـ AI', intro: 'الاسم والوصف بالعربي والإنجليزي من قطع الطقم نفسها. الخانات اللي كتبتها بتفضل زي ما هي.' }) : null;
+    if (!a) return;
+    S.aiBndl = true; R();
+    const r = await A.bundle(b.pieces.map((x) => ({ id: x.productId, qty: x.qty })), { notes: a.notes, category: S.bundleCatName || '', discountPct: b.discountPct });
+    S.aiBndl = false;
+    if (!r.ok) { K.toast(r.reason === 'forbidden' ? 'مش من صلاحياتك' : (r.message || 'الـ AI ماردش — جرّب تاني'), 'error'); R(); return; }
+    const f = r.fields || {}; const filled = [];
+    for (const k of ['nameAr', 'nameEn', 'descAr', 'descEn']) if (!String(b[k] || '').trim() && f[k]) { b[k] = f[k]; filled.push(k); }
+    if (filled.length) { saveSheet(true); K.toast('الـ AI ملا ' + filled.length + ' خانة — راجعها', 'success'); } else K.toast('مفيش خانة فاضية يملاها', 'error');
+    R();
+  }
+  // step 2 — the copy and the category (one bundle = one product on the site later)
+  function bundleStep2() {
+    const b = bndl();
+    return [
+      bundleCard('بيانات الطقم', 'اسمه ووصفه بالقسمين — وده اللي هيظهر للعميل على الموقع.',
+        [h('div', { class: 'grid2' }, bundleField('nameAr', 'الاسم بالعربي', { required: true }), bundleField('nameEn', 'الاسم بالإنجليزي')),
+          bundleField('descAr', 'الوصف بالعربي', { long: true }), bundleField('descEn', 'الوصف بالإنجليزي', { long: true }),
+          window.IBCatField ? window.IBCatField({ id: 'bndlCat', label: 'القسم', single: true, ids: b.categoryId ? [Number(b.categoryId)] : [],
+            onPick: (ids) => bundleSet({ categoryId: ids.length ? Number(ids[0]) : null }), onClear: () => bundleSet({ categoryId: null }) }) : null],
+        [(() => { const A = window.IBAI; const can = A && A.can && A.can(); if (!can || !can.studio) return null;
+            return Button({ type: 'default', icon: 'sparkle', label: S.aiBndl ? 'الـ AI بيكتب…' : 'اكتب بالذكاء الاصطناعي', disabled: !!S.aiBndl, attrs: { 'data-bundle-ai': '' }, onClick: bundleAiCopy }); })(),
+          Button({ type: 'primary', label: 'التالي: السعر', onClick: () => go(hashFor(3)) })]),
+    ];
+  }
+  // step 3 — the offer price: the discount in % off Ibtekr's share, the ceiling from the pieces themselves
+  function bundleStep3() {
+    const b = bndl(); const pieces = bundlePieces(); const R0 = BR();
+    const cap = R0 ? R0.capOf(pieces, 0) : { cap: null, unknown: true };
+    const price = R0 ? R0.priceOf(pieces, b.discountPct) : { overCap: null, unknown: true };
+    return [
+      bundleCard('سعر الطقم', 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر زي ما هو، والطقم مايبيعش بخسارة.',
+        [h('div', { class: 'grid2' },
+          h('div', { 'data-bundle-pct': '' }, U.TextInput({ id: 'bndl-pct', label: 'الخصم %', type: 'number', value: String(b.discountPct || 0),
+            onInput: (v) => { const n = Math.max(0, Math.min(99, Number(v) || 0)); typeIn('discountPct', n); } })),
+          h('div', { class: 'fl-f' }, h('label', { class: 'flabel' }, 'سقف الخصم'), h('b', null, cap.unknown ? 'مش ظاهر' : (cap.cap == null ? '—' : capPct(cap.cap))))),
+          h('div', { 'data-bundle-overcap': '' }, price.overCap ? U.InlineNote({ kind: 'warning', children: overCapText(cap) }) : null),
+          bundleFacts(pieces, b.discountPct)],
+        [Button({ type: 'primary', label: 'التالي: الصور', disabled: !!price.overCap, attrs: { 'data-bundle-next-price': '' }, onClick: () => go(hashFor(4)) })]),
+    ];
+  }
+  // step 4 — one photo for the bundle (the pieces keep their own)
+  function bundleStep4() {
+    const b = bndl();
+    return [
+      bundleCard('صورة الطقم', 'صورة واحدة للعرض المجمّع — صور القطع بتاعة القطع نفسها.',
+        [h('div', { class: 'bndl-photo' }, Thumb(b.main, 'bndl-thumb'),
+          Button({ type: 'default', label: b.main ? 'بدّل الصورة' : 'ارفع صورة', icon: 'upload', onClick: () => filePick('image/*', false, async (f) => {
+            const r = await ST().uploadImage(S.id, f[0], 'bundle-main', { webp: true });
+            if (r.ok) bundleSet({ main: r.path }); else K.toast('الصورة ماترفعتش — ' + why(r.reason), 'error');
+          }) }))],
+        [Button({ type: 'primary', label: 'التالي: الحفظ', onClick: () => go(hashFor(5)) })]),
+    ];
+  }
+  // step 5 — the save: the whole bundle in one screen, «حفظ كمسودة», and the site's button locked (the brief)
+  function bundleStep5() {
+    const b = bndl(); const pieces = bundlePieces(); const R0 = BR();
+    const cust = R0 ? R0.customerOf(pieces, b.discountPct) : { price: null, customerSaving: null, unknown: true };
+    const fact = (k, v) => h('div', { class: 'bndl-fact' }, h('small', null, k), h('b', null, v));
+    const missing = [!b.nameAr && 'الاسم بالعربي', !b.nameEn && 'الاسم بالإنجليزي', pieces.length < 2 && 'قطعتين على الأقل', !b.categoryId && 'القسم'].filter(Boolean);
+    return [
+      bundleCard('ملخص الطقم', 'ده اللي هيتحفظ في «الشغل المحفوظ» كمسودة — النشر على الموقع لسه مقفول.',
+        [h('div', { class: 'bndl-facts' },
+          fact('الاسم', b.nameAr || b.nameEn || '—'), fact('القطع', String(pieces.length)),
+          fact('سعر الطقم', cust.unknown ? 'مش ظاهر' : money(cust.price)),
+          fact('العميل بيوفّر', cust.unknown ? 'مش ظاهر' : money(cust.customerSaving))),
+          missing.length ? U.InlineNote({ kind: 'warning', children: 'ناقص: ' + missing.join(' · ') }) : null,
+          R0 && R0.priceOf(pieces, b.discountPct).overCap ? U.InlineNote({ kind: 'warning', children: overCapText(R0.capOf(pieces, 0)) }) : null,
+          bundleFacts(pieces, b.discountPct)],
+        [Button({ type: 'primary', label: 'حفظ كمسودة', disabled: !!(R0 && R0.priceOf(pieces, b.discountPct).overCap), attrs: { 'data-bundle-save': '' }, onClick: () => saveSheet(false) }),
+          h('div', { class: 'bndl-pub' }, Button({ type: 'default', label: 'انشر على الموقع', disabled: true, attrs: { title: 'مستني تجربة الطقم على الموقع', 'aria-disabled': 'true', 'data-bundle-publish': '' } }),
+            h('span', { class: 't-small sub' }, 'مستني تجربة الطقم على الموقع'))]),
+    ];
+  }
+  function bundleSteps() { const body = S.step === 1 ? bundleStep1() : S.step === 2 ? bundleStep2() : S.step === 3 ? bundleStep3() : S.step === 4 ? bundleStep4() : bundleStep5();
+    return [h('div', { class: 'bndl-wrap', 'data-bundle-wrap': '' }, h('div', { class: 'bndl-main' }, ...body), bundleRail())]; }
+
   function view(head) {
     if (!ST() || !ST().can()) return [head, K.Empty('مش مسموحلك تضيف منتجات', 'اطلب صلاحية «إضافة منتجات» من الأدمن.')];
     // the shop's own styles (comments decision 51), read again each time a batch opens — a style deleted on the site leaves the list
@@ -1662,6 +1895,8 @@
     const title = (s.brandName || s.vendorName || 'دفعة جديدة') + ' — ' + CASES[s.case] + ' · ' + s.type;
     const top = h('div', { class: 'page-head row' }, h('div', { class: 'title-block' }, h('small', { class: 't-small help' }, 'المنتجات › إضافة › استوديو المنتجات'), h('h1', { class: 't-h3' }, title)),
       h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => { touch(true); go('products-add'); } })));
+    // B2: the bundle has its own five screens and its own rail — no sheet, no maker step
+    if (s.case === 'bundle') return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...bundleSteps())];
     return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...body.filter(Boolean))];
   }
 

@@ -68,7 +68,7 @@ const attrsOf = (t) => {
 };
 export function cleanHtml(html) {
   if (typeof html !== 'string' || !html.trim()) return '';
-  const s = noScripts(noComments(html)), last = s.lastIndexOf('>'), start = /<\s*(\/?)\s*([a-z][a-z0-9]*)/iy;
+  const s = noScripts(noComments(html)), last = s.lastIndexOf('>'), start = /<\s*(?:(\/)\s*)?([a-z][a-z0-9]*)/iy;
   let out = '', lost = 0;
   const stack = [], held = new Map(); // held: how many of a name are open, so a closing that closes nothing is not looked for
   const push = (t) => { stack.push(t); held.set(t, (held.get(t) ?? 0) + 1); };

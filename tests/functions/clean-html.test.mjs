@@ -61,6 +61,7 @@ test('what no description may bring into the page', () => {
 });
 
 test('a hostile description is read once, however it is made: it runs inside the pull of the products', () => {
-  const n = 200_000, of = (x) => x.repeat(Math.ceil(n / x.length)), made = { signs: of('<') + '>', quotes: of('<"') + '>', open: of('<a "') + '>', half: of('<a ') + '">', comments: of('<!--'), scripts: of('<script>'), styles: of('<style '), 'one name': '<a ' + of('a') + '>', deep: of('<div>') + of('</p>'), closings: of('</script '), 'a script in each': of('<script>1</script>') };
+  const n = 200_000, of = (x) => x.repeat(Math.ceil(n / x.length)), made = { signs: of('<') + '>', quotes: of('<"') + '>', open: of('<a "') + '>', half: of('<a ') + '">', comments: of('<!--'), scripts: of('<script>'), styles: of('<style '), 'one name': '<a ' + of('a') + '>', deep: of('<div>') + of('</p>'), closings: of('</script '), 'a script in each': of('<script>1</script>'),
+    'a sign and spaces': '<' + of(' ') + '>', 'a closing and spaces': '</' + of(' ') + '>', 'signs and spaces': of('<' + ' '.repeat(2000)) + '>', 'a name and spaces': '<a ' + of('b' + ' '.repeat(2000)) + '>', 'a closing never closed': '<script>' + of('</script' + ' '.repeat(2000)) };
   for (const [name, text] of Object.entries(made)) { const at = performance.now(), out = cleanHtml(text), took = performance.now() - at; assert.ok(took < 1500, `${name}: ${Math.round(took)} ms`); assert.doesNotMatch(out, /<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|h[2-5]|span|div|blockquote|table|thead|tbody|tr|td|th|a)[ >])/, name); }
 });

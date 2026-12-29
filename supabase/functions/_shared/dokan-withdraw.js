@@ -34,7 +34,9 @@ export async function dokanWithdraw({ db, woo, vendorId, store, amount, note, no
   const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
   const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
   if (balance === null || balance <= 0) return { ok: false, reason: 'no_balance', balance };
-  const top = Math.floor(balance * 100) / 100;
+  // whole piasters, never above the balance — and 5155.40 × 100 is 515539.99999999994 in floats, so the floor takes a hair first
+  // (Safwat 29 Dec: a request for his whole 5,155.40 was refused «over_balance» against 5,155.39)
+  const top = Math.floor(balance * 100 + 1e-6) / 100;
   if (amount !== null && amount > top) return { ok: false, reason: 'over_balance', balance: top };
   // Dokan refuses a bank request for a store with no bank account in its payment settings (the owner 16 Nov)
   const { data: shop } = await woo.get(`dokan/v1/stores/${store}`);

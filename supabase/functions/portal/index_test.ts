@@ -318,6 +318,14 @@ Deno.test('v2 withdraw on Dokan (Safwat 29 Dec): with the push on, the request i
   const again = await call(on, { action: 'request_create', kind: 'withdraw', input: { amount: 500 } }, await fullTok());
   assertEquals(again.body.error, 'pending');
 });
+Deno.test('v2 withdraw on Dokan: the whole Dokan balance with piasters is not «over the balance» (5,155.40 × 100 floored to 5,155.39 on live; 512.05 here)', async () => {
+  const { deps } = setupV2(); const posts: any[] = [];
+  const base = dokanWd(true, posts);
+  const f = async (url: string, init: any = {}) => (new URL(url).pathname.endsWith('/stores/11/stats') ? new Response(JSON.stringify({ others: { balance: '512.05' } }), { status: 200 }) : base(url, init));
+  const r = await call({ ...deps, env: { ...deps.env, WOO_PUSH_ENABLED: '1' }, fetch: f as any }, { action: 'request_create', kind: 'withdraw', input: { amount: 512.05 } }, await fullTok());
+  assertEquals([r.res.status, r.body.request?.status], [200, 'done']);
+  assertEquals(posts.map((p) => p.amount), [512.05]);
+});
 Deno.test('v2 withdraw on Dokan: no bank on the store, or the push off → nothing on Dokan, the portal request stays pending for the team', async () => {
   for (const [push, bank] of [['1', false], [undefined, true]] as const) {
     const { deps, db } = setupV2(); const posts: any[] = [];

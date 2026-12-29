@@ -209,7 +209,7 @@ test('no phone, mail address or key in any file of the package', () => {
     ...walk('docs/storefront'),
     ...walk('tests/fixtures/ledger'),
     ...readdirSync(root + 'tests/fixtures').filter((f) =>
-      /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins|home|coupons)-/.test(f)
+      /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins|home|coupons|fields|pictures)-/.test(f)
     ).map((f) => 'tests/fixtures/' + f),
     'docs/superpowers/plans/2026-12-28-storefront-0.md',
     'docs/superpowers/plans/2026-12-29-storefront-rules.md',
@@ -226,7 +226,8 @@ test('no phone, mail address or key in any file of the package', () => {
     const latin = plain.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); // an Egyptian mobile in any digits, alone
     if (/(?<![\dA-Za-z.])(?:\+?20|0)?1[0125]\d{8}(?!\d)/.test(latin)) bad.push(`${f}: a phone`);
     for (const m of plain.match(/[\w.+-]+@[\w-]+\.[a-z]{2,}/gi) ?? []) {
-      if (!/@(example\.com|playwright)/.test(m)) bad.push(`${f}: ${m.replace(/^[^@]+/, '…')}`);
+      // «logo@2x.png» is a picture for a sharp screen, not an address
+      if (!/@(example\.com|playwright|2x[\w-]*\.png)/.test(m)) bad.push(`${f}: ${m.replace(/^[^@]+/, '…')}`);
     }
     if (
       /\bwc_order_[A-Za-z0-9]{8,}|\b(ck|cs)_[0-9a-f]{20,}|\beyJ[\w-]{20,}|\bsk-[\w-]{20,}|\bsb_secret_|-----BEGIN/.test(

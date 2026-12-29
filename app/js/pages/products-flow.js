@@ -104,11 +104,12 @@
       opt(CASES.whatsapp, 'سكرين شوتس من الواتساب بالبيانات + صور المنتجات — الـ AI بيقرا الداتا.', kase === 'whatsapp', () => { kase = 'whatsapp'; draw(); }),
       opt(CASES.photos, 'المبتكر عنده صور بس وعايز شيت يملاه — بنعمله الشيت بالصور جواه.', kase === 'photos', () => { kase = 'photos'; type = 'Simple'; draw(); }),
       opt(CASES.bundle, 'منتجات موجودة بتتباع مع بعض بسعر عرض — الطقم بيتحسب من قطعها ونسب ابتكر فيها.', kase === 'bundle', () => { kase = 'bundle'; type = 'Bundle'; draw(); })),
-    kase === 'bundle' ? U.InlineNote({ children: 'الطقم بيتحفظ نوعه «Bundle» — من غير Simple أو Variable: قطعه هي اللي ليها الألوان والمقاسات.' }) : [
+    // the popup's body is a flat list (setBody → replaceChildren): a list inside it is written on the screen as «[object …]»
+    ...(kase === 'bundle' ? [U.InlineNote({ children: 'الطقم بيتحفظ نوعه «Bundle» — من غير Simple أو Variable: قطعه هي اللي ليها الألوان والمقاسات.' })] : [
       h('h3', { class: 't-h5 sub-h' }, 'نوع المنتجات'),
       h('div', { class: 'opt-grid', role: 'radiogroup', 'aria-label': 'نوع المنتجات' },
         opt('Simple', 'كل منتج صف واحد بسعره وصوره.', type === 'Simple', () => { type = 'Simple'; draw(); }),
-        opt('Variable', 'منتجات بألوان و/أو مقاسات — كل تركيبة صف.', type === 'Variable', () => { type = 'Variable'; draw(); }))]];
+        opt('Variable', 'منتجات بألوان و/أو مقاسات — كل تركيبة صف.', type === 'Variable', () => { type = 'Variable'; draw(); }))])];
     const draw = () => m.setBody(...body());
     m = U.Modal({ title: 'دفعة منتجات جديدة', body: body(), footer: [Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ابدأ', attrs: { 'data-flow-start': '' }, onClick: async () => {
       const s = blank(kase, type);

@@ -8,6 +8,22 @@ import { bundleSetup, openBundle, addPiece, next, toStep, PIECES, NUMBERS, OPS }
 // tablet and a phone — and the member without sensitive.commission, who sees no maker price and no Ibtekr share. Mock only.
 test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 
+// the popup is the one every batch starts from: the bundle's choice may not cost the other three theirs (CI 29 Dec — the type's two cards
+// were a list inside the body's list, and the popup wrote «[object HTMLDivElement]» where Simple / Variable were)
+test('«دفعة منتجات جديدة»: every other case still asks Simple or Variable; «طقم» says why it does not, and coming back from it asks again', async ({ page }) => {
+  await bundleSetup(page);
+  await page.evaluate(() => { location.hash = 'products-add'; });
+  await page.getByRole('button', { name: /دفعة منتجات جديدة|ابدأ دفعة/ }).first().click();
+  const m = page.locator('.modal'); const type = m.getByRole('radiogroup', { name: 'نوع المنتجات' });
+  const both = async () => { await expect(type.getByRole('radio')).toHaveCount(2); await expect(m).not.toContainText('[object'); };
+  await both();
+  for (const c of [/^داتا على الواتساب/, /^صور وعايز شيت/, /^شيت جاهز/]) { await m.getByRole('radio', { name: c }).click(); await both(); }
+  await type.getByRole('radio', { name: /^Variable/ }).click(); await expect(type.getByRole('radio', { name: /^Variable/ })).toHaveAttribute('aria-checked', 'true');
+  await m.getByRole('radio', { name: /^طقم/ }).click();
+  await expect(type).toHaveCount(0); await expect(m).toContainText('الطقم بيتحفظ نوعه «Bundle»'); await expect(m).not.toContainText('[object');
+  await m.getByRole('radio', { name: /^شيت جاهز/ }).click(); await both();
+});
+
 test('three makers’ pieces: the numbers, the ceiling that refuses, and the save as a draft', async ({ page }) => {
   const mock = await bundleSetup(page);
   await openBundle(page);

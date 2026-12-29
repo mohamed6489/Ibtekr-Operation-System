@@ -295,16 +295,22 @@ test('security review 28 Dec: a question with newlines, headings and «» cannot
 
 test('money is read as whole words: «أهلاً بكم», «الجمهورية» and «الحجم» are no price; a price said without its currency is', async () => {
   const { moneyIn } = await import('../../supabase/functions/_shared/ar-learn.js');
-  for (const t of ['أهلاً بكم في ابتكر', 'لكل محافظات الجمهورية', 'الحجم مكتوب في صفحة المنتج', 'نتمنى لك يوم جميل', 'شال كاشمير', 'خلال تمنية أيام', 'momken yewsal le 3nwany']) {
+  for (const t of ['أهلاً بكم في ابتكر', 'لكل محافظات الجمهورية', 'الحجم مكتوب في صفحة المنتج', 'نتمنى لك يوم جميل', 'شال كاشمير', 'خلال تمنية أيام', 'momken yewsal le 3nwany',
+    'بياخد من 3 لـ 5 أيام', 'مفتوحين 24 ساعة', 'بنشحن في 27 محافظة', 'ألف شكر لحضرتك', 'يتغسل بمية دافية', '3 جمعات']) {
     assert.equal(moneyIn(t), false, t);
   }
-  for (const t of ['الأسعار مكتوبة في الصفحة', 'عندنا خصومات', 'التمن شامل الشحن', 'بتمنها', '100 ج.م', '100ج م', 'LE 3500', 'الدفع كاش']) assert.equal(moneyIn(t), true, t);
+  for (const t of ['الأسعار مكتوبة في الصفحة', 'عندنا خصومات', 'التمن شامل الشحن', 'بتمنها', '100 ج.م', '100ج م', 'LE 3500', 'الدفع كاش',
+    'LE 3k', '3k LE', '3kLE', 'LE3k', '3500LE', 'LE3500', '3 آلاف LE', 'three thousand LE only', 'is it LE •••', 'is it ••• LE',
+    '50 ج', '٥٠ج', 'الشحن بـ 50', 'ب٥٠', 'وب 75', 'بـ •••', '••• ج', '3k', '٣ آلاف', '%10', '٪١٠', '10 في المية']) assert.equal(moneyIn(t), true, t);
   const two = (q, a) => proposeOf(casesOf({ learned: [learnedRow('l1', q, 'c1', at(3)), learnedRow('l2', q, 'c2', at(2))], settings: null, now: NOW,
     messages: [msg('c1', 'in', q, at(3)), msg('c1', 'out', a, later(at(3))), msg('c2', 'in', q, at(2)), msg('c2', 'out', a, later(at(2)))] })[0], [], null);
   const kind = two('الشحن بياخد كام يوم', 'أهلاً بكم، الشحن لكل محافظات الجمهورية بياخد من يومين لثلاثة');
   assert.deepEqual(kind.why, []); assert.equal(isSure(kind), true);
   for (const a of ['المكرمية الكبيرة متاحة وهي بـ 3500 دلوقتي', 'المكرمية الكبيرة متاحة وهي بـ ٣٥٠٠ دلوقتي', 'المكرمية الكبيرة متاحة وهي بـ 850 دلوقتي']) {
     const p = two('المكرمية الكبيرة متاحة', a); assert.ok(p.why.includes('specific'), a); assert.equal(isSure(p), false, a);
+  }
+  for (const a of ['الشحن لكل المحافظات بـ 50 وبيوصل لحد باب البيت', 'الشحن لكل المحافظات ٥٠ ج وبيوصل لحد باب البيت', 'the shipping is 3k LE to every city']) {
+    const p = two('الشحن بياخد كام يوم', a); assert.ok(p.why.includes('money'), a); assert.equal(isSure(p), false, a);
   }
   assert.ok(!two('ايه حجم المكرمية الكبيرة', 'المقاس والتفاصيل مكتوبين في صفحة المنتج نفسها').why.includes('money'));
   assert.ok(two('المكرمية الكبيرة بكم', 'المقاس والتفاصيل مكتوبين في صفحة المنتج نفسها').why.includes('money'));

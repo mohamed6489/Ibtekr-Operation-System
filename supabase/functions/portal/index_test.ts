@@ -293,6 +293,55 @@ Deno.test('v2 withdraw (security review): a failed read blocks the request; a se
   assertEquals(r.body.error, 'pending');
 });
 
+// Safwat 29 Dec («لما مبتكر يعمل طلب سحب من لوحة المبتكرين … يبقي يظهر طلب سحب في الحسابات»): the request is made on Dokan at once,
+// pending — the accounts page shows it with «موافقة» / «رفض»; the portal request closes «done» with its number. A stop leaves it pending.
+function dokanWd(bank: boolean, posts: any[]) {
+  return async (url: string, init: any = {}) => {
+    const u = new URL(url); const method = init.method ?? 'GET';
+    if (method === 'GET' && u.pathname.endsWith('/dokan/v1/stores/11/stats')) return new Response(JSON.stringify({ others: { balance: 5000 } }), { status: 200 });
+    if (method === 'GET' && u.pathname.endsWith('/dokan/v1/stores/11')) return new Response(JSON.stringify({ id: 11, payment: { bank: bank ? { ac_name: 'Bian', iban: 'EG000000000000000000000000001' } : {} } }), { status: 200 });
+    if (method === 'POST' && u.pathname.endsWith('/dokan/v1/withdraw')) { const b = JSON.parse(init.body); posts.push(b); return new Response(JSON.stringify({ id: 777, user_id: b.user_id, amount: String(b.amount), status: 'pending', method: 'bank', created: '2026-10-25 14:00:00' }), { status: 201 }); }
+    return new Response('{"code":"rest_no_route"}', { status: 404 });
+  };
+}
+Deno.test('v2 withdraw on Dokan (Safwat 29 Dec): with the push on, the request is made on Dokan pending and mirrored; the portal request is done with its number', async () => {
+  const { deps, db } = setupV2(); const posts: any[] = [];
+  const on = { ...deps, env: { ...deps.env, WOO_PUSH_ENABLED: '1' }, fetch: dokanWd(true, posts) as any };
+  const r = await call(on, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.request.status, r.body.request.reply], ['done', 'اتعمل طلب سحب في «حسابات المبتكرين» — مستني موافقة الحسابات']);
+  assertEquals(posts, [{ user_id: 11, amount: 1000, method: 'bank', note: 'طلب سحب من بوابة المبتكر' }]);
+  const wd = db.rows('dokan_withdrawals').find((x: any) => x.id === 777);
+  assertEquals([wd.vendor_id, wd.status, Number(wd.amount)], [V1, 'pending', 1000]);
+  assertEquals(db.rows('portal_requests').find((x: any) => x.id === r.body.request.id).details.wd, 777);
+  // the next one: a Dokan request is pending now — refused like a pending portal one
+  const again = await call(on, { action: 'request_create', kind: 'withdraw', input: { amount: 500 } }, await fullTok());
+  assertEquals(again.body.error, 'pending');
+});
+Deno.test('v2 withdraw on Dokan: no bank on the store, or the push off → nothing on Dokan, the portal request stays pending for the team', async () => {
+  for (const [push, bank] of [['1', false], [undefined, true]] as const) {
+    const { deps, db } = setupV2(); const posts: any[] = [];
+    const env: any = { ...deps.env }; if (push) env.WOO_PUSH_ENABLED = push;
+    const r = await call({ ...deps, env, fetch: dokanWd(bank, posts) as any }, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+    assertEquals([r.res.status, r.body.request.status, r.body.request.reply ?? null], [200, 'pending', null], 'no marker left: the team settles it as before');
+    assertEquals(posts.length, 0);
+    assertEquals(db.rows('dokan_withdrawals').filter((x: any) => x.vendor_id === V1 && x.status === 'pending').length, 0);
+  }
+});
+
+Deno.test('v2 withdraw on Dokan: Dokan not answering the request (an unknown outcome) → the portal request stays pending and says so to the team', async () => {
+  const { deps, db } = setupV2(); const posts: any[] = []; const base = dokanWd(true, posts);
+  const flaky = async (url: string, init: any = {}) => ((init.method ?? 'GET') === 'POST' ? new Response('{"code":"x"}', { status: 502 }) : base(url, init));
+  const r = await call({ ...deps, env: { ...deps.env, WOO_PUSH_ENABLED: '1' }, fetch: flaky as any }, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+  assertEquals(r.res.status, 200);
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertEquals([row.status, row.reply], ['pending', 'اتبعت لـ Dokan ومااتأكدش — راجع «حسابات المبتكرين» قبل أي طلب سحب تاني']);
+  const log = db.rows('woo_sync_log').find((x: any) => x.entity === 'dokan_withdrawals');
+  assertEquals([log.kind, log.result], ['push', 'error']);  // the maker cannot cancel it and ask again while it may stand on Dokan
+  const c = await call(deps, { action: 'request_cancel', id: row.id }, await fullTok());
+  assertEquals([c.res.status, c.body.error], [409, 'checking']);
+});
+
 Deno.test('v2 ledger (decision 8): Dokan\'s share and transfer + our moves, the order number for his sub-order, no note; Dokan down = the moves still show', async () => {
   const dokanFetch = (down: boolean) => async (url: string) => {
     const u = new URL(url);

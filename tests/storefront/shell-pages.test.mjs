@@ -282,7 +282,7 @@ test("an old address is one redirect, a page of a guest is a 302 nobody keeps, a
   ) {
     const r = await ask(from);
     assert.deepEqual([r.status, r.to], [301, to]);
-    assert.match(r.h.get('cache-control') ?? '', /s-maxage=\d+/, 'kept at the edge');
+    assert.match(r.h.get('cloudflare-cdn-cache-control') ?? '', /^public, max-age=[1-9]/, 'kept at the edge');
   }
   const g = await ask('/checkout/');
   assert.deepEqual([g.status, g.to], [302, '/cart/']);
@@ -359,16 +359,16 @@ test('the data is asked for once, not with every page; when it does not answer t
   assert.equal((await ask('/', later)).status, 200, 'a refusal is not kept');
 });
 
-test('what was read is good for five minutes; then it is read again, and while the data does not answer the shop goes on with what it has', async (t) => {
+test('what was read is good for a minute; then it is read again, and while the data does not answer the shop goes on with what it has', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-29T08:00:00Z') });
   const fail = [], env = envOf({ fail }), times = (n) => env.calls.filter((c) => c === n).length;
   await ask('/', env);
-  t.mock.timers.tick(4 * 60 * 1000);
+  t.mock.timers.tick(50 * 1000);
   await ask('/', env);
-  assert.deepEqual([times('sf_links'), times('sf_site')], [1, 1], 'after four minutes');
-  t.mock.timers.tick(2 * 60 * 1000);
+  assert.deepEqual([times('sf_links'), times('sf_site')], [1, 1], 'after fifty seconds');
+  t.mock.timers.tick(20 * 1000);
   await ask('/', env);
-  assert.deepEqual([times('sf_links'), times('sf_site')], [2, 2], 'after six');
+  assert.deepEqual([times('sf_links'), times('sf_site')], [2, 2], 'after seventy');
   fail.push('sf_links', 'sf_site');
   t.mock.timers.tick(6 * 60 * 1000);
   const r = await ask('/', env);
@@ -431,7 +431,12 @@ test('it is asked for politely: HEAD is the page without its words, anything but
   assert.deepEqual([h.status, h.html], [200, '']);
   assert.equal((await ask('/', envOf(), { method: 'POST', body: 'x' })).status, 405);
   const r = await ask('/');
-  assert.match(r.h.get('cache-control'), /s-maxage=\d+/);
+  assert.match(r.h.get('cache-control'), /^public, max-age=\d+$/);
+  assert.match(
+    r.h.get('cloudflare-cdn-cache-control'),
+    /^public, max-age=[1-9]\d*, stale-while-revalidate=[1-9]\d*, stale-if-error=[1-9]\d*$/,
+    'an old page is given while the new one is read, and while the data is down: s-maxage would forbid both',
+  );
   assert.equal(r.h.get('set-cookie'), null);
   assert.equal(r.h.get('x-content-type-options'), 'nosniff');
   assert.ok(r.h.get('referrer-policy'));
@@ -612,7 +617,7 @@ test('ready for its place: a redirect stays on the host it was asked on, a file 
   assert.match(
     text('wrangler.toml'),
     /\[cache\]\s*\n\s*enabled\s*=\s*true/,
-    'without it s-maxage keeps nothing in front of a Worker',
+    'without it nothing is kept in front of a Worker, whatever its headers say',
   );
 });
 

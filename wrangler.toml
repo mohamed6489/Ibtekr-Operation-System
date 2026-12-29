@@ -7,6 +7,6 @@ compatibility_date = "2026-12-01"
 directory = "storefront/public"
 binding = "ASSETS"
 
-# without this a Worker's s-maxage keeps nothing in front of it
+# without this nothing is kept in front of a Worker, whatever its headers say (Workers Cache)
 [cache]
 enabled = true

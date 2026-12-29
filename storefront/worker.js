@@ -5,13 +5,25 @@ import './lib/route.js'; // registers IBroute
 import { page as renderPage } from './ui/shell.js';
 
 const { route, tablesOf } = globalThis.IBRoute;
-const FIVE_MIN = 5 * 60 * 1000;
+const MINUTE = 60 * 1000;
 const HTML = 'text/html; charset=utf-8';
 const BUILT = ['home', 'page'];
 const CLUB = { en: 'Ibtekr club', ar: 'ابتكر كلوب' };
 const tidy = (p) => String(p == null ? '/' : p).replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
 
-// what was read, per env, for five minutes: a refusal is never kept
+// how long an answer is kept: the browser's part, and the edge's in its own header (Cloudflare takes that one off).
+// Never s-maxage: with it the edge makes the visitor wait each time a page is over, and has nothing to give him when
+// the data is down.
+const PAGE_KEPT = {
+  'cache-control': 'public, max-age=60',
+  'cloudflare-cdn-cache-control': 'public, max-age=60, stale-while-revalidate=180, stale-if-error=86400',
+};
+const MOVE_KEPT = {
+  'cache-control': 'public, max-age=300',
+  'cloudflare-cdn-cache-control': 'public, max-age=3600',
+};
+
+// what was read, per env, for a minute: a refusal is never kept
 const kept = new WeakMap();
 let one = null;
 const shared = () => (one || (one = new Map()));
@@ -29,7 +41,7 @@ async function readCached(env, name, args) {
   // own)
   const c = env.read ? cacheOf(env) : shared(), key = name + JSON.stringify(args || {});
   const at = c.get(key);
-  if (at && Date.now() - at.t < FIVE_MIN) return at.v;
+  if (at && Date.now() - at.t < MINUTE) return at.v;
   try {
     const v = await read(env, name, args);
     c.delete(key);
@@ -37,7 +49,7 @@ async function readCached(env, name, args) {
     c.set(key, { t: Date.now(), v });
     return v;
   } catch (e) {
-    // the five minutes are over and the data does not answer: what we have is better than a closed shop
+    // the minute is over and the data does not answer: what we have is better than a closed shop
     if (at) return at.v;
     throw e;
   }
@@ -136,7 +148,7 @@ export default {
       if (r.redirect) {
         return new Response(null, {
           status: r.code || 301,
-          headers: sec({ location: r.redirect, 'cache-control': 'public, max-age=300, s-maxage=3600' }),
+          headers: sec({ location: r.redirect, ...MOVE_KEPT }),
         });
       }
       if (r.guest) {
@@ -198,10 +210,7 @@ export default {
       const head = request.method === 'HEAD';
       return new Response(head ? null : body, {
         status: 200,
-        headers: sec({
-          'content-type': HTML,
-          'cache-control': index ? 'public, max-age=60, s-maxage=600' : 'public, max-age=0, s-maxage=60',
-        }),
+        headers: sec({ 'content-type': HTML, ...PAGE_KEPT }),
       });
     } catch (e) {
       return busy({ env, lang, path: url.pathname, head: request.method === 'HEAD' });

@@ -1,7 +1,7 @@
 // «معاينة بالذكاء الاصطناعي» (القرار 58): الزرار بيبان للمنتج اللي الفريق اختارها له بس، والصورة بتتعمل بضغطة العميل، وتلاتة لكل تصميم،
 // ولو ماطلعتش التصميم والسلة زي ما هم. SHOTS=<folder> بيحفظ صورة كل خطوة.
 import { expect, test } from '@playwright/test';
-import { CONFIG, leave, openProduct, prodOf } from './design-kit.mjs';
+import { CONFIG, openProduct, prodOf } from './design-kit.mjs';
 import { pngOf } from './png.mjs';
 
 const shot = async (page, name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOTS + '/' + name + '.png' }); } };
@@ -39,10 +39,11 @@ test('المنتج اللي ماتختارتش له: مفيش زرار', async (
   await openProduct(page, 'white', { doc: DOC }); await view(page); await expect(page.locator('.pvs .ai')).toHaveCount(0);
 });
 
-test('المقاسات التلاتة واللغتين: الكارت جوه الشاشة والزرار بمقاس الإيد', async ({ page }) => {
-  for (const [w, h, lang] of [[1440, 900, 'ar'], [820, 1180, 'en'], [390, 844, 'ar'], [390, 844, 'en']]) {
+// كل مقاس اختبار لوحده: أربع مرات فتح في مهلة واحدة كانت بتخلص على جهاز من غير كارت شاشة
+for (const [w, h, lang] of [[1440, 900, 'ar'], [820, 1180, 'en'], [390, 844, 'ar'], [390, 844, 'en']]) {
+  test(`${w} ${lang}: الكارت جوه الشاشة والزرار بمقاس الإيد`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h }); await openAi(page, 'white', () => [200, { image: PIC, left: 2 }], { lang }); await view(page); const box = page.locator('.pvs .ai'), go = box.getByRole('button');
     await go.scrollIntoViewIfNeeded(); expect((await go.boundingBox()).height).toBeGreaterThanOrEqual(44); await go.click(); await expect(box.locator('img')).toBeVisible(); await box.scrollIntoViewIfNeeded(); await shot(page, `ai-${w}-${lang}`);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); if (lang === 'en') expect(await box.innerText()).not.toMatch(/[\u0600-\u06FF]/); await leave(page);
-  }
-});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); if (lang === 'en') expect(await box.innerText()).not.toMatch(/[\u0600-\u06FF]/);
+  });
+}

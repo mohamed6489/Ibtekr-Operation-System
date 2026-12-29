@@ -684,6 +684,9 @@
   let blogCatsCache = null;   // the site's own categories (blog-publish 'cats'); IBBlog.CATS until the first read
   let blogIdxCache = null;    // the site's posts per language — the duplicate slug and near-title checks
   let blogLoadedFor = null;   // the campaign whose site data was read
+  let blogBridge = null;      // the last answer of blog-publish 'ping' — the bridge's own state (OA-002); null: not answered yet
+  let blogBridgeFor = null;   // the place that asked last (the step and the campaign), so a redraw never asks again
+  let blogAsking = false;
   const IB = () => window.IBBlog;
   const LANG_NAME = { ar: 'عربي', en: 'إنجليزي' };
   const blogCatsList = () => (blogCatsCache && blogCatsCache.length ? blogCatsCache : (IB() ? IB().CATS : []));
@@ -706,6 +709,55 @@
     if (idx) blogIdxCache = idx;
     if (rows) camp.pieces.forEach((p) => { if (p.kind !== 'مقال' || !rows[p.id]) return; ['ar', 'en'].forEach((l) => { const w = rows[p.id][l]; if (w) { const a = blogVer(p, l); a.wp = w; if (w.status === 'publish') a.status = 'publish'; } }); });
     if (st.view === 'campaign') R();
+  }
+
+  // OA-002 — the bridge's state, said in the blog tab: blog-publish has always had a read-only 'ping' (the bridge, its version and
+  // languages, whether writing on the site is open) and nothing on the page asked it. The strip says it, «اختبر» asks again, and
+  // «انشر» is shut by its reason — the server's own refusal stays the last word when the answer could not be read. It is the site's
+  // state, not a campaign's: a new campaign (no id before it is saved) asks too. Only who may publish: the server refuses the rest.
+  const BRIDGE_LABEL = { ok: 'الجسر شغّال', missing: 'الجسر مش مركّب', auth: 'الموقع رفض بيانات الدخول', wp: 'الموقع مش راد', noconf: 'إعدادات الموقع ناقصة', error: 'مش عارف أسأل الموقع', loading: 'بنسأل الموقع…' };
+  const BRIDGE_TONE = { ok: 'success', missing: 'error', auth: 'error', wp: 'error', noconf: 'error', error: 'warning', loading: 'neutral' };
+  const blogBridgeState = () => (!blogBridge ? { kind: 'loading' } : !blogBridge.ok ? { kind: 'error' } : blogBridge);
+  const blogBridgeWhy = (s) => s.kind === 'ok' ? (s.paused ? 'الربط بالموقع متوقف مؤقتًا — الإعدادات › الربط بالمنصات.' : s.push ? '' : 'الكتابة على الموقع مقفولة — الإعدادات › الربط بالمنصات › «السماح بالكتابة على الموقع».')
+    : s.kind === 'missing' ? 'ركّب إضافة «Ibtekr — Blog bridge» من لوحة ووردبريس، وبعدها «اختبر».'
+      : s.kind === 'auth' ? 'راجع مستخدم ووردبريس وباسورد التطبيق في الإعدادات › الربط بالمنصات.'
+        : s.kind === 'noconf' ? 'الإعدادات › الربط بالمنصات › كارت الموقع.' : s.kind === 'error' ? 'اضغط «اختبر» تاني.' : '';
+  async function blogBridgeAsk() {
+    if (blogAsking || !MK()) return null;
+    blogAsking = true;
+    blogBridge = (await MK().blogPing()) || { ok: false };
+    blogAsking = false;
+    if (st.view === 'campaign') R();
+    return blogBridgeState();
+  }
+  // opening the blog tab (1) or the publish step (4) asks once — again only while the last answer was not «شغّال», so a site that was
+  // fixed in between opens «انشر» by itself. Called while drawing: it draws nothing before the answer
+  function blogBridgeRead(step) {
+    const s = blogBridgeState(); const key = step + ':' + (camp.id || 'new');
+    if (!can().publish || blogBridgeFor === key || (s.kind === 'ok' && s.push && !s.paused)) return;
+    blogBridgeFor = key; blogBridgeAsk();
+  }
+  async function blogBridgeTest() { // «اختبر»
+    const ask = blogBridgeAsk(); R();
+    const s = await ask; if (!s) return;
+    K.toast(BRIDGE_LABEL[s.kind] + (s.kind === 'ok' && s.ver ? ' · نسخة ' + s.ver : ''), s.kind === 'ok' ? 'success' : 'error');
+  }
+  const blogBridgeBtn = () => Button({ size: 'sm', type: 'text', icon: 'refresh', label: blogAsking ? 'بنجرّب…' : 'اختبر', attrs: { 'data-blog-bridge-test': '' }, disabled: !can().publish || blogAsking, onClick: () => blogBridgeTest() });
+  function blogBridgeGroup() {
+    const s = blogBridgeState(); const why = blogBridgeWhy(s); const langs = (s.langs || []).map((l) => LANG_NAME[l] || l);
+    return grp('bridge', 'link', 'جسر المدونة', 'الإضافة اللي بتربط السيستم ببلوج الموقع — حالتها بتتقري من الموقع نفسه.',
+      h('div', { class: 'cw-bridge', 'data-blog-bridge': s.kind },
+        h('div', { class: 'cw-bridge-w' }, Tag(BRIDGE_TONE[s.kind], BRIDGE_LABEL[s.kind]),
+          s.kind === 'ok' && s.ver ? h('span', { class: 't-small help' }, 'نسخة ' + s.ver + (langs.length ? ' · ' + langs.join(' و') : '')) : null,
+          why ? h('span', { class: 't-small help' }, why) : null),
+        blogBridgeBtn()));
+  }
+  // what shuts «انشر» before it is pressed — an answer that could not be read leaves the server to say its own word
+  function blogBridgeBlock() {
+    const s = blogBridgeState();
+    if (s.kind === 'loading' || s.kind === 'error') return '';
+    if (s.kind === 'ok') return blogBridgeWhy(s) ? 'النشر مقفول. ' + blogBridgeWhy(s) : '';
+    return ('النشر مقفول — ' + BRIDGE_LABEL[s.kind] + '. ' + blogBridgeWhy(s)).trim();
   }
 
   // the review, per version — the same list the server re-runs before it publishes
@@ -833,7 +885,7 @@
 
   // the publish step's card: one press sends both versions (the server links them in WPML)
   function blogPublishCard(p) {
-    const r = blogPair(p); const busy = !!camp.busy['blog:' + p.id];
+    const r = blogPair(p); const busy = !!camp.busy['blog:' + p.id]; const shut = blogBridgeBlock();
     const sent = blogVer(p, 'ar').wp || blogVer(p, 'en').wp;
     const links = ['ar', 'en'].map((l) => { const w = blogVer(p, l).wp; return w && w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener', class: 't-small' }, LANG_NAME[l] + ' ↗') : null; }).filter(Boolean);
     const err = (blogVer(p, 'ar').wp && blogVer(p, 'ar').wp.error) || (blogVer(p, 'en').wp && blogVer(p, 'en').wp.error);
@@ -841,7 +893,8 @@
       h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'مقال ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, blogCatName(p.cat))),
         Tag(r.blocks ? 'error' : r.ready ? 'success' : 'neutral', r.blocks ? r.blocks + ' حاجة' : r.ready ? 'جاهز' : 'ناقص')),
       h('div', { class: 'acts-inline start' },
-        Button({ type: 'primary', icon: 'upload', label: busy ? 'بننشر…' : sent ? 'حدّث النسختين على الموقع' : 'انشر النسختين على الموقع', attrs: { 'data-blog-publish': p.id }, disabled: !can().publish || busy, onClick: () => blogPublish(p) })),
+        Button({ type: 'primary', icon: 'upload', label: busy ? 'بننشر…' : sent ? 'حدّث النسختين على الموقع' : 'انشر النسختين على الموقع', attrs: { 'data-blog-publish': p.id }, disabled: !can().publish || busy || !!shut, onClick: () => blogPublish(p) })),
+      shut ? U.InlineNote({ kind: 'error', children: shut, action: can().publish ? blogBridgeBtn() : null }) : null,
       links.length ? h('p', { class: 't-small' }, 'على الموقع: ', ...links) : null,
       err ? U.InlineNote({ kind: 'error', children: 'النشر ما كمّلش — جرّب تاني أو شوف الإعدادات › الربط بالمنصات' }) : null);
   }
@@ -874,6 +927,7 @@
     const idea = Card('الفكرة العامة', 'كل ما تحكي أكتر، الكونتنت يطلع أقرب لإبتكر — كل القطع ماشية عليها.', [aiField(U.Textarea({ id: 'cw-idea', label: 'الفكرة', required: true, rows: 3, value: c.idea, error: err.idea, onInput: (v) => { c.idea = v; persist(); } }), 'general', { campaignId: null })]);
     if (W.VIDEO_SOON && c.mediaTab === 'video') c.mediaTab = 'post';
     const Mx = c.media; const t = c.mediaTab; const m = Mx[t];
+    if (t === 'blog') { blogLoadAll(); blogBridgeRead(1); } // the site's categories (once a campaign) and the bridge's state (OA-002)
     const vm = t === 'video' ? (PD.VIDEO_MODELS.find((x) => x.id === m.model) || PD.VIDEO_MODELS[0]) : null;
     const counts = fgrid({ 'data-cw-counts': t }, num('cw-n-' + t, 'العدد', m.count, t === 'blog' ? W.MAX.blog : W.MAX.count, (v) => { m.count = v; }),
       t === 'blog' ? U.Select({ id: 'cw-blog-cat', label: 'القسم', value: m.cat, onChange: (v) => { m.cat = v; persist(); R(); }, options: blogCatsList().map((c) => ({ value: c.key, label: (c.name_ar || '') + (c.name_en ? ' · ' + c.name_en : '') })) })
@@ -890,6 +944,7 @@
         ...(t === 'video' ? [grp('model', 'sparkle', 'نوع الفيديو والأداة', kindWord[1], vtModel1(m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
           : itUse(m) ? [grp('model', 'sparkle', t === 'carousel' ? 'نوع الكاروسيل والأداة' : 'نوع البوست والأداة', t === 'carousel' ? 'نوع الكاروسيل الأول، وبعدها الأداة والموديل والجودة — وكل كاروسيل يقدر ياخد أداة تانية في «البناء».' : 'نوع البوست الأول، وبعدها الأداة والموديل والجودة — وكل بوست يقدر ياخد أداة تانية في «البناء».', itModel1(t, m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
           : [grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts), grp('model', 'sparkle', 'موديل الصور', kindWord[1], [fgrid(null, modelSel('cw-md-' + t, m.model, (v) => { m.model = v; })), im ? mdNote(im.id, im.name, im.note) : null])]),
+        t === 'blog' && can().publish ? blogBridgeGroup() : null,
         grp('files', 'attach', 'الملفات والمراجع', 'اللي الـ AI هيستخدمه في الشغل، واللي يقلّد ستايله.',
           Files('cw-use-' + t, 'فايلز أو لينكات للاستخدام', m.use, 'صور المنتج، اللوجو، لقطات من الورشة — أو لينك منتج من الموقع'), Files('cw-ref-' + t, 'فايلز أو لينكات أمثلة للمطابقة', m.ref, 'الـ AI بيقلّد الستايل والترتيب', t === 'carousel' ? 'carousel' : 'post')),
         grp('notes', 'edit', 'التعليمات', 'قالب جاهز من الإعدادات، وتحته اللي عايزه زيادة.',
@@ -2309,6 +2364,7 @@
     const stOf = (p) => W.pieceState(posts, camp.id, p.id);
     // the articles are not rows in the social schedule: one press sends both versions to the site (blogPublishCard)
     const social = camp.pieces.filter((p) => p.kind !== 'مقال'); const blogPs = camp.pieces.filter((p) => p.kind === 'مقال');
+    if (blogPs.length) { blogLoadAll(); blogBridgeRead(4); } // the bridge's state before «انشر» (OA-002)
     const sel = camp.pubSel; social.forEach((p, i) => sch(p, i));
     [...sel].forEach((id) => { if (!camp.pieces.some((p) => p.id === id)) sel.delete(id); });
     const all = social.length && social.every((p) => sel.has(p.id));

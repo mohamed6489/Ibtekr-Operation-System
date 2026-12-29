@@ -77,7 +77,7 @@ async function wp(deps: Deps, site: Site, path: string, init: RequestInit = {}) 
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 300) }; }
   return { status: res.status, ok: res.ok, body };
 }
-const NO_BRIDGE = 'الجسر مش مركّب على الموقع — محتاج ملف ibtekr-blog-bridge.php في mu-plugins';
+const NO_BRIDGE = 'الجسر مش مركّب على الموقع — محتاج إضافة «Ibtekr — Blog bridge» على ووردبريس';
 const bridge = (deps: Deps, site: Site, path: string, init: RequestInit = {}) => wp(deps, site, '/ibtekr/v1' + path, init);
 const why = (r: { status: number; body: unknown }) => str(isObj(r.body) ? (r.body.message ?? r.body.code) : '', 200) || `(${r.status})`;
 
@@ -289,13 +289,13 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'ping') {
       if (!site) return json(200, { result: 'error', reason: 'not_configured', message: 'إعدادات الموقع ناقصة' });
       const r = await bridge(deps, site, '/check', { method: 'GET' });
-      if (r.ok && isObj(r.body) && r.body.ok === true) return json(200, { result: 'ok', bridge: true, ver: str(r.body.ver, 20), langs: r.body.langs, default: r.body.default, push: site.push });
+      if (r.ok && isObj(r.body) && r.body.ok === true) return json(200, { result: 'ok', bridge: true, ver: str(r.body.ver, 20), langs: r.body.langs, default: r.body.default, push: site.push, paused });
       const plain = await wp(deps, site, '/wp/v2/posts?per_page=1&_fields=id', { method: 'GET' });
       return json(200, {
         result: 'error',
         reason: plain.ok ? 'bridge_missing' : plain.status === 401 || plain.status === 403 ? 'auth' : 'wp',
         message: plain.ok ? NO_BRIDGE : 'الموقع رفض القراية بالبيانات دي ' + why(plain),
-        push: site.push,
+        push: site.push, paused,
       });
     }
     if (!site) return json(503, { result: 'error', reason: 'not_configured', message: 'إعدادات الموقع ناقصة' });

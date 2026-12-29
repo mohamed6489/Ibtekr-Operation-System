@@ -475,9 +475,9 @@ Deno.test('accounts: the balances go round the makers ACCOUNTS_BATCH at a time (
   for (let i = 0; i < 52; i++) routes[`GET dokan/v1/stores/${1000 + i}/stats`] = { body: { others: { balance: i }, revenue: {} } };
   const { db, deps } = setup({ seed: { vendors }, routes });
   const first = (await call(deps, { action: 'accounts' })).body.counts;
-  assertEquals([first.balances, first.offset, first.next], [50, 0, 50]);
+  assertEquals([first.balances, first.offset, first.next], [30, 0, 30]);
   const second = (await call(deps, { action: 'accounts' })).body.counts;
-  assertEquals([second.balances, second.offset, second.next], [2, 50, 0]);
+  assertEquals([second.balances, second.offset, second.next], [22, 30, 0]);
   assertEquals(db.rows('dokan_balances').length, 52);
 });
 

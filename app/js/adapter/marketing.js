@@ -2049,6 +2049,17 @@
     if (!r.ok || !r.body || r.body.result !== 'ok' || !r.body.index) return null;
     return r.body.index;
   }
+  // the bridge itself, read-only (blog-publish 'ping'): whether the site's WordPress carries the blog bridge, its version and the
+  // languages it holds, and whether writing on the site is open or the link is paused — the blog tab's status line and its «اختبر» (OA-002)
+  async function blogPing() {
+    if (!can().publish) return { ok: false, reason: 'forbidden' }; // the server's own rule for every action of this function
+    const r = await invoke('blog-publish', { action: 'ping' });
+    if (!r.ok) return { ok: false, reason: r.reason || 'network' };
+    const b = r.body || {};
+    if (b.result === 'ok' && b.bridge === true) return { ok: true, kind: 'ok', ver: clean(b.ver, 20), langs: Array.isArray(b.langs) ? b.langs.map((l) => clean(l, 10)).filter(Boolean) : [], push: b.push === true, paused: b.paused === true };
+    const kind = b.reason === 'bridge_missing' ? 'missing' : b.reason === 'auth' ? 'auth' : b.reason === 'not_configured' ? 'noconf' : b.reason === 'wp' ? 'wp' : 'error';
+    return { ok: true, kind, push: b.push === true, paused: b.paused === true };
+  }
   // publishes the article's two versions and links them; { ok, result: 'ok' | 'partial', published: { ar, en }, message }
   async function blogPublish(campaignId, pieceId) {
     if (!can().publish) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -2066,7 +2077,7 @@
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
     videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, testSet, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, imageTools, imageQuote, campaignFetch, uploadMade, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
-    blogLoad, blogCats, blogTerm, blogIndex, blogPublish,
+    blogLoad, blogCats, blogTerm, blogIndex, blogPing, blogPublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
     agentChats, agentTurns, agentAsk, agentFacts, agentNumber, agentHr, agentMakerBalance, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,

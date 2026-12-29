@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 // woo-sync handler tests: fake Woo fetch + in-memory Supabase clients (service and per-member) from ../_test/fakes.ts.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
-import { collectEarning, handler, internalRequest } from './index.ts';
+import { collectEarning, handler, internalRequest, movesBalance } from './index.ts';
 import { cairoDate } from '../_shared/woo-write.js';
 import { bankDigest } from '../_shared/woo-core.js';
 import { ConfigError, wooApi } from '../_shared/woo-api.js';
@@ -1514,6 +1514,79 @@ Deno.test('push_status on sub-orders: a sub-order Dokan deleted (PUT → 400 «I
   const bad = setup({ seed: multiSeed(), routes: { 'PUT wc/v3/orders/3002': { status: 400, body: { code: 'rest_invalid_param', message: 'Invalid parameter(s): status' } }, 'PUT wc/v3/orders/3003': ok(3003) }, env: PUSH_ON });
   const b = await call(bad.deps, { action: 'push_status', order_id: 3001, status: 'جاهز للشحن' }, { jwt: 'jwt-ops' });
   assertEquals([b.res.status, b.body], [502, { error: 'woo_error', subs: [3003], failed: [3002] }]);
+});
+
+// Safwat 29 Dec («الرصيد بتاع المبتكر في صفحة الحسابات مش مطابق لرصيد بوابة المبتكر» — IB-184421 made «مكتمل» from the system): a
+// push that moves a maker's Dokan balance reads that balance at once, so the accounts page (dokan_balances) shows what the portal
+// reads live — not the hourly round's older number.
+const STATS = (balance: number) => ({ body: { others: { balance }, revenue: { earning: 62040.4, sales: 1000, orders: 16 } } });
+const oneMaker = (status: string, woo: string) => ({ orders: [{ ...pushSeed.orders[0], status, woo_status: woo }],
+  order_items: [{ id: 10011, order_id: 1001, sub_order_id: null, vendor_id: vendorId(44), name: 'a', qty: 1, total: 7365, removed: false }],
+  dokan_balances: [{ vendor_id: vendorId(44), woo_vendor_id: 44, balance: 0.4, synced_at: '2026-10-25T11:07:00.000Z' }] });
+const wooPut = (id: number) => (c: any) => ({ body: { id, status: c.body.status, date_modified_gmt: '2026-10-25T12:00:01' } });
+const wooPaths = (woo: any) => woo.calls.map((c: any) => `${c.method} ${c.path}`);
+
+Deno.test('movesBalance: onto or off a status Dokan counts in the balance; the same status, or two it does not count, is no move', () => {
+  for (const [from, to] of [['processing', 'completed'], ['completed', 'processing'], [null, 'refunded'], ['on-hold', 'cancelled'], ['completed', 'failed']]) assert(movesBalance(from, to), `${from} → ${to}`);
+  for (const [from, to] of [['processing', 'ready-shipping'], ['completed', 'completed'], [null, 'processing'], [undefined, undefined]]) assertFalse(movesBalance(from, to), `${from} → ${to}`);
+});
+
+Deno.test('push_status «مكتمل» on one maker\'s order → his Dokan balance is read right after the push (dokan_balances), not left for the hourly round', async () => {
+  const routes = { 'GET wc/v3/orders/1001': { body: { id: 1001, status: 'processing', date_modified_gmt: '2026-10-20T11:00:00' } }, 'PUT wc/v3/orders/1001': wooPut(1001), 'GET dokan/v1/stores/44/stats': STATS(5155.4) };
+  const { db, woo, deps } = setup({ seed: oneMaker('مكتمل', 'processing'), routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'push_status', order_id: 1001, status: 'مكتمل' }, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [200, { action: 'push_status', result: 'ok', conflict: false, counts: { pushed: 1 } }]);
+  assertEquals(wooPaths(woo), ['GET wc/v3/orders/1001', 'PUT wc/v3/orders/1001', 'GET dokan/v1/stores/44/stats']);
+  const b = db.rows('dokan_balances').find((r: any) => r.vendor_id === vendorId(44));
+  assertEquals([Number(b.balance), b.synced_at], [5155.4, NOW]);
+});
+
+Deno.test('push_status: two statuses Dokan does not count read no balance; leaving «completed» reads it (the balance goes down)', async () => {
+  const quiet = setup({ seed: oneMaker('جاهز للشحن', 'processing'), routes: { 'GET wc/v3/orders/1001': { body: { id: 1001, status: 'processing' } }, 'PUT wc/v3/orders/1001': wooPut(1001), 'GET dokan/v1/stores/44/stats': STATS(1) }, env: PUSH_ON });
+  await call(quiet.deps, { action: 'push_status', order_id: 1001, status: 'جاهز للشحن' }, { jwt: 'jwt-ops' });
+  assertEquals(wooPaths(quiet.woo), ['GET wc/v3/orders/1001', 'PUT wc/v3/orders/1001']);
+  assertEquals(Number(quiet.db.rows('dokan_balances')[0].balance), 0.4);
+  // our row still says processing, the site says completed (the GET before the push): the site's own status is what Dokan counted
+  const back = setup({ seed: oneMaker('جاري التنفيذ', 'processing'), routes: { 'GET wc/v3/orders/1001': { body: { id: 1001, status: 'completed' } }, 'PUT wc/v3/orders/1001': wooPut(1001), 'GET dokan/v1/stores/44/stats': STATS(0.4) }, env: PUSH_ON });
+  await call(back.deps, { action: 'push_status', order_id: 1001, status: 'جاري التنفيذ' }, { jwt: 'jwt-ops' });
+  assertEquals(wooPaths(back.woo), ['GET wc/v3/orders/1001', 'PUT wc/v3/orders/1001', 'GET dokan/v1/stores/44/stats']);
+});
+
+Deno.test('push_status «مكتمل»: Dokan not answering the balance read never fails the push — logged, the last balance kept', async () => {
+  const routes = { 'GET wc/v3/orders/1001': { body: { id: 1001, status: 'processing' } }, 'PUT wc/v3/orders/1001': wooPut(1001), 'GET dokan/v1/stores/44/stats': { status: 500, body: { code: 'x' } } };
+  const { db, deps } = setup({ seed: oneMaker('مكتمل', 'processing'), routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'push_status', order_id: 1001, status: 'مكتمل' }, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body.result], [200, 'ok']);
+  assertEquals(Number(db.rows('dokan_balances')[0].balance), 0.4);
+  assertEquals(db.row('orders', 1001).woo_status, 'completed', 'the push itself went through');
+  const log = db.rows('woo_sync_log').find((r: any) => r.entity === 'dokan_balances');
+  assertEquals([log.action, log.result, log.entity_id], ['stats', 'error', '44']);
+});
+
+Deno.test('push_status «مكتمل» on an order of several makers → the maker of each sub-order that moved is read once; a refused sub-order\'s maker is not', async () => {
+  const m = multiSeed();
+  const seed = { ...m, orders: m.orders.map((o: any) => (o.id === 3001 ? { ...o, status: 'مكتمل' } : o)) };
+  const routes = { 'PUT wc/v3/orders/3002': wooPut(3002), 'PUT wc/v3/orders/3003': { status: 500, body: { code: 'x' } }, 'GET dokan/v1/stores/44/stats': STATS(100), 'GET dokan/v1/stores/2376/stats': STATS(200) };
+  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'push_status', order_id: 3001, status: 'مكتمل' }, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [502, { error: 'woo_error', subs: [3002], failed: [3003] }]);
+  assertEquals(wooPaths(woo), ['PUT wc/v3/orders/3002', 'PUT wc/v3/orders/3003', 'GET dokan/v1/stores/44/stats']);
+  const bal = new Map(db.rows('dokan_balances').map((r: any) => [r.vendor_id, Number(r.balance)]));
+  assertEquals([bal.get(vendorId(44)), bal.has(vendorId(2376))], [100, false]);
+});
+
+Deno.test('suborder_status «completed» → the sub-order\'s maker is read right after; «ready-shipping» reads nothing', async () => {
+  const l = lineSeed();
+  const seed = { ...l, status_map: [...l.status_map, { system_status: 'مكتمل', woo_status: 'completed', direction: 'both', sort: 7 }] };
+  const routes = { 'PUT wc/v3/orders/3002': wooPut(3002), 'GET dokan/v1/stores/44/stats': STATS(321.5) };
+  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON });
+  const r = await call(deps, { action: 'suborder_status', order_id: 3001, sub_id: 3002, status: 'completed' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.status], [200, 'completed']);
+  assertEquals(wooPaths(woo), ['PUT wc/v3/orders/3002', 'GET dokan/v1/stores/44/stats']);
+  assertEquals(Number(db.rows('dokan_balances').find((x: any) => x.vendor_id === vendorId(44)).balance), 321.5);
+  const q = setup({ seed, routes, env: PUSH_ON });
+  await call(q.deps, { action: 'suborder_status', order_id: 3001, sub_id: 3002, status: 'ready-shipping' }, { jwt: 'jwt-ops' });
+  assertEquals(wooPaths(q.woo), ['PUT wc/v3/orders/3002']);
 });
 
 // ---------------------------------------------------------------- register_webhooks

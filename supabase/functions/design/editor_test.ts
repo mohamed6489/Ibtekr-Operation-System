@@ -83,6 +83,13 @@ function setup({ env = {}, storage = {} }: { env?: Record<string, string | undef
         return { ok: true, version: p_version };
       },
       // 0333 (the photo cap): one call locks the design, counts the photos that are on it and writes this one — the same transaction
+      design_ai_take: ({ p_id, p_hash, p_max }: any) => {
+        const d = db.row('designs', p_id), n = Number(d?.ai_n) || 0;
+        if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
+        if (n >= p_max) return { ok: false, reason: 'max' };
+        db.patch('designs', p_id, { ai_n: n + 1 }); return { ok: true, left: p_max - n - 1 };
+      },
+      design_ai_back: ({ p_id }: any) => { db.patch('designs', p_id, { ai_n: db.row('designs', p_id).ai_n - 1 }); return null; },
       design_photo_set: ({ p_id, p_hash, p_asset, p_w, p_h, p_on, p_max }: any) => {
         const d = db.row('designs', p_id);
         if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
@@ -763,8 +770,7 @@ Deno.test('design editor: the sentence fixes a version, and an edit after it can
   assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1 })).status, 409);
 });
 
-// P5 · the AI preview is closed: the door answers 403 `off`, and nothing is called and nothing is written (the spending is a decision
-// the owner has not taken, and a call here would be money spent on a page a customer is only looking at)
+// P5 · the AI preview without the tool linked: the door answers 403 `off`, and nothing is called and nothing is written
 Deno.test('design editor: the AI preview is closed — 403 off, with no call and no row touched', async () => {
   const { db, page, deps } = setup();
   const calls: string[] = [];
@@ -777,6 +783,35 @@ Deno.test('design editor: the AI preview is closed — 403 off, with no call and
   assertEquals(db.rows('designs').length, before, 'and no row written');
   // it is a customer's action, not the store's: the store's signed door does not take it either
   assertEquals((await page({ action: 'ai_preview' })).status, 403, 'closed with or without a design');
+});
+
+// decision 58 · the AI preview on Cloudflare's free allowance: only where the team picked it, three for a design, a day's ceiling under
+// what is free, a picture that did not come out is not counted, and the store's keys and the customer's words never leave with it
+const jpg = (w: number, h: number) => { const b = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]); return 'data:image/jpeg;base64,' + btoa(String.fromCharCode(...b)); };
+const CF = { CF_AI_ACCOUNT: 'a'.repeat(32), CF_AI_TOKEN: 'cf-token-of-the-test-only-000000' };
+Deno.test('design editor: the AI preview — picked for the product, three for a design, and a failed one is given back', async () => {
+  const { db, page, deps } = setup({ env: CF });
+  const calls: { url: string; auth: string; form: FormData }[] = []; let reply = () => new Response(JSON.stringify({ result: { image: jpg(1024, 448).split(',')[1] }, success: true }));
+  deps.fetchImpl = (async (url: unknown, o: any) => { if (!/api\.cloudflare\.com/.test(String(url))) return new Response('{"success":true}'); calls.push({ url: String(url), auth: o.headers.Authorization, form: o.body }); return reply(); }) as unknown as typeof fetch;
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body, ask = (pic: unknown = jpg(504, 221)) => page({ action: 'ai_preview', id: d.id, token: d.token, pic });
+  assertEquals([d.config.ai, (await ask()).status], [false, 403], 'not picked for this product'); assertEquals(calls.length, 0);
+  db.patch('design_products', DP, { ai: true }); assertEquals((await page({ action: 'config', product: EN })).body.ai, true);
+  for (const bad of [null, 'x', jpg(512, 200), jpg(20, 20), 'data:image/png;base64,' + btoa('x'), 'data:image/jpeg;base64,' + 'A'.repeat(118_000)]) assertEquals((await ask(bad)).status, 400, String(bad).slice(0, 40));
+  assertEquals((await page({ action: 'ai_preview', id: d.id, token: 'x'.repeat(43), pic: jpg(504, 221) })).status, 404, 'somebody else’s design'); assertEquals(calls.length, 0);
+  const one = await ask(); assertEquals([one.status, one.body.left], [200, 2]); assertMatch(one.body.image, /^data:image\/jpeg;base64,/);
+  assertMatch(calls[0].url, /accounts\/a{32}\/ai\/run\/@cf\/black-forest-labs\/flux-2-klein-4b$/); assertEquals(calls[0].auth, 'Bearer ' + CF.CF_AI_TOKEN);
+  assertEquals([calls[0].form.get('width'), calls[0].form.get('height')], ['1024', '448']); assertMatch(String(calls[0].form.get('prompt')), /Magic mug/); assertEquals((calls[0].form.get('input_image_0') as File).type, 'image/jpeg');
+  reply = () => new Response('oops', { status: 500 }); assertEquals([(await ask()).status, db.row('designs', d.id).ai_n], [502, 1], 'not counted');
+  reply = () => new Response('{"result":{"image":"PHN2Zz4="}}'); assertEquals([(await ask()).status, db.row('designs', d.id).ai_n], [502, 1], 'not a picture');
+  reply = () => new Response('{"errors":[{"message":"daily free allocation of 10,000 neurons"}]}', { status: 403 }); const over = await ask(); assertEquals([over.status, over.body.error, db.row('designs', d.id).ai_n], [429, 'day', 1]);
+  reply = () => new Response(JSON.stringify({ result: { image: jpg(1024, 448).split(',')[1] } })); assertEquals((await ask()).body.left, 1); assertEquals((await ask()).body.left, 0);
+  const n = calls.length, last = await ask(); assertEquals([last.status, last.body.error, calls.length], [429, 'max', n], 'the fourth asks nobody');
+});
+Deno.test('design editor: the AI preview is stopped by the day, by the network, and on an ordered design', async () => {
+  const { db, page, deps } = setup({ env: CF }); let calls = 0; deps.fetchImpl = (async (url: unknown) => { if (/api\.cloudflare/.test(String(url))) calls += 1; return new Response('{"success":true}'); }) as unknown as typeof fetch;
+  db.patch('design_products', DP, { ai: true }); const d = (await page({ action: 'start', product: EN, lang: 'en' })).body, ask = () => page({ action: 'ai_preview', id: d.id, token: d.token, pic: jpg(400, 400) });
+  for (let i = 0; i < 9; i += 1) assertEquals((await ask()).status, 502); const tenth = await ask(); assertEquals([tenth.status, tenth.body.error, calls], [429, 'day', 9]);
+  db.patch('designs', d.id, { locked_at: NOW }); assertEquals((await ask()).status, 409);
 });
 
 // P5 · the extra a product charges for a second face: the price of a line is the product's, plus its choices, plus the faces the customer

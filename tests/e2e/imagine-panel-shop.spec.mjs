@@ -107,7 +107,7 @@ test('«الصور والتكلفة»: the designs\' tool with its price; the sh
   mock.imgTools = { linked: ['gemini', 'higgsfield'], paused: { openai: '2099-01-01T00:00:00Z' }, prices: { higgsfield: { 'marketing-studio/image/sunburst': 0.17 } } };
   await open(page, 'admin-ai'); const card = page.locator('#pxShop'); await expect(page.locator('.stabs a[aria-current="page"]')).toHaveText(/الصور والتكلفة/);
   // a tool that is not linked says so and cannot be chosen
-  await expect(page.locator('#px-tool option', { hasText: 'OpenAI' })).toHaveText(/موقوفة مؤقتًا/); await expect(page.locator('#px-tool option', { hasText: 'OpenAI' })).toBeDisabled(); await expect(page.locator('#px-shop option')).toHaveCount(3);
+  await expect(page.locator('#px-tool option', { hasText: 'OpenAI' })).toHaveText(/موقوفة مؤقتًا/); await expect(page.locator('#px-tool option', { hasText: 'OpenAI' })).toBeDisabled(); await expect(page.locator('#px-shop option')).toHaveCount(4);
   await page.selectOption('#px-tool', 'higgsfield'); await expect(page.locator('#px-model')).toBeVisible();
   await page.selectOption('#px-model', 'marketing-studio/image/sunburst'); await expect(page.locator('#pxTeam')).toContainText('$0.17');
   // the shoppers': closed until a tool is chosen; then a hundred a week, four for one visitor in an hour
@@ -137,13 +137,41 @@ test('«الصور والتكلفة»: a tool that stopped is said where it matt
   await page.goto('/imagine-admin.html#admin-ai'); await page.reload(); await expect(page.locator('#pxErr')).toContainText('مقدرناش نقرا الأدوات المربوطة'); fail = false; await page.locator('#pxAgain').click(); await expect(page.locator('#pxErr .callout')).toHaveCount(0);
 });
 
-test('«الصور والتكلفة»: neither of the shoppers\' two tools was ever linked = closed, and the way to open it is said: where the key is made, that it is paid, where it goes', async ({ page }) => {
+test('«الصور والتكلفة»: none of the shoppers\' three tools was ever linked = closed, and the way to open it is said: the free one, where the paid one\'s key is made, where a key goes', async ({ page }) => {
   mock.imgTools = { linked: ['higgsfield'] }; await open(page, 'admin-ai'); const say = page.locator('#pxShop .callout');
-  await expect(page.locator('#px-shop')).toHaveValue(''); await expect(page.locator('#px-shop option[value="gemini"]')).toBeDisabled(); await expect(page.locator('#px-shop option[value="openai"]')).toBeDisabled();
-  await expect(say).toContainText('حط مفتاحها في «الربط بالمنصات»'); await expect(say).toContainText('مالهاش باقة مجانية');
+  await expect(page.locator('#px-shop')).toHaveValue(''); for (const t of ['cloudflare', 'gemini', 'openai']) await expect(page.locator(`#px-shop option[value="${t}"]`)).toBeDisabled();
+  await expect(say).toContainText('حط مفتاح واحدة منهم في «الربط بالمنصات»'); await expect(say).toContainText('Cloudflare مجانية بنصيب كل يوم'); await expect(say).toContainText('مالهاش باقة مجانية');
   await expect(say.locator('a').first()).toHaveAttribute('href', 'index.html#settings-integrations'); await expect(say.locator('a').nth(1)).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
   // linked meanwhile: the words go and the tool can be chosen
   mock.imgTools = { linked: ['higgsfield', 'gemini'] }; await page.reload(); await expect(page.locator('#px-shop option[value="gemini"]')).toBeEnabled(); await expect(say).toHaveCount(0);
+  // the only one with a key is stopped for a while: that is what is said, not «no key»
+  mock.imgTools = { linked: ['higgsfield'], paused: { cloudflare: '2099-01-01T00:00:00Z' } }; await page.reload(); await expect(say).toContainText('Cloudflare موقوفة مؤقتًا');
+});
+
+// decision 37 (Safwat, 29 Dec: «ضيف Cloudflare المجانية»): a tool with no price, a share of the day the account shares with the designs' own pictures
+test('«الصور والتكلفة»: Cloudflare for the shoppers — free, the day\'s share and how many pieces a picture takes are said, and it is saved like the others', async ({ page }) => {
+  mock.imgTools = { linked: ['cloudflare', 'higgsfield'] }; await open(page, 'admin-ai'); const card = page.locator('#pxShop');
+  await expect(page.locator('#px-shop option[value="cloudflare"]')).toBeEnabled(); await expect(page.locator('#px-shop option').nth(1)).toHaveText('Cloudflare (FLUX — مجاني)'); // the linked one first
+  await page.selectOption('#px-shop', 'cloudflare'); await expect(page.locator('#px-smodel')).toHaveValue('flux-2-klein-4b'); await expect(page.locator('#px-smodel option[value="flux-1-schnell"]')).toBeDisabled(); // it draws from words only
+  await expect(page.locator('#px-week')).toHaveValue('100'); await expect(page.locator('#px-cost')).toHaveText('مجاني'); await expect(card).not.toContainText('$');
+  await expect(page.locator('#px-refs')).toHaveText('الموديل ده بياخد ٤ صور في المرة: صورة الأوضة و٣ قطع بالكتير — التصميم الأكبر بتظهر فيه القطع الأساسية بس.');
+  await expect(page.locator('#px-free')).toContainText('نصيب Cloudflare المجاني بيتجدد كل يوم الساعة'); await expect(page.locator('#px-free')).toContainText(/الساعة [٢٣] ص: من ٤٠ لـ ٦٠ صورة تقريبًا/); await expect(page.locator('#px-free')).toContainText('Workers Paid');
+  await page.locator('#pxSave').click(); await expect(card.locator('.tag').first()).toHaveText('شغّالة');
+  expect(saved()).toEqual([{ shop_ai: { tool: 'cloudflare', model: 'flux-2-klein-4b' }, room_week: 100 }]);
+  // a tool with a price takes more photos: its own words come back
+  mock.imgTools = { linked: ['cloudflare', 'gemini'] }; await page.reload(); await page.selectOption('#px-shop', 'gemini'); await expect(page.locator('#px-cost')).toHaveText('$3.40'); await expect(page.locator('#px-refs')).toHaveCount(0); await expect(page.locator('#px-free')).toHaveCount(0);
+  // the designs' pictures by it: free too, no price to say
+  await page.selectOption('#px-tool', 'cloudflare'); await expect(page.locator('#pxTeam')).toContainText('الصورة مجانية من نصيب Cloudflare كل يوم'); await expect(page.locator('#pxTeam')).not.toContainText('$');
+});
+
+test('«الصور والتكلفة»: Cloudflare\'s share of the day used up — said as that, with the hour it comes back, here, on the overview and beside the button; never «charge it»', async ({ page }) => {
+  mock.imagine.cfg = { room_week: 100, shop_ai: { tool: 'cloudflare', model: 'flux-2-klein-4b' }, buttons: { on: true, all: 'piece' } }; mock.imgTools = { linked: ['cloudflare'], low: ['cloudflare'] };
+  await open(page, 'admin-ai'); const card = page.locator('#pxShop');
+  await expect(card.locator('.tag').first()).toHaveText('Cloudflare نصيبها النهارده خلص'); await expect(card.locator('.callout')).toHaveText(/^نصيب Cloudflare المجاني النهارده خلص — الصور بترجع لوحدها الساعة [٢٣] ص\.$/); await expect(card).not.toContainText('اشحن');
+  await page.goto('/imagine-admin.html#admin-buttons'); await expect(page.locator('#bpOn .callout')).toContainText('Cloudflare نصيبها النهارده خلص');
+  await page.goto('/imagine-admin.html#admin-overview'); await expect(page.locator('.main')).toContainText('Cloudflare نصيبها النهارده خلص');
+  // the next day: nothing to press
+  mock.imgTools = { linked: ['cloudflare'] }; await page.goto('/imagine-admin.html#admin-ai'); await page.reload(); await expect(card.locator('.tag').first()).toHaveText('شغّالة'); await expect(card.locator('.callout')).toHaveCount(0);
 });
 
 test('«الصور والتكلفة»: an editor who is not the admin chooses the designs\' tool only — what the shoppers\' pictures cost is there to read', async ({ page }) => {

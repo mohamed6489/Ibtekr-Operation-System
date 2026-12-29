@@ -74,13 +74,18 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // the words of a refusal for the pages (not_configured told apart: the secret missing on the server / the provider refusing the key)
-  const PLATFORM = { magnific: 'Magnific (الحساب)', magnific_api: 'Magnific API', higgsfield: 'Higgsfield', openai: 'OpenAI', gemini: 'Gemini' };
+  const PLATFORM = { magnific: 'Magnific (الحساب)', magnific_api: 'Magnific API', higgsfield: 'Higgsfield', openai: 'OpenAI', gemini: 'Gemini', cloudflare: 'Cloudflare' };
+  // the free tool (Cloudflare) has a share of the day, back by itself at 00:00 UTC (decision 37 of 2026-12-23-imagine.md): that hour on Cairo's clock
+  const dayBack = () => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric' }).format(new Date((Math.floor(Date.now() / 864e5) + 1) * 864e5));
+  // a platform with nothing left, beside its name in the pickers: the free one's share of the day is no credit to charge
+  const lowWord = (id) => (id === 'cloudflare' ? 'نصيبه النهارده خلص' : 'رصيده خلص');
   const why = (r) => {
     if (!r || r.ok) return '';
     // 2026-12-23-ai-models-live.md: a picked platform's refusals in its own words
     const pn = r.provider && PLATFORM[r.provider];
     if (r.reason === 'model_gone') return 'الموديل ده اتشال من ' + (pn || 'المنصة') + ' — اختار موديل تاني من القايمة';
     if (r.reason === 'no_price') return 'Higgsfield مارجّعش سعر للموديل ده — اختار موديل تاني (مفيش صورة بتتعمل من غير سعرها)';
+    if (r.reason === 'credits_low' && r.provider === 'cloudflare') return 'نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده الساعة ' + dayBack() + '، أو اختار منصة تانية من القايمة';
     if (r.reason === 'credits_low') return 'رصيد كريدت حساب Magnific خلص — اختار منصة تانية من القايمة، أو اشحن رصيد الحساب من موقع Magnific (مفيش حاجة اتخصمت)';
     if (pn && r.provider !== 'magnific_api') {
       if (r.reason === 'not_configured' || r.reason === 'not_linked') return pn + ' مش مربوط — الأدمن يربطه من الإعدادات › الربط بالمنصات، أو اختار منصة تانية';
@@ -442,7 +447,7 @@
   const platformOf = (x, provider) => {
     if (x.tool === 'magnific_img') return 'magnific';
     if (x.tool === 'higgsfield_img') return 'higgsfield';
-    if (['higgsfield', 'magnific_api', 'openai', 'gemini'].includes(provider)) return provider;
+    if (['higgsfield', 'magnific_api', 'openai', 'gemini', 'cloudflare'].includes(provider)) return provider;
     return provider === 'magnific' || x.source === 'import' ? 'magnific_any' : '';
   };
   async function history(limit) {
@@ -554,7 +559,7 @@
     })();
     try { return await toolsRun; } finally { toolsRun = null; }
   }
-  // decision 12 (the live test of 23 Dec): a generation refused for a platform's credits (Magnific API's 402, the account's credits_low) —
+  // decision 12 (the live test of 23 Dec): a generation refused for a platform's credits (Magnific API's 402, the account's or the free share's credits_low) —
   // «رصيده خلص» on the kept list now, the pickers told (ib:images { low }) without waiting a minute for the server's list
   function lowSeen(tool) {
     if (!tool || !/^[a-z0-9_]{2,30}$/.test(tool)) return;
@@ -600,7 +605,7 @@
     return a.result === 'ok' ? await webpAll(a, frame || null) : a;
   }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, bridgeTool, bridgeToolLast, bridgeToolFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, dayBack, lowWord, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, bridgeTool, bridgeToolLast, bridgeToolFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

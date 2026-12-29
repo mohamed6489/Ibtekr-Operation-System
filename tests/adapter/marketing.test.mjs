@@ -24,19 +24,19 @@ const TPLS = [{ id: 't1', name: 'منتج على كريمي', kind: 'post', imag
 // now: a clock for Date.now() in the adapter (decision 60 — the wallet read again only after a minute)
 function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.create': 'F', 'marketing.publish': 'F' }, realtime = false, role = 'ops', tickets = null, now = null, busy = null } = {}) {
   const stub = stubClient({ responses: { mkt_campaigns: ok(CAMPS), mkt_posts: ok(POSTS), mkt_templates: ok(TPLS), 'rpc:mkt_credits': ok({ cap: 5000, used: 1200 }), ...responses } });
-  const events = []; const logs = []; const timers = [];
+  const events = []; const details = []; const logs = []; const timers = [];
   const window = { IBSupabase: { client: stub.client }, IB_CONFIG: { realtime },
     IBDirectory: { perm: (k) => perms[k] || 'N', me: () => ({ id: 'u1', name: 'منى', role_id: role, status: 'active' }) },
     IBActivity: { log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
     crypto: { randomUUID: () => 'abcdef12-3456-4000-8000-000000000000' }, ...(tickets ? { IBTickets: tickets } : {}), ...(busy ? { IBBusy: busy } : {}) };
-  const ctx = { window, document: { dispatchEvent(e) { events.push(e.type); }, visibilityState: 'visible' }, CustomEvent: class { constructor(t) { this.type = t; } },
+  const ctx = { window, document: { dispatchEvent(e) { events.push(e.type); details.push(e.detail); }, visibilityState: 'visible' }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
     Promise, Date: now ? class extends Date { static now() { return now(); } } : Date, Number, String, Array, Object, JSON, Map, Set, Math, Error, Intl, isNaN, URL,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = null; }, setInterval: () => 1, clearInterval: () => {} };
   ctx.globalThis = ctx;
   runInNewContext(dom, ctx); window.IbtekrCampWiz = ctx.IbtekrCampWiz || window.IbtekrCampWiz;
   runInNewContext(src, ctx);
   const run = async () => { const L = timers.splice(0); for (const t of L) if (t.fn) await t.fn(); };
-  return { M: window.IBMarketing, stub, events, logs, timers, run };
+  return { M: window.IBMarketing, stub, events, details, logs, timers, run };
 }
 const rpcs = (stub) => stub.calls.filter((c) => c.op === 'rpc').map((c) => c.args);
 const invokes = (stub) => stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args);
@@ -140,6 +140,14 @@ test('generate: the pending save goes first, then ai-images campaign; the path a
   eq((await cap.M.generate(C1, { piece: 'P1', model: 'seedream-5-pro' })).message, 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»');
   const bad = load({ responses: { 'fn:ai-images': { data: null, error: { context: { status: 400, json: async () => ({ error: 'bad_request', field: 'image' }) } } } } }); await bad.M.load();
   eq((await bad.M.edit(C1, { piece: 'P1', model: 'seedream-5-pro', note: 'أدفى' })).message, 'القطعة لسه مالهاش صورة');
+});
+
+// 2026-12-23-imagine.md decision 37: the free tool's day used up is said as that, and it is the free tool that the pickers mark
+test('generate: a platform with nothing left is named — Magnific\'s account to charge, Cloudflare\'s share that comes back by itself — and marked in the pickers', async () => {
+  const low = async (provider) => { const x = load({ responses: { 'fn:ai-images': { data: null, error: { context: { status: 402, json: async () => ({ error: 'credits_low', provider }) } } } } }); await x.M.load();
+    const r = await x.M.generate(C1, { piece: 'P1', model: 'any' }); return [r.message, x.details.filter((d) => d && d.low).map((d) => d.low)]; };
+  eq(await low('magnific'), ['رصيد كريدت حساب Magnific خلص — اختار أداة تانية للقطعة، أو اشحن رصيد الحساب من موقع Magnific (مفيش حاجة اتخصمت)', ['magnific']]);
+  eq(await low('cloudflare'), ['نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده بكرة، أو اختار أداة تانية للقطعة', ['cloudflare']]);
 });
 
 test('edit: the pins (x, y in 0–100, text ≤ 200, the empty ones out, 10 at most) and the note go to campaign_edit', async () => {

@@ -35,6 +35,8 @@
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') { const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) fixNum(n); }))); const start = () => mo.observe(document.body, { childList: true, subtree: true }); if (document.body) start(); else document.addEventListener('DOMContentLoaded', start); }
 
   const ICONS = {
+    // B5 (29 Dec): «العروض المجمعة» — three sheets stacked, the top one lit (the menu's own mark for the bundles page)
+    layers: 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     brush: "M9.06 11.9l8.07-8.06a2.85 2.85 0 114.03 4.03l-8.06 8.08M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 00-3-3.02z",
     ticket: 'M2 9a3 3 0 010 6v2a2 2 0 002 2h16a2 2 0 002-2v-2a3 3 0 010-6V7a2 2 0 00-2-2H4a2 2 0 00-2 2zM13 5v2M13 17v2M13 11v2',
     msg: 'M7.9 20A9 9 0 104 16.1L2 22z',

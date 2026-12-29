@@ -307,10 +307,9 @@
     'add.product': { done: 'كده خلصت — المنتجات اترفعت على الموقع مسودة: راجعها في «سجل المنتجات» وانشرها لما تكون جاهزة.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
       FORM('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات (Simple · Variable)، واضغط «ابدأ».', { only: 'button', primary: () => inTop('[data-flow-start]') })].concat(STUDIO) },
     // B2 (28 Dec): the bundle — pieces that already live on the site, sold together at one offer price; the walk is its own five steps
-    'add.bundle': { title: 'إزاي أضيف طقم (عرض مجمّع)', done: 'كده خلصت ✓ — الطقم اتحفظ مسودة في «الشغل المحفوظ»؛ النشر على الموقع لسه مقفول لحد ما يتجرّب هناك.', steps: [
-      NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
-      S('اختار «طقم (عرض مجمّع)» — مش Simple ولا Variable: الطقم نوعه Bundle.', btn('طقم (عرض مجمّع)'), { prefer: 'below' }),
-      FORM('واضغط «ابدأ» — هتفتح شاشة الطقم بخمس خطوات.', { only: 'button', primary: () => inTop('[data-flow-start]') }),
+    'add.bundle': { title: 'إزاي أضيف طقم (عرض مجمّع)', done: 'كده خلصت ✓ — الطقم اتحفظ مسودة، وبيبان في «العروض المجمعة»؛ النشر على الموقع لسه مقفول لحد ما يتجرّب هناك.', steps: [
+      // B5 (29 Dec): the bundle starts from its own page in the menu, not from «دفعة منتجات جديدة» — one press and step 1 is open
+      NAV('bundles', 'العروض المجمعة'), S('اضغط «عرض مجمّع جديد» — هتفتح شاشة الطقم بخمس خطوات على طول.', btn('عرض مجمّع جديد'), { prefer: 'below' }),
       // the pieces are picked, not typed (teacher.md: a row picked = a search step before it): the search, «ضيف» on a result, then «التالي»
       TYPE('«القطع»: دوّر على المنتج بالاسم أو الـ SKU في الخانة دي.', () => one('[data-bundle-q]'), { skip: () => flowStep() > 1, hint: 'اكتب — النتايج بتظهر تحت الخانة' }),
       S('اضغط «ضيف» جنب المنتج — ودوّر تاني و«ضيف» للقطعة التانية: الطقم قطعتين على الأقل، وكمية كل قطعة بتتعدّل في الجدول.', () => one('[data-bundle-found] li button'),

@@ -1013,7 +1013,13 @@
   // «الشغل المحفوظ» in the add tab (decision 10)
   function savedWork() {
     const s = ST(); if (!s || !s.can()) return null; s.ensure();
-    const B = s.batches();
+    // B5 (29 Dec — brief-B5-v2 §1, «بيت واحد للطقم»): the bundles are not listed here any more — they have their own page in the menu,
+    // and one line under the table says how many are saved and takes the member there. The batch is the same studio_batches row.
+    const all = s.batches(); const isBundle = (b) => String(b.type || '').toLowerCase() === 'bundle';
+    const B = all.filter((b) => !isBundle(b)); const nB = all.filter(isBundle).length;
+    const bundlesLine = nB ? h('p', { class: 't-small bndl-saved-line', 'data-bundle-saved': String(nB) },
+      h('span', null, (nB === 1 ? 'عرض مجمّع واحد محفوظ' : nB === 2 ? 'عرضين مجمعين محفوظين' : K.n0(nB) + (nB <= 10 ? ' عروض مجمعة محفوظة' : ' عرض مجمّع محفوظ')) + ' في صفحة العروض'),
+      Button({ type: 'text', size: 'sm', label: 'افتح «العروض المجمعة»', attrs: { 'data-bundle-saved-link': '' }, onClick: () => { try { location.hash = 'bundles'; } catch (e) { /* sandbox */ } } })) : null;
     // the three flows (2026-11-14-studio-flows.md): their batches (state.flow = 2) open in products-flow.js
     const isFlow = (b) => Number(b.flow != null ? b.flow : b.state && b.state.flow) === 2;
     // the step by its own flow's names (a bundle's fifth is «الحفظ», the photos-only third is «الصور»)
@@ -1022,7 +1028,7 @@
     return Card('الشغل المحفوظ', 'الدفعات اللي لسه بتشتغل عليها — بتتحفظ تلقائي.', [s.state() === 'loading' ? U.InlineNote({ children: 'بنحمّل…' }) : B.length ? U.Table({ cls: 'dt', headers: ['الدفعة', 'النوع', 'الحالة', 'آخر تعديل', ''],
       rows: B.map((b) => [h('b', null, b.title), b.type, label(b), h('span', { class: 't-small help', dir: 'ltr' }, String(b.updated_at || '').slice(0, 16).replace('T', ' ')),
         h('span', { class: 'acts-inline' }, Button({ size: 'sm', label: b.status === 'done' && !isFlow(b) ? 'التقرير' : 'كمّل', onClick: () => go(isFlow(b) ? 'products-flow-' + b.id + '-' + Math.min(6, b.step || 1) : 'products-studio-' + b.id + '-' + (b.status === 'done' ? 'report' : b.step)) }),
-          U.IconButton({ icon: 'trash', label: 'احذف ' + b.title, onClick: () => K.confirm({ title: 'تحذف «' + b.title + '»؟', text: 'الدفعة بتختفي من الشغل المحفوظ. المنتجات اللي اترفعت على الموقع مابتتمسحش.', okLabel: 'احذف', okType: 'danger', onOk: () => s.archive(b.id) }) }))]) }) : K.Empty('مفيش شغل محفوظ', 'ابدأ دفعة جديدة من «استوديو المنتجات».')]);
+          U.IconButton({ icon: 'trash', label: 'احذف ' + b.title, onClick: () => K.confirm({ title: 'تحذف «' + b.title + '»؟', text: 'الدفعة بتختفي من الشغل المحفوظ. المنتجات اللي اترفعت على الموقع مابتتمسحش.', okLabel: 'احذف', okType: 'danger', onOk: () => s.archive(b.id) }) }))]) }) : K.Empty('مفيش شغل محفوظ', 'ابدأ دفعة جديدة من «استوديو المنتجات».'), bundlesLine]);
   }
   document.addEventListener('ib:studio', () => { if (window.IBPages && window.IBPages.current === 'products') R(); });
 

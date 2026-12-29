@@ -410,6 +410,14 @@ input.pal-x{flex:1;min-height:44px;font:600 16px ui-monospace,Menlo,Consolas,mon
 .pvs .note.bad{background:var(--color-error-bg);color:var(--color-error-text)}
 .pvs .note.good{padding:12px 14px;background:var(--ok-bg);color:var(--ok)}
 .pvs .mustn{font-weight:600;line-height:1.6;color:var(--color-error-text)}
+.ai{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--color-bg-container)}
+.ai p{font-size:14px;line-height:1.6;color:var(--color-text-secondary)}
+.ai-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px}
+.ai-h .chip{min-height:0;padding:2px 10px;border:0;border-radius:999px;line-height:1.7;background:var(--color-action-default);color:var(--color-text-primary);font-size:12px;font-weight:700;white-space:nowrap}
+.ai-b{display:grid;place-items:center;min-height:180px;overflow:hidden;border-radius:var(--radius-md);background:var(--color-bg-tint)}
+.ai-b[hidden]{display:none}
+.ai-b img{display:block;max-width:100%;max-height:320px;margin:auto}
+.ai-b .w{padding:16px;font-weight:600;text-align:center}
 .agree{display:flex;align-items:start;gap:12px;padding:14px 16px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);cursor:pointer}
 .agree input{flex:none;width:22px;height:22px;margin:3px 0 0;accent-color:var(--color-brand-default)}
 /* a cup that is engraved, where the product has no picture of its own: the page draws the glass itself */

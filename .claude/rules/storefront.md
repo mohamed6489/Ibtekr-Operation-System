@@ -5,6 +5,8 @@ paths:
   - "tests/fixtures/*-2026-12.*"
   - "tests/fixtures/urls-2026-12-out.txt"
   - "tests/fixtures/ledger/**"
+  - "supabase/functions/_shared/route.js"
+  - "tests/storefront/**"
 ---
 
 # الموقع الجديد — ibtekr.club جوه السيستم

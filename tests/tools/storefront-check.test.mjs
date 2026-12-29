@@ -37,6 +37,7 @@ function rulesIn(samples) {
 }
 
 const PAGE = 'storefront/pages/sample.js';
+const SERVER = 'storefront/server/sample.js';
 const LIB = 'storefront/lib/sample.js';
 const SRC = 'storefront/src/js/sample.js';
 const DOOR = 'supabase/functions/store-checkout/sample.ts';
@@ -50,6 +51,7 @@ const lines = (n) => Array.from({ length: n }, (_, i) => `  total += ${i};`).joi
 const CASES = [
   ['F0', LIB, 'const = 1;', 'const one = 1;'],
   ['F1', LIB, `const long = '${'x'.repeat(130)}';`, `const long = '${'x'.repeat(60)}';`],
+  ['F1', SQL, `-- ${'x'.repeat(160)}`, `-- written by tools/storefront/words.mjs\n-- ${'x'.repeat(160)}`],
   ['O2', LIB, '\n'.repeat(320), '\n'.repeat(280)],
   [
     'F2',
@@ -108,6 +110,7 @@ const CASES = [
   ['F13', CSS, '.sf-a { color: inherit !important }', '.sf-a { color: inherit }'],
   ['F15', LIB, 'draw(card, true, false);', 'draw(card, { wide: true, sale: false });'],
   ['O3', LIB, "import { card } from '../ui/card.js';", "import { off } from './off.js';"],
+  ['O3', SRC, "import { cart } from '../../words/cart.js';", "import { addLine } from '../../lib/cart.js';"],
   ['O5', PAGE, "const title = 'السلة';", 'const title = words.title;'],
   ['O5', PAGE, 'const pageHtml = `<h1>Your cart is empty</h1>`;', 'const pageHtml = `<h1>${esc(words.empty)}</h1>`;'],
   ['O6', PAGE, "const home = 'https://ibtekr.club/';", 'const home = site.url;'],
@@ -152,6 +155,13 @@ const CASES = [
   ['G17', SRC, 'location.href = answer.to;', 'location.href = ownPath(answer.to);'],
   ['G18', PAGE, "import swiper from 'swiper';", "import { card } from '../ui/card.js';"],
   ['C7', LIB, 'const day = new Date(at).toISOString().slice(0, 10);', 'const day = cairoDay(at);'],
+  ['C8', SERVER, "const kept = 'public, s-maxage=60';", "const kept = 'public, max-age=60';"],
+  [
+    'G22',
+    DOOR,
+    "const { data } = await db.from('orders').select('id');",
+    "const { data } = await db.rpc('shop_facts', ask);",
+  ],
   [
     'Q4',
     TEST,
@@ -188,15 +198,16 @@ test('the same lines in two files are one function, and a twin in _shared is not
         'console.log(JSON.stringify([',
         "  count('storefront/lib/a.js', 'storefront/lib/b.js'),",
         "  count('storefront/lib/a.js', 'supabase/functions/_shared/a.js'),",
+        "  count('storefront/lib/a.js', 'app/js/pages/store-lib-a.js'),",
         ']));',
       ].join('\n'),
     );
     const said = execFileSync(process.execPath, ['--expose-internals', '--no-warnings', join(dir, 'run.mjs')], {
       encoding: 'utf8',
     });
-    const [copy, twin] = JSON.parse(said);
+    const [copy, ofServer, ofDashboard] = JSON.parse(said);
     assert.ok(copy > 0, 'a copy was not seen');
-    assert.equal(twin, 0, 'a twin was called a copy');
+    assert.deepEqual([ofServer, ofDashboard], [0, 0], 'a twin was called a copy');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

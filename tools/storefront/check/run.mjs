@@ -71,7 +71,8 @@ const knownNow = () => (existsSync(KNOWN) ? JSON.parse(readFileSync(KNOWN, 'utf8
 
 function asked(args) {
   if (args[0] === '--all') return { paths: allFiles(), known: knownNow() };
-  if (args[0] === '--base') return { paths: changedFiles(args[1]), known: {} };
+  // a new file is not among the known ones, so it starts from nothing; an old one may not get worse
+  if (args[0] === '--base') return { paths: changedFiles(args[1]), known: knownNow() };
   return { paths: args, known: {} };
 }
 

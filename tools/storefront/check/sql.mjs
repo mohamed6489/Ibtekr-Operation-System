@@ -2,6 +2,8 @@
 // table is closed before anyone is let in.
 
 const MOST = 140;
+// data a tool writes is read by nobody: its first line names the tool
+const BY_A_TOOL = /^-- written by tools\/[\w./-]+/;
 const lineAt = (text, at) => text.slice(0, at).split('\n').length;
 const plain = (text) => text.replace(/--[^\n]*/g, (row) => ' '.repeat(row.length));
 const has = (text, words) => new RegExp(words, 'i').test(text);
@@ -54,7 +56,8 @@ function oneTable(name, line, text, report) {
 
 /** Everything a migration is asked about. */
 export function migrationOf({ text, report }) {
-  text.split('\n').forEach((row, i) => {
+  const rows = BY_A_TOOL.test(text) ? [] : text.split('\n');
+  rows.forEach((row, i) => {
     if (row.length > MOST) report('F1', i + 1, `line of ${row.length} characters (most is ${MOST})`);
   });
   const clean = plain(text);

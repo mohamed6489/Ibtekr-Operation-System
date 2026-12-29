@@ -1,6 +1,6 @@
 // Which files the storefront's rules speak about, and what each one is: a pure rule, a drawing, a page, a test.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,10 +16,10 @@ const PLACES = [
   /^tests\/(domain|adapter)\/store(front|-)/,
   /^tools\/storefront\//,
   /^supabase\/functions\/store-[a-z-]+\//,
-  /^supabase\/functions\/_shared\/(store-|money-rules|maker-book|maker-ledger|route|shipping|search-words)/,
-  /^supabase\/migrations\/03[89]\d_/,
-  /^app\/js\/pages\/store-/,
-  /^app\/js\/adapter\/storefront/,
+  /^supabase\/functions\/_shared\/(store-|store\/acts|catalog-|maker-(book|ledger|money)|mail-send)/,
+  /^supabase\/migrations\/(03[89]\d|041[1-9]|042\d)_/,
+  /^app\/js\/pages\/(store-|product-(choices|problems|terms|words)\.js)/,
+  /^app\/js\/adapter\/(storefront|media)/,
   /^app\/css\/storefront/,
 ];
 const READ = /\.(js|mjs|ts|css|sql)$/;
@@ -31,7 +31,7 @@ export const LAYERS = {
   ui: ['ui', 'lib', 'words', 'public'],
   pages: ['pages', 'ui', 'lib', 'words'],
   server: ['server', 'pages', 'ui', 'lib', 'words'],
-  src: ['src'],
+  src: ['src', 'lib'],
 };
 
 /**
@@ -53,7 +53,12 @@ export function kindOf(path) {
   };
 }
 
-const ofStore = (path) => READ.test(path) && PLACES.some((place) => place.test(path));
+/** A rule of storefront/lib that the server has too: judged there as well. */
+const isTwin = (path) => {
+  const name = path.match(/^supabase\/functions\/_shared\/([\w-]+\.js)$/)?.[1];
+  return Boolean(name) && existsSync(join(ROOT, 'storefront/lib', name));
+};
+const ofStore = (path) => READ.test(path) && (PLACES.some((place) => place.test(path)) || isTwin(path));
 const git = (...args) => {
   const said = execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' });
   return said.split('\n').filter(Boolean);

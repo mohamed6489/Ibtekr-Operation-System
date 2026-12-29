@@ -204,13 +204,19 @@ test('no phone, mail address or key in any file of the package', () => {
   const walk = (
     p,
   ) => (statSync(root + p).isDirectory() ? readdirSync(root + p).flatMap((f) => walk(p + '/' + f)) : [p]);
+  const migrations = readdirSync(root + 'supabase/migrations').filter((name) =>
+    /^(03[89]\d|041[1-9]|042\d)_/.test(name)
+  );
   const files = [
     ...walk('tools/storefront'),
     ...walk('docs/storefront'),
     ...walk('tests/fixtures/ledger'),
     ...readdirSync(root + 'tests/fixtures').filter((f) =>
-      /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins|home|coupons|fields|pictures)-/.test(f)
+      /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins|home|coupons|fields|pictures|pages|catalog)-/
+        .test(f)
     ).map((f) => 'tests/fixtures/' + f),
+    // what a tool writes into the database from the old site: read before it reaches a public repository
+    ...migrations.map((name) => `supabase/migrations/${name}`),
     'docs/superpowers/plans/2026-12-28-storefront-0.md',
     'docs/superpowers/plans/2026-12-29-storefront-rules.md',
     'docs/superpowers/plans/2026-12-29-storefront-contract.md',

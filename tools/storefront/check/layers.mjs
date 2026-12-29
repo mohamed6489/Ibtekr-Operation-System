@@ -9,6 +9,7 @@ const OF_THE_SHOP = /ibtekr\.club|supabase\.co\b|wa\.me\/|\b01[0125]\d{8}\b/;
 const FROM_HERE = /^(\.{1,2}\/|node:)/;
 const KNOWN = new Set(['npm:@supabase/supabase-js@2.118.0', 'jsr:@std/assert@1', '@playwright/test']);
 const ARABIC = /[\u0621-\u064a]/;
+const NEVER_OLD = /\bs-maxage=/;
 const SPOKEN = /(?:>|\b(?:aria-label|placeholder|title|alt)=")\s*[A-Z][a-z]+(?: [a-z]+)+/;
 
 const layerOf = (from, path) => {
@@ -44,6 +45,9 @@ export function textsOf({ file, tree, report }) {
     const text = textOf(node);
     if (text === null) return;
     if (SECRETS.test(text)) report('G16', lineOf(node), 'this looks like a key');
+    if (ofCode && NEVER_OLD.test(text)) {
+      report('C8', lineOf(node), 's-maxage: the edge then never gives an old page while it reads the new one');
+    }
     if (ofCode && OF_THE_SHOP.test(text)) {
       report('O6', lineOf(node), 'an address or a number of the shop: from the settings');
     }

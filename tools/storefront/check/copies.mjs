@@ -1,8 +1,10 @@
 // The same lines written twice (rule O7): a run of words of the code that stands in two places becomes one function.
 
 const RUN = 90; // words of the code in a row: about a dozen lines
-// a rule the server needs too has a twin in _shared, byte for byte, with a test that compares them: not a copy
-const TWIN = (path) => path.replace(/^(storefront\/lib|supabase\/functions\/_shared)\//, 'twin/');
+// a rule the server or the dashboard needs too has a twin there, byte for byte, with a test that compares them: not a
+// copy
+const HOMES = /^(storefront\/lib\/|supabase\/functions\/_shared\/|app\/js\/pages\/store-lib-)/;
+const TWIN = (path) => path.replace(HOMES, 'twin/');
 
 const wordOf = (token) => `${token.type.label}${token.value === undefined ? '' : ` ${String(token.value)}`}`;
 

@@ -1,5 +1,5 @@
 // What the code asks the browser and the machine for: HTML by hand, chance, moves, the clock, the network
-// (rules G2, G12, G16, G17, F10, F11, C7).
+// (rules G2, G12, G16, G17, G22, F10, F11, C7).
 import { calledName, isCallOf, nameOf, rootOf } from './names.mjs';
 import { lineOf, walk } from './parse.mjs';
 
@@ -62,6 +62,12 @@ const isLoud = (node, file) =>
   rootOf(node.callee) === 'console' && calledName(node) !== 'error' &&
   !file.path.startsWith('tools/');
 
+// the doors a visitor reaches speak to the database by the names of its functions, never to a table
+const PUBLIC_DOOR = /^supabase\/functions\/(store-(checkout|account|upload|forms)\/|_shared\/store-)/;
+const readsTable = (node, { file }) =>
+  PUBLIC_DOOR.test(file.path) && node.type === 'CallExpression' && calledName(node) === 'from' &&
+  /^(db|deps|client|supabase)$/.test(rootOf(node.callee));
+
 /** One line for each rule: when it is broken, its number, and the words. */
 const RULES = [
   [htmlByHand, 'G2', 'HTML written by hand: textContent, or swap() of src/js/swap.js'],
@@ -70,6 +76,7 @@ const RULES = [
   [movesBlindly, 'G17', 'moves to an address nobody checked: ownPath(…)'],
   [waitsForever, 'F11', 'fetch with no time limit: signal'],
   [wrongDay, 'C7', "the machine's day, or London's: the shop's day is Cairo's"],
+  [readsTable, 'G22', 'a table read from a public door: db.rpc() of a function that says what it gives'],
   [(node, { comments }) => swallowed(node, comments), 'F10', 'a failure swallowed with no reason'],
   [(node, { file }) => isLoud(node, file), 'G12', 'console: only a cleaned console.error'],
 ];

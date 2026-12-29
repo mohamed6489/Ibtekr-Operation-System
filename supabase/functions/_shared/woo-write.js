@@ -932,12 +932,18 @@ export async function mirrorVariationsOf(ctx, productId, data) {
   const { bad } = await save(ctx, 'sf_variations', changed, 'variation_id');
   return changed.length - bad.size;
 }
-/** A written variable product's variations: every page of them, one after the other. → rows written. */
-export async function mirrorVariationsOfProduct(ctx, productId) {
+/**
+ * A written variable product's variations: every page of them, one after the other, asked in the product's own language (`lang`). The site
+ * (WPML) lists an Arabic product's variations only to a question in Arabic — with no language it answers none, or another copy's — and names
+ * each choice in the language it was asked in. `named`: the numbers the product's own payload gives, so an empty list is not taken for «it
+ * has none». → rows written.
+ */
+export async function mirrorVariationsOfProduct(ctx, productId, lang = null, named = null) {
   const pages = [];
-  const res = await ctx.woo.eachPage(`wc/v3/products/${productId}/variations`, { per_page: 100 }, async (page) => { pages.push(...page.filter(isObj)); });
+  const res = await ctx.woo.eachPage(`wc/v3/products/${productId}/variations`, { per_page: 100, lang: /^[a-z]{2}$/.test(str(lang)) ? str(lang) : 'all' }, async (page) => { pages.push(...page.filter(isObj)); });
 
   if (!res.done) throw new Error('woo-write: the variations of ' + String(productId) + ' were not all read'); // a page refused: nothing is deleted, and the product waits for the next run
+  if (!pages.length && Array.isArray(named) && named.length) throw new Error('woo-write: ' + String(productId) + ' names ' + String(named.length) + ' variations and the site lists none');
   return mirrorVariationsOf(ctx, productId, pages);
 }
 /**
@@ -951,18 +957,18 @@ async function mirrorWrite(ctx, changed, list) {
   const plain = new Map(); const variable = new Map();
   for (const [id, row] of changed) {
     const p = list.find((x) => wooId(isObj(x) ? x.id : null) === id);
-    if (p && str(p.type) === 'variable') variable.set(id, row); else plain.set(id, row);
+    if (p && str(p.type) === 'variable') variable.set(id, [row, p]); else plain.set(id, row);
   }
   try {
     if (plain.size) { const { bad } = await save(ctx, 'sf_products', [...plain.values()], 'product_id'); out.rows += plain.size - bad.size; }
   } catch (e) {
     await log(ctx, { entity: 'sf_products', entity_id: null, action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
   }
-  for (const [id, row] of variable) {
+  for (const [id, [row, p]] of variable) {
     // ميزانية السحبة: الوقت خلص = نقف، واللي ماتكتبش لسه مطلوب فبيرجع التشغيلة الجاية
     if (ctx.sfDeadline && (ms(ctx.now()) ?? 0) >= ctx.sfDeadline) break;
     try {
-      out.variations += await mirrorVariationsOfProduct(ctx, id); // التركيبات قبل صفه: لو وقعت، الإصدار القديم بيفضل
+      out.variations += await mirrorVariationsOfProduct(ctx, id, p.lang, p.variations); // التركيبات قبل صفه: لو وقعت، الإصدار القديم بيفضل
       const { bad } = await save(ctx, 'sf_products', [row], 'product_id');
       if (!bad.size) out.rows += 1;
     } catch (e) {

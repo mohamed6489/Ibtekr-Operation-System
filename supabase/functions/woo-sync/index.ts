@@ -526,14 +526,14 @@ async function mirrorVariationsDaily(run: Run, deadline: number): Promise<Json> 
     const began = ms(run.now()) ?? 0;
     if (kept.done && began - (ms(kept.done_at) ?? 0) < DAY_MS) return { skipped: true };
     const from = kept.done ? 0 : Number(kept.after ?? 0);
-    const { data, error } = await run.db.from('products').select('id, type').eq('type', 'variable').is('trashed_at', null).gt('id', from).order('id').limit(SF_VAR_BATCH);
+    const { data, error } = await run.db.from('products').select('id, type, lang').eq('type', 'variable').is('trashed_at', null).gt('id', from).order('id').limit(SF_VAR_BATCH);
     if (error || !Array.isArray(data)) return { skipped: true };
     const ctx = await run.ctx();
     let n = 0; let last = from; let cut = false;
     for (const r of data as Json[]) {
       const id = wooId(r.id); if (id === null) continue;
       if ((ms(run.now()) ?? 0) >= deadline) { cut = true; break; } // الوقت خلص: اللي ماتقراش لسه مطلوب، وبيرجع التشغيلة الجاية
-      try { n += await mirrorVariationsOfProduct(ctx, id); } catch (e) { // منتج واحد بيرجع غلط مايوقفش الباقي
+      try { n += await mirrorVariationsOfProduct(ctx, id, r.lang); } catch (e) { // منتج واحد بيرجع غلط مايوقفش الباقي
         await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', entity_id: String(id), action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
       }
       last = id;

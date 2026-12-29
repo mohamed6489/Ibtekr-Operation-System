@@ -21,10 +21,12 @@ function shop({ products = [], vars = {}, terms = {}, attributes = [], mirror = 
   let clock = T0, spent = 0; const site = { products, vars, terms, down: null as null | ((path: string, page: number) => boolean) };
   const paged = (rows: Row[], q: Row) => { const per = Number(q.per_page ?? 10), page = Number(q.page ?? 1); return { body: rows.slice((page - 1) * per, page * per), headers: { 'X-WP-Total': String(rows.length), 'X-WP-TotalPages': String(Math.max(1, Math.ceil(rows.length / per))) } }; };
   const list = siteList(() => site.products);
+  // as the site answered on 29 December 2026: an Arabic product's variations to a question in Arabic only (none with no language), and in `all` with the choice named in the default language
+  const heard = (id: number, lang?: string): Row[] => { const rows = site.vars[id] ?? [], own = site.products.find((p) => p.id === id)?.lang ?? 'en'; return (lang ?? 'en') === own ? rows : lang === 'all' ? rows.map((r) => ({ ...r, attributes: r.attributes.map((a: Row) => ({ ...a, option: 'in the default language' })) })) : []; };
   const routes: Record<string, any> = new Proxy({}, { get: (_t, k: string) => (c: any) => {
     const path = String(k).replace(/^GET /, '').split('?')[0], v = path.match(/^wc\/v3\/products\/(\d+)\/variations$/), one = path.match(/^wc\/v3\/products\/(\d+)$/), at = path.match(/^wc\/v3\/products\/attributes\/(\d+)\/terms$/);
     if (site.down?.(path, Number(c.query.page ?? 1))) return { status: 503, body: { message: 'down' } };
-    if (path === 'wc/v3/products') return list(c); if (v) return paged(site.vars[Number(v[1])] ?? [], c.query); if (one) return siteItem(() => site.products, Number(one[1]))();
+    if (path === 'wc/v3/products') return list(c); if (v) return paged(heard(Number(v[1]), c.query.lang), c.query); if (one) return siteItem(() => site.products, Number(one[1]))();
     if (path === 'wc/v3/products/attributes') return { body: attributes };
     const key = at ? attributes.find((a) => a.id === Number(at[1]))?.slug : ({ 'wc/v3/products/categories': 'product_cat', 'wc/v3/products/brands': 'product_brand', 'wc/v3/products/tags': 'product_tag' } as Row)[path];
     return key ? paged((site.terms[key] ?? []).filter((t) => !t.lang || !c.query.lang || t.lang === c.query.lang), c.query) : { body: [] };
@@ -64,6 +66,14 @@ Deno.test('a variable product: every page of its variations, each with its pictu
   // a product that changed brings its variations with it, the Arabic one as the English; a second page that is refused deletes nothing
   s.site.vars[11] = [variation(2000, 11, { lang: 'ar', price: '75', date_modified_gmt: '2026-12-29T08:30:00' })]; await s.deliver({ ...s.site.products[1], date_modified_gmt: '2026-12-29T08:30:00' }); assertEquals(s.db.row('sf_variations', 2000, 'variation_id').price, 75);
   s.site.down = (path, page) => path.endsWith('/variations') && page > 1; await s.deliver({ ...s.site.products[0], date_modified_gmt: '2026-12-29T08:40:00' }); assertEquals(s.db.rows('sf_variations').length, 121);
+});
+
+Deno.test('an Arabic product keeps its choices: asked in its own language, in the pull and in the daily read; one the site names and does not list is not a product without any', async () => {
+  const words = (id: number, option: string, extra: Row = {}) => variation(id, 11, { lang: 'ar', attributes: [{ id: 12, name: 'اللون', slug: 'pa_color', option }], ...extra });
+  const s = shop({ products: [product(11, { type: 'variable', lang: 'ar', variations: [2000, 2001] })], vars: { 11: [words(2000, 'بيج'), words(2001, 'أسود')] } }), kept = () => s.db.rows('sf_variations').map((r: Row) => [r.variation_id, r.options.pa_color, r.price]).sort((a: any, b: any) => a[0] - b[0]);
+  await s.pull(); assertEquals(kept(), [[2000, 'بيج', 90], [2001, 'أسود', 90]]); s.later(DAY + 60 * 1000); s.site.vars[11] = [words(2000, 'بيج', { price: '70' }), words(2001, 'أسود')]; await s.pull(); assertEquals(kept(), [[2000, 'بيج', 70], [2001, 'أسود', 90]], 'the daily read');
+  s.site.vars[11] = []; const run = await s.did(() => s.deliver({ ...s.site.products[0], date_modified_gmt: '2026-12-31T08:30:00' })); assertEquals([kept().length, run.errors], [2, 1], 'nothing is deleted, and it is said'); assertEquals(ms(s.db.row('sf_products', 11, 'product_id').woo_modified_at), ms('2026-12-01T10:00:00Z'), 'the next run asks again');
+  s.site.vars[11] = [words(2001, 'أسود')]; Object.assign(s.site.products[0], { variations: [2001], date_modified_gmt: '2026-12-31T08:30:00' }); s.later(16 * 60 * 1000); await s.pull(); assertEquals(kept(), [[2001, 'أسود', 90]]);
 });
 
 Deno.test('nothing changed: no write and no question for the variations — the next pull, the same delivery again, and the pull after a delivery', async () => {

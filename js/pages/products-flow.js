@@ -1900,15 +1900,67 @@
   // step 4 — one photo for the bundle (the pieces keep their own)
   function bundleStep4() {
     const b = bndl();
+    // B2b: the bundle's pieces changed since its picture was made from them — said under it (a picture uploaded by hand says nothing). What
+    // is compared is the bundle as it was then, not the pieces picked for the picture: five pieces and four in it is no change
+    const made = b.ai && b.ai.main && b.ai.main === b.main && Array.isArray(b.ai.pieces) ? b.ai.pieces.map(Number).sort().join() : null;
+    const changed = made != null && made !== bundlePieces().map((p) => Number(p.productId)).sort().join();
     return [
-      bundleCard('صورة الطقم', 'صورة واحدة للعرض المجمّع — صور القطع بتاعة القطع نفسها.',
+      bundleCard('صورة الطقم', 'صورة واحدة للعرض المجمّع — ارفعها، أو ولّدها بالذكاء الاصطناعي من صور القطع.',
         [h('div', { class: 'bndl-photo' }, Thumb(b.main, 'bndl-thumb'),
-          Button({ type: 'default', label: b.main ? 'بدّل الصورة' : 'ارفع صورة', icon: 'upload', onClick: () => filePick('image/*', false, async (f) => {
+          h('div', { class: 'bndl-photo-acts' }, Button({ type: 'default', label: b.main ? 'بدّل الصورة' : 'ارفع صورة', icon: 'upload', onClick: () => filePick('image/*', false, async (f) => {
             const r = await ST().uploadImage(S.id, f[0], 'bundle-main', { webp: true });
             if (r.ok) bundleSet({ main: r.path }); else K.toast('الصورة ماترفعتش — ' + why(r.reason), 'error');
-          }) }))],
+          }) }),
+          Button({ type: 'default', icon: 'sparkle', label: 'ولّد من صور القطع', attrs: { 'data-bndl-ai-open': '' }, onClick: () => bundleAiImage() }))),
+          changed ? U.InlineNote({ kind: 'warning', children: 'الصورة فيها قطع غير اللي في الطقم دلوقتي — ولّد صورة جديدة.' }) : null],
         [Button({ type: 'primary', label: 'التالي: الحفظ', onClick: () => go(hashFor(5)) })]),
     ];
+  }
+  // B2b (29 Dec — brief-B2b-v1 §1): «ولّد من صور القطع» — one picture of the bundle made from its pieces' own photos on the site. The page
+  // sends the pieces' ids only: ai-images (shape «bundle») reads their photos itself, and refuses with the ids it could not read. The run's
+  // states are the one maker's (IBModelPick.maker — «صورة القسم» has it too); the picture is the products' own 7:8.
+  const BNDL_AI_MAX = 4; // = MAX_BUNDLE_REFS in supabase/functions/_shared/ai-images.js (tests/functions/ai-images.test.mjs compares them)
+  const BNDL_AI_SIZE = '700x800';
+  function bundleAiImage() {
+    const I = window.IBImages; const MP = window.IBModelPick; if (!I || !I.create || !MP) { K.toast(why('network'), 'error'); return; }
+    const id = S.id; const b = bndl(); const pieces = bundlePieces(); const all = pieces.map((p) => Number(p.productId));
+    if (pieces.length < 2) { K.toast('الطقم محتاج قطعتين على الأقل قبل ما تولّد صورته', 'error'); return; }
+    const photoOf = (x) => safeSrc((recOf(x) || {}).img); const nameOf = (x) => { const p = pieces.find((y) => Number(y.productId) === Number(x)); return (p && p.name) || '#' + x; };
+    const S2 = { style: '', picked: new Set(all.filter(photoOf).slice(0, BNDL_AI_MAX)) };
+    const pick = MP.image({ id: 'bndl-ai', size: BNDL_AI_SIZE, refs: () => S2.picked.size, needRefs: true, every: true });
+    const M = MP.maker({ mark: 'bndl-ai', frame: null, alive: () => m.el.isConnected, draw: () => draw(), close: () => m.close(), change: 'القطع أو المكان',
+      said: (r) => (r.field === 'reference' ? 'صورة ' + ((r.ids || []).map(nameOf).join(' و') || 'قطعة من القطع') + ' ماتقرتش من الموقع — شيل علامتها أو غيّر صورتها على الموقع، وجرّب تاني' : null) });
+    const m = U.Modal({ title: 'صورة الطقم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => M.stop(), canClose: () => M.canClose() });
+    m.el.setAttribute('data-bndl-ai', '');
+    function make() {
+      const ids = all.filter((x) => S2.picked.has(x)); if (!ids.length) { M.fail('اختار قطعة واحدة على الأقل تظهر في الصورة'); return; }
+      const no = pick.why(); if (no) { M.fail(no); return; }
+      const v = pick.value();
+      M.run({ source: 'image', shape: 'bundle', productIds: ids, bundleName: b.nameAr || b.nameEn || '', prompt: S2.style.trim(), size: BNDL_AI_SIZE, count: 1, tool: v.tool, model: v.model });
+    }
+    // the same way as «ارفع صورة» — into the draft this popup was opened on, with the bundle's pieces as they are now
+    const use = () => M.use(async (res) => {
+      const up = await ST().uploadImage(id, new File([res.blob], 'bundle-ai.webp', { type: res.blob.type || 'image/webp' }), 'bundle-main', { webp: true });
+      if (!up.ok) { M.s.err = 'الصورة ماترفعتش — ' + why(up.reason); return false; }
+      if (S.id === id) bundleSet({ main: up.path, ai: { main: up.path, pieces: all } });
+      return true; });
+    const row = (x) => { const src = photoOf(x); const on = S2.picked.has(x); const full = !on && S2.picked.size >= BNDL_AI_MAX;
+      return h('button', { type: 'button', role: 'checkbox', class: 'bndl-ai-piece', 'aria-checked': String(on), disabled: src ? null : '', title: nameOf(x), 'data-bndl-ai-piece': String(x),
+        onClick: () => { if (full) return; if (on) S2.picked.delete(x); else S2.picked.add(x); draw(); pick.check(); const n = m.el.querySelector('[data-bndl-ai-piece="' + x + '"]'); if (n) n.focus({ preventScroll: true }); } },
+        h('span', { class: 'bndl-ai-mark', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null),
+        src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('span', { class: 'bndl-ai-none', 'aria-hidden': 'true' }, Icon('image', 'sm')),
+        h('span', { class: 'bndl-ai-nm' }, h('b', { dir: 'auto' }, nameOf(x)), !src ? h('small', null, 'مالهاش صورة على الموقع') : full ? h('small', null, 'الحد ' + BNDL_AI_MAX + ' صور — شيل واحدة الأول') : null)); };
+    function draw() {
+      const out = all.filter((x) => photoOf(x)).length - BNDL_AI_MAX; const left = all.length - S2.picked.size;
+      m.setBody(...[
+        h('div', { class: 'bndl-ai-box' }, h('b', { class: 'flabel' }, 'القطع اللي هتظهر في الصورة (' + K.n0(S2.picked.size) + ' من ' + K.n0(all.length) + ')'),
+          h('div', { class: 'bndl-ai-pieces', role: 'group', 'aria-label': 'القطع اللي هتظهر في الصورة' }, all.map(row)),
+          out > 0 || left > 0 ? h('p', { class: 't-small help', 'data-bndl-ai-left': '' }, (out > 0 ? 'الصورة بتاخد ' + BNDL_AI_MAX + ' قطع بالكتير. ' : '') + 'القطع اللي من غير علامة مش هتبان في الصورة.') : null),
+        U.TextInput({ id: 'bndl-ai-style', label: 'المكان أو الستايل (اختياري)', value: S2.style, maxlength: 300, placeholder: 'أوضة نوم بيج ونور دافي…', onInput: (v) => { S2.style = v; } }),
+        pick.el, ...M.notes()]);
+      m.setFooter(...M.buttons({ go: make, use, can: S2.picked.size > 0 }));
+    }
+    draw();
   }
   // step 5 — the save: the whole bundle in one screen, «حفظ كمسودة», and the site's button locked (the brief)
   function bundleStep5() {

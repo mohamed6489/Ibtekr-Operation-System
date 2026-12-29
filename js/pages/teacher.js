@@ -18,6 +18,7 @@
   const INTRO = 'أنا المعلم الذكي — اسألني «إزاي…» في أي حاجة في السيستم (إزاي أضيف منتج · إزاي أوافق على طلب سحب · إزاي أطلع تقرير)، وأنا أشرحهالك على الشاشة نفسها: العلامة الدهبي بتوريك تدوس فين، ولما تدوس بتنقل للي بعدها. واسألني «يعني إيه…» أو «فين…» أو «… بيعمل إيه» عن أي صفحة أو تاب أو كارت، أو «اشرحلي الصفحة دي». أنا مابدوسش ولا بحفظ حاجة بدالك.';
   // 2026-11-30-teacher-to-the-end.md: the bulk bar's tours (several products at once); the settings' own come from the page's split
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']],
+    ['الطقم (عرض مجمّع)', ['add.bundle']], // B2 (28 Dec): pieces that already live on the site, sold together at one offer price
     ['المنتجات بالكلام', ['ai.products.move', 'ai.products.draft', 'ai.products.add']],
     ['مجموعة منتجات مرة واحدة', ['bulk.edit', 'bulk.price', 'bulk.stock', 'bulk.brand', 'bulk.maker', 'bulk.category', 'bulk.draft', 'bulk.pending', 'bulk.publish', 'bulk.delete']],
     ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker', 'maker.label']],

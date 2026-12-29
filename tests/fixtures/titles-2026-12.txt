@@ -1,0 +1,1042 @@
+# what Google reads of 1039 pages of https://ibtekr.club, 2026-12-28: all but the products (their title is the template: the name - Ibtekr club / ابتكر كلوب)
+# 282 have a title of their own, 300 a description, 13 are lists with nothing in them; did not answer: 0
+# path	index	products shown	title	description
+/	index	-	Ibtekr | Egypt’s Leading Handmade Marketplace	Explore Ibtekr — Egypt’s number one handmade marketplace connecting artisans with buyers who love authentic handmade crafts
+/ar/	index	-	ابتكر كلوب	ابتكر منصة لبيع منتجات هاند ميد من صناع مصريين. اكتشف تشكيلات فريدة من الديكور والإكسسوارات المصنوعة بخامات عالية الجودة.
+/shop/	index	2996	Ibtekr Shop | Explore All Handmade Products in Egypt	Ibtekr Shop offers a wide range of handmade creations designed with creativity, craftsmanship, and Egyptian authenticity.
+/ar/shop/	index	3289	ابتكر | اقوى نادى هاندميد ديجيتال فى الشرق الأوسط	تسوق أثاث، ديكور، إضاءة ومنتجات هاند ميد مميزة من ابتكر. أكثر من 2500 منتج مع إمكانية تخصيص المقاسات والألوان لتناسب بيتك.
+/product-category/%d8%ba%d9%8a%d8%b1-%d9%85%d8%b5%d9%86%d9%81/	index	0	غير مصنف - Ibtekr club	-
+/product-category/best-seller/	index	1895	Best Seller - Ibtekr club	-
+/product-category/best-seller/decor-summer/	index	297	Decor - Ibtekr club	-
+/product-category/best-seller/decor-summer/accessories-summer/	index	78	Accessories - Ibtekr club	-
+/product-category/best-seller/decor-summer/accessories-summer/animals-summer/	index	2	Animals - Ibtekr club	-
+/product-category/best-seller/decor-summer/accessories-summer/antics/	index	17	Antiques - Ibtekr club	-
+/product-category/best-seller/decor-summer/accessories-summer/characters-summer/	index	9	Characters - Ibtekr club	-
+/product-category/best-seller/decor-summer/accessories-summer/islamic-summer/	index	20	Islamic - Ibtekr club	-
+/product-category/best-seller/decor-summer/dream-catcher-summer/	index	8	Dream Catcher - Ibtekr club	-
+/product-category/best-seller/decor-summer/shelves-summer/	index	14	Shelves - Ibtekr club	-
+/product-category/best-seller/decor-summer/wall-macrame-summer/	index	142	Wall Macrame - Ibtekr club	-
+/product-category/best-seller/decor-summer/wall-set-summer/	index	57	wall sets - Ibtekr club	-
+/product-category/best-seller/fashion-summer/	index	324	Fashion - Ibtekr club	-
+/product-category/best-seller/fashion-summer/clothes-summer/	index	46	Clothes - Ibtekr club	-
+/product-category/best-seller/fashion-summer/clothes-summer/abaya-bestseller/	index	22	abayas - Ibtekr club	-
+/product-category/best-seller/fashion-summer/clothes-summer/cardigian-bestseller/	index	6	cardigian - Ibtekr club	-
+/product-category/best-seller/fashion-summer/clothes-summer/scarf-bestseller/	index	18	Scarf - Ibtekr club	-
+/product-category/best-seller/fashion-summer/covers-summer/	index	123	Covers - Ibtekr club	-
+/product-category/best-seller/fashion-summer/covers-summer/air-bods-cover/	index	66	air bods cover - Ibtekr club	-
+/product-category/best-seller/fashion-summer/covers-summer/sunglasses-cover/	index	57	sunglasses cover - Ibtekr club	-
+/product-category/best-seller/fashion-summer/summer-bags/	index	155	Bags - Ibtekr club	-
+/product-category/best-seller/fashion-summer/summer-bags/bag-charms-summer/	index	21	Bag charms - Ibtekr club	-
+/product-category/best-seller/fashion-summer/summer-bags/mobile-bag-summer/	index	33	Mobile bag - Ibtekr club	-
+/product-category/best-seller/furniture-summer/	index	606	Furniture - Ibtekr club	-
+/product-category/best-seller/furniture-summer/beds-bestseller/	index	39	beds - Ibtekr club	-
+/product-category/best-seller/furniture-summer/chair-summer/	index	99	Chairs - Ibtekr club	-
+/product-category/best-seller/furniture-summer/room-divider-bestseller/	index	20	Room Divider - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sets-furniture-summer/	index	301	Rooms - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sets-furniture-summer/bedroom-bestseller/	index	86	Bed room - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sets-furniture-summer/dining-set-bestseller/	index	19	Dining Room - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sets-furniture-summer/living-room-bestseller/	index	42	living room - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sets-furniture-summer/outdoor-bestseller/	index	155	out door - Ibtekr club	-
+/product-category/best-seller/furniture-summer/sofas-summer/	index	44	Sofas - Ibtekr club	-
+/product-category/best-seller/furniture-summer/storage-summer/	index	135	Storages - Ibtekr club	-
+/product-category/best-seller/furniture-summer/storage-summer/shelves-bestseller/	index	37	Shelves - Ibtekr club	-
+/product-category/best-seller/furniture-summer/tables-summer/	index	102	tables - Ibtekr club	-
+/product-category/best-seller/kitchenware-bestseller/	index	132	Kitchenware - Ibtekr club	-
+/product-category/best-seller/kitchenware-bestseller/coaster-summer/	index	30	Coaster - Ibtekr club	-
+/product-category/best-seller/kitchenware-bestseller/cookwear-bestseller/	index	9	Cookwear - Ibtekr club	-
+/product-category/best-seller/kitchenware-bestseller/mugs-bestseller/	index	17	Mugs - Ibtekr club	-
+/product-category/best-seller/kitchenware-bestseller/servewear-bestseller/	index	76	Servewear - Ibtekr club	-
+/product-category/best-seller/lighting-summer/	index	159	Lighting - Ibtekr club	-
+/product-category/best-seller/lighting-summer/chalinders-summer/	index	97	Chalinders - Ibtekr club	-
+/product-category/best-seller/lighting-summer/free-standing-summer/	index	47	Free standing - Ibtekr club	-
+/product-category/best-seller/lighting-summer/lampshade-summer/	index	15	lampshade - Ibtekr club	-
+/product-category/best-seller/textiles-summer/	index	304	Textiles - Ibtekr club	-
+/product-category/best-seller/textiles-summer/curtains-summer/	index	26	Curtains - Ibtekr club	-
+/product-category/best-seller/textiles-summer/cushions-summer/	index	135	Cushions - Ibtekr club	-
+/product-category/best-seller/textiles-summer/rugs-summer/	index	120	Rugs - Ibtekr club	-
+/product-category/best-seller/textiles-summer/rugs-summer/doormat-summer/	index	10	Door mat - Ibtekr club	-
+/product-category/best-seller/textiles-summer/rugs-summer/floorrunners-summer/	index	19	Floor Runners - Ibtekr club	-
+/product-category/best-seller/textiles-summer/rugs-summer/printed-rugs-best/	index	21	Printed rugs - Ibtekr club	-
+/product-category/best-seller/textiles-summer/rugs-summer/summer-rugs/	index	70	creative Rugs - Ibtekr club	-
+/product-category/best-seller/textiles-summer/table-runners-bestseller/	index	23	table runners - Ibtekr club	-
+/product-category/best-seller/top-sales/	index	240	Top Sales - Ibtekr club	-
+/product-category/decor/	index	743	Handmade Home Decor in Egypt | Macrame & Wall Art - Ibtekr	Shop handmade home decor from Egyptian makers: macrame wall hangings, decorative mirrors, wall art, shelves and boho accessories. Unique handcrafted pieces.
+/product-category/decor/accessories/	index	79	Accessories - Ibtekr club	-
+/product-category/decor/accessories/animals-accessories/	index	4	Animals - Ibtekr club	-
+/product-category/decor/accessories/antics-en/	index	24	Antiques - Ibtekr club	-
+/product-category/decor/accessories/car-accessories-en/	index	3	Car Accessories - Ibtekr club	-
+/product-category/decor/accessories/characters-accessories/	index	13	Characters - Ibtekr club	-
+/product-category/decor/accessories/islamic-accessories/	index	20	Handmade Islamic & Ramadan Decor | Quran Stands - Ibtekr	Handmade Islamic and Ramadan decor: crescent and dervish sets, Kaaba model and door, Quran stands, and eggs engraved with verses and the names of Allah.
+/product-category/decor/accessories/wall-accessories/	index	13	wall accessories - Ibtekr club	-
+/product-category/decor/mirror/	index	79	Decorative Wall Mirrors Egypt | Handmade Wood Frames - Ibtekr	Reflect your style with a Handmade Mirror from Ebtekar. Explore our unique macrame wall mirrors and tufted mirror frames that add texture and light to any room. Shop our boho-chic collection now!
+/product-category/decor/plant-hanger/	index	50	Macrame Plant Hangers Egypt | Handmade Plant Stands - Ibtekr	Bring your plants to life with a Macrame Plant Hanger from Ebtekar. Explore our hand-knotted hanging planters and boho plant holders designed to save space and add style. Shop our artisanal collection today
+/product-category/decor/shelves/	index	60	Macrame Wall Shelves | Handmade Boho Shelves - Ibtekr	Maximize your space with a Macrame Wall Shelf from Ebtekar. Explore our hand-knotted hanging shelves and boho wooden displays. Perfect for plants, books, and decor. Shop our artisanal collection now!
+/product-category/decor/tableau/	index	55	Handmade Wall Art Egypt | Quran Frames & Macrame Art - Ibtekr	Discover the ultimate Mixed Media Tableau at Ebtekar. A breathtaking fusion of 3D Origami, String Art, Acrylic, and Paper Tole. Handcrafted masterpiece for modern interiors. Shop our exclusive art collection now
+/product-category/decor/tableau/copper/	index	3	Copper - Ibtekr club	-
+/product-category/decor/tableau/macrame-frame/	index	10	Macrame frame - Ibtekr club	-
+/product-category/decor/tableau/new-collection/	index	14	New collection - Ibtekr club	-
+/product-category/decor/tableau/papyrus/	index	19	papyrus - Ibtekr club	-
+/product-category/decor/tableau/qualling/	index	12	Qualling - Ibtekr club	-
+/product-category/decor/wall-hanger/	index	372	Macrame Wall Hangings Egypt | Handmade Boho Decor - Ibtekr	Elevate your home with hand-knotted Wall Macrame from Ebtekar. Explore our exclusive collection of boho wall hangings and modern macrame art. Add a touch of natural texture to your space today!
+/product-category/decor/wall-hanger/classic/	index	107	classic - Ibtekr club	-
+/product-category/decor/wall-hanger/dream-catcher/	index	18	Handmade Dream Catchers Egypt | Boho Bedroom Decor - Ibtekr	Find the perfect handmade dream catcher at Ebtekar. From boho-chic nursery decor to modern wall hangings, our collection adds a magical, artisanal touch to your home. Shop our unique designs today!
+/product-category/decor/wall-hanger/lines-macrame/	index	85	lines macrame - Ibtekr club	Shop the Lines Macrame collection at Ebtekar. Discover minimalist wall hangings and geometric fiber art designed for modern interiors. Add sleek, sophisticated texture to your home today!
+/product-category/decor/wall-hanger/macrame-balls/	index	7	Macrame Balls - Ibtekr club	-
+/product-category/decor/wall-hanger/photo-display/	index	19	photo display - Ibtekr club	Showcase your memories with the Macrame Photo Display collection from Ebtekar. Explore our hand-knotted photo organizers and boho picture holders. The perfect personalized gift for any home. Shop now!
+/product-category/decor/wall-hanger/wall-leaves/	index	70	Macrame Leaves & Feathers | Handmade Boho Wall Decor - Ibtekr	Bring the outdoors in with Handmade Wall Leaves from Ebtekar. Explore our stunning collection of macrame feathers and leaf wall hangings. The perfect boho-chic touch for your home. Shop now!
+/product-category/decor/wall-hanger/woven-macrame/	index	20	Woven Macrame - Ibtekr club	Here are the English SEO Title options for your "Wall Tufting" category on Ebtekar. These are designed to perform well in Rank Math by hitting high-volume keywords while maintaining a high click-through rate.
+/product-category/decor/wall-set/	index	70	Boho Wall Decor Sets | Handmade Macrame Sets - Ibtekr	Transform your space with a curated Wall Art Set from Ebtekar. Discover our hand-knotted macrame sets and boho gallery walls designed to bring harmony and style to your home. Shop the perfect set today!
+/product-category/fashion/	index	437	Handmade Bags & Accessories Egypt | Covers & Abayas - Ibtekr	[html_block id="730"]
+/product-category/fashion/bags/	index	223	Handmade Leather Bags Egypt | Crossbody & Tote Bags - Ibtekr	Handmade bags by Egyptian brands: hand-painted and hieroglyph-engraved leather bags, crossbody and tote bags, clutches and macrame bags. Unique designs.
+/product-category/fashion/bags/backpacks/	index	35	Backpacks - Ibtekr club	-
+/product-category/fashion/bags/bag-charms/	index	29	Bag Charms - Ibtekr club	-
+/product-category/fashion/bags/clutches/	index	38	Clutches - Ibtekr club	-
+/product-category/fashion/bags/hand-bag/	index	60	Handmade Handbags for Women | Leather & Crochet - Ibtekr	Handmade handbags for women: engraved leather bags, crochet, macrame and tapestry bags, and clutches. Unique designs made by hand by Egyptian brands.
+/product-category/fashion/bags/mobile-bag/	index	39	Mobile bag - Ibtekr club	-
+/product-category/fashion/bags/totes/	index	26	Totes - Ibtekr club	-
+/product-category/fashion/clothes/	index	47	Clothes - Ibtekr club	-
+/product-category/fashion/clothes/abayas/	index	22	abayas - Ibtekr club	-
+/product-category/fashion/clothes/cardigans/	index	6	Cardigans - Ibtekr club	-
+/product-category/fashion/clothes/head-coverings/	index	12	Head coverings - Ibtekr club	-
+/product-category/fashion/clothes/scarfes/	index	5	Scarfes - Ibtekr club	-
+/product-category/fashion/clothes/shawls/	index	1	Shawls - Ibtekr club	-
+/product-category/fashion/covers/	index	151	Covers - Ibtekr club	-
+/product-category/fashion/covers/air-pods-cover/	index	78	Handmade AirPods Cases | Unique Designs - Ibtekr	Handmade AirPods cases in unique designs by Egyptian brands. Protect your earbuds in style, and a lovely gift for anyone.
+/product-category/fashion/covers/glasses-cover/	index	77	Handmade Glasses Cases | Unique Designs - Ibtekr	Handmade glasses cases in unique designs by Egyptian brands. Protect your glasses in style, a practical gift for anyone.
+/product-category/fashion/covers/laptop-cover/	index	5	Laptop cover - Ibtekr club	-
+/product-category/fashion/keychains/	index	8	KEYCHAINS - Ibtekr club	-
+/product-category/furniture/	index	929	Handmade Furniture in Egypt | Tables, Chairs & Outdoor - Ibtekr	Handmade furniture from Egyptian workshops: coffee and side tables, chairs, storage, room dividers, outdoor sets and hanging swings for garden and balcony.
+/product-category/furniture/bed-room/	index	86	Bed room - Ibtekr club	-
+/product-category/furniture/bed-room/beds/	index	39	beds - Ibtekr club	-
+/product-category/furniture/bed-room/beds/baby-beds/	index	8	Baby Beds - Ibtekr club	-
+/product-category/furniture/bed-room/beds/standard-beds/	index	31	Standard Beds - Ibtekr club	-
+/product-category/furniture/bed-room/comodino/	index	16	Comodino - Ibtekr club	-
+/product-category/furniture/bed-room/wardrobes/	index	27	Wardrobes - Ibtekr club	-
+/product-category/furniture/chair/	index	335	Handmade Chairs Egypt | Rocking, Bar & Dining Chairs - Ibtekr	Handmade chairs from Egyptian workshops: rocking chairs, bar stools, dining chairs, lounge chairs and outdoor chairs. Unique designs, crafted by hand.
+/product-category/furniture/chair/bar-chairs/	index	32	bar chairs - Ibtekr club	-
+/product-category/furniture/chair/chaise-lounge/	index	19	chaise lounge - Ibtekr club	-
+/product-category/furniture/chair/comfortable-chairs/	index	107	Comfortable chairs - Ibtekr club	-
+/product-category/furniture/chair/dining-chairs/	index	22	dining chairs - Ibtekr club	-
+/product-category/furniture/chair/kids-chairs/	index	6	Kids chairs - Ibtekr club	-
+/product-category/furniture/chair/pouf/	index	6	pouf - Ibtekr club	-
+/product-category/furniture/chair/rocking-chairs/	index	26	Rocking Chairs Egypt | Handmade Rocking Chair Sets - Ibtekr	Handmade rocking chairs for the living room and balcony, plus rocking chair sets with a table. Comfortable seating and unique design from Egyptian workshops.
+/product-category/furniture/chair/unique-chairs/	index	55	Unique chairs - Ibtekr club	-
+/product-category/furniture/dining-roon/	index	19	Dining room - Ibtekr club	-
+/product-category/furniture/living-room/	index	80	living room - Ibtekr club	-
+/product-category/furniture/living-room/bookshelves/	index	18	Bookshelves - Ibtekr club	-
+/product-category/furniture/living-room/cabinets/	index	31	Cabinets - Ibtekr club	-
+/product-category/furniture/living-room/furniture-shelves/	index	19	Shelves - Ibtekr club	-
+/product-category/furniture/living-room/tv-units/	index	11	TV Units - Ibtekr club	-
+/product-category/furniture/out-door-futniture/	index	163	Outdoor Furniture Egypt | Garden & Balcony Sets - Ibtekr	Handmade outdoor furniture for gardens, balconies and rooftops: sofa and chair sets with tables, kids sets and hanging swings. Crafted in Egyptian workshops.
+/product-category/furniture/out-door-futniture/hammock/	index	12	Hammock - Ibtekr club	-
+/product-category/furniture/out-door-futniture/out-door-sets/	index	70	Outdoor sets - Ibtekr club	-
+/product-category/furniture/out-door-futniture/swing/	index	25	Hanging Swing Chairs | Macrame & Balcony Swings - Ibtekr	Handmade hanging swings: hanging chairs, swing chairs and macrame swings for the balcony, garden or rooftop. Comfortable seating made by Egyptian makers.
+/product-category/furniture/room-divider/	index	20	Room Dividers Egypt | Handmade Folding Screens - Ibtekr	Handmade room dividers and folding screens with 3 and 4 panels, including a divider with shelves. Separate spaces or hide a corner in a decorative way.
+/product-category/furniture/sofas/	index	44	Sofas - Ibtekr club	-
+/product-category/furniture/storage/	index	75	Storages - Ibtekr club	-
+/product-category/furniture/storage/large-storage/	index	23	Large storage - Ibtekr club	-
+/product-category/furniture/storage/large-storage/bambo/	index	8	Bambo - Ibtekr club	-
+/product-category/furniture/storage/large-storage/large-halfa/	index	4	Halfa - Ibtekr club	-
+/product-category/furniture/storage/large-storage/wooden-storage/	index	1	Wooden - Ibtekr club	-
+/product-category/furniture/storage/small-storage/	index	49	Small storage - Ibtekr club	-
+/product-category/furniture/storage/small-storage/small-halfa/	index	10	Halfa - Ibtekr club	-
+/product-category/furniture/storage/small-storage/small-wooden/	index	9	Wooden - Ibtekr club	-
+/product-category/furniture/storage/small-storage/textile-storage/	index	20	Textile - Ibtekr club	-
+/product-category/furniture/tables/	index	128	tables - Ibtekr club	-
+/product-category/furniture/tables/coffe-tables/	index	32	Handmade Coffee Tables Egypt | Living Room Tables - Ibtekr	Handmade coffee tables and center tables for your living room, in unique designs from Egyptian workshops. The key piece that completes your space.
+/product-category/furniture/tables/console-tables/	index	5	console tables - Ibtekr club	-
+/product-category/furniture/tables/dressing-tables/	index	23	Dressing tables - Ibtekr club	-
+/product-category/furniture/tables/outdoor-tables/	index	29	outdoor tables - Ibtekr club	-
+/product-category/furniture/tables/side-tables/	index	39	Wooden Side Tables | Handmade Tree Stump Tables - Ibtekr	Handmade side tables in wood and natural chinaberry tree stumps, next to your sofa or bed. Unique pieces with a natural character from Egyptian workshops.
+/product-category/kids/	index	26	Handmade Crochet Toys for Kids | Amigurumi Dolls - Ibtekr	Handmade crochet toys for kids: soft amigurumi bears, bunnies and dolls, made by hand by Egyptian makers. A special gift for any occasion.
+/product-category/kitchen-ware/	index	153	Handmade Serving Trays, Coasters & Mugs Egypt - Ibtekr	Add a handmade touch to your heart of the home with Kitchen ware from Ebtekar. Discover macrame fruit hammocks, tufted coasters, and artisan dining accessories. Functional art for your kitchen. Shop now!
+/product-category/kitchen-ware/coasters/	index	51	Handmade Coasters | Macrame, Decoupage & Crochet - Ibtekr	Handmade coasters: macrame coasters, decoupage coaster sets with vintage photos and newspapers, and crochet cup holders. A lovely touch for your table.
+/product-category/kitchen-ware/cookware/	index	9	Cookware - Ibtekr club	-
+/product-category/kitchen-ware/mugs/	index	17	Handmade Mugs & Cups | Ceramic & Wooden Cups - Ibtekr	Handmade mugs and cups: ceramic mugs, wooden coffee and juice cups, and tea cups. Handcrafted pieces that make your daily drink special and a great gift.
+/product-category/kitchen-ware/serveware/	index	76	Serveware - Ibtekr club	-
+/product-category/lighting/	index	182	Handmade Chandeliers & Lamps in Egypt | Bamboo & Wood - Ibtekr	Handmade lighting from Egyptian makers: macrame and wooden chandeliers, bamboo pendant lights, floor lamps, table lamps and wall lamps with a warm glow.
+/product-category/lighting/chandeliers/	index	97	Handmade Chandeliers Egypt | Macrame & Wood - Ibtekr	Handmade chandeliers from Egyptian makers: macrame chandeliers with tassels, olive and chinaberry wood chandeliers, wooden pendants and modern fiberglass lights.
+/product-category/lighting/chandeliers/bambo-chandellers/	index	55	Bamboo Chandelier Egypt | Handmade Ceiling Lights - Ibtekr	Handmade bamboo chandeliers and ceiling lights that cast a warm glow and beautiful shadows. Natural boho lighting for living rooms and bedrooms.
+/product-category/lighting/chandeliers/fiberglass-chandeliers/	index	16	fiberglass CHANDELIERS - Ibtekr club	-
+/product-category/lighting/chandeliers/macrame-chandellers/	index	4	Macrame Chandelier | Handmade Boho Ceiling Light - Ibtekr	Handmade macrame chandeliers with tassels, layered and hourglass designs. Warm boho ceiling lighting for living rooms and bedrooms by Egyptian makers.
+/product-category/lighting/freestanding/	index	47	Handmade Floor Lamps Egypt | Bamboo & Wood - Ibtekr	Handmade floor lamps: woven, bamboo and wooden designs for your reading corner or next to the sofa. Warm lighting with a unique look by Egyptian makers.
+/product-category/lighting/freestanding/bambo-freestanding/	index	9	Bambo Freestanding - Ibtekr club	-
+/product-category/lighting/freestanding/macrame-freestanding/	index	5	Macrame Freestanding - Ibtekr club	-
+/product-category/lighting/freestanding/rock-freestanding/	index	11	Rock Freestanding - Ibtekr club	-
+/product-category/lighting/freestanding/wood-freestanding/	index	22	Wood Freestanding - Ibtekr club	-
+/product-category/lighting/lampshade/	index	15	Handmade Table Lamps | Bamboo & Macrame Desk Lamps - Ibtekr	Handmade table and desk lamps in bamboo and macrame. Warm lighting for your desk or bedside, in unique designs by Egyptian makers.
+/product-category/lighting/lampshade/bamboo-lamp-shades/	index	13	Bamboo Lamp shades - Ibtekr club	-
+/product-category/lighting/wall-mounted/	index	23	Handmade Wall Lamps Egypt | Fiberglass & Bamboo Sconces - Ibtekr	Handmade wall lamps: modern fiberglass sconces and bamboo wall lights. Warm lighting for hallways, bedrooms and living rooms by Egyptian makers.
+/product-category/lighting/wall-mounted/bamboo-wall-lamb/	index	12	Bamboo wall Lamb - Ibtekr club	-
+/product-category/lighting/wall-mounted/macrame-wall-lamp/	index	1	Macrame wall lamp - Ibtekr club	-
+/product-category/personalization/	index	18	Personalization - Ibtekr club	-
+/product-category/personalization/custom-photos/	index	13	Custom photos - Ibtekr club	-
+/product-category/personalization/custom-text/	index	5	Custom text - Ibtekr club	-
+/product-category/textiles/	index	489	Handmade Kilim Rugs, Cushions & Curtains Egypt - Ibtekr	Handmade textiles from Egyptian makers: handwoven kilim and modern rugs, embroidered and macrame cushion covers, macrame curtains and table runners.
+/product-category/textiles/curtains/	index	114	Macrame Curtains | Handmade Door & Window Curtains - Ibtekr	Transform your windows with Handmade Macrame Curtains from Ebtekar. Explore our hand-knotted window treatments and boho door curtains that add privacy and artistic texture to any room. Shop our custom fiber art now!
+/product-category/textiles/curtains/curtain-tiebacks/	index	32	CURTAIN TIEBACKS - Ibtekr club	Complete your window decor with Handmade Macrame Curtain Tiebacks from Ebtekar. Explore our boho-style holdbacks and hand-knotted tassels designed to add a rustic charm to your drapes. Shop the collection today!
+/product-category/textiles/curtains/door-curtain/	index	45	DOOR CURTAIN - Ibtekr club	-
+/product-category/textiles/curtains/window-curtain/	index	33	WINDOW CURTAIN - Ibtekr club	-
+/product-category/textiles/cushions/	index	137	Decorative Cushion Covers | Embroidered & Macrame - Ibtekr	Handmade decorative cushion covers in embroidery, wool and macrame that add color and character to your sofa and bed. Made by hand by Egyptian makers.
+/product-category/textiles/cushions/customize-cushions/	index	1	Customize cushions - Ibtekr club	-
+/product-category/textiles/cushions/embroidered-cushions/	index	56	Embroidered cushions - Ibtekr club	-
+/product-category/textiles/cushions/macrame-cushions/	index	36	Macrame cushions - Ibtekr club	-
+/product-category/textiles/cushions/wool-cushions/	index	31	Wool cushions - Ibtekr club	-
+/product-category/textiles/rugs/	index	206	Handmade Rugs Egypt | Kilim, Tufted & Modern Rugs - Ibtekr	Handmade rugs with unique modern designs: round and shaped rugs, handwoven kilim, straw rugs, runners and door mats for every room in your home.
+/product-category/textiles/rugs/door-mat/	index	10	Door mat - Ibtekr club	-
+/product-category/textiles/rugs/floor-runners/	index	20	Floor runners - Ibtekr club	-
+/product-category/textiles/rugs/kilim-rug/	index	130	Handmade Kilim Rugs Egypt | Modern Egyptian Kilim - Ibtekr	Handwoven Egyptian kilim rugs in creative patterns, motifs and stripes, plus runners for hallways. An authentic Egyptian craft with a modern touch.
+/product-category/textiles/rugs/kilim-rug/creative-rugs/	index	37	Creative - Ibtekr club	-
+/product-category/textiles/rugs/kilim-rug/lines-rug/	index	24	Lines - Ibtekr club	-
+/product-category/textiles/rugs/kilim-rug/pattern-rugs/	index	43	Pattern - Ibtekr club	-
+/product-category/textiles/rugs/kilim-rug/printed-rugs/	index	21	printed rugs - Ibtekr club	-
+/product-category/textiles/rugs/tufting-rug/	index	23	Tufting Rug - Ibtekr club	-
+/product-category/textiles/rugs/wicker-rug/	index	10	Wicker Rug - Ibtekr club	-
+/product-category/textiles/table-runners/	index	23	Handmade Table Runners & Tablecloths Egypt - Ibtekr	Handmade table runners and tablecloths in chevron and diamond patterns, macrame runners and throws. A special touch for your dining and coffee table.
+/product-category/uncategorized/	index	3	Uncategorized - Ibtekr club	-
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/	index	159	صواني وأطباق تقديم هاند ميد | كوسترات ومجات - ابتكر	أدوات سفرة هاند ميد من صناع مصريين: صواني تقديم ديكوباج وبخط عربي، أطباق تقديم، كوسترات ومجات خزف. قطع تخلي عزومتك مختلفة وهدية مميزة.
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/%d9%85%d8%ac%d8%a7%d8%aa/	index	17	مجات وأكواب هاند ميد | مج خزف وأكواب خشب - ابتكر	مجات وأكواب هاند ميد: مج خزف، أكواب قهوة وعصير خشب، وفناجين شاي. قطع معمولة يدوي تخلي مشروبك اليومي مختلف وهدية مميزة.
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/coasters/	index	53	كوسترات هاند ميد | مكرمية وديكوباج وكروشيه - ابتكر	كوسترات هاند ميد: كوستر مكرمية، أطقم كوستر ديكوباج بصور وجرائد قديمة، وقاعدة أكواب كروشيه. لمسة مميزة للسفرة وهدية لطيفة.
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/cookware-ar/	index	12	أدوات الطهي - ابتكر كلوب	-
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/serveware-ar/	index	77	أدوات السفرة - ابتكر كلوب	-
+/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/tissue-holder-ar/	index	0	حوامل المناديل - ابتكر كلوب	-
+/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/	index	18	منتجات بالتخصيص - ابتكر كلوب	-
+/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/custom-photos/	index	13	بصورك - ابتكر كلوب	-
+/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/custom-text/	index	5	بكلماتك - ابتكر كلوب	-
+/ar/product-category/best-seller/	index	1959	الأكثر مبيعا - ابتكر كلوب	-
+/ar/product-category/best-seller/%d8%a7%d9%84%d8%a3%d8%b9%d9%84%d9%8a-%d9%85%d8%a8%d9%8a%d8%b9%d8%a7/	index	241	الأعلي مبيعا - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/	index	307	ديكور - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/accessories-summer/	index	78	اكسسوارات - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/accessories-summer/animals-summer/	index	2	حيوانات - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/accessories-summer/antics-summer/	index	17	انتيكات - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/accessories-summer/characters-summer/	index	9	شخصيات - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/accessories-summer/islamic-summer/	index	20	إسلامى - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/dream-catcher-summer/	index	8	دريم كاتشـر - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/shelves-summer/	index	15	الأرفف - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/wall-macrame-summer/	index	142	مكرمية حائط - ابتكر كلوب	-
+/ar/product-category/best-seller/decor-summer/wall-set-summer/	index	65	مجموعات الحائط - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/	index	329	فاشون - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/bags-summer-ar/	index	160	الحقائب - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/bags-summer-ar/mobile-bag-summer/	index	33	حقيبة موبايل - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/clothes-summer/	index	46	ملابس - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/clothes-summer/abayas-bestseller/	index	22	عبايات - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/clothes-summer/cardigian/	index	6	كارديجان - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/clothes-summer/scarf-bestseller/	index	18	اوشحة - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/covers-summer/	index	123	جرابات - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/covers-summer/air-bods-cover-summer/	index	66	جرابات اير بودز - ابتكر كلوب	-
+/ar/product-category/best-seller/fashion-summer/covers-summer/sunglasses-cover/	index	57	جرابات نظارة - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/	index	614	الأثاث - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/bed-bestseller/	index	39	سرير - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/chair-summer/	index	99	كرسى - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/chair-summer/%d8%a8%d8%a7%d9%81/	index	5	باف - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/chair-summer/%d9%83%d8%b1%d8%a7%d8%b3%d9%8a-%d9%87%d8%b2%d8%a7%d8%b2%d9%87/	index	13	كراسي هزازه - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/room-divider-bestseller/	index	20	بارافان - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sets-summer/	index	301	غرف - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sets-summer/bedroom-bestseller/	index	86	غرفة النوم - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sets-summer/dining-set-bestseller/	index	19	غرفة الطعام - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sets-summer/living-room-bestseller/	index	42	غرفة المعيشة - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sets-summer/out-door-bestseller/	index	155	اثاث خارجي - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/sofas-summer/	index	44	كنب - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/storage-summer/	index	143	تخزين - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/storage-summer/bambo-storage-summer/	index	0	بامبو - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/storage-summer/shelves-bestseller/	index	37	وحدة رفوف - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/storage-summer/textiles-storage-summer/	index	0	منسوجات تخزين - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/storage-summer/wooden-storage-summer/	noindex	0	خشب تخرين - ابتكر كلوب	-
+/ar/product-category/best-seller/furniture-summer-ar/tables-summer/	index	102	طاولات - ابتكر كلوب	-
+/ar/product-category/best-seller/kitchenware-bestseller/	index	132	أدوات مطبخ - ابتكر كلوب	-
+/ar/product-category/best-seller/kitchenware-bestseller/cookwear-bestseller/	index	9	ادوات الطهي - ابتكر كلوب	-
+/ar/product-category/best-seller/kitchenware-bestseller/mugs-bestseller/	index	17	مجات - ابتكر كلوب	-
+/ar/product-category/best-seller/kitchenware-bestseller/servewear-bestseller/	index	76	ادوات السفرة - ابتكر كلوب	-
+/ar/product-category/best-seller/lighting-summer/	index	166	الإضاءة - ابتكر كلوب	-
+/ar/product-category/best-seller/lighting-summer/chalinders-summer/	index	103	النجف - ابتكر كلوب	-
+/ar/product-category/best-seller/lighting-summer/free-standing-summer/	index	48	أباجورة أستاند - ابتكر كلوب	-
+/ar/product-category/best-seller/lighting-summer/lampshade-summer/	index	15	أباجورة مكتب - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/	index	335	المفروشات - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/curtains-bestseller/	index	34	ستائر - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/cushions-summer-ar/	index	135	الوسائد - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/rugs-summer-ar/	index	120	سجاد - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/rugs-summer-ar/doormat-summer-ar/	index	10	سجادة باب - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/rugs-summer-ar/floorrunners-summer-ar/	index	19	سجادة ارضية - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/rugs-summer-ar/printed-rugs-best/	index	21	سجاد طباعة - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/rugs-summer-ar/summer-rugs-ar/	index	70	سجاد مميز - ابتكر كلوب	-
+/ar/product-category/best-seller/textiles-summer-ar/table-runners-bestseller/	index	23	مفارش طاولة - ابتكر كلوب	-
+/ar/product-category/decor-ar/	index	892	ديكور هاند ميد للبيت | مكرمية ومرايات وتابلوهات - ابتكر	تسوق ديكور هاند ميد من صناع مصريين: مكرمية حائط، مرايات ديكور، تابلوهات، أرفف وإكسسوارات بستايل بوهو ومودرن. قطع فريدة معمولة يدوي.
+/ar/product-category/decor-ar/accessories-ar/	index	88	اكسسوارات - ابتكر كلوب	-
+/ar/product-category/decor-ar/accessories-ar/animals/	index	4	حيوانات - ابتكر كلوب	-
+/ar/product-category/decor-ar/accessories-ar/antics-ar/	index	24	انتيكات - ابتكر كلوب	-
+/ar/product-category/decor-ar/accessories-ar/car-accessories/	index	3	اكسسوارات سيارة - ابتكر كلوب	-
+/ar/product-category/decor-ar/accessories-ar/characters/	index	13	شخصيات - ابتكر كلوب	-
+/ar/product-category/decor-ar/accessories-ar/islamic/	index	20	ديكور إسلامي ورمضاني هاند ميد | كرسي مصحف ومجسم الكعبة - ابتكر	ديكور إسلامي هاند ميد: طقم هلال ودراويش لرمضان، مجسم وباب الكعبة، كرسي مصحف، وبيض آيات قرآنية وأسماء الله الحسنى. هدايا وديكورات مميزة للبيت.
+/ar/product-category/decor-ar/accessories-ar/wall-decor/	index	13	اكسسوارات حائط - ابتكر كلوب	-
+/ar/product-category/decor-ar/mirror-ar/	index	80	مرايات ديكور هاند ميد | مرايا حائط بإطار خشب - ابتكر	مرايات ديكور هاند ميد للحائط بإطارات خشب وتصميمات مميزة، للصالة والمدخل وأوضة النوم. قطع معمولة يدوي من صناع مصريين.
+/ar/product-category/decor-ar/plant-hanger-ar/	index	50	حامل زرع مكرمية هاند ميد | علاقة واستاند نباتات - ابتكر	حامل نباتات هاند ميد: علاقة زرع مكرمية واستاند نباتات لتزيين البلكونة والصالة وجنب الشباك. قطع معمولة يدوي من صناع مصريين.
+/ar/product-category/decor-ar/shelves-ar/	index	62	رفوف حائط هاند ميد | رف مكرمية وأرفف ديكور - ابتكر	رفوف حائط هاند ميد: رف مكرمية بمستوى واحد ومستويين وتلاتة، وأرفف حائط ديكور ومنظمات تخزين. شكل مميز ومساحة زيادة للبيت.
+/ar/product-category/decor-ar/tableau/	index	55	تابلوهات حائط هاند ميد | لوحات قرآنية وإطارات مكرمية - ابتكر	تابلوهات حائط هاند ميد: لوحات آيات قرآنية، إطارات مكرمية، تابلوهات بردي وكويلينج ونحاس. ديكور حائط مميز للصالة والمدخل من صناع مصريين.
+/ar/product-category/decor-ar/tableau/copper/	index	3	نحاس - ابتكر كلوب	-
+/ar/product-category/decor-ar/tableau/macrame-frame/	index	10	مكرمية فريم - ابتكر كلوب	-
+/ar/product-category/decor-ar/tableau/new-collection/	index	14	كولكشن جديد - ابتكر كلوب	-
+/ar/product-category/decor-ar/tableau/papyrus-ar/	index	19	بردي - ابتكر كلوب	-
+/ar/product-category/decor-ar/tableau/qualling/	index	12	كويلينج - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-hanger-ar/	index	418	مكرمية حائط هاند ميد | كبيرة وصغيرة وريش مكرمية - ابتكر	مكرمية حائط هاند ميد بخيوط قطن بمقاسات كبيرة وصغيرة، ريش مكرمية ودريم كاتشر. ديكور حائط بوهو للصالة وأوضة النوم من صناع مصريين.
+/ar/product-category/decor-ar/wall-hanger-ar/%d8%af%d8%b1%d9%8a%d9%85-%d9%83%d8%a7%d8%aa%d8%b4%d9%80%d8%b1/	index	18	دريم كاتشر هاند ميد | ديكور بوهو لأوضة النوم - ابتكر	دريم كاتشر هاند ميد بتصميمات مختلفة منها الهرمي والمكرمية، لأوضة النوم وجنب الشباك. لمسة بوهو خفيفة معمولة يدوي من صناع مصريين.
+/ar/product-category/decor-ar/wall-hanger-ar/%d8%b1%d9%8a%d8%b4-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/	index	74	ريش مكرمية هاند ميد | أوراق شجر وديكور حائط بوهو - ابتكر	ريش مكرمية وأوراق شجر مكرمية هاند ميد، تتعلق لوحدها أو في مجموعات على الحيطة. لمسة بوهو هادية للصالة وأوضة النوم من صناع مصريين.
+/ar/product-category/decor-ar/wall-hanger-ar/%d9%83%d9%84%d8%a7%d8%b3%d9%8a%d9%83/	index	123	كلاسيك - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-hanger-ar/%d9%85%d8%b9%d9%84%d9%82%d8%a9-%d8%b5%d9%88%d8%b1/	index	22	معلقة صور - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-hanger-ar/%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d8%ae%d8%b7%d9%88%d8%b7/	index	92	مكرمية خطوط - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-hanger-ar/%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%85%d9%86%d8%b3%d9%88%d8%ac%d8%a9/	index	20	مكرمية منسوجة - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-hanger-ar/macrame-balls-ar/	index	7	كرات مكرمية - ابتكر كلوب	-
+/ar/product-category/decor-ar/wall-set/	index	70	مجموعات ديكور حائط بوهو هاند ميد | أطقم مكرمية - ابتكر	مجموعات ديكور حائط بوهو هاند ميد من 4 لـ 13 قطعة، وأطقم مكرمية فيها ديكور حائط ورف وستارة. حيطة متكاملة بلمسة واحدة من صناع مصريين.
+/ar/product-category/fashion-ar/	index	458	شنط وإكسسوارات هاند ميد | جرابات وعبايات - ابتكر	فاشون هاند ميد من براندات مصرية: شنط جلد مرسومة يدوي، شنط كروس وكلتش، جرابات ايربودز ونظارات، عبايات وأوشحة. تصميمات مميزة معمولة يدوي.
+/ar/product-category/fashion-ar/bags-ar/	index	236	شنط هاند ميد | شنط جلد وكروس وتوت باج - ابتكر	شنط هاند ميد من براندات مصرية: شنط جلد مرسومة يدوي ومنقوشة بالهيروغليفي، شنط كروس وتوت باج وكلتش، وشنط مكرمية. تصميمات مميزة معمولة يدوي.
+/ar/product-category/fashion-ar/bags-ar/back-bags/	index	42	حقيبة ظهر - ابتكر كلوب	-
+/ar/product-category/fashion-ar/bags-ar/bag-charms/	index	29	معلقات الحقائب - ابتكر كلوب	-
+/ar/product-category/fashion-ar/bags-ar/clutches-2/	index	39	كلتش - ابتكر كلوب	-
+/ar/product-category/fashion-ar/bags-ar/hand-bags/	index	66	شنط يد هاند ميد حريمي | جلد وكروشيه ومكرمية - ابتكر	شنط يد هاند ميد حريمي: شنط جلد منقوشة، شنط كروشيه ومكرمية وتابستري، وكلتش. تصميمات مميزة معمولة يدوي من براندات مصرية.
+/ar/product-category/fashion-ar/bags-ar/mobile-bag/	index	40	حقيبة موبايل - ابتكر كلوب	-
+/ar/product-category/fashion-ar/bags-ar/totes/	index	29	حقيبة تسوق - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/	index	49	ملابس - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/abayas/	index	24	عبايات - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/cardigans/	index	6	كاردجيان - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/head-coverings/	index	12	أغطية الرأس - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/scarfes/	index	5	أوشحة - ابتكر كلوب	-
+/ar/product-category/fashion-ar/clothes-ar/shawls/	index	1	شالات - ابتكر كلوب	-
+/ar/product-category/fashion-ar/covers/	index	153	جرابات - ابتكر كلوب	-
+/ar/product-category/fashion-ar/covers/earpods-cover/	index	79	جراب ايربودز هاند ميد | تصميمات مميزة - ابتكر	جراب ايربودز هاند ميد بتصميمات مميزة معمولة يدوي من براندات مصرية. حماية لسماعتك بشكل مختلف، وهدية لطيفة لأي حد.
+/ar/product-category/fashion-ar/covers/glasses-cover/	index	78	جراب نظارة هاند ميد | تصميمات مميزة - ابتكر	جراب نظارة هاند ميد بتصميمات مميزة معمولة يدوي من براندات مصرية. يحمي نظارتك ويبان مختلف، وهدية عملية لأي حد.
+/ar/product-category/fashion-ar/covers/tablet-cover/	index	5	جرابات تابلت - ابتكر كلوب	-
+/ar/product-category/fashion-ar/keychains-ar/	index	9	سلاسل المفاتيح - ابتكر كلوب	-
+/ar/product-category/furniture-ar/	index	933	أثاث هاند ميد | ترابيزات قهوة وأثاث خارجي ومراجيح - ابتكر	أثاث هاند ميد من ورش وصناع مصريين: ترابيزة قهوة خشب، ترابيزات جانبية، سلال وصناديق تخزين، بارافانات، أثاث خارجي للحدائق ومرجيحة بلكونة.
+/ar/product-category/furniture-ar/%d8%a8%d8%a7%d8%b1%d8%a7%d9%81%d8%a7%d9%86/	index	20	بارافان هاند ميد | فاصل غرف 3 و4 ضلف - ابتكر	بارافان هاند ميد وفاصل غرف بـ 3 و4 ضلف، ومنه بارافان برفوف. لتقسيم المساحات أو إخفاء ركن بشكل ديكوري من ورش مصرية.
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/	index	335	كراسي هاند ميد | هزازة وبار وسفرة وكراسي خارجية - ابتكر	كراسي هاند ميد من ورش مصرية: كراسي هزازة، كراسي بار، كراسي سفرة، كراسي مريحة وكراسي خارجية للجنينة. تصميمات مميزة وشغل يدوي.
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/bar-chairs/	index	32	كراسى بار - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/chaise-lounge/	index	19	شازلونجات - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/comfortable-chairs/	index	107	كراسي مريحة - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/dining-chairs/	index	22	كرسى سفرة - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/hammock-chairs/	index	26	كرسي هزاز هاند ميد | كراسي هزازة وأطقم - ابتكر	كرسي هزاز هاند ميد للأنتريه والبلكونة، وأطقم كراسي هزازة مع ترابيزة. قعدة مريحة وتصميم مميز من ورش مصرية.
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/kids-chairs/	index	6	كراسى أطفال - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/pouf/	index	6	بفات - ابتكر كلوب	-
+/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/unique-chairs/	index	55	كراسى مميزة - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/	index	86	غرفة النوم - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/%d8%af%d9%88%d8%a7%d9%84%d9%8a%d8%a8/	index	27	دواليب - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/%d9%83%d9%88%d9%85%d9%88%d8%af%d9%8a%d9%86%d9%88/	index	16	كومودينو - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/beds/	index	39	سراير - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/beds/baby-beds/	index	8	سرير اطفال - ابتكر كلوب	-
+/ar/product-category/furniture-ar/bed-room/beds/standard-beds/	index	31	سرير كبير - ابتكر كلوب	-
+/ar/product-category/furniture-ar/dinning-room/	index	19	غرفة الطعام - ابتكر كلوب	-
+/ar/product-category/furniture-ar/living-room/	index	80	غرفة المعيشة - ابتكر كلوب	-
+/ar/product-category/furniture-ar/living-room/%d9%88%d8%ad%d8%af%d8%a7%d8%aa-%d8%aa%d9%84%d9%81%d8%b2%d9%8a%d9%88%d9%86/	index	11	وحدات تلفزيون - ابتكر كلوب	-
+/ar/product-category/furniture-ar/living-room/bookshelves/	index	18	مكتبات - ابتكر كلوب	-
+/ar/product-category/furniture-ar/living-room/cabinets/	index	31	الخزائن - ابتكر كلوب	-
+/ar/product-category/furniture-ar/living-room/furniture-shelves/	index	19	رفوف - ابتكر كلوب	-
+/ar/product-category/furniture-ar/out-door-futniture/	index	164	أثاث خارجي للحدائق والبلكونة | أطقم ومراجيح - ابتكر	أثاث خارجي هاند ميد للحدائق والبلكونة والروف: أطقم كنبة وكراسي وترابيزة، أطقم أطفال، ومراجيح معلقة. شغل يدوي من ورش مصرية.
+/ar/product-category/furniture-ar/out-door-futniture/hammock/	index	12	هاموك - ابتكر كلوب	-
+/ar/product-category/furniture-ar/out-door-futniture/out-door-sets/	index	70	اطقم خارجية - ابتكر كلوب	-
+/ar/product-category/furniture-ar/out-door-futniture/swing-ar/	index	27	مرجيحة هاند ميد | أرجوحة معلقة ومكرمية للبلكونة - ابتكر	مرجيحة هاند ميد: أرجوحة معلقة، كرسي أرجوحة، ومرجيحة مكرمية للبلكونة والجنينة والروف. قعدة مريحة معمولة يدوي من صناع مصريين.
+/ar/product-category/furniture-ar/sofas/	index	44	كنب - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/	index	78	تخزين - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/large-storage/	index	23	تخزين كبير - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/large-storage/%d8%ae%d8%b4%d8%a8%d9%89/	index	1	خشبى - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/large-storage/halfa/	index	4	حلفا - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/large-storage/pambo/	index	8	بامبو - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/small-storage/	index	52	تخزين صغير - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/small-storage/small-halfa/	index	11	حلفا صغير - ابتكر كلوب	-
+/ar/product-category/furniture-ar/storage/small-storage/textile-storage/	index	22	منسوجات تخزين - ابتكر كلوب	-
+/ar/product-category/furniture-ar/tables/	index	129	طاولات - ابتكر كلوب	-
+/ar/product-category/furniture-ar/tables/coffe-tables/	index	33	ترابيزة قهوة هاند ميد | ترابيزة وسط للأنتريه - ابتكر	ترابيزة قهوة وترابيزة وسط هاند ميد للأنتريه، بتصميمات مميزة من ورش مصرية. قطعة أساسية تكمل شكل الصالة.
+/ar/product-category/furniture-ar/tables/console-tables/	index	5	طاولات كونسول - ابتكر كلوب	-
+/ar/product-category/furniture-ar/tables/outdoor-tables/	index	29	طاولات خارجية - ابتكر كلوب	-
+/ar/product-category/furniture-ar/tables/side-tables/	index	41	ترابيزة جانبية هاند ميد | خشب طبيعي وجذع شجر - ابتكر	ترابيزة جانبية هاند ميد من الخشب وجذوع خشب الزنزلخت الطبيعي، جنب الكنبة أو السرير. قطع مختلفة بطابع طبيعي من ورش مصرية.
+/ar/product-category/furniture/storage/small-storage/small-wooden/	index	6	Wooden - ابتكر كلوب	-
+/ar/product-category/furniture/tables/dressing-tables/	index	0	Dressing tables - ابتكر كلوب	-
+/ar/product-category/kids/	index	26	ألعاب كروشيه هاند ميد للأطفال | عرايس ودباديب - ابتكر	ألعاب كروشيه هاند ميد للأطفال: دباديب وأرانب وعرايس محشية معمولة يدوي من صناع مصريين. هدية مميزة للأطفال في أي مناسبة.
+/ar/product-category/lighting-ar/	index	253	نجف وأباجورات هاند ميد | بامبو ومكرمية وخشب - ابتكر	إضاءة هاند ميد من صناع مصريين: نجفة بامبو مودرن، اباجورة ستاند، اباجورة مكتب وإضاءة حائط من البامبو والمكرمية والخشب. ضوء دافي لكل أوضة.
+/ar/product-category/lighting-ar/chandeliers-ar/	index	160	نجف هاند ميد | نجفة مكرمية وخشب وفايبر جلاس - ابتكر	نجف هاند ميد من صناع مصريين: نجفة مكرمية بشرّابات، نجف خشب زيتون وزنزلخت، دلايات خشب، نجفة بامبو ونجف فايبر جلاس مودرن للصالة والسفرة.
+/ar/product-category/lighting-ar/chandeliers-ar/bambo-chandellers/	index	55	نجف بامبو هاند ميد | نجفة بامبو مودرن للسقف - ابتكر	نجف بامبو هاند ميد من صناع مصريين: نجفة بامبو ومصابيح سقف بامبو بتدي ضوء دافي وظلال جميلة. إضاءة طبيعية لستايل البوهو في الصالة وأوضة النوم.
+/ar/product-category/lighting-ar/chandeliers-ar/fiberglass-chandeliers/	index	35	نجف فايبر جلاس - ابتكر كلوب	-
+/ar/product-category/lighting-ar/chandeliers-ar/macrame-chandellers/	index	48	نجفة مكرمية هاند ميد | إضاءة بوهو للسقف - ابتكر	نجفة مكرمية هاند ميد بتصميمات مختلفة: نجفة بشبك وشرّابات، بطبقات، وبتصميم الساعة الرملية. إضاءة بوهو دافية للصالة وأوضة النوم من صناع مصريين.
+/ar/product-category/lighting-ar/freestanding-ar/	index	50	اباجورة ستاند هاند ميد | أباجورة أرضية بامبو وخشب - ابتكر	اباجورة ستاند هاند ميد: أباجورات أرضية منسوجة، خشب وبامبو، لركن القراية وجنب الكنبة. إضاءة دافية بتصميمات مميزة من صناع مصريين.
+/ar/product-category/lighting-ar/freestanding-ar/%d8%a7%d8%a8%d8%a7%d8%ac%d9%88%d8%b1%d8%a9-%d8%a7%d8%b3%d8%aa%d8%a7%d9%86%d8%af-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/	index	8	اباجورة استاند مكرمية - ابتكر كلوب	-
+/ar/product-category/lighting-ar/freestanding-ar/bambo-freestanding/	index	9	أباجورة استاند بامبو - ابتكر كلوب	-
+/ar/product-category/lighting-ar/freestanding-ar/rock-freestanding/	index	11	أباجورة استاند صخرى - ابتكر كلوب	-
+/ar/product-category/lighting-ar/freestanding-ar/wood-freestanding/	index	22	استاند اضاءة خشبى - ابتكر كلوب	-
+/ar/product-category/lighting-ar/lampshade-ar/	index	18	اباجورة مكتب هاند ميد | بامبو ومكرمية - ابتكر	اباجورة مكتب وكومودينو هاند ميد من البامبو والمكرمية. إضاءة دافية للمكتب وجنب السرير بتصميمات مختلفة من صناع مصريين.
+/ar/product-category/lighting-ar/lampshade-ar/bamboo-lamp-shades/	index	13	اباجورة بامبو - ابتكر كلوب	-
+/ar/product-category/lighting-ar/lampshade-ar/macrame-lamp-shades/	index	2	أباجورة مكرمية - ابتكر كلوب	-
+/ar/product-category/lighting-ar/wall-mounted-ar/	index	24	إضاءة حائط هاند ميد | أبليك فايبر جلاس وبامبو - ابتكر	إضاءة حائط هاند ميد: أبليك فايبر جلاس بتصميمات مودرن ومصابيح حائط بامبو. إضاءة دافية للطرقات وأوضة النوم والصالة من صناع مصريين.
+/ar/product-category/lighting-ar/wall-mounted-ar/bamboo-wall-lamb/	index	12	اضاءة حائط بامبو - ابتكر كلوب	-
+/ar/product-category/lighting-ar/wall-mounted-ar/macrame-wall-lamp/	index	2	اضاءة حائط مكرمية - ابتكر كلوب	-
+/ar/product-category/textiles/	index	554	سجاد كليم يدوي ومخدات ديكور وستائر | مفروشات هاند ميد - ابتكر	مفروشات هاند ميد من صناع مصريين: سجاد كليم يدوي مصري بتصميمات مودرن، مخدات ديكور للكنب وكوشن انتريه، وستائر نوافذ وأبواب.
+/ar/product-category/textiles/curtains-ar/	index	159	ستائر مكرمية هاند ميد | ستائر نوافذ وأبواب - ابتكر	ستائر هاند ميد: ستارة مكرمية للأبواب والنوافذ، وأربطة ستائر بتصميمات مميزة. لمسة بوهو لأي أوضة من صناع مصريين.
+/ar/product-category/textiles/curtains-ar/%d8%b3%d8%aa%d8%a7%d8%a6%d8%b1-%d8%a8%d8%a7%d8%a8/	index	47	ستائر باب - ابتكر كلوب	-
+/ar/product-category/textiles/curtains-ar/%d8%b3%d8%aa%d8%a7%d8%a6%d8%b1-%d9%86%d8%a7%d9%81%d8%b0%d8%a9/	index	31	ستائر نافذة - ابتكر كلوب	-
+/ar/product-category/textiles/curtains-ar/curtain-tiebacks-ar/	index	29	أربطة الستائر - ابتكر كلوب	-
+/ar/product-category/textiles/cushions-ar/	index	139	مخدات ديكور هاند ميد | أغطية وسائد تطريز وصوف ومكرمية - ابتكر	مخدات ديكور هاند ميد وأغطية وسائد بالتطريز والصوف والمكرمية، تضيف لون وشخصية للكنبة والسرير. قطع معمولة يدوي من صناع مصريين.
+/ar/product-category/textiles/cushions-ar/customize-cushions/	index	1	وسائد مخصصة - ابتكر كلوب	-
+/ar/product-category/textiles/cushions-ar/embroidered-cushions/	index	56	وسائد تطريز - ابتكر كلوب	-
+/ar/product-category/textiles/cushions-ar/macrame-cushions/	index	36	وسائد مكرمية - ابتكر كلوب	-
+/ar/product-category/textiles/cushions-ar/wool-cushions/	index	31	وسائد صوف - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/	index	207	سجاد هاند ميد | كليم وتفت وسجاد مودرن بتصميمات - ابتكر	سجاد هاند ميد بتصميمات مودرن مميزة: سجاد دائري، سجاد بأشكال وألوان مختلفة، كليم يدوي، سجاد خوص ومشايات وسجادة باب. لكل أوضة في البيت.
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d8%ae%d9%88%d8%b5/	index	10	سجاد خوص - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/	index	131	سجاد كليم يدوي مصري | كليم مودرن ونقوش وخطوط - ابتكر	سجاد كليم يدوي مصري بتصميمات إبداعية ونقوش وخطوط، ومشايات للطرقات. حرفة مصرية أصيلة بلمسة مودرن للصالة وأوضة النوم.
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/creative-rug-ar/	index	38	ابداعي - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/lines-rug-ar/	index	24	خطوط - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/pattern-rugs-ar/	index	43	أنماط - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/printed-rugs/	index	21	سجاد مطبوع - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/door-mat-ar/	index	10	سجادة باب - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/floor-rug-ar/	index	20	سجادة أرضية - ابتكر كلوب	-
+/ar/product-category/textiles/rugs/tufting-ruug/	index	23	سجاد تفت - ابتكر كلوب	-
+/ar/product-category/textiles/table-runners/	index	24	مفارش طاولة وسفرة هاند ميد | مفرش مكرمية - ابتكر	مفارش طاولة وسفرة هاند ميد بنقوش شيفرون ومعينات، ومفرش مكرمية، وبطاطين. لمسة مميزة لترابيزة الأكل والأنتريه من صناع مصريين.
+/ar/product-category/uncategorized/	index	31	Uncategorized - ابتكر كلوب	-
+/brand/aantikiano-preumim/	index	143	Antikiano Preumim - Ibtekr club	-
+/brand/alaa-anas/	index	119	Alaa Anas - Ibtekr club	-
+/brand/antekama/	index	42	Antekama - Ibtekr club	-
+/brand/antikiano/	index	355	antikiano - Ibtekr club	-
+/brand/art-craft/	index	29	Art craft - Ibtekr club	-
+/brand/bian/	index	86	bian - Ibtekr club	-
+/brand/cralaa/	index	250	Cralaa - Ibtekr club	-
+/brand/crochic/	index	26	crochic - Ibtekr club	-
+/brand/decoro/	index	39	Decoro - Ibtekr club	-
+/brand/dokan-elbanna/	index	137	Dokan Elbanna - Ibtekr club	-
+/brand/fofz/	index	55	Fofz - Ibtekr club	-
+/brand/glasstora/	index	123	Glasstora - Ibtekr club	-
+/brand/glood/	index	14	glood - Ibtekr club	-
+/brand/hands/	index	37	HANDS - Ibtekr club	-
+/brand/hekayet_ayd/	index	21	Hekayet Ayd - Ibtekr club	-
+/brand/home-accessories/	index	34	Home Accessories - Ibtekr club	-
+/brand/home-kitchen-art/	index	30	Home Kitchen Art - Ibtekr club	-
+/brand/jungle/	index	31	Jungle - Ibtekr club	-
+/brand/kemet/	index	19	kemet - Ibtekr club	-
+/brand/khaizran-and-bambo-and-ratan/	index	406	khaizran and bambo and ratan - Ibtekr club	-
+/brand/khoyot/	index	2	Khoyot - Ibtekr club	-
+/brand/knit-nest/	index	23	Knit nest - Ibtekr club	-
+/brand/lamsa/	index	29	Lamsa - Ibtekr club	-
+/brand/lusso-furniture/	index	186	Lusso Furniture - Ibtekr club	-
+/brand/magic-gift-shop/	index	53	Magic Gift Shop - Ibtekr club	-
+/brand/medo_crafts/	index	58	Medo crafts - Ibtekr club	-
+/brand/oonahaus/	index	10	oonahaus - Ibtekr club	-
+/brand/rufaida/	index	186	Rufaida - Ibtekr club	-
+/brand/sala/	index	39	sala - Ibtekr club	-
+/brand/shababik/	index	34	Shababik - Ibtekr club	-
+/brand/sugar-crafts/	index	39	Sugar crafts - Ibtekr club	-
+/brand/swingora/	index	3	Swingora - Ibtekr club	-
+/brand/tbs/	index	0	TBS - Ibtekr club	-
+/brand/vanilla-handecrafts/	index	35	vanilla handecrafts - Ibtekr club	-
+/brand/wood-rope/	index	88	WOOD & ROPE - Ibtekr club	-
+/brand/zaan/	index	6	zaan - Ibtekr club	-
+/brand/zana/	index	191	Zana - Ibtekr club	-
+/brand/zigara/	index	11	Zigara - Ibtekr club	-
+/ar/brand/aantikiano-preumim/	index	10	Antikiano Preumim - ابتكر كلوب	-
+/ar/brand/alaa-anas/	index	53	Alaa Anas - ابتكر كلوب	-
+/ar/brand/antekama/	index	20	Antekama - ابتكر كلوب	-
+/ar/brand/antikiano/	index	297	antikiano - ابتكر كلوب	-
+/ar/brand/art-craft/	index	0	Art craft - ابتكر كلوب	-
+/ar/brand/bian/	index	21	bian - ابتكر كلوب	-
+/ar/brand/cralaa/	index	207	Cralaa - ابتكر كلوب	-
+/ar/brand/crochic/	index	26	crochic - ابتكر كلوب	-
+/ar/brand/decoro/	index	34	Decoro - ابتكر كلوب	-
+/ar/brand/dokan-elbanna/	index	95	Dokan Elbanna - ابتكر كلوب	-
+/ar/brand/fofz/	index	53	Fofz - ابتكر كلوب	-
+/ar/brand/glasstora/	index	33	Glasstora - ابتكر كلوب	-
+/ar/brand/glood/	index	0	glood - ابتكر كلوب	-
+/ar/brand/hands/	index	18	HANDS - ابتكر كلوب	-
+/ar/brand/hekayet_ayd/	index	17	Hekayet Ayd - ابتكر كلوب	-
+/ar/brand/home-accessories/	index	34	Home Accessories - ابتكر كلوب	-
+/ar/brand/home-kitchen-art/	index	21	Home Kitchen Art - ابتكر كلوب	-
+/ar/brand/jungle/	index	42	Jungle - ابتكر كلوب	-
+/ar/brand/kemet/	index	19	kemet - ابتكر كلوب	-
+/ar/brand/khaizran-and-bambo-and-ratan/	index	293	khaizran and bambo and ratan - ابتكر كلوب	-
+/ar/brand/khoyot/	index	0	Khoyot - ابتكر كلوب	-
+/ar/brand/knit-nest/	index	23	Knit nest - ابتكر كلوب	-
+/ar/brand/lamsa/	index	25	Lamsa - ابتكر كلوب	-
+/ar/brand/lusso-furniture/	index	41	Lusso Furniture - ابتكر كلوب	-
+/ar/brand/magic-gift-shop/	index	6	Magic Gift Shop - ابتكر كلوب	-
+/ar/brand/medo_crafts/	index	0	Medo crafts - ابتكر كلوب	-
+/ar/brand/oonahaus/	index	0	oonahaus - ابتكر كلوب	-
+/ar/brand/rufaida/	index	158	Rufaida - ابتكر كلوب	-
+/ar/brand/sala/	index	2	sala - ابتكر كلوب	-
+/ar/brand/shababik/	index	18	Shababik - ابتكر كلوب	-
+/ar/brand/sugar-crafts/	index	18	Sugar crafts - ابتكر كلوب	-
+/ar/brand/swingora/	index	3	Swingora - ابتكر كلوب	-
+/ar/brand/tbs/	index	0	TBS - ابتكر كلوب	-
+/ar/brand/vanilla-handecrafts/	index	25	vanilla handecrafts - ابتكر كلوب	-
+/ar/brand/wood-rope/	index	53	WOOD & ROPE - ابتكر كلوب	-
+/ar/brand/zaan/	index	7	zaan - ابتكر كلوب	-
+/ar/brand/zana/	index	191	Zana - ابتكر كلوب	-
+/ar/brand/zigara/	index	15	Zigara - ابتكر كلوب	-
+/color/baby-blue/	index	10	Baby blue - Ibtekr club	-
+/color/beige/	index	368	Beige - Ibtekr club	-
+/color/black/	index	113	Black - Ibtekr club	-
+/color/blue/	index	29	Blue - Ibtekr club	-
+/color/brown/	index	147	Brown - Ibtekr club	-
+/color/burgundy/	index	14	Burgundy - Ibtekr club	-
+/color/dark-brown/	index	6	Dark Brown - Ibtekr club	-
+/color/gold/	index	33	Gold - Ibtekr club	-
+/color/gray/	index	67	gray - Ibtekr club	-
+/color/green/	index	44	Green - Ibtekr club	-
+/color/grey/	index	4	Grey - Ibtekr club	-
+/color/marble-effect/	index	3	Marble Effect - Ibtekr club	-
+/color/multi-color/	index	14	Multi color - Ibtekr club	-
+/color/multicolor/	index	995	Multicolor - Ibtekr club	-
+/color/natural-wood/	index	134	Natural Wood - Ibtekr club	-
+/color/natural/	index	83	Natural - Ibtekr club	-
+/color/off-white-beige-blue-mustard-rust/	index	4	Off White, Beige, Blue, Mustard, Rust - Ibtekr club	-
+/color/off-white-star/	index	13	Off White & Star - Ibtekr club	-
+/color/off-white/	index	381	Off white - Ibtekr club	-
+/color/orange/	index	15	Orange - Ibtekr club	-
+/color/pink/	index	41	Pink - Ibtekr club	-
+/color/purple/	index	11	Purple - Ibtekr club	-
+/color/red/	index	16	Red - Ibtekr club	-
+/color/sage-green/	index	5	Sage Green - Ibtekr club	-
+/color/silver/	index	11	Silver - Ibtekr club	-
+/color/terracotta/	index	9	Terracotta - Ibtekr club	-
+/color/white/	index	116	White - Ibtekr club	-
+/color/yellow/	index	24	Yellow - Ibtekr club	-
+/material/3d-print-pla/	index	1	3D Print (PLA) - Ibtekr club	-
+/material/acacia-wood/	index	15	Acacia Wood - Ibtekr club	-
+/material/bamboo-cotton-fiber-ropes/	index	1	Bamboo & Cotton Fiber Ropes - Ibtekr club	-
+/material/bamboo-glass/	index	4	Bamboo, Glass - Ibtekr club	-
+/material/bamboo/	index	315	Bamboo - Ibtekr club	-
+/material/ceramic/	index	11	Ceramic - Ibtekr club	-
+/material/ceramics/	index	7	Ceramics - Ibtekr club	-
+/material/chinaberry-wood-metal/	index	2	Chinaberry Wood, Metal - Ibtekr club	-
+/material/chinaberry-wood-natural-jute/	index	3	Chinaberry Wood & Natural Jute - Ibtekr club	-
+/material/chinaberry-wood-rope/	index	1	Chinaberry Wood, Rope - Ibtekr club	-
+/material/chinaberry-wood/	index	1	Chinaberry Wood - Ibtekr club	-
+/material/cotton-fiber-rope-natural-wooden-dowel/	index	1	Cotton Fiber Rope & Natural Wooden Dowel - Ibtekr club	-
+/material/cotton-macrame-cord-decorative-beads/	index	7	Cotton Macramé Cord & Decorative Beads - Ibtekr club	-
+/material/cotton-macrame-cord-fabric-lining-wooden-handles-structured-frame/	index	1	Cotton Macramé Cord, Fabric Lining, Wooden Handles & Structured Frame - Ibtekr club	-
+/material/cotton-macrame-cord-natural-wooden-beads/	index	1	Cotton Macramé Cord & Natural Wooden Beads - Ibtekr club	-
+/material/cotton-macrame-cord-wooden-beads-structured-frame/	index	1	Cotton Macramé Cord, Wooden Beads & Structured Frame - Ibtekr club	-
+/material/cotton-macrame-cord-wooden-beads/	index	1	Cotton Macramé Cord & Wooden Beads - Ibtekr club	-
+/material/cotton-macrame-cord-wooden-dowel/	index	1	Cotton Macramé Cord & Wooden Dowel - Ibtekr club	-
+/material/cotton-macrame-cord/	index	31	Cotton macrame cord - Ibtekr club	-
+/material/cotton-rope-natural-wood/	index	2	Cotton Rope & Natural Wood - Ibtekr club	-
+/material/cotton-rope-wooden-beads/	index	2	Cotton Rope & Wooden Beads - Ibtekr club	-
+/material/cotton-rope/	index	1	Cotton Rope - Ibtekr club	-
+/material/cotton/	index	2	cotton - Ibtekr club	-
+/material/dried-grape-wood/	index	1	Dried Grape Wood - Ibtekr club	-
+/material/dried-olive-wood-natural-linen/	index	1	Dried Olive Wood & Natural Linen - Ibtekr club	-
+/material/dried-olive-wood/	index	1	Dried Olive Wood - Ibtekr club	-
+/material/fabric/	index	22	fabric - Ibtekr club	-
+/material/fiber-and-wood/	index	55	Fiber and wood - Ibtekr club	-
+/material/fiber-glass/	index	2	Fiber, Glass - Ibtekr club	-
+/material/fiber-metal-wood/	index	1	Fiber, Metal, Wood - Ibtekr club	-
+/material/fiber-metal/	index	29	Fiber, Metal - Ibtekr club	-
+/material/fiber-wood-glass/	index	7	Fiber, Wood, Glass - Ibtekr club	-
+/material/fiber-wood/	index	383	Fiber, Wood - Ibtekr club	-
+/material/fiber/	index	984	Fiber - Ibtekr club	-
+/material/fiberglass/	index	31	Fiberglass - Ibtekr club	-
+/material/iron/	index	9	Iron - Ibtekr club	-
+/material/jute-rope-wooden-clips/	index	1	Jute Rope & Wooden Clips - Ibtekr club	-
+/material/jute-rope/	index	1	Jute Rope - Ibtekr club	-
+/material/khazaf/	index	5	khazaf - Ibtekr club	-
+/material/leather/	index	14	Leather - Ibtekr club	-
+/material/mdf/	index	1	Mdf - Ibtekr club	-
+/material/metal-and-wood/	index	2	Metal and Wood - Ibtekr club	-
+/material/metal/	index	152	Metal - Ibtekr club	-
+/material/natural-jute-rope-metal/	index	2	Natural Jute Rope & Metal - Ibtekr club	-
+/material/natural-olive-wood-branches/	index	1	Natural Olive Wood Branches - Ibtekr club	-
+/material/natural-solid-oak-wood/	index	3	Natural Solid Oak Wood - Ibtekr club	-
+/material/natural-wood-and-oven-baked-duco-paint/	index	1	Natural Wood And Oven-Baked Duco Paint - Ibtekr club	-
+/material/natural-wood-and-white-carrara-marble/	index	1	Natural Wood And White Carrara Marble - Ibtekr club	-
+/material/natural-wood-natural-aru-veneer/	index	1	Natural Wood & Natural Aru Veneer - Ibtekr club	-
+/material/natural-wood-steel-and-dubar-thread/	index	4	Natural Wood, Steel, And Dubar Thread - Ibtekr club	-
+/material/natural-wood/	index	3	Natural Wood - Ibtekr club	-
+/material/olive-wood-metal/	index	1	Olive Wood, Metal - Ibtekr club	-
+/material/olive-wood-natural-jute-rope-metal/	index	3	Olive Wood, Natural Jute Rope & Metal - Ibtekr club	-
+/material/olive-wood-natural-rope-metal/	index	1	Olive Wood, Natural Rope & Metal - Ibtekr club	-
+/material/olive-wood-treated-linen/	index	2	Olive Wood & Treated Linen - Ibtekr club	-
+/material/pampo/	index	285	pampo - Ibtekr club	-
+/material/paper-wood/	index	12	Paper, Wood - Ibtekr club	-
+/material/paper/	index	19	Paper - Ibtekr club	-
+/material/pla/	index	1	PLA+ - Ibtekr club	-
+/material/polyester/	index	42	Polyester - Ibtekr club	-
+/material/premium-cotton-macrame-cord-natural-wood/	index	1	Premium Cotton Macramé Cord & Natural Wood - Ibtekr club	-
+/material/premium-fiber-cord-dark-wooden-dowel/	index	3	Premium Fiber Cord & Dark Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord-jute-rope-wooden-dowels/	index	1	Premium Fiber Cord, Jute Rope & Wooden Dowels - Ibtekr club	-
+/material/premium-fiber-cord-natural-bamboo-rod/	index	1	Premium Fiber Cord & Natural Bamboo Rod - Ibtekr club	-
+/material/premium-fiber-cord-natural-driftwood-branch/	index	3	Premium Fiber Cord & Natural Driftwood Branch - Ibtekr club	-
+/material/premium-fiber-cord-natural-wood-branch/	index	2	Premium Fiber Cord & Natural Wood Branch - Ibtekr club	-
+/material/premium-fiber-cord-natural-wood-frame/	index	1	Premium Fiber Cord & Natural Wood Frame - Ibtekr club	-
+/material/premium-fiber-cord-natural-wooden-dowel-with-brass-caps/	index	1	Premium Fiber Cord & Natural Wooden Dowel with Brass Caps - Ibtekr club	-
+/material/premium-fiber-cord-natural-wooden-dowel/	index	19	Premium Fiber Cord & Natural Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord-solid-light-wood-arch/	index	1	Premium Fiber Cord & Solid Light Wood Arch - Ibtekr club	-
+/material/premium-fiber-cord-solid-wood-frame/	index	2	Premium Fiber Cord & Solid Wood Frame - Ibtekr club	-
+/material/premium-fiber-cord-solid-wood-frames/	index	1	Premium Fiber Cord & Solid Wood Frames - Ibtekr club	-
+/material/premium-fiber-cord-stained-wood-frame/	index	1	Premium Fiber Cord & Stained Wood Frame - Ibtekr club	-
+/material/premium-fiber-cord-wood-backing/	index	2	Premium Fiber Cord & Wood Backing - Ibtekr club	-
+/material/premium-fiber-cord-wood-beads-dark-wooden-dowel/	index	2	Premium Fiber Cord, Wood Beads & Dark Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord-wood-beads-natural-driftwood-branch/	index	3	Premium Fiber Cord, Wood Beads & Natural Driftwood Branch - Ibtekr club	-
+/material/premium-fiber-cord-wood-beads-natural-wooden-dowel/	index	1	Premium Fiber Cord, Wood Beads & Natural Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord-wood-beads-wooden-dowel/	index	2	Premium Fiber Cord, Wood Beads & Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord-wooden-dowel/	index	5	Premium Fiber Cord & Wooden Dowel - Ibtekr club	-
+/material/premium-fiber-cord/	index	2	Premium Fiber Cord - Ibtekr club	-
+/material/premium-fiber-roving-natural-wooden-dowel-gold-rings/	index	1	Premium Fiber Roving, Natural Wooden Dowel & Gold Rings - Ibtekr club	-
+/material/premium-fiber-yarn-natural-wooden-dowel-gold-rings/	index	1	Premium Fiber Yarn, Natural Wooden Dowel & Gold Rings - Ibtekr club	-
+/material/premium-jute-rope-natural-wooden-dowel/	index	1	Premium Jute Rope & Natural Wooden Dowel - Ibtekr club	-
+/material/premium-macrame-cord-natural-wooden-dowel/	index	1	Premium Macramé Cord & Natural Wooden Dowel - Ibtekr club	-
+/material/railway-sleeper-wood-glass-metal/	index	1	Railway Sleeper Wood, Glass, Metal - Ibtekr club	-
+/material/railway-sleeper-wood-jute-rope-metal/	index	1	Railway Sleeper Wood, Jute Rope, Metal - Ibtekr club	-
+/material/reclaimed-sleeper-wood-natural-rope/	index	3	Reclaimed Sleeper Wood & Natural Rope - Ibtekr club	-
+/material/reclaimed-sleeper-wood/	index	3	Reclaimed Sleeper Wood - Ibtekr club	-
+/material/solid-wood-cotton-rope/	index	13	Solid Wood & Cotton Rope - Ibtekr club	-
+/material/steel-and-clear-glass-surface/	index	1	Steel And Clear Glass Surface - Ibtekr club	-
+/material/steel-and-dubar-thread/	index	7	Steel And Dubar Thread - Ibtekr club	-
+/material/steel-and-mdf-wood-surface/	index	2	Steel And Mdf Wood Surface - Ibtekr club	-
+/material/steel-and-mdf-wood/	index	2	Steel And Mdf Wood - Ibtekr club	-
+/material/steel-and-natural-wood/	index	1	Steel And Natural Wood - Ibtekr club	-
+/material/steel-and-pure-rattan-and-the-surface-is-clear-glass/	index	3	Steel And Pure Rattan, And The Surface Is Clear Glass. - Ibtekr club	-
+/material/steel-and-pure-rattan/	index	14	Steel And Pure Rattan - Ibtekr club	-
+/material/steel-and-rattan-pure-and-the-surface-is-black-glass/	index	1	Steel And Rattan Pure, And The Surface Is Black Glass. - Ibtekr club	-
+/material/steel-and-rattan-pure-natural-wood-surface-and-oven-baked-duco-paint/	index	1	Steel And Rattan Pure, Natural Wood Surface And Oven-Baked Duco Paint - Ibtekr club	-
+/material/steel-and-tape/	index	2	Steel And Tape - Ibtekr club	-
+/material/steel-natural-wood-and-duco-oven-paint/	index	1	Steel, Natural Wood, And Duco Oven Paint - Ibtekr club	-
+/material/steel-strip-and-mdf-wood-surface/	index	1	Steel, Strip, And Mdf Wood Surface - Ibtekr club	-
+/material/wood-glass/	index	6	Wood, Glass - Ibtekr club	-
+/material/wood-mirror/	index	7	wood, mirror - Ibtekr club	-
+/material/wood-rope/	index	1	Wood, Rope - Ibtekr club	-
+/material/wood-upholstery-fabric/	index	10	wood, Upholstery Fabric - Ibtekr club	-
+/material/wood/	index	270	wood - Ibtekr club	-
+/material/woven-fiber/	index	3	Woven Fiber - Ibtekr club	-
+/style/bohemian/	index	1130	Bohemian - Ibtekr club	-
+/style/minimalist/	index	22	Minimalist - Ibtekr club	-
+/style/modern/	index	335	Modern - Ibtekr club	-
+/style/rustic-modern/	index	7	Rustic, Modern - Ibtekr club	-
+/style/rustic/	index	197	Rustic - Ibtekr club	-
+/style/vintage/	index	118	Vintage - Ibtekr club	-
+/weight/215gr/	index	2	215gr - Ibtekr club	-
+/weight/250gr/	index	3	250gr - Ibtekr club	-
+/weight/365gr/	index	1	365gr - Ibtekr club	-
+/weight/650gr/	index	2	650gr - Ibtekr club	-
+/weight/765gr/	index	1	765gr - Ibtekr club	-
+/weight/800gr-1650-0-0/	index	6	800gr 1650 0 0 - Ibtekr club	-
+/ar/color/%d8%a3%d8%a8%d9%8a%d8%b6/	index	1	أبيض - ابتكر كلوب	-
+/ar/color/%d8%a3%d8%ae%d8%b6%d8%b1/	index	1	أخضر - ابتكر كلوب	-
+/ar/color/%d8%a7%d8%ad%d9%85%d8%b1/	index	16	احمر - ابتكر كلوب	-
+/ar/color/%d8%a7%d8%ae%d8%b6%d8%b1/	index	47	اخضر - ابتكر كلوب	-
+/ar/color/%d8%a7%d8%b2%d8%b1%d9%82-%d8%b3%d9%85%d8%a7%d9%88%d9%8a/	index	9	ازرق سماوي - ابتكر كلوب	-
+/ar/color/%d8%a7%d8%b5%d9%81%d8%b1/	index	23	اصفر - ابتكر كلوب	-
+/ar/color/%d8%a7%d9%88%d9%81-%d9%88%d8%a7%d9%8a%d8%aa/	index	445	اوف وايت - ابتكر كلوب	-
+/ar/color/%d8%a8%d8%b1%d8%aa%d9%82%d8%a7%d9%84%d9%89/	index	13	برتقالى - ابتكر كلوب	-
+/ar/color/%d8%a8%d8%b1%d8%aa%d9%82%d8%a7%d9%84%d9%8a-%d9%88%d8%a7%d8%b3%d9%88%d8%af/	index	1	برتقالي واسود - ابتكر كلوب	-
+/ar/color/%d8%a8%d9%86%d9%81%d8%b3%d8%ac%d9%89/	index	9	بنفسجى - ابتكر كلوب	-
+/ar/color/%d8%a8%d9%88%d8%b1%d8%ac%d9%88%d9%86%d8%af%d9%8a/	index	4	بورجوندي - ابتكر كلوب	-
+/ar/color/%d8%a8%d9%8a%d8%ac%d8%8c-%d8%a3%d9%88%d9%81-%d9%88%d8%a7%d9%8a%d8%aa/	index	1	بيج، أوف وايت - ابتكر كلوب	-
+/ar/color/%d8%aa%d9%8a%d8%b1%d8%a7%d9%83%d9%88%d8%aa%d8%a7/	index	9	تيراكوتا - ابتكر كلوب	-
+/ar/color/%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%89/	index	44	خشبي طبيعى - ابتكر كلوب	-
+/ar/color/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%89/	index	53	خشب طبيعى - ابتكر كلوب	-
+/ar/color/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	22	خشب طبيعي - ابتكر كلوب	-
+/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%89/	index	3	رمادى - ابتكر كلوب	-
+/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%8a-%d8%ae%d8%b1%d8%b3%d8%a7%d9%86%d8%a9/	index	1	رمادي خرسانة - ابتكر كلوب	-
+/ar/color/%d8%b1%d9%85%d8%a7%d8%af%d9%8a/	index	70	رمادي - ابتكر كلوب	-
+/ar/color/%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	53	طبيعي - ابتكر كلوب	-
+/ar/color/%d9%81%d8%b6%d9%8a/	index	7	فضي - ابتكر كلوب	-
+/ar/color/%d9%83%d8%ad%d9%84%d9%89/	index	2	كحلى - ابتكر كلوب	-
+/ar/color/%d9%85%d8%aa%d8%b9%d8%af%d8%af-%d8%a7%d9%84%d8%a3%d9%84%d9%88%d8%a7%d9%86/	index	1070	متعدد الألوان - ابتكر كلوب	-
+/ar/color/%d9%88%d8%b1%d8%af%d9%89/	index	41	وردى - ابتكر كلوب	-
+/ar/color/beige-ar/	index	401	بيج - ابتكر كلوب	-
+/ar/color/black-ar/	index	114	اسود - ابتكر كلوب	-
+/ar/color/blue-ar/	index	31	ازرق - ابتكر كلوب	-
+/ar/color/brown/	index	169	بنى - ابتكر كلوب	-
+/ar/color/gold/	index	35	ذهبي - ابتكر كلوب	-
+/ar/color/multi-color/	index	15	Multi color - ابتكر كلوب	-
+/ar/color/white/	index	140	ابيض - ابتكر كلوب	-
+/ar/dimensions/12080-cm-ar/	index	1	120*80 سم - ابتكر كلوب	-
+/ar/dimensions/180120-%d8%b3%d9%85-ar/	index	1	180*120 سم - ابتكر كلوب	-
+/ar/dimensions/9060-cm-ar/	index	1	90*60 Cm - ابتكر كلوب	-
+/ar/material/%d8%a3%d8%ba%d8%b5%d8%a7%d9%86-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	1	أغصان خشب الزيتون الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%85%d9%86%d8%b3%d9%88%d8%ac%d8%a9/	index	3	ألياف منسوجة - ابتكر كلوب	-
+/ar/material/%d8%a3%d9%84%d9%8a%d8%a7%d9%81/	index	129	ألياف - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-2/	index	56	الألياف والخشب - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-ar/	index	441	الألياف والخشب - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	index	55	الألياف والخشب - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af%d9%86/	index	42	الألياف والمعادن - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%b2%d8%ac%d8%a7%d8%ac/	index	3	الألياف وزجاج - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88-%d8%b2%d8%ac%d8%a7%d8%ac-%d9%88%d8%ae%d8%b4%d8%a8/	index	7	الألياف و زجاج وخشب - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81/	index	1060	الألياف - ابتكر كلوب	-
+/ar/material/%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af%d9%86-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	index	2	المعادن والخشب - ابتكر كلوب	-
+/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88-%d9%88%d8%ad%d8%a8%d8%a7%d9%84-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%a7%d9%84%d9%82%d8%b7%d9%86%d9%8a%d8%a9/	index	1	بامبو وحبال من الألياف القطنية - ابتكر كلوب	-
+/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88-%d9%88-%d8%b2%d8%ac%d8%a7%d8%ac/	index	4	بامبو و زجاج - ابتكر كلوب	-
+/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88/	index	568	بامبو - ابتكر كلوب	-
+/ar/material/%d8%ac%d9%84%d8%af/	index	14	جلد - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%af%d9%86/	index	2	حبال الجوت الطبيعي والمعدن - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1%d8%a7%d8%aa-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	index	1	حبل ألياف عالي الجودة وإطارات من الخشب الصلب - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%85%d8%b5%d8%a8%d9%88%d8%ba/	index	1	حبل ألياف عالي الجودة وإطار خشبي مصبوغ - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84/	index	3	حبل ألياف عالي الجودة وإطار من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa-%d9%88%d9%82%d8%b6%d8%a8%d8%a7%d9%86-%d8%ae/	index	1	حبل ألياف عالي الجودة وحبل جوت وقضبان خشبية - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d8%ba%d8%b5%d9%86-%d9%85%d9%86/	index	3	حبل ألياف عالي الجودة وخرز خشبي وغصن من الأخشاب الطبيعية التي جرفتها المياه - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae/	index	4	حبل ألياف عالي الجودة وخرز خشبي وقضيب خشبي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85/	index	1	حبل ألياف عالي الجودة وخرز خشبي وقضيب من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ba%d8%b5%d9%86-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	2	حبل ألياف عالي الجودة وغصن خشبي طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ba%d8%b5%d9%86-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d8%ae%d8%b4%d8%a7%d8%a8-%d8%a7/	index	3	حبل ألياف عالي الجودة وغصن من الأخشاب الطبيعية التي جرفتها المياه - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%a7%d8%b9%d8%af%d8%a9-%d8%ae%d9%84%d9%81%d9%8a%d8%a9-%d8%ae%d8%b4%d8%a8/	index	2	حبل ألياف عالي الجودة وقاعدة خلفية خشبية - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%af%d8%a7%d9%83%d9%86/	index	3	حبل ألياف عالي الجودة وقضيب خشبي داكن - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a/	index	5	حبل ألياف عالي الجودة وقضيب خشبي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%a8%d8%a7%d9%85%d8%a8%d9%88/	index	1	حبل ألياف عالي الجودة وقضيب من البامبو الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84/	index	20	حبل ألياف عالي الجودة وقضيب من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d9%88%d8%b3-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b5/	index	1	حبل ألياف عالي الجودة وقوس من الخشب الصلب الفاتح - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9/	index	2	حبل ألياف عالي الجودة - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b7%d8%a8/	index	1	حبل جوت عالي الجودة وقضيب من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d8%ac%d9%88%d8%aa/	index	1	حبل جوت - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a/	index	2	حبل قطني وخرز خشبي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	2	حبل قطني وخشب طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a/	index	1	حبل قطني - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%81%d8%a7%d8%ae%d8%b1/	index	1	حبل قطن مكرمية فاخر - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	2	حبل قطن مكرمية وخرز خشبي طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%88%d8%ae%d8%b1%d8%b2-%d8%b2%d8%ae%d8%b1%d9%81%d9%8a/	index	1	حبل قطن مكرمية وخرز زخرفي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/	index	29	حبل قطن مكرمية - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7/	index	1	حبل مكرمية عالي الجودة وقضيب من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d8%b9%d8%a7%d9%84%d9%8a-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	1	حبل مكرمية قطني عالي الجودة وخشب طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%a8%d8%b7%d8%a7%d9%86%d8%a9-%d9%82%d9%85%d8%a7%d8%b4%d9%8a%d8%a9-%d9%88%d9%85%d9%82%d8%a7%d8%a8%d8%b6-%d8%ae/	index	1	حبل مكرمية قطني وبطانة قماشية ومقابض خشبية وإطار داعم - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a-%d9%88%d8%a5%d8%b7%d8%a7%d8%b1-%d8%af%d8%a7%d8%b9%d9%85/	index	1	حبل مكرمية قطني وخرز خشبي وإطار داعم - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d8%ae%d8%b4%d8%a8%d9%8a/	index	1	حبل مكرمية قطني وخرز خشبي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d8%ae%d8%b1%d8%b2-%d9%84%d9%84%d8%b2%d9%8a%d9%86%d8%a9/	index	7	حبل مكرمية قطني وخرز للزينة - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d8%ae%d8%b4%d8%a8%d9%8a/	index	1	حبل مكرمية قطني وقضيب خشبي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%82%d8%b7%d9%86%d9%8a/	index	4	حبل مكرمية قطني - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%a8%d9%84-%d9%85%d9%86-%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%a7%d9%84%d9%82%d8%b7%d9%86%d9%8a%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-%d8%a7/	index	1	حبل من الألياف القطنية وقضيب من الخشب الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%af%d9%8a%d8%af/	index	9	حديد - ابتكر كلوب	-
+/ar/material/%d8%ad%d8%b2%d9%85-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%ba%d9%8a%d8%b1-%d9%85%d8%ba%d8%b2%d9%88%d9%84%d8%a9-%d8%b9%d8%a7%d9%84%d9%8a%d8%a9-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a/	index	1	حزم ألياف غير مغزولة عالية الجودة وقضيب من الخشب الطبيعي وحلقات ذهبية - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b0%d9%81/	index	5	خذف - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8%d8%8c-%d8%ad%d8%a8%d9%84/	index	1	خشب، حبل - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8%d8%b2%d8%ac%d8%a7%d8%ac/	index	6	خشب,زجاج - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a3%d8%b1%d9%88-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	3	خشب أرو طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d8%b3%d9%81%d9%86%d8%ac/	index	8	خشب , اسفنج - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa%d8%8c-%d8%ad%d8%a8%d9%84/	index	1	خشب الزنزلخت، حبل - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa-%d9%88%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	3	خشب الزنزلخت والجوت الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa/	index	1	خشب الزنزلخت - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81-%d9%88%d8%a7%d9%84%d9%83%d8%aa%d8%a7%d9%86-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	1	خشب الزيتون المجفف والكتان الطبيعي - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81/	index	1	خشب الزيتون المجفف - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%a7%d9%84%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9-%d9%88%d8%a7%d9%84%d9%85%d8%b9%d8%af%d9%86/	index	1	خشب الزيتون والحبال الطبيعية والمعدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%a7%d9%84%d9%83%d8%aa%d8%a7%d9%86-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d9%84%d8%ac/	index	2	خشب الزيتون والكتان المعالج - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b2%d9%8a%d8%aa%d9%88%d9%86-%d9%88%d8%ad%d8%a8%d8%a7%d9%84-%d8%a7%d9%84%d8%ac%d9%88%d8%aa-%d8%a7%d9%84%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%a7%d9%84%d9%85%d8%b9/	index	1	خشب الزيتون وحبال الجوت الطبيعي والمعدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b3%d9%86%d8%b7/	index	15	خشب السنط - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d8%b9%d9%86%d8%a8-%d8%a7%d9%84%d9%85%d8%ac%d9%81%d9%81/	index	1	خشب العنب المجفف - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af-%d8%a7%d8%b3%d8%aa%d8%ae%d8%af%d8%a7%d9%85%d9%87-%d9%88%d8%a7%d9%84%d8%ad%d8%a8%d8%a7%d9%84/	index	3	خشب الفلنكات المعاد استخدامه والحبال الطبيعية - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%a7%d9%84%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%b9%d8%a7%d8%af-%d8%a7%d8%b3%d8%aa%d8%ae%d8%af%d8%a7%d9%85%d9%87/	index	3	خشب الفلنكات المعاد استخدامه - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%86%d8%b2%d9%84%d8%ae%d8%aa%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	index	2	خشب زنزلخت، معدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%8a%d8%aa%d9%88%d9%86%d8%8c-%d8%ad%d8%a8%d8%a7%d9%84-%d8%ac%d9%88%d8%aa-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	index	2	خشب زيتون، حبال جوت طبيعية، معدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b2%d9%8a%d8%aa%d9%88%d9%86%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	index	1	خشب زيتون، معدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b5%d9%84%d8%a8-%d9%88%d8%ad%d8%a8%d9%84-%d9%82%d8%b7%d9%86%d9%8a/	index	13	خشب صلب وحبل قطني - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7%d9%86-%d8%af%d9%88%d9%83%d9%88-%d9%81%d8%b1%d9%86/	index	1	خشب طبيعي ودهان دوكو فرن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%b1%d8%ae%d8%a7%d9%85-%d8%a7%d8%a8%d9%8a%d8%b6-%d9%83%d8%b1%d8%a7%d8%b1%d8%a9/	index	1	خشب طبيعي ورخام ابيض كرارة - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d9%8a%d8%b7-%d8%af%d9%88%d8%a8%d8%a7%d8%b1/	index	4	خشب طبيعي وستيل وخيط دوبار - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d9%82%d8%b4%d8%b1%d8%a9-%d8%a3%d8%b1%d9%88-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a%d8%a9/	index	1	خشب طبيعي وقشرة أرو طبيعية - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	3	خشب طبيعي - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa%d8%8c-%d8%ad%d8%a8%d8%a7%d9%84-%d8%ac%d9%88%d8%aa%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	index	1	خشب فلنكات، حبال جوت، معدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d9%81%d9%84%d9%86%d9%83%d8%a7%d8%aa%d8%8c-%d8%b2%d8%ac%d8%a7%d8%ac%d8%8c-%d9%85%d8%b9%d8%af%d9%86/	index	1	خشب فلنكات، زجاج، معدن - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d9%85%d8%b1%d8%a7%d9%8a%d8%a9/	index	7	خشب , مراية - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8-%d9%88-%d9%88%d8%b1%d9%82/	index	10	خشب و ورق - ابتكر كلوب	-
+/ar/material/%d8%ae%d8%b4%d8%a8/	index	281	خشب - ابتكر كلوب	-
+/ar/material/%d8%ae%d9%8a%d9%88%d8%b7-%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d8%b9%d8%a7%d9%84%d9%8a%d8%a9-%d8%a7%d9%84%d8%ac%d9%88%d8%af%d8%a9-%d9%88%d9%82%d8%b6%d9%8a%d8%a8-%d9%85%d9%86-%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/	index	1	خيوط ألياف عالية الجودة وقضيب من الخشب الطبيعي وحلقات ذهبية - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	index	2	ستيل والسطح خشب ام دي اف - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%b4%d9%81%d8%a7%d9%81/	index	1	ستيل والسطح زجاج شفاف - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	index	2	ستيل وخشب ام دي اف - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7%d9%86-%d8%af%d9%88%d9%83%d9%88-%d9%81%d8%b1%d9%86/	index	1	ستيل وخشب طبيعي ودهان دوكو فرن - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a/	index	1	ستيل وخشب طبيعي - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%ae%d9%8a%d8%b7-%d8%af%d9%88%d8%a8%d8%a7%d8%b1/	index	7	ستيل وخيط دوبار - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%a7%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%b7%d8%a8%d9%8a%d8%b9%d9%8a-%d9%88%d8%af%d9%87%d8%a7/	index	1	ستيل وراتان بيور والسطح خشب طبيعي ودهان دوكو فرن - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%a7%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%a7%d8%b3%d9%88%d8%af/	index	1	ستيل وراتان بيور والسطح زجاج اسود - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%b2%d8%ac%d8%a7%d8%ac-%d8%b4%d9%81%d8%a7%d9%81/	index	3	ستيل ورتان بيور والسطح زجاج شفاف - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b1%d8%aa%d8%a7%d9%86-%d8%a8%d9%8a%d9%88%d8%b1/	index	14	ستيل ورتان بيور - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b4%d8%b1%d9%8a%d8%b7-%d9%88%d8%a7%d9%84%d8%b3%d8%b7%d8%ad-%d8%ae%d8%b4%d8%a8-%d8%a7%d9%85-%d8%af%d9%8a-%d8%a7%d9%81/	index	1	ستيل وشريط والسطح خشب ام دي اف - ابتكر كلوب	-
+/ar/material/%d8%b3%d8%aa%d9%8a%d9%84-%d9%88%d8%b4%d8%b1%d9%8a%d8%b7/	index	2	ستيل وشريط - ابتكر كلوب	-
+/ar/material/%d8%b3%d9%8a%d8%b1%d8%a7%d9%85%d9%8a%d9%83/	index	16	سيراميك - ابتكر كلوب	-
+/ar/material/%d8%b7%d8%a8%d8%a7%d8%b9%d8%a9-%d8%ab%d9%84%d8%a7%d8%ab%d9%8a%d8%a9-%d8%a7%d9%84%d8%a3%d8%a8%d8%b9%d8%a7%d8%af-%d9%85%d9%86-pla/	index	1	طباعة ثلاثية الأبعاد من PLA - ابتكر كلوب	-
+/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1%d8%ac%d9%84%d8%a7%d8%b3/	index	26	فايبرجلاس - ابتكر كلوب	-
+/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3/	index	22	فايبر جلاس - ابتكر كلوب	-
+/ar/material/%d9%82%d8%b7%d9%86/	index	2	قطن - ابتكر كلوب	-
+/ar/material/%d9%82%d9%85%d8%a7%d8%b4/	index	24	قماش - ابتكر كلوب	-
+/ar/material/%d9%85%d8%b9%d8%af%d9%86/	index	17	معدن - ابتكر كلوب	-
+/ar/material/%d9%88%d8%b1%d9%82%d8%8c-%d8%ae%d8%b4%d8%a8/	index	2	ورق، خشب - ابتكر كلوب	-
+/ar/material/%d9%88%d8%b1%d9%82/	index	19	ورق - ابتكر كلوب	-
+/ar/material/metal/	index	154	Metal - ابتكر كلوب	-
+/ar/material/polyester/	index	42	بوليستر - ابتكر كلوب	-
+/ar/style/%d8%a8%d8%b3%d9%8a%d8%b7/	index	28	بسيط - ابتكر كلوب	-
+/ar/style/%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%89/	index	1300	بوهيمى - ابتكر كلوب	-
+/ar/style/%d8%b1%d9%8a%d9%81%d9%8a%d8%8c-%d8%ad%d8%af%d9%8a%d8%ab/	index	7	ريفي، حديث - ابتكر كلوب	-
+/ar/style/modern-ar/	index	383	حديث - ابتكر كلوب	-
+/ar/style/rustic-ar/	index	202	ريفى - ابتكر كلوب	-
+/ar/style/vintage-ar/	index	140	كلاسيكى - ابتكر كلوب	-
+/about-us/	index	-	Ibtekr Story | Connecting Handmade Artists Across Egypt	Discover the story behind Ibtekr, a platform that celebrates Egyptian creativity and supports local handmade businesses
+/accessories/	index	-	Ibtekr Accessories |Artistic Handmade Pieces for Every Style	Explore Ibtekr’s collection of handmade accessories crafted by talented Egyptian artisans. Find unique jewelry, keychains, and more.
+/account-management/	index	-	Manage Your Ibtekr Account Easily | Handmade Platform Egypt	Easily manage your Ibtekr account — update your information, track your orders, and control your handmade shopping experience.
+/antikano-mini-store/	index	-	Shop Antikano | Artistic Handmade Accessories & Crafts	Antikano brings you unique handmade accessories and crafts that blend creativity and tradition. Shop now on Ibtekr.
+/art-craft/	index	-	Art Craft Collection | Natural Handmade Home & Lifestyle Products	Discover Art craft on Ibtekr — handmade straw and natural fiber decor crafted by Egyptian artisans with elegance and care.
+/best-seller/	index	-	best seller & Home Décor 2026 | Unique Designs – Ibtekr	best seller and décor for 2026 with brand-new, exclusive designs. Lanterns, crescents, and unique Special collection décor pieces that bring warmth and spirituality to your home. Explore the collection now.
+/bian/	index	-	Bian | crafts unique handmade statement lighting, mirrors that blend creativity and tradition. Shop now on Ibtekr.	Handmade mirrors and sculptural lighting, crafted to become the centerpiece of any room. Organic form, natural materials, and quiet artistry — that's Bian. Only on Ibtekr.
+/black/	index	-	Black Collection | Bold Handmade Designs by Ibtekr Egypt	Explore the Black Collection by Ibtekr — handmade products that blend elegance, power, and creativity in every detail.
+/blog/	index	-	Ibtekr Blog | Handmade Inspiration & Creative Stories from Egypt	Discover tutorials, artisan stories, and handmade trends on Ibtekr’s official blog
+/blue/	index	-	Ibtekr Blue | Unique Handmade Art in Cool Blue Shades	Explore artistic handmade creations in blue — crafted with care by talented Egyptian artisans
+/boho/	index	-	Boho Style | Artistic Handmade Creations for Modern Homes	Boho by Ibtekr features handmade decor and accessories that blend natural textures, warm tones, and artistic design
+/brown/	index	-	Brown Style | Natural Handmade Pieces Crafted in Egypt	Find handmade accessories and decor in brown shades — crafted by skilled Egyptian artisans
+/buyer-faq-support/	index	-	Ibtekr Buyer Support | Order, Payment & Delivery Help	Find answers to all your questions about orders, payments, and delivery on Ibtekr — Egypt’s leading handmade marketplace.
+/carousel/	index	-	Carousel - Ibtekr club	Best Seller Furniture Decor Lighting Textiles Fashion Kitchenware Kids
+/cart/	noindex	-	Ibtekr Cart | Secure Checkout for Handmade Products	Ibtekr Cart — where your handmade shopping journey begins. Review, edit, and complete your order easily.
+/compare/	index	-	Ibtekr Compare | Find the Best Handmade Choices for You	Compare handmade products on Ibtekr to find the perfect piece that matches your style and budget
+/contact-us/	index	-	Get Support | Contact Ibtekr Handmade Team in Egypt	Have a question or need help? Contact the Ibtekr team for support, collaboration, or general inquiries.
+/cushions/	index	-	Handcrafted Cushions | Unique Egyptian Handmade Decor	Explore Ibtekr’s collection of handmade cushions — crafted by Egyptian artisans to bring warmth and beauty to your home.
+/decoro-micro-store/	index	-	Decoro Micro Store | Handmade Home Decor by Ibtekr Egypt	Explore Decoro Micro Store on Ibtekr — handmade home decor pieces crafted by Egyptian artisans with elegance and creativity
+/delivery-and-return/	index	-	Delivery & Return Policy | Ibtekr Handmade Marketplace Egypt	Fast delivery, easy returns, and full support — Ibtekr ensures your handmade shopping satisfaction.
+/dokan-elbana/	index	-	Shop dokan el bana | Artistic Handmade Accessories & Crafts	dokan el bana brings you unique handmade accessories and crafts that blend creativity and tradition. Shop now on Ibtekr.
+/eror-404/	index	-	404 Error | Oops! The Page You’re Looking for Doesn’t Exist	The page you’re looking for isn’t available. Go back to Ibtekr’s homepage and explore our handmade collections
+/faq-orders-fulfillment/	index	-	Orders & Fulfillment | Ibtekr Handmade Marketplace Egypt	Learn how Ibtekr processes and fulfills handmade orders — from order placement to delivery across Egypt.
+/faq-orders-system/	index	-	Orders System | Ibtekr Handmade Marketplace Egypt	Learn how Ibtekr’s Orders System manages, tracks, and processes handmade product orders efficiently across Egypt.
+/faq-product-information/	index	-	Product Information | Ibtekr Handmade Marketplace Egypt	Find detailed product information on Ibtekr — materials, sizes, colors, and care instructions for handmade items.
+/faq-product-listings-management/	index	-	Product Listings & Management | Ibtekr Handmade Seller Tools	Learn how to list, edit, and manage handmade products on Ibtekr — complete tools for sellers to keep their stores updated.
+/faq-shipping-policies/	index	-	Shipping Policies | Ibtekr Handmade Marketplace Egypt	Read Ibtekr’s shipping policies to learn about delivery times, shipping fees, and coverage areas across Egypt.
+/faq-shop-management-branding/	index	-	Shop Management & Branding | Ibtekr Handmade Seller Tools	Learn how to manage your handmade store on Ibtekr — branding tools, product setup, analytics, and growth features for sellers.
+/fast-login/	index	-	Fast Login - Ibtekr club	-
+/fofz/	index	-	Fofz by Ibtekr | Unique Handmade Accessories for Every Style	Shop Fofz handmade accessories and add a touch of Egyptian creativity to your everyday style
+/freelancer/	index	-	Freelancer | Join Ibtekr and Showcase Your Handmade Skills	Join Ibtekr as a freelancer and showcase your handmade skills to clients across Egypt. Start building your creative career today
+/gray/	index	-	Gray Collection | Modern Handmade Creations by Ibtekr Egypt	Shop the Gray Collection for handmade accessories and home pieces blending creativity and subtle elegance.
+/hands/	index	-	Art Craft Collection | Natural Handmade Home & Lifestyle Products	Discover Art craft on Ibtekr — handmade straw and natural fiber decor crafted by Egyptian artisans with elegance and care.
+/help-center/	index	-	Help Center | Ibtekr Handmade Marketplace Egypt	Visit Ibtekr’s Help Center for answers to your questions about orders, accounts, delivery, and handmade products.
+/home-accessories/	index	-	Home Accessories | Handmade Decor by Ibtekr Egypt	Explore Ibtekr’s collection of handmade home accessories — crafted by Egyptian artisans to bring warmth and creativity to your space.
+/https-ibtekr-com-becoming-a-seller/	index	-	Becoming a Seller | Ibtekr Handmade Marketplace Egypt	Start selling your handmade products on Ibtekr and grow your business online with Egypt’s leading handmade marketplace
+/https-ibtekr-com-beige/	index	-	Beige Collection | Handmade Elegance by Ibtekr Egypt	Explore the Beige Collection on Ibtekr — handmade products in warm, natural tones crafted by Egyptian artisans
+/khoyot-store/	index	-	Khoyot Brand | Crochet, Macrame & Handmade Accessories	Khoyot offers artistic handmade pieces made from yarn — blending creativity, color, and Egyptian craftsmanship.
+/lamsa/	index	-	Lamsa Mini Store | Unique Handmade Art from Egyptian Artisans	Explore Lamsa Micro Store on Ibtekr — handmade home decor, gifts, and accessories crafted with care by Egyptian artisans.
+/lighting/	index	-	Handmade Lighting | Artistic Lamps & Light Decor from Ibtekr	Explore Ibtekr’s handmade lighting collection — lamps and decor crafted by Egyptian artisans to brighten your home beautifully
+/macrame-categorey/	index	-	Ibtekr Macramé | Artistic Handmade Knots & Modern Decor	Explore Ibtekr’s handmade macramé collection — wall hangings, plant holders, and boho decor crafted by Egyptian artisans.
+/med-store-template/	index	-	Med Store | Handmade Brand Page Template on Ibtekr	Med Store Template on Ibtekr is designed to showcase handmade brands with a clean layout for products, collections, and stories.
+/membership/	index	-	Membership | Join Ibtekr Handmade Community in Egypt	Join Ibtekr’s membership program and enjoy exclusive benefits, priority support, and special features for handmade lovers.
+/minimalist/	index	-	Minimalist Collection | Modern Handmade Designs by Ibtekr Egypt	Explore Ibtekr’s Minimalist Collection — handmade pieces designed with clean lines, soft tones, and modern simplicity.
+/modern/	index	-	Modern Collection | Contemporary Handmade Designs by Ibtekr Egypt	Explore Ibtekr’s Modern Collection — handmade decor and accessories crafted with clean lines, bold shapes, and contemporary creativity.
+/my-account/	noindex	-	My account - Ibtekr club	-
+/new-in/	index	-	new in - Ibtekr club	ارفع مساحتك من خلال مجموعتنا من فن المقولات الشهيرة. تم تصميم كل قطعة بدقة لإضفاء الحيوية على كلماتك المفضلة وإضافة لمستك الشخصية.
+/payment-billing/	index	-	Payment & Billing - Ibtekr club	Payment & Billing
+/payments-taxes/	index	-	Payments & Taxes - Ibtekr club	Payments & Taxes
+/personalization/	index	-	best seller & Home Décor 2026 | Unique Designs – Ibtekr	best seller and décor for 2026 with brand-new, exclusive designs. Lanterns, crescents, and unique Special collection décor pieces that bring warmth and spirituality to your home. Explore the collection now.
+/personalize/	index	-	Personalize - Ibtekr club	Discover more than 1000 design click here
+/privacy-policy/	index	-	Privacy Policy - Ibtekr club	Ibtekr Club is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose and protect your personal information when you
+/product-reviews-feedback/	index	-	Product Reviews & Feedback | Ibtekr Handmade Marketplace Egypt	Explore product reviews and customer feedback on Ibtekr — real experiences helping you choose the best handmade items.
+/ramadan/	index	-	Ramadan Decorations & Home Décor 2026 | Unique Designs – Ibtekr	Ramadan decorations and décor for 2026 with brand-new, exclusive designs. Lanterns, crescents, and unique Ramadan décor pieces that bring warmth and spirituality to your home. Explore the collection now.
+/red/	index	-	Red Collection | Bold Handmade Creations by Ibtekr Egypt	Explore the Red Collection on Ibtekr — handmade pieces inspired by bold red shades and Egyptian craftsmanship.
+/rustic/	index	-	Rustic by Ibtekr | Handmade Earthy Decor & Accessories	Explore Ibtekr’s Rustic Collection — handmade decor inspired by natural textures, earthy tones, and Egyptian craftsmanship.
+/sala/	index	-	Sala Collection | Natural Handmade Home & Lifestyle Products	Discover Sala on Ibtekr — handmade straw and natural fiber decor crafted by Egyptian artisans with elegance and care.
+/shop-by-brand/	index	-	Ibtekr Shop by Brand | Discover Unique Egyptian Handmade Brands	Explore all handmade brands on Ibtekr — discover unique creators, shop their collections, and support Egyptian artisans.
+/shop-by-categorey/	index	-	Handmade Categories | Browse All Product Types on Ibtekr	Explore all handmade categories on Ibtekr — from decor and accessories to fashion, gifts, and home items crafted by Egyptian artisans.
+/shop-by-color/	index	-	Shop by Color | Explore Handmade Products by Shades on Ibtekr Egypt	Shop handmade products on Ibtekr by color — explore collections in beige, white, blue, brown, black, and more.
+/shop-by-style/	index	-	Shop by Style | Discover Handmade Decor & Accessories by Aesthetic	Explore handmade products on Ibtekr by style — boho, modern, rustic, minimalist, classic, and more.
+/shop-by/	index	-	Shop By Options | Colors, Styles & Collections on Ibtekr	Explore Ibtekr’s Shop By section — filter handmade products by color, style, material, or collection for an easier shopping experience.
+/string-art/	index	-	String Art Category | Creative Handmade Thread Artworks	Explore Ibtekr’s String Art Collection — handmade thread-and-nail designs created with precision and artistic passion.
+/sugar-crafts/	index	-	Sugar Crafts Brand | Creative Handmade Accessories & Mini Decor	Discover Sugar Crafts on Ibtekr — handmade cute decor, accessories, and creative mini pieces crafted by Egyptian artisans.
+/tbs/	index	-	TBS | Handmade Wooden & Home Decor by Ibtekr Egypt	Explore TBS on Ibtekr — a handmade brand offering artistic wooden decor and lifestyle crafts made in Egypt.
+/terms-conditions/	index	-	Terms & Conditions | Ibtekr Handmade Marketplace Egypt	Read Ibtekr’s Terms & Conditions to understand our policies regarding shopping, accounts, deliveries, and user rights.
+/vanilla-handcrafts/	index	-	Vanilla Handcrafts | Elegant Handmade Creations by Ibtekr Egypt	Explore Vanilla Handcrafts on Ibtekr — handcrafted accessories, decor, and artistic pieces made with care in Egypt.
+/vendor-form/	index	-	Sell on - Ibtekr club	Make your dream come true now Enter your information, and our team will get in touch with you to find what suits you best. Your name Email Phone number Your
+/vendor-onboarding/	index	-	Vendor Onboarding - Ibtekr club	-
+/vintage/	index	-	Vintage Handmade Products in Egypt | Classic Charm with a Handmade Touch – Ibtekr	Handmade vintage products inspired by timeless classics. Add charm and elegance to your space at affordable prices in Egypt.
+/white/	index	-	White Collection | Handmade Elegance by Ibtekr Egypt	Explore the White Collection on Ibtekr — handmade art and decor crafted with elegance, purity, and Egyptian craftsmanship.
+/wishlist/	index	-	Wishlist | Save Your Favorite Handmade Products on Ibtekr	View and manage your favorite handmade products on your Ibtekr Wishlist — save items and come back anytime.
+/wood-rope/	index	-	Wood & Rope | Handmade Wooden & Rope Decor on Ibtekr Egypt	Explore Wood & Rope on Ibtekr — handmade wooden decor, rope art, and rustic home accessories crafted by Egyptian artisans.
+/yellow/	index	-	Yellow Collection | Bright Handmade Creations by Ibtekr Egypt	Explore Ibtekr’s Yellow Collection — handmade art and decor crafted in bright, cheerful tones by Egyptian artisans.
+/zana/	index	-	Shop Zana | Artistic Handmade furniture	Zana brings you unique Furniture and crafts that blend creativity and tradition. Shop now on Ibtekr.
+/ar/%d8%a7%d9%84%d8%b9%d8%b6%d9%88%d9%8a%d8%a9/	index	-	تسجيل العضوية | ابتكر – مميزات حصرية للأعضاء	سجل عضويتك على ابتكر وابدأ في اكتشاف منتجات handmade مميزة وخصومات حصرية للأعضاء فقط.
+/ar/%d8%aa%d8%b3%d8%ac%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d8%ae%d9%88%d9%84-%d8%a7%d9%84%d8%b3%d8%b1%d9%8a%d8%b9/	index	-	تسجيل الدخول السريع - ابتكر كلوب	-
+/ar/%d8%b1%d9%85%d8%b6%d8%a7%d9%86/	index	-	زينة وديكور رمضان 2026 | تصاميم فريدة وحصرية – ابتكر	زينة وديكور رمضان 2026 بتصاميم جديدة وحصرية. فوانيس، هلالات، وديكورات رمضانية فريدة تضيف دفء وروحانية لمنزلك. اكتشف المجموعة الآن.
+/ar/about-us/	index	-	من نحن | ابتكر – الإبداع المصري في كل تفصيلة يدوية	ابتكر منصة تهدف لدعم الحرف اليدوية في مصر وتقديم منتجات handmade راقية بفكر عصري يحافظ على التراث المصري.
+/ar/accessories/	index	-	ابتكر | إكسسوارات فريدة تضيف لمسة أناقة handmade	اكتشف مجموعة الإكسسوارات handmade على موقع ابتكر، تصميمات يدوية مصرية راقية تضيف لمسة جمال وأناقة لكل إطلالة.
+/ar/account-management/	index	-	كل ما تحتاج معرفته عن حسابك في ابتكر | متجر المنتجات اليدوية المصري	إدارة حسابك في ابتكر أصبحت أسهل! اكتشف طريقة تسجيل الدخول، تعديل البيانات، وتتبع الطلبات في متجر المنتجات اليدوية المصري.
+/ar/antikiano-mini-store/	index	-	اكتشف أناقة الهاند ميد مع Antikiano | ابتكر مصر	Antikiano من أبرز علامات الهاند ميد على ابتكر – اختار من تشكيلات تجمع بين الفن والجودة والحرفية المصرية الأصيلة.
+/ar/art-craft/	index	-	متجر Art Craft | لمسات فنية راقية في مصر	اكتشف عالم Art Craft على ابتكر وتمتع بمنتجات يدوية فريدة تعكس روح الإبداع.
+/ar/beige/	index	-	ابتكر | منتجات هاند ميد بيج بتصميمات طبيعية أنيقة	اكتشف منتجات الهاند ميد باللون البيج على موقع ابتكر، تصميمات handmade مصرية تضيف لمسة طبيعية دافئة لديكور منزلك.
+/ar/best-seller/	index	-	الأكثر مبيعا - ابتكر كلوب	مجموعات خصيصاً لك أبرز الاقسام ديكور الأثاث الإضاءة المفروشات الحقائب مجموعات خصيصاً لك الأكثر مبيعاً ديكور الاكسسوارات مفروشات الاضاءة -41% أضف إلى المفضلة
+/ar/bian/	index	-	اكتشف أناقة الهاند ميد مع DOKAN | ابتكر مصر	دكان البنا من أبرز علامات الهاند ميد على ابتكر – اختار من تشكيلات تجمع بين الفن والجودة والحرفية المصرية الأصيلة.
+/ar/black/	index	-	هاند ميد أسود | ابتكر – فخامة التصميم بلون الأناقة	اكتشف منتجات الهاند ميد باللون الأسود على موقع ابتكر، تصميمات handmade مصرية أنيقة تضيف فخامة ولمسة فنية مميزة لمنزلك.
+/ar/blog/	index	-	المدونة | ابتكر – مقالات وإلهام لعشاق الهاند ميد	مدونة ابتكر تقدم محتوى فني ملهم لعشاق المنتجات اليدوية، قصص، نصائح، وأفكار جديدة من قلب عالم الهاند ميد.
+/ar/blue/	index	-	هاند ميد أزرق | ابتكر – منتجات يدوية هادئة بأسعار رائعة	متجر ابتكر يقدم منتجات handmade باللون الأزرق مصنوعة بحرفية عالية لتمنح منزلك لمسة صفاء وجمال طبيعي.
+/ar/boho/	index	-	هاند ميد بوهيمي | ابتكر – فن وجمال بأسعار مناسبة	متجر ابتكر يقدم منتجات handmade بالستايل البوهيمي الأنيق بأسعار تناسب الجميع وجودة مصرية عالية.
+/ar/brown/	index	-	هاند ميد بني | ابتكر – منتجات يدوية دافئة بأفضل الأسعار	ابتكر يجمع لك منتجات هاند ميد باللون البني الراقي الذي يعكس الطبيعة والفخامة في كل قطعة فنية.
+/ar/buyer-faq-support/	index	-	دعم العملاء | ابتكر – متجر الهاند ميد في مصر	صفحة دعم المشترين في ابتكر – إجابات واضحة عن الدفع، الشحن، والإرجاع لتجربة تسوق سهلة ومريحة.
+/ar/carousel-ar/	index	-	Carousel ar - ابتكر كلوب	-
+/ar/cart/	noindex	-	التسويق | ابتكر – انشر منتجاتك اليدوية بسهولة واحترافية	خدمة التسويق على موقع ابتكر مصممة لدعم الحرفيين وأصحاب المنتجات اليدوية للوصول لأكبر جمهور ممكن.
+/ar/compare/	index	-	ابتكر | صفحة المقارنة لمنتجات الهاند ميد المميزة	استخدم المقارنة على ابتكر عشان تختار المنتج اليدوي المثالي ليك من مجموعة كبيرة من التصميمات الفريدة.
+/ar/contact-us/	index	-	تواصل معنا | ابتكر – خدمة العملاء والدعم الفني	تواصل مع فريق موقع ابتكر لأي استفسار أو مساعدة بخصوص منتجات الهاند ميد في مصر، دعم سريع ومتابعة فورية.
+/ar/cushions/	index	-	ابتكر | وسائد هاند ميد بتصميمات عصرية وجودة عالية	اكتشف تشكيلة الوسائد handmade على موقع ابتكر، تصميمات يدوية مصرية أنيقة تضيف راحة وجمال لكل ركن في بيتك.
+/ar/deco-ar/	index	-	ديكورو | فن الديكور اليدوي على موقع ابتكر	اكتشف عالم Decoro على موقع ابتكر وتمتع بمنتجات ديكور هاند ميد مميزة من صنع مصري أصيل.
+/ar/delivery-and-return/	index	-	الإرجاع والاستبدال | ابتكر – تسوق بثقة وأمان	اعرف سياسة التسليم والإرجاع على موقع ابتكر لتجربة تسوق آمنة ومريحة تضمن لك استلام منتجات الهاند ميد بسهولة وإرجاعها عند الحاجة.
+/ar/dokan-elbana/	index	-	اكتشف أناقة الهاند ميد مع DOKAN | ابتكر مصر	دكان البنا من أبرز علامات الهاند ميد على ابتكر – اختار من تشكيلات تجمع بين الفن والجودة والحرفية المصرية الأصيلة.
+/ar/eror-404-ar/	index	-	404 | ابتكر – الرجوع للصفحة الرئيسية	حدث خطأ 404. انتقل إلى الرئيسية واستكشف مجموعات الهاند ميد المميزة في مصر على ابتكر.
+/ar/faq-becoming-seller/	index	-	كن بائعًا في ابتكر | إجابات كل أسئلتك عن التسجيل والبيع	لو عندك منتجات هاند ميد وعايز تبيعها، ابتكر بيساعدك تبدأ بسهولة. هنا هتلاقي إجابات كل الأسئلة عن التسجيل والبيع.
+/ar/faq-orders-fulfillment/	index	-	إدارة الطلبات والتوصيل | ابتكر – متجر الهاند ميد في مصر	تعرف على كيفية إدارة وتتبع طلباتك على موقع ابتكر. خدمة شحن سريعة وآمنة لمنتجات الهاند ميد في مصر.
+/ar/faq-orders-system/	index	-	إدارة نظام الطلبات | ابتكر – تسوق بسهولة	نظام الطلبات من ابتكر يسهّل عليك إدارة وتتبع كل عملية شراء لمنتجات الهاند ميد في مصر.
+/ar/faq-payment-billing/	index	-	طرق الدفع والفواتير | ابتكر – تسوق بأمان	صفحة الدفع والفواتير من ابتكر – خيارات دفع آمنة وسهلة لمنتجات الهاند ميد.
+/ar/faq-product-information/	index	-	ابتكر | كل ما تحتاج معرفته عن منتجاتنا	اعرف تفاصيل كل منتج يدوي على ابتكر – الجودة، الخامات، والتصميمات المميزة من صُنّاع مصريين.
+/ar/faq-product-listings-management/	index	-	نظام إدارة المنتجات | متجر ابتكر للهاند ميد	ابتكر يقدملك نظام سهل لإدارة منتجات الهاند ميد من مكان واحد وبخطوات بسيطة.
+/ar/faq-shipping-policies/	index	-	shipping policies ar - ابتكر كلوب	سياسات الشحن
+/ar/faq-shop-management-branding/	index	-	ابتكر | إدارة متجرك وتطوير علامتك التجارية	صفحة إدارة المتجر والعلامة التجارية من ابتكر – أدوات تساعدك تنظم وتطوّر البراند الخاص بك.
+/ar/fofz-ar/	index	-	Fofz | منتجات هاند ميد أنيقة على ابتكر	متجر Fofz للهاند ميد على ابتكر يقدم قطع فنية تعبر عن الجمال والحرفية المصرية.
+/ar/gray/	index	-	ابتكر | منتجات هاند ميد رمادي بتصميمات عصرية وراقية	متجر ابتكر يقدم منتجات handmade رمادية بخامات عالية الجودة تجمع بين البساطة والأناقة بأسعار تناسب الجميع.
+/ar/hands/	index	-	متجر Art Craft | لمسات فنية راقية في مصر	اكتشف عالم Art Craft على ابتكر وتمتع بمنتجات يدوية فريدة تعكس روح الإبداع.
+/ar/help-centre/	index	-	مركز المساعدة | ابتكر – خدمة ودليل المستخدمين	اعرف كل الإجابات على أسئلتك من مركز المساعدة في موقع ابتكر، دعم سريع ومعلومات واضحة لتجربة تسوق سهلة ومريحة.
+/ar/home-accessories-store-ar/	index	-	Home Accessories | متجر ابتكر للهاند ميد	متجر ابتكر يقدم مجموعة من ديكورات وإكسسوارات المنزل اليدوية المصنوعة بإتقان في مصر.
+/ar/khoyot-store-ar/	index	-	ابتكر | براند Khoyot للمنتجات المصنوعة بالخيوط	اكتشف عالم Khoyot على ابتكر – منتجات هاند ميد بخيوط الكروشيه والمكرمية تضيف لمسة فنية فريدة لمنزلك.
+/ar/lamsa-ar/	index	-	ابتكر | براند Lamsa للمنتجات اليدوية المميزة	اكتشف مجموعة Lamsa على ابتكر – منتجات هاند ميد أنيقة تضيف لمسة فنية راقية لحياتك اليومية.
+/ar/lamsa-mini-store/	index	-	متجر Lamsa Mini | لمسات فنية صغيرة بأناقة مصرية	اكتشف Lamsa Mini على ابتكر – منتجات handmade صغيرة تضيف لمسة إبداع لكل زاوية.
+/ar/lighting/	index	-	ابتكر كلوب | إضاءة وديكور يدوي يضيف لمسة من الجمال	اكتشف منتجات الإضاءة handmade على موقع ابتكر كلوب – ديكورات ولمبات يدوية بتصميمات فنية تضيف دفء وجمال لأي مساحة في بيتك.
+/ar/login/	index	-	Login - ابتكر كلوب	Don't have an account? Sign Up
+/ar/macrame-categorey/	index	-	مكرميات | ابتكر – لمسات ديكور طبيعية تضيف دفء وأناقة	اكتشف أجمل تصاميم المكرميات handmade على موقع ابتكر، ديكورات بخيوط طبيعية تضيف لمسة فنية أنيقة لأي ركن في بيتك.
+/ar/minimalist/	index	-	ابتكر | منتجات هاند ميد بسيطة وعصرية بأسعار مميزة	اكتشف منتجات الهاند ميد بالستايل البسيط على موقع ابتكر، تصميمات يدوية أنيقة تجمع بين الجمال والبساطة بأسعار تناسب الجميع.
+/ar/modern/	index	-	ابتكر | منتجات هاند ميد حديثة بأسعار تنافسية في مصر	اكتشف منتجات الهاند ميد بالستايل الحديث على موقع ابتكر، تصميمات يدوية عصرية تجمع بين الأناقة والسعر المناسب.
+/ar/my-account/	noindex	-	حسابي | ابتكر – تتبع الطلبات وتحديث المعلومات	إدارة حسابك على موقع ابتكر بسهولة، تتبع الطلبات وحدث بياناتك واستمتع بتجربة تسوق هاند ميد آمنة وسهلة في مصر.
+/ar/new-in/	index	-	اكتشف أحدث إبداعات الهاند ميد | ابتكر مصر	اكتشف جديد منتجات الهاند ميد على ابتكر في مصر – قطع فنية يدوية تضيف لمسة فريدة لكل مساحة.
+/ar/payments-taxes/	index	-	ابتكر | معلومات الدفع والضرائب	تعرف على كل تفاصيل الدفع والضرائب في موقع ابتكر لتسوق آمن ومنظم لمنتجات الهاند ميد.
+/ar/personalization/	index	-	best seller & Home Décor 2026 | Unique Designs – Ibtekr	best seller and décor for 2026 with brand-new, exclusive designs. Lanterns, crescents, and unique Special collection décor pieces that bring warmth and spirituality to your home. Explore the collection now.
+/ar/personalize/	index	-	Personalize | ابتكر – صمّم منتجك الهاند ميد	اختار وخلي منتجك مميز مع خدمة Personalize من ابتكر – handmade يعبر عنك.
+/ar/privacy-policy/	index	-	حماية بياناتك | ابتكر – تسوق بأمان	نضمن لك في ابتكر تجربة تسوق آمنة مع سياسة خصوصية واضحة تحافظ على معلوماتك الشخصية.
+/ar/product-reviews-feedback/	index	-	Product Reviews | ابتكر – آراء وتجارب حقيقية	ابتكر يجمع تقييمات العملاء لتعكس جودة المنتجات اليدوية وثقة المشترين في مصر.
+/ar/red/	index	-	منتجات باللون الأحمر | ابتكر – handmade مصرية مميزة	اكتشف منتجات الهاند ميد باللون الأحمر على موقع ابتكر، تصميمات handmade مصرية تضيف طاقة وأناقة لكل مساحة في منزلك.
+/ar/rustic/	index	-	ستايل ريفي | ابتكر – منتجات handmade بطابع طبيعي	استمتع بقطع handmade ريفية من ابتكر مصنوعة بخيوط وخامات طبيعية تمنح منزلك لمسة دافئة وأصيلة.
+/ar/sala/	index	-	متجر Sala | لمسات فنية راقية في مصر	اكتشف عالم Sala على ابتكر وتمتع بمنتجات يدوية فريدة تعكس روح الإبداع.
+/ar/shop-by-brand-ar/	index	-	تسوق حسب البراند | ابتكر – منتجات handmade من براندات مصرية	ابتكر بيساعدك تسوق حسب البراند المفضل ليك وتكتشف منتجات handmade بجودة وأناقة من صُنّاع مصريين.
+/ar/shop-by-categorey/	index	-	ابتكر | تسوق منتجات الهاند ميد حسب الفئة بسهولة	ابتكر بيساعدك تختار منتجاتك المفضلة حسب الفئة – ديكور، إكسسوارات، أو هدايا handmade مصرية مميزة.
+/ar/shop-by-color/	index	-	تسوق حسب اللون | ابتكر – اكتشف ألوان الهاند ميد المبهجة	ابتكر بيقدملك ميزة تسوق حسب اللون عشان تختار منتجات يدوية مصرية مليانة بهجة وإبداع بألوان متنوعة.
+/ar/shop-by-style/	index	-	تسوق حسب النمط | ابتكر – منتجات يدوية تناسب أسلوبك الخاص	تسوق حسب النمط على موقع ابتكر واختار منتجات handmade بتصميمات تناسب ذوقك سواء كلاسيك، عصري أو بوهيمي.
+/ar/shop-by/	index	-	تسوق حسب | ابتكر – اختار منتجاتك اليدوية حسب ذوقك	ابتكر بيقدملك ميزة التسوق حسب النوع أو اللون عشان تلاقي المنتج اليدوي المثالي ليك بسهولة وفي دقايق.
+/ar/signup/	index	-	Sign Up - ابتكر كلوب	Already have an account? Login
+/ar/soft-stitches/	index	-	Soft Stitches | كروشيه وتطريز هاند ميد على ابتكر	متجر Soft Stitches يقدم قطع يدوية أنيقة بخيوط ناعمة وتصميمات راقية لكل الأذواق.
+/ar/string-art/	index	-	لوحات String Art | متجر ابتكر للهاند ميد	قسم String Art في ابتكر يجمع أعمال فنية بخيوط دقيقة وألوان مبهرة من صُنّاع مصريين مبدعين.
+/ar/sugar-crafts-ar/	index	-	Sugar Crafts | منتجات هاند ميد ملونة على ابتكر	اكتشف منتجات Sugar Crafts على موقع ابتكر – handmade بألوان مبهجة وتصميمات مليانة حب وإبداع.
+/ar/tbs-ar/	index	-	TBS | براند الهاند ميد المميز لعشاق الإبداع على ابتكر	اكتشف عالم TBS على موقع ابتكر، handmade مصري بجودة عالية وتصميمات أنيقة تناسب كل الأذواق الراقية.
+/ar/terms-conditions/	index	-	ابتكر | سياسة وشروط استخدام الموقع للهاند ميد	تعرف على شروط وأحكام موقع ابتكر للهاند ميد في مصر لضمان تجربة تسوق آمنة ومريحة تحافظ على حقوق البائع والمشتري
+/ar/vanilla-handcrafts/	index	-	ابتكر | Vanilla Handcrafts لتصميمات handmade أنيقة	فانيلا هاندكرافتس من ابتكر – براند الهاند ميد اللي بيعبر عن الجمال والبساطة في كل تصميم handmade مصري.
+/ar/vendor-form-ar/	index	-	حقق حلمك الأن - ابتكر كلوب	أدخل بياناتك و سيقوم فريقنا بالتواصل معك Your name Email Phone number Your brand name Your social media link How many products you have —Please choose
+/ar/vintage/	index	-	منتجات هاند ميد كلاسيكية | ابتكر – أفضل الأسعار في مصر	ابتكر يجمع لك تشكيلة فريدة من منتجات الهاند ميد الكلاسيكية المصنوعة بحب وإتقان من صُنّاع مصريين.
+/ar/white/	index	-	منتجات باللون الأبيض | ابتكر – handmade مصرية راقية	اكتشف منتجات الهاند ميد باللون الأبيض على موقع ابتكر، تصميمات أنيقة handmade تضيف لمسة نقاء وهدوء لديكورك.
+/ar/wishlist/	index	-	ابتكر | صفحة المفضلة لعشاق منتجات الهاند ميد	احفظ اختياراتك في المفضلة على موقع ابتكر، handmade مصري بإبداع فني أصيل يعبّر عن شخصيتك.
+/ar/wood-rope-ar/	index	-	متجر WOOD & ROPE | منتجات هاند ميد من الخشب والحبال	اكتشف منتجات WOOD & ROPE handmade على موقع ابتكر، ديكورات مكرمية خشبية أنيقة تضيف لمسة طبيعية وجمالية لأي مساحة في بيتك.
+/ar/yellow/	index	-	منتجات باللون الأصفر | ابتكر – handmade مصرية مميزة	اكتشف منتجات الهاند ميد باللون الأصفر على موقع ابتكر، تصميمات يدوية مبهجة تضيف طاقة وحيوية لمنزلك بأسعار مناسبة.
+/ar/zana/	index	-	اكتشف أناقة الهاند ميد مع DOKAN | ابتكر مصر	دكان البنا من أبرز علامات الهاند ميد على ابتكر – اختار من تشكيلات تجمع بين الفن والجودة والحرفية المصرية الأصيلة.
+/best-handmade-gifts-for-eid-mothers-day-special-occasions/	index	-	Best Handmade Gifts for Eid, Mother's Day & Special Occasions - Ibtekr club	Every celebration deserves a gift that feels as special as the occasion itself. Whether it's Eid al-Fitr, Mother's Day, a birthday, or an anniversary, the
+/best-social-media-strategies-for-handmade-sellers/	index	-	Best Social Media Strategies for Handmade Sellers - Ibtekr club	Social media is the most powerful tool available to handmade sellers today — and also, for many makers, the most overwhelming. The pressure to post
+/bohemian-home-decor-guide-the-best-handmade-pieces-for-a-boho-look/	index	-	Bohemian Home Decor Guide: The Best Handmade Pieces for a Boho Look - Ibtekr club	Bohemian style is more than an aesthetic — it's a way of living that celebrates freedom, creativity, and the beauty of imperfection. If you've ever walked
+/crafting-excellence-the-evolution-of-handmade-industries/	index	-	Crafting Excellence: The Evolution of Handmade Industries - Ibtekr club	Imagine a world before mass production, where every object held a story. Calloused hands, honed by generations of practice, molded clay into pottery, wove
+/designing-spaces-your-home-your-style/	index	-	Designing Spaces: Your Home, Your Style - Ibtekr club	Step inside any home, and you're not just entering a collection of rooms. You're stepping into a narrative, a story whispered by the furniture, the colors,
+/from-craft-table-to-customer-fulfillment-tips-for-handmade-sellers/	index	-	From Craft Table to Customer: Fulfillment Tips for Handmade Sellers - Ibtekr club	You've made the sale. The notification arrives, the payment clears, and for a moment, everything feels wonderful. But now comes the part that many makers
+/from-passion-to-profit-steps-to-enhance-your-handicraft-revenue/	index	-	From Passion to Profit: Steps to Enhance Your Handicraft Revenue - Ibtekr club	Imagine this: your hands dance across familiar materials, the rhythmic click of knitting needles or the soothing swirl of a potter's wheel a constant hum. You
+/handmade-mugs-vs-regular-mugs-which-one-is-better-for-your-kitchen/	index	-	Handmade Mugs vs. Regular Mugs: Which One Is Better for Your Kitchen? - Ibtekr club	A mug is just a mug, right? Not quite. The cup you reach for first thing in the morning sets the tone for your entire day. Whether it's the weight of it in
+/how-egyptian-handmade-brands-are-competing-globally/	index	-	How Egyptian Handmade Brands Are Competing Globally - Ibtekr club	Not long ago, the story of Egyptian craftsmanship was largely a local one — talented makers creating beautiful things for local markets, with little
+/how-to-build-a-strong-brand-for-your-handmade-business/	index	-	How to Build a Strong Brand for Your Handmade Business - Ibtekr club	A brand is not a logo. It's not a color palette or a font choice, though those things matter. A brand is the sum of every impression your business makes on
+/how-to-build-your-handmade-brand-from-scratch-a-guide-to-crafting-success/	index	-	How to Build Your Handmade Brand from Scratch: A Guide to Crafting Success - Ibtekr club	Imagine this: your hands, calloused but proud, cradle a creation unlike any other. It whispers of long nights spent hunched over a workbench, of the joy of
+/how-to-care-for-your-macrame-handmade-textile-products/	index	-	How to Care for Your Macramé & Handmade Textile Products - Ibtekr club	You've invested in a beautiful handmade piece — a macramé wall hanging, a set of woven cushion covers, or a handcrafted textile that brings texture and warmth
+/how-to-choose-the-right-macrame-size-for-your-wall/	index	-	How to Choose the Right Macramé Size for Your Wall - Ibtekr club	You've found the perfect macramé wall hanging — the knotwork is beautiful, the texture is exactly right, and the style fits your home perfectly. But when it
+/how-to-get-your-first-100-customers-as-a-handmade-seller/	index	-	How to Get Your First 100 Customers as a Handmade Seller - Ibtekr club	Every successful handmade business started with zero customers. The journey from zero to one hundred is both the hardest and the most important chapter of
+/how-to-photograph-your-handmade-products-with-just-your-phone/	index	-	How to Photograph Your Handmade Products with Just Your Phone - Ibtekr club	You don't need a professional camera, a photography studio, or a full lighting rig to take product photos that sell. What you need is a modern smartphone, an
+/how-to-sell-your-handmade-products-online-in-egypt-a-complete-guide/	index	-	How to Sell Your Handmade Products Online in Egypt: A Complete Guide - Ibtekr club	You've mastered your craft. Your macramé is flawless, your cushions are exquisitely made, your ceramics are the talk of everyone who sees them. But turning
+/how-to-style-your-living-room-with-macrame-wall-decor/	index	-	How to Style Your Living Room with Macramé Wall Decor - Ibtekr club	Your living room is more than a space — it's a reflection of who you are. And if you've been searching for that one element that brings texture, warmth, and
+/how-to-turn-your-handmade-hobby-into-a-profitable-business-from-home/	index	-	How to Turn Your Handmade Hobby into a Profitable Business from Home - Ibtekr club	There's a moment that almost every passionate maker experiences — a moment when the compliments are coming in, the orders from friends and family are piling
+/how-to-write-a-product-description-that-actually-sells/	index	-	How to Write a Product Description That Actually Sells - Ibtekr club	In online selling, your product description is doing a job that your hands would do in person — reaching across the screen, picking up your piece, and handing
+/knots-of-creativity-exploring-the-art-of-macrame/	index	-	Knots of Creativity: Exploring the Art of Macramé - Ibtekr club	Imagine a world draped in intricate tapestries, not woven on looms, but meticulously knotted by hand. This is the world of macramé, an art form with a rich
+/macrame-curtain-tiebacks-the-small-detail-that-changes-everything/	index	-	Macramé Curtain Tiebacks: The Small Detail That Changes Everything - Ibtekr club	In interior design, it's often the smallest details that make the biggest difference. A carefully chosen cushion can transform a sofa. The right rug can
+/packaging-your-handmade-products-professionally-on-a-budget/	index	-	Packaging Your Handmade Products Professionally on a Budget - Ibtekr club	The moment a customer opens a package from your handmade business is one of the most important moments in your brand story. It's the moment where the online
+/plant-hangers-wall-shelves-how-to-create-a-green-corner-at-home/	index	-	Plant Hangers & Wall Shelves: How to Create a Green Corner at Home - Ibtekr club	There is something undeniably alive about a well-styled green corner in a home — a cluster of plants cascading from handcrafted hangers, trailing their way
+/pricing-your-handmade-items-how-to-calculate-the-right-price/	index	-	Pricing Your Handmade Items: How to Calculate the Right Price - Ibtekr club	Pricing is one of the most emotionally charged challenges that handmade sellers face. Charge too little and you undervalue your work, exhaust yourself, and
+/rustic-vs-minimalist-vs-vintage-which-home-style-suits-you/	index	-	Rustic vs. Minimalist vs. Vintage: Which Home Style Suits You? - Ibtekr club	Choosing a home decor style can feel overwhelming, especially when so many beautiful options exist. But the style that truly suits you isn't just about what
+/shop-by-color-how-to-build-a-cohesive-home-decor-palette/	index	-	Shop by Color: How to Build a Cohesive Home Decor Palette - Ibtekr club	Color is the invisible thread that ties a home together. When the tones in a room feel harmonious — when the cushions speak to the rug, the rug to the wall
+/string-art-a-fusion-of-craft-and-creativity/	index	-	String Art: A Fusion of Craft and Creativity - Ibtekr club	Imagine a world where a simple hammer and nail, along with a spool of colorful thread, could transform a wooden plank into a mesmerizing work of art. This
+/the-best-handmade-lighting-for-every-room-in-your-home/	index	-	The Best Handmade Lighting for Every Room in Your Home - Ibtekr club	Lighting is the element of interior design that most people forget about until something feels off. A beautifully furnished room can still feel cold and
+/the-future-of-handmade-in-the-middle-east-trends-opportunities/	index	-	The Future of Handmade in the Middle East: Trends & Opportunities - Ibtekr club	The handmade movement in the Middle East is at an inflection point. What began as a quiet renaissance of craft appreciation has grown into a significant
+/the-rise-of-handmade-decor-in-egypt-why-more-homes-are-going-artisan/	index	-	The Rise of Handmade Decor in Egypt: Why More Homes Are Going Artisan - Ibtekr club	Something is shifting in the way Egyptians think about their homes. Where once the default was mass-produced furniture from big-box retailers, more and more
+/top-10-handmade-gift-ideas-for-weddings-new-homes-in-egypt/	index	-	Top 10 Handmade Gift Ideas for Weddings & New Homes in Egypt - Ibtekr club	In a world of mass-produced gifts and generic registry items, a handmade gift stands apart. It carries the weight of real craftsmanship, the warmth of human
+/why-handmade-products-are-worth-the-price-quality-vs-mass-production/	index	-	Why Handmade Products Are Worth the Price: Quality vs. Mass Production - Ibtekr club	It's a question almost everyone asks at some point: why does handmade cost more? When you can buy a similar-looking item at a fraction of the price from a big
+/why-joining-a-handmade-marketplace-like-ibtekr-grows-your-sales-faster/	index	-	Why Joining a Handmade Marketplace Like Ibtekr Grows Your Sales Faster - Ibtekr club	Building a handmade business from scratch is one of the most rewarding — and most challenging — things a creative person can do. You pour your skill, your
+/ar/%d8%a3%d9%81%d8%b6%d9%84-%d8%a7%d8%b3%d8%aa%d8%b1%d8%a7%d8%aa%d9%8a%d8%ac%d9%8a%d8%a7%d8%aa-%d8%a7%d9%84%d8%b3%d9%88%d8%b4%d9%8a%d8%a7%d9%84-%d9%85%d9%8a%d8%af%d9%8a%d8%a7-%d9%84%d8%a8%d8%a7%d8%a6/	index	-	أفضل استراتيجيات السوشيال ميديا لبائعي الهاندميد - ابتكر كلوب	السوشيال ميديا هي أقوى أداة متاحة لبائعي الهاندميد اليوم — وأيضاً، لكثير من الصناع، الأكثر إرباكاً. الضغط للنشر باستمرار، وتحقيق الانتشار الواسع، وإتقان كل
+/ar/%d8%a3%d9%81%d8%b6%d9%84-%d8%a7%d9%84%d8%a5%d8%b6%d8%a7%d8%a1%d8%a9-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d9%84%d9%83%d9%84-%d8%ba%d8%b1%d9%81%d8%a9-%d9%81%d9%8a-%d8%a8%d9%8a%d8%aa%d9%83-%d8%af/	index	-	أفضل الإضاءة اليدوية لكل غرفة في بيتك: دليلك لاختيار النور المثالي - ابتكر كلوب	الإضاءة هي العنصر الذي ينساه معظم الناس في التصميم الداخلي حتى يلاحظوا أن شيئاً ما لا يبدو صحيحاً. غرفة مفروشة بعناية قد تبدو باردة وغير مرحّبة تحت الضوء
+/ar/%d8%a3%d9%81%d8%b6%d9%84-%d8%a7%d9%84%d9%87%d8%af%d8%a7%d9%8a%d8%a7-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d9%84%d8%b9%d9%8a%d8%af-%d8%a7%d9%84%d9%81%d8%b7%d8%b1-%d9%88%d8%b9%d9%8a%d8%af-%d8%a7/	index	-	أفضل الهدايا اليدوية لعيد الفطر وعيد الأم والمناسبات الخاصة - ابتكر كلوب	كل احتفال يستحق هدية تشعر بأنها بنفس مستوى المناسبة. سواء كان عيد الفطر المبارك أو عيد الأم أو عيد ميلاد أو ذكرى سنوية، الهدايا التي تبقى في الذاكرة ليست
+/ar/%d8%a3%d9%81%d8%b6%d9%84-10-%d9%87%d8%af%d8%a7%d9%8a%d8%a7-%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d9%84%d9%84%d8%a3%d8%b9%d8%b1%d8%a7%d8%b3-%d9%88%d8%a7%d9%84%d8%a8%d9%8a%d9%88%d8%aa-%d8%a7%d9%84/	index	-	أفضل 10 هدايا هاندميد للأعراس والبيوت الجديدة في مصر - ابتكر كلوب	في عالم تغمره المنتجات المصنوعة آلياً والهدايا الاعتيادية المكررة، تقف الهدية اليدوية في مكانة مختلفة تماماً. إنها تحمل ثقل الحرفية الحقيقية، ودفء يد إنسان
+/ar/%d8%a7%d9%84%d8%a3%d9%83%d9%88%d8%a7%d8%a8-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d9%85%d9%82%d8%a7%d8%a8%d9%84-%d8%a7%d9%84%d8%a3%d9%83%d9%88%d8%a7%d8%a8-%d8%a7%d9%84%d8%b9%d8%a7%d8%af%d9%8a/	index	-	الأكواب اليدوية مقابل الأكواب العادية: أيهما أفضل لمطبخك؟ - ابتكر كلوب	الكوب مجرد كوب، أليس كذلك؟ ليس تماماً. الكوب الذي تمتدّ يدك إليه أول شيء في الصباح يحدد نبرة يومك بأكمله. سواء كان ذلك ثقله في يدك، أو طريقة احتفاظه بالحرارة،
+/ar/%d8%a7%d9%84%d8%aa%d8%b3%d9%88%d9%82-%d8%ad%d8%b3%d8%a8-%d8%a7%d9%84%d9%84%d9%88%d9%86-%d9%83%d9%8a%d9%81-%d8%aa%d8%a8%d9%86%d9%8a-%d9%84%d9%88%d8%ad%d8%a9-%d8%a3%d9%84%d9%88%d8%a7%d9%86-%d9%85%d8%aa/	index	-	التسوق حسب اللون: كيف تبني لوحة ألوان متناسقة لديكور بيتك - ابتكر كلوب	اللون هو الخيط الخفي الذي يربط البيت معاً. عندما تتناغم الألوان في الغرفة — حين تتحدث الوسائد إلى السجادة، والسجادة إلى لوحات الحائط، ولوحات الحائط إلى
+/ar/%d8%a7%d9%84%d8%aa%d9%85%d9%8a%d8%b2-%d9%81%d9%8a-%d8%a7%d9%84%d8%b5%d9%86%d8%a7%d8%b9%d8%a9-%d8%aa%d8%b7%d9%88%d8%b1-%d8%a7%d9%84%d8%b5%d9%86%d8%a7%d8%b9%d8%a7%d8%aa-%d8%a7%d9%84%d9%8a%d8%af%d9%88/	index	-	التميز في الصناعة: تطور الصناعات اليدوية عبر الزمن - ابتكر كلوب	تخيل عالمًا قبل الإنتاج الضخم، حيث كان لكل قطعة قصة. وكانت الأيدي القاسية، التي شحذتها أجيال من الممارسة، تصوغ الطين في الفخار، وتنسج الخيوط في المفروشات،
+/ar/%d8%aa%d8%b3%d8%b9%d9%8a%d8%b1-%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa%d9%83-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d9%83%d9%8a%d9%81-%d8%aa%d8%ad%d8%b3%d8%a8-%d8%a7%d9%84%d8%b3%d8%b9%d8%b1-%d8%a7/	index	-	تسعير منتجاتك اليدوية: كيف تحسب السعر الصحيح؟ - ابتكر كلوب	التسعير هو أحد أكثر التحديات إثارةً للمشاعر التي يواجهها بائعو الهاندميد. اسعّر بسعر منخفض جداً وستُهين عملك، وتُرهق نفسك، ولن تستطيع في نهاية المطاف استدامة
+/ar/%d8%aa%d8%b5%d9%85%d9%8a%d9%85-%d8%a7%d9%84%d9%85%d8%b3%d8%a7%d8%ad%d8%a7%d8%aa-%d9%85%d9%86%d8%b2%d9%84%d9%83%d8%8c-%d9%88%d8%a3%d8%b3%d9%84%d9%88%d8%a8%d9%83/	index	-	تصميم المساحات: منزلك، وأسلوبك - ابتكر كلوب	عندما تدخل إلى أي منزل، فلن تدخل إلى مجموعة من الغرف فحسب. أنت تدخل في قصة، قصة يهمس بها الأثاث، والألوان، والهواء نفسه. كل التفاصيل، من الكرسي البالي الذي
+/ar/%d8%aa%d8%ba%d9%84%d9%8a%d9%81-%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa%d9%83-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d8%a8%d8%a7%d8%ad%d8%aa%d8%b1%d8%a7%d9%81%d9%8a%d8%a9-%d9%88%d8%a8%d9%85%d9%8a/	index	-	تغليف منتجاتك اليدوية باحترافية وبميزانية محدودة - ابتكر كلوب	اللحظة التي يفتح فيها العميل طرداً من مشروعك اليدوي هي من أهم اللحظات في قصة ماركتك. إنها اللحظة التي يلتقي فيها الواقع بما تخيّله عبر الإنترنت — حين تُؤكَّد
+/ar/%d8%ad%d8%a7%d9%85%d9%84%d8%a7%d8%aa-%d8%a7%d9%84%d9%86%d8%a8%d8%a7%d8%aa%d8%a7%d8%aa-%d9%88%d8%a7%d9%84%d8%b1%d9%81%d9%88%d9%81-%d8%a7%d9%84%d8%ac%d8%af%d8%a7%d8%b1%d9%8a%d8%a9-%d9%83%d9%8a%d9%81/	index	-	حاملات النباتات والرفوف الجدارية: كيف تُنشئ زاوية خضراء في بيتك - ابتكر كلوب	ثمة شيء حيّ ولافت في زاوية خضراء مُصمَّمة بعناية داخل البيت — نباتات تتدلى من حاملات ماكراميه مصنوعة يدوياً، تتساقط أوراقها على امتداد جدار مشمس، تملأ المكان
+/ar/%d8%af%d9%84%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%8a%d9%83%d9%88%d8%b1-%d8%a7%d9%84%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%8a-%d8%a3%d8%ac%d9%85%d9%84-%d9%82%d8%b7%d8%b9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af/	index	-	دليل الديكور البوهيمي: أجمل قطع الهاندميد لتحقيق الإطلالة البوهو في بيتك - ابتكر كلوب	الأسلوب البوهيمي ليس مجرد ذوق جمالي — بل هو أسلوب حياة يحتفل بالحرية والإبداع وجمال التناقضات. إذا دخلتِ يوماً إلى بيت بوهيمي الطابع وشعرتِ بالراحة والانبهار
+/ar/%d8%b1%d8%a8%d8%a7%d8%b7%d8%a7%d8%aa-%d8%b3%d8%aa%d8%a7%d8%a6%d8%b1-%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d8%a7%d9%84%d8%aa%d9%81%d8%b5%d9%8a%d9%84%d8%a9-%d8%a7%d9%84%d8%b5/	index	-	رباطات ستائر الماكراميه: التفصيلة الصغيرة التي تُغيّر كل شيء - ابتكر كلوب	في التصميم الداخلي، غالباً ما تكون التفصيلات الصغيرة هي التي تصنع أكبر الفوارق. وسادة مختارة بعناية يمكن أن تُحوّل أريكة. السجادة الصحيحة تُثبّت الغرفة
+/ar/%d8%b1%d9%88%d8%b3%d8%aa%d9%8a%d9%83-%d8%a3%d9%85-%d9%85%d9%8a%d9%86%d9%8a%d9%85%d8%a7%d9%84%d9%8a%d8%b3%d8%aa-%d8%a3%d9%85-%d9%81%d9%8a%d9%86%d8%aa%d8%a7%d8%ac%d8%9f-%d8%a7%d9%83%d8%aa%d8%b4%d9%81/	index	-	روستيك أم مينيماليست أم فينتاج؟ اكتشف أسلوب الديكور المناسب لشخصيتك - ابتكر كلوب	اختيار أسلوب الديكور المناسب لبيتك قد يبدو أمراً مرهقاً في عالم تتنافس فيه خيارات جمالية لا تحصى. لكن الأسلوب الذي يناسبك حقاً ليس فقط ما يبدو جميلاً — بل ما
+/ar/%d8%b5%d8%b9%d9%88%d8%af-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d9%81%d9%8a-%d9%85%d8%b5%d8%b1-%d9%84%d9%85%d8%a7%d8%b0%d8%a7-%d8%aa%d8%aa%d8%ac%d9%87-%d8%a7%d9%84%d9%85%d9%86%d8%a7/	index	-	صعود الهاندميد في مصر: لماذا تتجه المنازل المصرية نحو الحرف الأصيلة؟ - ابتكر كلوب	ثمة تحوّل حقيقي يحدث في طريقة تفكير المصريين في منازلهم. حيث كانت الاتجاه الافتراضي في السابق نحو أثاث مصنوع آلياً من سلاسل التجزئة الكبيرة، يتجه الآن المزيد
+/ar/%d8%b9%d9%82%d8%af%d8%a9-%d8%a7%d9%84%d8%a5%d8%a8%d8%af%d8%a7%d8%b9-%d8%a7%d8%b3%d8%aa%d9%83%d8%b4%d9%81-%d9%81%d9%86-%d9%85%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d8%a9/	index	-	عقدة الإبداع: استكشف فن المكرمية - ابتكر كلوب	تخيل عالمًا مغطى بمنسوجات معقدة، غير منسوجة على الأنوال، ولكن معقودة يدويًا بدقة. هذا هو عالم المكرمية، وهو شكل فني ذو تاريخ غني لا يزال يأسر الحرفيين حتى
+/ar/%d9%81%d9%86-%d8%a7%d9%84%d8%a7%d8%b3%d8%aa%d8%b1%d9%86%d8%ac-%d8%a7%d8%b1%d8%aa-%d9%85%d8%b2%d9%8a%d8%ac-%d9%85%d9%86-%d8%a7%d9%84%d8%ad%d8%b1%d9%81%d8%a9-%d9%88%d8%a7%d9%84%d8%a5%d8%a8%d8%af%d8%a7/	index	-	فن الاسترنج ارت: مزيج من الحرفة والإبداع - ابتكر كلوب	تخيل عالمًا حيث يمكن لمطرقة ومسمار بسيطين، إلى جانب بكرة من الخيوط الملونة، تحويل لوح خشبي إلى عمل فني ساحر. هذه ليست رحلة خيالية. هذا هو العالم الآسر للفن
+/ar/%d9%83%d9%8a%d9%81%d9%8a%d8%a9-%d8%a8%d9%86%d8%a7%d8%a1-%d8%b9%d9%84%d8%a7%d9%85%d8%aa%d9%83-%d8%a7%d9%84%d8%aa%d8%ac%d8%a7%d8%b1%d9%8a%d8%a9-%d8%a7%d9%84%d9%85%d8%b5%d9%86%d9%88%d8%b9%d8%a9-%d9%8a/	index	-	كيفية بناء علامتك التجارية المصنوعة يدويًا من الصفر: دليل لصياغة النجاح - ابتكر كلوب	تخيل هذا: يداك، المتصلبتان لكن فخورتان، تحتضنان خليقة لا مثيل لها. إنها تهمس بالليالي الطويلة التي أمضيتها منحنيًا فوق طاولة العمل، بفرحة تحويل المواد الخام
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%a8%d9%86%d9%8a-%d9%85%d8%a7%d8%b1%d9%83%d8%a9-%d9%82%d9%88%d9%8a%d8%a9-%d9%84%d9%85%d8%b4%d8%b1%d9%88%d8%b9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d8%a7/	index	-	كيف تبني ماركة قوية لمشروع الهاندميد الخاص بك؟ - ابتكر كلوب	الماركة ليست شعاراً. ليست لوحة ألوان أو اختيار خطوط، وإن كانت هذه الأشياء مهمة. الماركة هي مجموع كل انطباع يتركه مشروعك على العالم — كيف تبدو منتجاتك، وكيف
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%a8%d9%8a%d8%b9-%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa%d9%83-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d8%a3%d9%88%d9%86%d9%84%d8%a7%d9%8a%d9%86-%d9%81%d9%8a-%d9%85%d8%b5/	index	-	كيف تبيع منتجاتك اليدوية أونلاين في مصر: الدليل الشامل - ابتكر كلوب	أتقنتَ حرفتك. الماكراميه لديك مثالي، الوسائد صنعتَها بإتقان رائع، والسيراميك يُدهش كل من يراه. لكن تحويل هذه الموهبة إلى دخل مستدام يحتاج أكثر من المهارة —
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%aa%d9%86%d8%a7%d9%81%d8%b3-%d9%85%d8%a7%d8%b1%d9%83%d8%a7%d8%aa-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d8%a7%d9%84%d9%85%d8%b5%d8%b1%d9%8a%d8%a9-%d8%b9/	index	-	كيف تتنافس ماركات الهاندميد المصرية عالمياً؟ - ابتكر كلوب	منذ وقت قريب، كانت قصة الحرفية المصرية قصة محلية في معظمها — صناع موهوبون يُبدعون أشياء جميلة لأسواق محلية، مع قليل من الظهور خارج مجتمعاتهم المباشرة. اليوم،
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%ad%d8%b5%d9%84-%d8%b9%d9%84%d9%89-%d8%a3%d9%88%d9%84-100-%d8%b9%d9%85%d9%8a%d9%84-%d9%84%d9%83-%d9%83%d8%a8%d8%a7%d8%a6%d8%b9-%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af/	index	-	كيف تحصل على أول 100 عميل لك كبائع هاندميد؟ - ابتكر كلوب	كل مشروع هاندميد ناجح بدأ بصفر عملاء. رحلة الصعود من الصفر إلى المئة هي أصعب فصل وأهمّه في قصتك كصانع — لأن أوائل عملاءك المئة يُشكّلون أساسك ومجتمعك وأقوى
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%ad%d9%88%d9%91%d9%84-%d9%87%d9%88%d8%a7%d9%8a%d8%a9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d8%a5%d9%84%d9%89-%d9%85%d8%b4%d8%b1%d9%88%d8%b9-%d9%86%d8%a7/	index	-	كيف تحوّل هواية الهاندميد إلى مشروع ناجح من البيت؟ - ابتكر كلوب	ثمة لحظة يعيشها تقريباً كل صانع شغوف — لحظة تتراكم فيها الإطراءات، وتتزايد الطلبات من الأصدقاء والعائلة، ويهمس صوت هادئ في الداخل: هل يمكن أن يكون هذا أكثر من
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%ae%d8%aa%d8%a7%d8%b1-%d8%a7%d9%84%d8%ad%d8%ac%d9%85-%d8%a7%d9%84%d9%85%d9%86%d8%a7%d8%b3%d8%a8-%d9%84%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d9%84%d8%ac/	index	-	كيف تختار الحجم المناسب للماكراميه لجدارك؟ - ابتكر كلوب	وجدتَ لوحة الماكراميه المثالية — العقد رائعة، والملمس بالضبط ما تريد، والأسلوب يناسب بيتك تماماً. لكن عندما تصل وتضعها أمام الجدار، يشعر شيء ما بأنه غير صحيح.
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b2%d9%8a%d9%91%d9%86%d9%8a-%d8%b5%d8%a7%d9%84%d9%88%d9%86%d9%83-%d8%a8%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d8%af%d9%84%d9%8a%d9%84%d9%83-%d8%a7/	index	-	كيف تزيّني صالونك بالماكراميه: دليلك الشامل لاختيار أجمل قطع الحائط - ابتكر كلوب	صالون بيتك ليس مجرد غرفة — بل هو انعكاس لشخصيتك وذوقك. وإذا كنتِ تبحثين عن ذلك العنصر الذي يجمع بين الدفء والجماليات والإبداع في آنٍ واحد، فإن الماكراميه
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b5%d9%88%d9%91%d8%b1-%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa%d9%83-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d8%a8%d9%85%d9%88%d8%a8%d8%a7%d9%8a%d9%84%d9%83-%d9%81%d9%82/	index	-	كيف تصوّر منتجاتك اليدوية بموبايلك فقط؟ - ابتكر كلوب	لا تحتاج كاميرا احترافية أو استوديو تصوير أو معدات إضاءة كاملة لالتقاط صور منتجات تبيع. ما تحتاجه هو هاتف ذكي حديث، وفهم لبعض المبادئ الأساسية، والاستعداد
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b9%d8%aa%d9%86%d9%8a-%d8%a8%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d9%88%d8%a7%d9%84%d9%85%d9%86%d8%b3%d9%88/	index	-	كيف تعتني بمنتجات الماكراميه والمنسوجات اليدوية؟ - ابتكر كلوب	استثمرتَ في قطعة يدوية جميلة — لوحة ماكراميه جدارية، أو طقم أغطية وسائد منسوجة، أو منسوج مصنوع يدوياً يضيف ملمساً ودفئاً لبيتك. والآن تساءل: كيف تحافظ على
+/ar/%d9%83%d9%8a%d9%81-%d8%aa%d9%83%d8%aa%d8%a8-%d9%88%d8%b5%d9%81%d8%a7%d9%8b-%d9%84%d9%84%d9%85%d9%86%d8%aa%d8%ac-%d9%8a%d9%8f%d9%82%d9%86%d8%b9-%d9%88%d9%8a%d8%a8%d9%8a%d8%b9-%d9%81%d8%b9%d9%84%d8%a7/	index	-	كيف تكتب وصفاً للمنتج يُقنع ويبيع فعلاً؟ - ابتكر كلوب	في البيع الإلكتروني، وصف منتجك يؤدي الوظيفة التي كانت يداك ستؤديانها وجهاً لوجه — يمتد عبر الشاشة، يرفع قطعتك، ويُسلّمها للمشتري المحتمل بكل الدفء والمعلومات
+/ar/%d9%84%d9%85%d8%a7%d8%b0%d8%a7-%d8%a7%d9%84%d8%a7%d9%86%d8%b6%d9%85%d8%a7%d9%85-%d9%84%d8%b3%d9%88%d9%82-%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d9%83%d8%a5%d8%a8%d8%aa%d9%83%d8%b1-%d9%8a%d9%8f/	index	-	لماذا الانضمام لسوق هاندميد كإبتكر يُسرّع مبيعاتك بشكل أسرع؟ - ابتكر كلوب	بناء مشروع هاندميد من الصفر هو من أكثر الأشياء إشباعاً — ومن أكثرها تحدياً — التي يمكن لشخص إبداعي الإقدام عليها. تصبّ مهارتك ووقتك وقلبك في كل قطعة تصنعها.
+/ar/%d9%84%d9%85%d8%a7%d8%b0%d8%a7-%d8%a7%d9%84%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d8%aa%d8%b3%d8%aa%d8%ad%d9%82-%d8%b3%d8%b9%d8%b1%d9%87%d8%a7-%d8%a7%d9%84/	index	-	لماذا المنتجات اليدوية تستحق سعرها: الجودة في مقابل الإنتاج الضخم - ابتكر كلوب	إنه سؤال يخطر على بال الجميع في لحظة ما: لماذا يكلّف اليدوي أكثر؟ عندما يمكنك شراء قطعة مشابهة بجزء بسيط من السعر من متجر كبير، لا يكون وضوح قيمة البديل
+/ar/%d9%85%d8%b3%d8%aa%d9%82%d8%a8%d9%84-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af%d9%85%d9%8a%d8%af-%d9%81%d9%8a-%d8%a7%d9%84%d8%b4%d8%b1%d9%82-%d8%a7%d9%84%d8%a3%d9%88%d8%b3%d8%b7-%d8%a7%d9%84%d8%a7%d8%aa/	index	-	مستقبل الهاندميد في الشرق الأوسط: الاتجاهات والفرص - ابتكر كلوب	حركة الهاندميد في الشرق الأوسط تقف عند نقطة تحوّل. ما بدأ كنهضة هادئة لتقدير الحرف اليدوية نما ليصبح قوة اقتصادية وثقافية حقيقية — قوة تُعيد تشكيل طريقة تفكير
+/ar/%d9%85%d9%86-%d8%b7%d8%a7%d9%88%d9%84%d8%a9-%d8%a7%d9%84%d8%b9%d9%85%d9%84-%d8%a5%d9%84%d9%89-%d8%a7%d9%84%d8%b9%d9%85%d9%8a%d9%84-%d9%86%d8%b5%d8%a7%d8%a6%d8%ad-%d8%a7%d9%84%d8%b4%d8%ad%d9%86-%d9%88/	index	-	من طاولة العمل إلى العميل: نصائح الشحن والتوصيل لبائعي الهاندميد - ابتكر كلوب	أتممتَ البيع. وصل الإشعار، وتأكّد الدفع، ولبرهة قصيرة يبدو كل شيء رائعاً. لكن الآن يأتي الجزء الذي يُقلّله كثير من الصناع من شأنه: عملية التوصيل — إيصال
+/ar/from-passion-to-profit-steps-to-enhance-your-handicraft-revenue/	index	-	من الشغف إلى الربح: تحويل أحلامك فى مجال الحرف اليدوية إلى عمل مزدهر - ابتكر كلوب	تخيل هذا: يداك ترقصان على مواد مألوفة، أو النقر الإيقاعي لإبر الحياكة أو الدوامة الهادئة لعجلة الفخار همهمة مستمرة. أنت تصنع شيئًا جميلاً، وتعبيرًا فريدًا عن
+/category/decoration/	index	-	Decoration - Ibtekr club	-
+/category/inspiration/	index	-	Inspiration - Ibtekr club	-
+/ar/category/%d8%a5%d9%84%d9%87%d8%a7%d9%85/	index	-	إلهام - ابتكر كلوب	-
+/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/	index	-	ديكور - ابتكر كلوب	-
+/ar/category/decoration-ar/	index	-	الديكور - ابتكر كلوب	-
+/ar/category/inspiration-ar/	index	-	الإلهام - ابتكر كلوب	-
+/store/abdelkader_ali/	index	-	Ibtekr club	-
+/store/alaa-anas/	index	-	Ibtekr club	-
+/store/antekama/	index	-	Ibtekr club	-
+/store/antikano/	index	-	Ibtekr club	-
+/store/art-craft/	index	-	Ibtekr club	-
+/store/bian-eg/	index	-	Ibtekr club	-
+/store/cralaa/	index	-	Ibtekr club	-
+/store/crochic/	index	-	Ibtekr club	-
+/store/dokan-elbanna/	index	-	Ibtekr club	-
+/store/donia2026/	index	-	Ibtekr club	-
+/store/farhamnahla237/	index	-	Ibtekr club	-
+/store/glasstora2026/	index	-	Ibtekr club	-
+/store/glody/	index	-	Ibtekr club	-
+/store/hands_crafts/	index	-	Ibtekr club	-
+/store/home-kitchen-art/	index	-	Ibtekr club	-
+/store/kemet/	index	-	Ibtekr club	-
+/store/khaizran-and-bambo-and-ratan/	index	-	Ibtekr club	-
+/store/knit-nest/	index	-	Ibtekr club	-
+/store/lusso-furniture/	index	-	Ibtekr club	-
+/store/magic-gift-shop/	index	-	Ibtekr club	-
+/store/medo-crafts/	index	-	Ibtekr club	-
+/store/mogamal/	index	-	Ibtekr club	-
+/store/oonahaus/	index	-	Ibtekr club	-
+/store/rufaida_store/	index	-	Ibtekr club	-
+/store/sala-store/	index	-	Ibtekr club	-
+/store/sugar-crafts/	index	-	Ibtekr club	-
+/store/vanlia-hand-crafts/	index	-	Ibtekr club	-
+/store/wood_rope/	index	-	Ibtekr club	-
+/store/zaan/	index	-	Ibtekr club	-
+/store/zana/	index	-	Ibtekr club	-
+/ar/store/abdelkader_ali/	index	-	ابتكر كلوب	-
+/ar/store/alaa-anas/	index	-	ابتكر كلوب	-
+/ar/store/antekama/	index	-	ابتكر كلوب	-
+/ar/store/antikano/	index	-	ابتكر كلوب	-
+/ar/store/art-craft/	index	-	ابتكر كلوب	-
+/ar/store/bian-eg/	index	-	ابتكر كلوب	-
+/ar/store/cralaa/	index	-	ابتكر كلوب	-
+/ar/store/crochic/	index	-	ابتكر كلوب	-
+/ar/store/dokan-elbanna/	index	-	ابتكر كلوب	-
+/ar/store/donia2026/	index	-	ابتكر كلوب	-
+/ar/store/farhamnahla237/	index	-	ابتكر كلوب	-
+/ar/store/glasstora2026/	index	-	ابتكر كلوب	-
+/ar/store/glody/	index	-	ابتكر كلوب	-
+/ar/store/hands_crafts/	index	-	ابتكر كلوب	-
+/ar/store/home-kitchen-art/	index	-	ابتكر كلوب	-
+/ar/store/kemet/	index	-	ابتكر كلوب	-
+/ar/store/khaizran-and-bambo-and-ratan/	index	-	ابتكر كلوب	-
+/ar/store/knit-nest/	index	-	ابتكر كلوب	-
+/ar/store/lusso-furniture/	index	-	ابتكر كلوب	-
+/ar/store/magic-gift-shop/	index	-	ابتكر كلوب	-
+/ar/store/medo-crafts/	index	-	ابتكر كلوب	-
+/ar/store/mogamal/	index	-	ابتكر كلوب	-
+/ar/store/oonahaus/	index	-	ابتكر كلوب	-
+/ar/store/rufaida_store/	index	-	ابتكر كلوب	-
+/ar/store/sala-store/	index	-	ابتكر كلوب	-
+/ar/store/sugar-crafts/	index	-	ابتكر كلوب	-
+/ar/store/vanlia-hand-crafts/	index	-	ابتكر كلوب	-
+/ar/store/wood_rope/	index	-	ابتكر كلوب	-
+/ar/store/zaan/	index	-	ابتكر كلوب	-
+/ar/store/zana/	index	-	ابتكر كلوب	-

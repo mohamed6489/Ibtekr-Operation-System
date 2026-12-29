@@ -1,0 +1,80 @@
+# The redirect table of the new ibtekr.club (package storefront-0), taken 2026-12-28: the only addresses that answer 301, besides the rules (capitals, the last slash). Written by tools/storefront/links.mjs — never by hand.
+# First what the owner decided (questions 1 and 14), then the old addresses found inside the site's own pages. Rank Math's own table is still to be added: it can only be exported from the WordPress admin.
+# count: 76
+# from	to	why
+/project-cat/accessories/	/product-category/decor/accessories/	the 2021 Projects archive
+/project-cat/decor/	/product-category/decor/	the 2021 Projects archive
+/project-cat/furniture/	/product-category/furniture/	the 2021 Projects archive
+/project-cat/kitchen/	/product-category/kitchen-ware/	the 2021 Projects archive
+/project-cat/lighting/	/product-category/lighting/	the 2021 Projects archive
+/product-category/uncategorized/	/shop/	products without a category
+/product-category/%d8%ba%d9%8a%d8%b1-%d9%85%d8%b5%d9%86%d9%81/	/shop/	products without a category
+/ar/product-category/uncategorized/	/ar/shop/	products without a category
+/ar/%D8%A7%D9%84%D8%B9%D9%84%D8%A7%D9%85%D8%A9%20%D8%A7%D9%84%D8%AA%D8%AC%D8%A7%D8%B1%D9%8A%D8%A9/art-craft/	/ar/art-craft/	the old site sends it on, on 1 of its pages
+/ar/membership/	/ar/%d8%a7%d9%84%d8%b9%d8%b6%d9%88%d9%8a%d8%a9/	the old site sends it on, on 147 of its pages
+/ar/product-category/accessories-ar/bags-ar/	/ar/product-category/fashion-ar/bags-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/accessories-ar/curtain-tiebacks-ar/	/ar/product-category/textiles/curtains-ar/curtain-tiebacks-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/accessories-ar/keychains-ar/	/ar/product-category/fashion-ar/keychains-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/accessories-ar/tissue-holder-ar/	/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/tissue-holder-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/accessories/covers/	/ar/product-category/fashion-ar/covers/	an old address the old site still opens, on 147 of its pages
+/ar/product-category/decor-ar/tableau/stringart-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 2 of its pages
+/ar/product-category/home-ar/textiles/	/ar/product-category/textiles/	an old address the old site still opens, on 147 of its pages
+/ar/product-category/macrame-ar/mirror-ar/	/ar/product-category/decor-ar/mirror-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/macrame-ar/plant-hanger-ar/	/ar/product-category/decor-ar/plant-hanger-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/macrame-ar/shelves-ar/	/ar/product-category/decor-ar/shelves-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/macrame-ar/swing-ar/	/ar/product-category/furniture-ar/out-door-futniture/swing-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/macrame-ar/wall-hanger-ar/	/ar/product-category/decor-ar/wall-hanger-ar/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/cartoon-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/celebrations-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/creative-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/events-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/famous-characters-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/logos-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/movie-characters-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/nature-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart-ar/typography-ar/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 1 of its pages
+/ar/product-category/stringart/typography/	/ar/product-category/decor-ar/tableau/	the old site sends it on, on 2 of its pages
+/ar/product-category/wall-decoration/tableau/	/ar/product-category/decor-ar/tableau/	an old address the old site still opens, on 147 of its pages
+/ar/shop-by-brand/	/ar/shop-by-brand-ar/	the old site sends it on, on 147 of its pages
+/beige/	/https-ibtekr-com-beige/	the old site sends it on, on 148 of its pages
+/faq-becoming-seller/	/https-ibtekr-com-becoming-a-seller/	the old site sends it on, on 7 of its pages
+/faq-payment-billing/	/payment-billing/	the old site sends it on, on 7 of its pages
+/help-centre/	/help-center/	the old site sends it on, on 1 of its pages
+/portfolio/	/shop/	the 2021 Projects archive, on 4 of its pages
+/portfolio/et-vestibulum-quis-a-suspendisse/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/imperdiet-mauris-a-nontin/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/leo-uteu-ullamcorper/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/potenti-parturient-parturie/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/rhoncus-quisque-sollicitudin/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/suspendisse-quam-at-vestibulum/	/shop/	the 2021 Projects archive, on 1 of its pages
+/portfolio/venenatis-nam-phasellus/	/shop/	the 2021 Projects archive, on 1 of its pages
+/product-category/FREESTANDING/	/product-category/lighting/freestanding/	an old address the old site still opens, on 1 of its pages
+/product-category/accessories/	/product-category/decor/accessories/	an old address the old site still opens, on 148 of its pages
+/product-category/accessories/bags/	/product-category/fashion/bags/	an old address the old site still opens, on 148 of its pages
+/product-category/accessories/clothes/	/product-category/fashion/clothes/	an old address the old site still opens, on 148 of its pages
+/product-category/accessories/covers/	/product-category/fashion/covers/	an old address the old site still opens, on 148 of its pages
+/product-category/accessories/curtain-tiebacks/	/product-category/textiles/curtains/curtain-tiebacks/	an old address the old site still opens, on 1 of its pages
+/product-category/accessories/keychains/	/product-category/fashion/keychains/	an old address the old site still opens, on 148 of its pages
+/product-category/accessories/tissue-holder/	/product-category/kitchen-ware/	an old address the old site still opens, on 1 of its pages
+/product-category/curtains/	/product-category/textiles/curtains/	an old address the old site still opens, on 148 of its pages
+/product-category/cushions/textiles/	/product-category/textiles/	an old address the old site still opens, on 1 of its pages
+/product-category/decor/tableau/stringart/	/product-category/decor/tableau/	an old address the old site still opens, on 2 of its pages
+/product-category/macrame/mirror/	/product-category/decor/mirror/	an old address the old site still opens, on 149 of its pages
+/product-category/macrame/plant-hanger/	/product-category/decor/plant-hanger/	an old address the old site still opens, on 149 of its pages
+/product-category/macrame/shelves/	/product-category/decor/shelves/	an old address the old site still opens, on 149 of its pages
+/product-category/macrame/swing/	/product-category/furniture/out-door-futniture/swing/	an old address the old site still opens, on 1 of its pages
+/product-category/macrame/wall-hanger/	/product-category/decor/wall-hanger/	an old address the old site still opens, on 2 of its pages
+/product-category/mugs/	/product-category/kitchen-ware/mugs/	an old address the old site still opens, on 148 of its pages
+/product-category/stringart/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/CREATIVE/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/EVENTS/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/TYPOGRAPHY/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/cartoon/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/celebrations/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/famous-characters/	/product-category/decor/tableau/	an old address the old site still opens, on 2 of its pages
+/product-category/stringart/logos/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/movie-characters/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/stringart/nature/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
+/product-category/tissue-holder/	/product-category/kitchen-ware/	an old address the old site still opens, on 148 of its pages
+/product-category/wall-decoration/tableau/	/product-category/decor/tableau/	the old site sends it on, on 148 of its pages

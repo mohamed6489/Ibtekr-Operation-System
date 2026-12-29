@@ -20,6 +20,7 @@ test('storefront/public/_sf is what the tool writes today, and a second run chan
       const f of [
         'tools/storefront/assets.mjs',
         'storefront/src',
+        'storefront/lib',
         'storefront/public/_sf',
         'app/css/app.css',
         'package.json',
@@ -39,12 +40,12 @@ test('storefront/public/_sf is what the tool writes today, and a second run chan
   }
 });
 
-test('light: the letters of both languages under 60 KB, and no file of the shell over 20 KB but the Arabic ones', () => {
+test('light: the letters of both languages under 60 KB, and no other file of the shell over 20 KB', () => {
   const dir = join(root, 'storefront/public/_sf'),
     size = (f) => statSync(join(dir, f)).size,
     all = readdirSync(dir),
     fonts = all.filter((f) => f.endsWith('.woff2'));
   assert.equal(fonts.length, 2);
   assert.ok(fonts.reduce((n, f) => n + size(f), 0) <= 60 * 1024, fonts.map((f) => `${f} ${size(f)}`).join(' · '));
-  assert.deepEqual(all.filter((f) => size(f) > 20 * 1024 && !f.startsWith('cairo-arabic')), []);
+  assert.deepEqual(all.filter((f) => size(f) > 20 * 1024 && !fonts.includes(f)), []);
 });

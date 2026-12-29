@@ -16,8 +16,8 @@
   --shadow-card:0 0 6px 0 rgba(0,0,0,.25); /* the owner 12 Nov: every section lifted off the background — X 0 · Y 0 · blur 6 · spread 0 · #000 25% */
   --font:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
 }
-@font-face{font-family:Cairo;font-style:normal;font-weight:400 700;font-display:swap;src:url("/_sf/cairo-arabic.748022f50c.woff2") format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
-@font-face{font-family:Cairo;font-style:normal;font-weight:400 700;font-display:swap;src:url("/_sf/cairo-latin-basic.52ba759925.woff2") format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2122}
+@font-face{font-family:Cairo;font-style:normal;font-weight:400 900;font-display:swap;src:url("/_sf/cairo-arabic.748022f50c.woff2") format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
+@font-face{font-family:Cairo;font-style:normal;font-weight:400 900;font-display:swap;src:url("/_sf/cairo-latin-basic.b84ba6afc1.woff2") format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2122}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 :target{scroll-margin-block-start:80px} /* a part of the page asked by #: under the header. On `html` it would move the page behind the open drawer */

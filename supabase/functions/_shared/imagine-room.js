@@ -88,14 +88,19 @@ export function roomPrompt(q, cfg, pieces, base, list = []) {
 // nothing the shopper typed reaches the model. The room photo is a reference for this one request only: the tools of SHOP_TOOLS take it inside
 // the request and answer in it (Magnific / Higgsfield would keep an upload in the account); it is never stored, never logged, and the picture
 // made is in the bucket only between the tool and the answer (shop/<uuid>.<ext>, read back and removed in the same call).
-export const SHOP_TOOLS = ['openai', 'gemini'];
+export const SHOP_TOOLS = ['openai', 'gemini', 'cloudflare']; // Cloudflare since decision 37: free up to its day's share, and it keeps nothing either
 export const SHOP_EACH = 4; // pictures one visitor may ask for in an hour, when the admin said nothing
 export const SHOP_DAY = 3; // … and three hours' worth in a day: asking every hour, one address would take the week's number from everyone (security review)
 export const shopEach = (cfg) => { const n = Number(isObj(cfg) ? cfg.shop_each : NaN); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : SHOP_EACH; };
 /** What one visitor has had today: rows = his hours of the day ({ n } asks — the ones past the hour's number were refused, not made). */
 export const shopToday = (rows, each) => (Array.isArray(rows) ? rows : []).reduce((t, r) => t + Math.min(each, Math.max(0, Number(r && r.n) || 0)), 0);
-/** The shoppers' tool: the admin's choice (shop_ai) from the two that keep nothing — the team's own `ai` is never used for a visitor. */
-export const shopPick = (cfg, IT) => (isObj(cfg) && isObj(cfg.shop_ai) && SHOP_TOOLS.includes(cfg.shop_ai.tool) ? roomPick(cfg.shop_ai, IT) : { error: 'no_tool' });
+/** The shoppers' tool: the admin's choice (shop_ai) from the three that keep nothing, with a model that takes photos (one of words only would
+ *  make a room with none of our pieces in it) — the team's own `ai` is never used for a visitor. */
+export function shopPick(cfg, IT) {
+  const ai = isObj(cfg) ? cfg.shop_ai : null; if (!isObj(ai) || !SHOP_TOOLS.includes(ai.tool)) return { error: 'no_tool' };
+  const r = roomPick(ai, IT); if (!r.pick) return r;
+  return Number(IT.modelsOf(r.pick.tool).find((x) => x.id === r.pick.model).refs) > 0 ? r : { error: 'no_refs' };
+}
 export const PHOTO_MAX = 3 * 1024 * 1024;
 export const SHOP_PATH = /^shop\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;
 export const shopPathOk = (p) => typeof p === 'string' && SHOP_PATH.test(p);
@@ -145,6 +150,9 @@ export function parseShopGen(args, cfg) {
 }
 /** The picture's size: the photo's own shape (the page cut it to one of these), so «قبل» lies exactly over «بعد»; wide without one. */
 export const SHOP_SHAPE = Object.freeze({ wide: { w: ROOM_W, h: ROOM_H }, tall: { w: ROOM_H, h: ROOM_W }, square: { w: 1200, h: 1200 } });
+// Cloudflare's free day is counted in megapixels: the same three shapes, one megapixel at most (decision 37 — half as many pictures again a day)
+const CF_SHAPE = Object.freeze({ wide: { w: 1152, h: 864 }, tall: { w: 864, h: 1152 }, square: { w: 1024, h: 1024 } });
+export const shopSize = (tool, shape) => (tool === 'cloudflare' ? CF_SHAPE : SHOP_SHAPE)[shape];
 
 // Where a piece stands, from its place in the store's tree — the same category numbers the page's own engine reads (CH · WALLDEC · WL · RUG ·
 // MAT · CUSH · LS · OBJ in app/js/pages/imagine/app.js; tests/functions/imagine-room.test.mjs compares the two); the first that fits, else the floor
@@ -173,6 +181,7 @@ export function pieceOf(p, cats) {
 const sizeSay = (d) => (d.d ? `${d.w} × ${d.d} × ${d.h} cm (width × depth × height)` : `${d.w} × ${d.h} cm (width × height)`);
 const EXACT = (many) => `Show ${many ? 'each product' : 'the product'} exactly as it is in its photo — the same shape, proportions, parts, material and colours, whole and in clear view. Do not redesign ${many ? 'any of them' : 'it'}, do not add another one, and leave out whatever else is in the product photo${many ? 's' : ''}.`;
 const CLEAN = 'No people, no words, no letters, no logos, no watermark, no frame, no collage.';
+const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']; // an image by its word, never its number: Cloudflare's model counts them from 0
 /** The shopper's prompt. list = the pieces whose photos go with it (pieceOf), in the order of the images; base = the shopper's own photo is the
  *  first image. One piece in that photo = an edit that touches nothing else; a design in it = the room kept, the pieces in; no photo = a room of
  *  its own in the style, the palette and the size. Built from the checked values only. */
@@ -189,7 +198,7 @@ export function shopPrompt(q, cfg, list, base) {
       'Light the piece like the room: the same direction and warmth of light, a soft shadow where it touches, the same sharpness as the photo.',
       'The result is one photograph with the framing of the first image.', CLEAN].filter(Boolean).join(' ');
   }
-  const pieces = list.map((p, i) => `image ${i + 1 + (base ? 1 : 0)}: ${p.name}, ${SAY[p.place]}${p.dims ? ', ' + sizeSay(p.dims) : ''}`).join('; ');
+  const pieces = list.map((p, i) => `the ${NTH[i + (base ? 1 : 0)]} image: ${p.name}, ${SAY[p.place]}${p.dims ? ', ' + sizeSay(p.dims) : ''}`).join('; ');
   const room = (word(entryOf(cfg, 'rooms', q.room)) || 'living room').toLowerCase(), style = q.style ? word(entryOf(cfg, 'styles', q.style)).toLowerCase() : '';
   const head = base
     ? ['Edit the first image: it is a photo of a real room, taken by the person who lives in it. The other images are product photos.', `Furnish this ${room}${style ? ` in a ${style} style` : ''} with those products and only them — ${pieces}.`,

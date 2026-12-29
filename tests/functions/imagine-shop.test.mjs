@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PHOTO_MAX, PLACES, SHOP_SHAPE, parseShopGen, photoMime, pieceOf, placeOf, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday, SHOP_DAY } from '../../supabase/functions/_shared/imagine-room.js';
+import { PHOTO_MAX, PLACES, SHOP_SHAPE, parseShopGen, photoMime, pieceOf, placeOf, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopSize, shopToday, SHOP_DAY, SHOP_TOOLS } from '../../supabase/functions/_shared/imagine-room.js';
 
 const CFG = { rooms: [{ v: 'living', ar: 'ليفينج', en: 'Living room' }], styles: [{ v: 'boho', ar: 'بوهو', en: 'Boho' }] };
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
@@ -52,11 +52,23 @@ test('what the tool is told of a piece: its English name cleaned (its category\'
   assert.equal(pieceOf({ id: 7, name: 'x' }, CATS).name, 'home piece'); assert.ok(pieceOf({ id: 8, name: 'A'.repeat(300) }, CATS).name.length <= 70);
 });
 
-test('the tool of a visitor\'s picture: the admin\'s choice of the two that keep nothing, and his number for one visitor', () => {
-  const IT = { tool: (t) => ['openai', 'gemini', 'magnific', 'space'].includes(t) || null, modelsOf: (t) => (t === 'gemini' ? [{ id: 'nano' }] : t === 'magnific' ? [{ id: 'mg' }] : []), resOf: () => null };
+test('the tool of a visitor\'s picture: the admin\'s choice of the three that keep nothing — with a model that takes photos — and his number for one visitor', () => {
+  const list = { gemini: [{ id: 'nano', refs: 6 }], magnific: [{ id: 'mg', refs: 8 }], cloudflare: [{ id: 'klein', refs: 4 }, { id: 'schnell', refs: 0 }] };
+  const IT = { tool: (t) => ['openai', 'gemini', 'cloudflare', 'magnific', 'space'].includes(t) || null, modelsOf: (t) => list[t] || [], resOf: () => null };
+  assert.deepEqual([...SHOP_TOOLS].sort(), ['cloudflare', 'gemini', 'openai']);
   assert.equal(shopPick({ shop_ai: { tool: 'gemini', model: 'nano' } }, IT).pick.model, 'nano');
+  assert.deepEqual(shopPick({ shop_ai: { tool: 'cloudflare', model: 'klein' } }, IT).pick, { tool: 'cloudflare', model: 'klein', res: null, type: 'ref' });
   for (const c of [null, {}, { ai: { tool: 'gemini', model: 'nano' } }, { shop_ai: { tool: 'magnific', model: 'mg' } }, { shop_ai: { tool: 'gemini', model: 'old' } }, { shop_ai: 'gemini' }]) assert.ok(shopPick(c, IT).error, JSON.stringify(c));
+  assert.equal(shopPick({ shop_ai: { tool: 'cloudflare', model: 'schnell' } }, IT).error, 'no_refs', 'a model of words only would make a room with none of our pieces in it');
   assert.deepEqual([{}, { shop_each: 9 }, { shop_each: 0 }, { shop_each: 21 }, { shop_each: '5' }, { shop_each: 2.5 }].map(shopEach), [4, 9, 4, 4, 5, 4]);
+});
+
+test('the picture\'s size by its tool: the shape\'s own; on Cloudflare one megapixel at most (its free day is counted in them) in the very same shape, so «قبل» lies over «بعد»', () => {
+  for (const shape of ['wide', 'tall', 'square']) {
+    const own = SHOP_SHAPE[shape]; for (const t of ['openai', 'gemini']) assert.deepEqual(shopSize(t, shape), own);
+    const cf = shopSize('cloudflare', shape); assert.ok(cf.w * cf.h <= 1024 * 1024 && cf.w * cf.h > 0.9 * 1024 * 1024, shape + ' ' + cf.w + '×' + cf.h);
+    assert.equal(cf.w / cf.h, own.w / own.h, shape); assert.deepEqual([cf.w % 16, cf.h % 16], [0, 0], shape);
+  }
 });
 
 test('a day\'s ceiling for one visitor: three hours\' worth — the asks past an hour\'s number were refused, so they do not count; the panel says the same number', () => {
@@ -72,11 +84,14 @@ test('shopPrompt: one piece in the shopper\'s photo = an edit of that photo; a d
   for (const w of ['Edit the first image', '(Rattan Sofa)', 'standing on the floor', '40% from the left edge and 60% from the top edge', '38% of the picture\'s width', '200 × 90 × 80 cm (width × depth × height)', 'Keep the rest of the first image exactly as it is', 'No people']) assert.ok(one.includes(w), w + ' | ' + one);
   assert.ok(!one.includes('metres') && !one.includes('#D7A574'));
   const design = shopPrompt(q, CFG, [sofa, lamp], true);
-  for (const w of ['Edit the first image', 'image 2: Rattan Sofa', 'image 3: Rattan lamp, hanging from the ceiling', '60 × 40 cm (width × height)', 'Keep the room itself as it is']) assert.ok(design.includes(w), w + ' | ' + design);
+  for (const w of ['Edit the first image', 'the second image: Rattan Sofa', 'the third image: Rattan lamp, hanging from the ceiling', '60 × 40 cm (width × height)', 'Keep the room itself as it is']) assert.ok(design.includes(w), w + ' | ' + design);
   assert.ok(!design.includes('% from the left') && !design.includes('#D7A574') && !design.includes('metres'), design);
   const own = shopPrompt(q, CFG, [sofa, lamp], false);
-  for (const w of ['living room in a boho style, about 4 by 5 metres', 'image 1: Rattan Sofa', '#D7A574', 'landscape 4:3']) assert.ok(own.includes(w), w + ' | ' + own);
+  for (const w of ['living room in a boho style, about 4 by 5 metres', 'the first image: Rattan Sofa', '#D7A574', 'landscape 4:3']) assert.ok(own.includes(w), w + ' | ' + own);
   assert.ok(shopPrompt(q, CFG, [sofa], false).includes('40% from the left edge'));
+  // the images are named in words: a tool that counts them from 0 (Cloudflare) and one that counts from 1 look at the same photo
+  const five = shopPrompt(q, CFG, Array(5).fill(sofa), true); for (const w of ['second', 'third', 'fourth', 'fifth', 'sixth']) assert.ok(five.includes('the ' + w + ' image: Rattan Sofa'), w + ' | ' + five);
+  for (const x of [one, design, own, five]) assert.ok(!/\bimage \d/.test(x), x);
   for (const x of [one, design, own]) assert.ok(!/undefined|null|NaN|\[object/.test(x), x);
 });
 

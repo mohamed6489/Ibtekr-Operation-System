@@ -3267,7 +3267,7 @@ const shopMount = (shop_ai: any, o: { replies?: unknown[]; env?: Record<string, 
   const seed = imgSeed({}); seed.products = seed.products.map((p: any) => ({ ...p, status: 'publish' })).concat([{ id: 4003, sku: 'D', name: 'Draft', lang: 'en', status: 'draft', image_url: null }]);
   Object.assign(seed.products.find((p: any) => p.id === 4001), { name: 'Rattan Sofa', category_ids: [4482], attrs: { size: ['200*90*80 cm'] } });
   seed.woo_categories = [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4482, name: 'Sofas', parent_id: 241 }]; seed.imagine_rate = o.hours ?? [];
-  const x = imgMount(seed, o) as any; x.took = 0; x.back = 0; x.rate = [];
+  const x = imgMount(seed, o) as any; x.took = 0; x.back = 0; x.rate = []; x.deps.providers.cloudflare = x.deps.provider;
   let left = o.week ?? 2;
   x.deps.db.rpc = ((orig: any) => async (name: string, args: any) => {
     if (name === 'imagine_cfg') return { data: { ...ROOM_CFG(o.ai ?? { tool: 'magnific', model: NB }), on: o.on ?? true, room_week: o.week ?? 2, shop_ai, ...(o.each ? { shop_each: o.each } : {}) }, error: null };
@@ -3279,6 +3279,7 @@ const shopMount = (shop_ai: any, o: { replies?: unknown[]; env?: Record<string, 
   return x;
 };
 const KEYS = { OPENAI_API_KEY: 'sk-x', GEMINI_API_KEY: 'g-x' };
+const KLEIN = { tool: 'cloudflare', model: 'flux-2-klein-4b' }; const CF_KEYS = { ...KEYS, CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'cf-token-0123456789abcdef' };
 const PHOTO = 'data:image/jpeg;base64,' + btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1));
 const scall = (deps: any, extra: any = {}) => call(deps, { action: 'imagine_shop', room: 'living', style: 'boho', items: [4001], ...extra }, null);
 
@@ -3295,9 +3296,9 @@ Deno.test('«تخيّل» phase 8: the shopper\'s room — no sign-in; the page 
   assertEquals((await scall(shopMount(GPT, { rate: false }).deps)).res.status, 429);
 });
 
-Deno.test('«تخيّل» decision 33: a visitor\'s picture is made by the shoppers\' own tool only — none chosen, a tool that keeps the photo, or a model that is gone = closed; the team\'s tool is never asked', async () => {
-  for (const shop of [undefined, null, { tool: 'magnific', model: NB }, { tool: 'higgsfield', model: 'marketing-studio/image/sunburst' }, { tool: 'gemini', model: 'no-such-model' }]) {
-    const x = shopMount(shop, { env: KEYS, ai: GPT }); const r = await scall(x.deps);
+Deno.test('«تخيّل» decision 33: a visitor\'s picture is made by the shoppers\' own tool only — none chosen, a tool that keeps the photo, a model of words only, or a model that is gone = closed; the team\'s tool is never asked', async () => {
+  for (const shop of [undefined, null, { tool: 'magnific', model: NB }, { tool: 'higgsfield', model: 'marketing-studio/image/sunburst' }, { tool: 'gemini', model: 'no-such-model' }, { tool: 'cloudflare', model: 'flux-1-schnell' }]) {
+    const x = shopMount(shop, { env: CF_KEYS, ai: GPT }); const r = await scall(x.deps);
     assertEquals([r.res.status, r.body.error, x.took, x.asked.length, x.rate.length], [403, 'closed', 0, 0, 0], JSON.stringify(shop));
     assertEquals(x.B.bridge.calls.length, 0);
   }
@@ -3364,6 +3365,57 @@ Deno.test('«تخيّل» phase 8: the week\'s place comes back only when nothin
   const cp = await scall(Cp.deps); assertEquals([cp.res.status, Cp.took, Cp.back, Cp.db.rows('ai_runs').at(-1).status], [503, 1, 1, 'cap'], JSON.stringify(cp.body));
   // the answer-later action is gone with the tools that needed it
   const g = await call(Cp.deps, { action: 'imagine_shop_fetch', run_id: 1, key: '00000000-0000-4000-8000-000000000000' }, null); assert(g.res.status === 400 || g.res.status === 401, String(g.res.status));
+});
+
+// Safwat 29 Dec («ضيف Cloudflare المجانية»): the free tool, and what is its own — four photos at most, one megapixel, and a share of each day
+Deno.test('«تخيّل» decision 37: Cloudflare makes a visitor\'s picture for free — never held by the AI\'s month cap; one megapixel in the photo\'s own shape; four photos at most, the shopper\'s own first; and the answer says how many pieces are in it', async () => {
+  const five = [4001, 4101, 4102, 4103, 4104];
+  const ask = async (shop: any, extra: any) => {
+    const x = shopMount(shop, { env: CF_KEYS, replies: [{ images: [img()], credits: null }] }); const caps: any[] = [];
+    await x.db.from('products').insert(five.slice(1).map((id) => ({ id, sku: 'S' + id, name: 'Vase ' + id, lang: 'en', status: 'publish', trashed_at: null, image_url: 'https://woo.test/wp-content/uploads/' + id + '.jpg' })));
+    const rpc = x.deps.db.rpc; x.deps.db.rpc = (n: string, a: any) => { if (n === 'ai_run_start') caps.push([a.p_cap, a.p_reserve]); return rpc(n, a); };
+    const r = await scall(x.deps, extra); assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body).slice(0, 200)); return { q: x.asked[0], body: r.body, caps, run: x.db.rows('ai_runs').at(-1) };
+  };
+  const one = await ask(KLEIN, { room: null, style: null, photo: PHOTO, shape: 'tall', spot: { x: 40, y: 68, w: 38 } });
+  assertEquals([one.q.model, one.q.width, one.q.height, one.q.refs.length, one.body.pieces], ['flux-2-klein-4b', 864, 1152, 2, 1]);
+  assertEquals(one.caps, [[null, 0]], 'no dollar held and no cap asked'); assertEquals([one.run.status, one.run.tool, Number(one.run.cost_usd)], ['ok', 'cloudflare', 0]);
+  const mine = await ask(KLEIN, { items: five, photo: PHOTO }); assertEquals([mine.q.width, mine.q.height, mine.q.refs.length, mine.q.refs[0][0], mine.body.pieces], [1152, 864, 4, 'image/jpeg', 3]);
+  assert(mine.q.prompt.includes('the fourth image: Vase 4102') && !mine.q.prompt.includes('Vase 4103'), mine.q.prompt); // the tool is told of the pieces it was given photos of, no others
+  assertEquals((await ask(KLEIN, { items: five })).body.pieces, 4, 'no photo of the room: one piece more');
+  const nano = await ask(NANO, { items: five, photo: PHOTO }); assertEquals([nano.q.width, nano.q.refs.length, nano.body.pieces], [1600, 6, 5], 'the others as before');
+});
+
+Deno.test('«تخيّل» decision 37: Cloudflare\'s free share of the day used up = «today»: nothing spent and the week\'s place back; the visitors after it are answered at once, with nothing asked, counted or written; it is over with the UTC day, or with the next picture the tool makes; another tool is not held by it', async () => {
+  const used = () => new ProviderError('credits_low', 429); const made = () => ({ images: [img()], credits: null }); const mark = (x: any) => x.db.rows('sync_state').find((r: any) => r.key === 'cloudflare_state');
+  const A = shopMount(KLEIN, { env: CF_KEYS, week: 5, replies: [used(), made(), used(), made(), made()] as any });
+  const a = await scall(A.deps); assertEquals([a.res.status, a.body, A.took, A.back, A.asked.length], [429, { error: 'today' }, 1, 1, 1]);
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.error, Number(run.cost_usd), run.output.provider], ['error', 'credits_low', 0, 'cloudflare']);
+  assertEquals([mark(A).value, mark(A).updated_at], [{ low: true, at: NOW }, NOW], 'imagine_public reads its time (0431)');
+  const b = await scall(A.deps); assertEquals([b.res.status, b.body, A.took, A.rate.length, A.asked.length, A.db.rows('ai_runs').length], [429, { error: 'today' }, 1, 1, 1, 1], 'no count, no run, no call: a run failed for each of them would be a fault to the developer');
+  // the day turns at 00:00 UTC
+  A.deps.now = () => new Date(Date.parse(NOW.slice(0, 10) + 'T00:00:00Z') + 24 * 3600_000).toISOString();
+  assertEquals((await scall(A.deps)).body.result, 'ok');
+  // used up again, and the team makes one after it (the account went to a paid plan): the visitors are let in at once
+  assertEquals((await scall(A.deps)).body.error, 'today'); assertEquals((await scall(A.deps)).body.error, 'today'); assertEquals(A.asked.length, 3);
+  const t = await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', ...KLEIN }, 'jwt-edit'); assertEquals([t.res.status, t.body.result], [200, 'ok'], JSON.stringify(t.body)); assertEquals(mark(A).value.low, false);
+  assertEquals((await scall(A.deps)).body.result, 'ok');
+  // the mark is Cloudflare's alone
+  const G = shopMount(NANO, { env: CF_KEYS, replies: [made()] as any }); await G.deps.db.from('sync_state').upsert({ key: 'cloudflare_state', value: { low: true, at: NOW }, updated_at: NOW }, { onConflict: 'key' }); assertEquals((await scall(G.deps)).body.result, 'ok');
+});
+
+Deno.test('decision 37: Cloudflare\'s day used up on the team\'s own pictures = 402 credits_low by its name (the catalog\'s way and the providers\' one), «رصيده خلص» in image_tools and beside its price that UTC day only; a minute\'s «busy» is not it', async () => {
+  const set = [{ section: 'ai', data: { providers: { image: { default: 'cloudflare', tools: {}, models: { cloudflare: 'flux-2-klein-4b' } } } } }];
+  const mount = (settings: any[], replies: unknown[]) => { const x = imgMount(imgSeed({}, {}, settings), { env: CF_KEYS, replies }) as any; x.deps.providers.cloudflare = x.deps.provider; return x; };
+  const lowOf = async (x: any) => [(await call(x.deps, { action: 'image_tools' }, 'jwt-add')).body.low, (await call(x.deps, { action: 'image_price', ...KLEIN }, 'jwt-add')).body.low ?? false];
+  const make = (x: any, extra: any = {}) => call(x.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', ...extra }, 'jwt-edit');
+  for (const [settings, extra] of [[[], KLEIN], [set, {}]] as [any[], any][]) {
+    const x = mount(settings, [new ProviderError('busy', 429), new ProviderError('credits_low', 429), { images: [img()], credits: null }]);
+    const busy = await make(x, extra); assertEquals([busy.res.status, busy.body.error, busy.body.provider], [429, 'busy', 'cloudflare'], JSON.stringify(busy.body)); assertEquals(await lowOf(x), [[], false]);
+    const r = await make(x, extra); assertEquals([r.res.status, r.body.error, r.body.provider], [402, 'credits_low', 'cloudflare'], JSON.stringify(r.body)); assertEquals(await lowOf(x), [['cloudflare'], true]);
+    const run = x.db.rows('ai_runs').at(-1); assertEquals([run.status, run.error, Number(run.cost_usd)], ['error', 'credits_low', 0]);
+    const now = x.deps.now; x.deps.now = () => new Date(Date.parse(NOW) + 24 * 3600_000).toISOString(); assertEquals(await lowOf(x), [[], false], 'yesterday\'s share'); x.deps.now = now;
+    assertEquals((await make(x, extra)).body.result, 'ok'); assertEquals(await lowOf(x), [[], false], 'a picture made: there is some of it again');
+  }
 });
 
 Deno.test('2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec — the account\'s credits all spent): Magnific refusing images_generate while the account\'s balance is under the price = 402 credits_low, nothing spent, the run says so with its model, and «رصيده خلص» on the account in image_tools, its price and video_tools; a refusal with credits enough stays Magnific\'s own; its next accepted image, the day\'s read of its lists and the admin\'s «اختبار الربط» finding credits take the state away', async () => {
@@ -3438,7 +3490,7 @@ Deno.test('bridge_tool: one product, the shots picked → its photos up once, a 
 // Safwat 29 Dec («في بيانات مش مقبولة في ال tool»): the catalog listed Cloudflare and the picker offered it, but the price and the
 // generation had no branch for it — every pick came back 400 { field: 'tool' }
 Deno.test('Cloudflare picked on a products page: a free price, an image made with its model and kept, never held by the AI cap; no key = said', async () => {
-  const CF = { CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'cf-token-0123456789abcdef' }; const KLEIN = { tool: 'cloudflare', model: 'flux-2-klein-4b' };
+  const CF = { CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'cf-token-0123456789abcdef' };
   const IT = (globalThis as any).IBImageTools;
   const caps: unknown[] = []; const spent = [{ section: 'ai', data: { monthly_limit_usd: 1 } }];
   const mount = (o: any = {}) => { const x = imgMount(imgSeed({}, {}, spent), { env: CF, ...o }); (x.deps as any).providers.cloudflare = x.deps.provider; const orig = (x.deps.db as any).rpc; (x.deps.db as any).rpc = (n: string, a: any) => { if (n === 'ai_run_start') caps.push([a.p_cap, a.p_reserve]); return orig(n, a); }; return x; };
@@ -3494,6 +3546,11 @@ Deno.test('Cloudflare (providers/cloudflare.ts): klein takes multipart for text 
   assertEquals(await kind(() => cloudflareImage({ CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: TOKEN }, ((_u: string, _i: any) => Promise.resolve(new Response('{}', { status: 403 }))) as any).probe()), 'not_configured');
   next = { success: false, errors: [{ message: 'Account is out of neurons for today' }] }; status = 429;
   assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'busy');
+  // decision 37 (2026-12-23-imagine.md): two 429s that are not the same — the day's free share used up (its code, or its words with no code) comes back
+  // tomorrow, «out of capacity» in a minute (developers.cloudflare.com/workers-ai/platform/errors, read 29 Dec)
+  for (const [error, is] of [[{ code: 3036, message: 'Account limited' }, 'credits_low'], [{ message: 'you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare\'s Workers Paid plan' }, 'credits_low'], [{ code: 3040, message: 'Capacity temporarily exceeded, please try again.' }, 'busy']] as [any, string][]) {
+    next = { success: false, errors: [error], result: {} }; assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), is, JSON.stringify(error));
+  }
   next = { success: false, errors: [{ message: 'prompt blocked by safety policy' }] }; status = 400;
   assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'refused');
   next = { success: true, result: {} }; status = 200;

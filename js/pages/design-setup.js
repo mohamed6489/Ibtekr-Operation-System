@@ -433,9 +433,12 @@
       const miss = f ? missing(f) : []; if (at === 'print' && miss.some((x) => x.side)) { err = true; const s = miss.find((x) => x.side); f.side = s.side; draw(); const e = firstBad(ui.side); if (e) e.focus(); return; }
       if (at === 'go') { done(true); return; } if (at === 'print') auto(); move(1);
     }
+    // the popup was opened before the store's products arrived: the list fills by itself, until all of them are here
+    let waits = false; const arrived = () => { if (!m.el.isConnected) { document.removeEventListener('ib:products', arrived); return; } const l = m.el.querySelector('#ap-res'); if (l && waits) l.replaceChildren(...siteBody()); }; document.addEventListener('ib:products', arrived);
     // the products of the store, by name or by SKU (IBProductFind — many share a name, so each says its size, colour and maker). The ones that are here already open their own popup
     function siteBody() {
-      if (S.siteState() !== 'ready' && !S.site().length) return [U.InlineNote({ children: 'بنحمّل منتجات الموقع…' })];
+      waits = S.siteState() !== 'ready';
+      if (waits && !S.site().length) return S.siteState() === 'error' ? [K.Empty('منتجات الموقع ماتحمّلتش', S.SAY.network, Button({ label: 'جرّب تاني', onClick: () => window.IBProducts.load() }))] : [U.InlineNote({ children: 'بنحمّل منتجات الموقع…' })];
       const P = window.IBProductFind, w = q.trim(), recs = S.site(), byId = new Map(recs.map((r) => [Number(r.id), r])), cards = new Map(G.products.map((x) => [x.woo, x])), hits = w ? P.find(storeIx(), w).filter((e) => byId.has(Number(e.id)) || cards.has(Number(e.id))) : recs.slice().sort((a, b) => b.id - a.id).map((r) => ({ id: r.id }));
       const free = hits.filter((e) => byId.has(Number(e.id))), here = w ? hits.filter((e) => cards.has(Number(e.id))).slice(0, 5) : [], news = new Set(recs.map((r) => Number(r.id)).sort((a, b) => b - a).slice(0, 3));
       const pic = (u) => h('span', { class: 'da-th own', 'aria-hidden': 'true', style: 'background-image:' + (u ? 'url("' + String(u).replace(/["\\\n]/g, encodeURIComponent) + '")' : 'none') });

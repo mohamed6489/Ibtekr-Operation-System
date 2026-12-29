@@ -92,11 +92,29 @@
     return { ok: true, data: data.data || {}, canEdit: data.can_edit === true, at: data.updated_at || null };
   }
   /** The whole row written (the page sends what it has — IBSellerSay.clean reads it back the same on the server). */
-  async function settingsSet(row) {
+  async function settingsSet(row, at) {
     const c = cl(); if (!c) return no('network', 'مش متصل.');
-    const { data, error } = await c.rpc('seller_settings_set', { p: row });
-    if (error) return setRefusal(error);
+    // `p_at` is the updated_at the page read (0326 — «حد تاني عدّل»): a different row answers IBSTL and nothing is written
+    const { data, error } = await c.rpc('seller_settings_set', { p: row, p_at: at || null });
+    if (error) {
+      if (String(error.code || '') === '40001' || /IBSTL/.test(String(error.message || ''))) return no('stale', 'حد تاني غيّر الكلام — اتحدّث قدامك.');
+      return setRefusal(error);
+    }
     return { ok: true, data: (data && data.data) || {}, canEdit: !!(data && data.can_edit), at: (data && data.updated_at) || null };
   }
-  window.IBSellerLines = { get, many, all, save, put, remove, can, settings, settingsSet };
+  /** The English of the lines the page changed (Safwat 28 Dec — seller-words-0326-review §5b): one call, the light model, and the
+   *  server answers only the lines whose blank survived the translation. Nothing is written here — the page saves both languages. */
+  async function words(items) {
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const list = (Array.isArray(items) ? items : []).filter((x) => x && x.ar).slice(0, 20);
+    if (!list.length) return { ok: true, items: [] };
+    try {
+      const { data, error } = await c.functions.invoke('ai-content', { body: { action: 'seller_words', items: list } });
+      if (error) return no('failed', 'الترجمة ماتمتش — العربي هيتحفظ لوحده.');
+      const r = data || {};
+      if (r.error) return no('failed', r.error === 'busy' ? 'الموديل مشغول — جرّب بعد شوية' : 'الترجمة ماتمتش — العربي هيتحفظ لوحده');
+      return { ok: true, items: Array.isArray(r.items) ? r.items : [] };
+    } catch (e) { return no('network', 'مش متصل.'); }
+  }
+  window.IBSellerLines = { get, many, all, save, put, remove, can, settings, settingsSet, words };
 })();

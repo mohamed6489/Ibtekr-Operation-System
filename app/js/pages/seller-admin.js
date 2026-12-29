@@ -210,20 +210,34 @@
     const cl = fnClient(); if (!cl) return;
     try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'stats' } }); if (!error && data && typeof data === 'object') { st.voiceStats = data; st.voiceAsked = true; R(); } } catch (e) { /* the line says it is not known */ }
   }
+  // One press makes the whole catalogue (Safwat 29 Dec), ten lines a request, while the system stays open. A limit that passes by itself — Azure's
+  // own in a minute (20 files on its free plan), ours in ten — is waited out, a minute at a time, and the run goes on from its place; so is a
+  // hiccup on the way once something was made. What waiting never mends (the switch, the key, the month's characters) ends it at once.
+  const HOLD_MS = 60000, LASTING = ['voice_off', 'not_linked', 'cap', 'forbidden', 'unauthorized', 'not_found', 'refused'];
+  const HOLD_W = { busy: 'وصلنا لحد الأصوات في 10 دقايق', rate: 'Azure بيسمح بعدد محدود في الدقيقة' };
+  const whyOf = (r) => (r.error === 'azure' ? r.code : r.error) || '';
+  const holdsFor = (r, made) => { const why = whyOf(r); return !why || LASTING.includes(why) ? 0 : HOLD_W[why] ? 15 : made ? 3 : 0; }; // in a row, with nothing made between them
+  const minute = (v) => new Promise((done) => { const end = Date.now() + HOLD_MS; const t = setInterval(() => { if (v.stop || Date.now() >= end) { clearInterval(t); done(); } }, 500); });
   async function voiceRun() {
-    if (st.voice && st.voice.busy) return;
-    const v = { busy: true, gen: 0, skipped: 0, failed: 0, after: 0, state: 'busy', said: '' }; st.voice = v; R();
-    let r = {};
-    for (let i = 0; i < 40; i++) { // 40 × 10 lines a press: 400 at most, then press again (a long run is not one stuck request)
+    if (st.voice && st.voice.busy) { st.voice.stop = true; R(); return; } // the same button ends the run that is on: what was made stays
+    const v = { busy: true, stop: false, hold: '', gen: 0, skipped: 0, failed: 0, after: 0, state: 'run', said: '' }; st.voice = v; R();
+    let r = {}, holds = 0, again = 0;
+    for (;;) {
       r = await ask('seller-voice', { action: 'gen', limit: 10, after: v.after });
-      v.gen += Number(r.generated) || 0; v.skipped += Number(r.skipped) || 0; v.failed += Number(r.failed) || 0; // a run stopped midway says what it made too
-      if (r.error || !r.more) break;
+      const made = Number(r.generated) || 0; v.gen += made; if (made) holds = 0; // a run stopped midway says what it made too
+      if (!v.stop && holds < holdsFor(r, v.gen)) {
+        holds += 1; again += made; v.state = 'hold'; v.hold = HOLD_W[whyOf(r)] || 'وقف لحظة'; R();
+        await minute(v); v.state = 'run'; v.hold = ''; R(); if (!v.stop) continue; // the same `after`: the lines made since are only counted once
+      }
+      v.skipped += Math.max(0, (Number(r.skipped) || 0) - again); again = 0; v.failed += Number(r.failed) || 0;
+      if (v.stop || r.error || !r.more || (!made && !(Number(r.after) > v.after))) break; // «more» with nothing made and no place moved is no reason to ask again
       if (Number(r.after)) v.after = Number(r.after);
       R();
     }
     v.busy = false;
-    if (r.error) { v.state = String(r.error); v.said = (v.gen ? 'اتعمل ' + v.gen + ' صوت وبعدها وقف: ' : '') + voiceWhy(r); }
-    else if (v.gen) { v.state = 'done'; v.said = 'اتعمل ' + v.gen + ' صوت جديد' + (v.skipped ? ' · ' + v.skipped + ' كان موجود' : '') + (r.more ? ' — لسه فيه سطور، ' + AGAIN : ''); }
+    if (v.stop) { r = {}; v.state = 'stopped'; v.said = 'وقفت' + (v.gen ? ' — اتعمل ' + v.gen + ' صوت ومحفوظين' : '') + '، و' + AGAIN; }
+    else if (r.error) { v.state = String(r.error); v.said = (v.gen ? 'اتعمل ' + v.gen + ' صوت وبعدها وقف: ' : '') + voiceWhy(r); }
+    else if (v.gen) { v.state = 'done'; v.said = 'اتعمل ' + v.gen + ' صوت جديد' + (v.skipped ? ' · ' + v.skipped + ' كان موجود' : ''); }
     else if (v.skipped) { v.state = 'same'; v.said = 'مفيش صوت جديد — السطور المحفوظة كلها ليها صوت'; }
     else { v.state = 'empty'; v.said = 'مفيش كلام محفوظ للمنتجات لسه — الأصوات بتتعمل للكلام المحفوظ في «كلام المنتجات»'; }
     if (v.gen) voiceForget();
@@ -357,8 +371,8 @@
         h('div', { class: 't-small sub' }, 'أصوات السطور'),
         voiceLine ? h('div', { class: 't-small' }, voiceLine) : null,
         unsaved ? h('div', { class: 't-small help', 'data-sel-voice-save': '' }, 'دوس «حفظ» تحت الأول — الأصوات بتتعمل باللي اتحفظ') : null,
-        V ? h('div', { class: 't-small help', 'data-sel-voice-run': V.state }, running ? 'بنجهّز… اتعمل ' + V.gen + ' · اتخطّى ' + V.skipped + ' · فشل ' + V.failed : V.said) : null),
-      st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: running ? 'بنولّد…' : 'ولّد أصوات السطور', disabled: running || unsaved, attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
+        V ? h('div', { class: 't-small help', 'data-sel-voice-run': V.state }, running ? 'اتعمل ' + V.gen + ' صوت' + (V.skipped ? ' · ' + V.skipped + ' كان موجود' : '') + (V.stop ? ' — بيقف…' : V.hold ? ' — ' + V.hold + '، بنستنى دقيقة ونكمّل لوحدنا' : ' — سيب السيستم مفتوح لحد ما يخلص') : V.said) : null),
+      st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: running ? 'وقّف التوليد' : 'ولّد أصوات السطور', disabled: running ? V.stop : unsaved, attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
       null, { th: false, cols: false });
     return [onCard, more, voice, st.may ? saveBar(RUN_KEYS, saveRun) : null];
   }

@@ -2,7 +2,7 @@
 
 | الملف | النسخة | الكوميت | التاريخ |
 |---|---|---|---|
-| عقد حزم SF | **v1** | `@BASE@` | 29 ديسمبر 2026 |
+| عقد حزم SF | **v1** | اللي الملف ده فيه | 29 ديسمبر 2026 |
 
 من: Claude (جلسة الموقع) — لـ: إنستينكت. **كل اسم هنا نهائي** (ملف · دالة · جدول · عمود · خانة · كلمة غلط): حزمتين مكتوبين على نفس الاسم بيركبوا على بعض من غير تعديل.
 
@@ -136,7 +136,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | الاسم | الشكل |
 |---|---|
 | `person` | `{ name, phone, email? }`: صاحب الطلب |
-| `to` | `{ name?, phone?, state, area, street, mark }`: عنوان التوصيل. الاسم والتليفون بس لو «توصيل لعنوان تاني». **الشحن بيتحسب من `to.state` بس**، و`area` لازم تبقى من مناطقها. المدينة السيرفر بيملاها من المنطقة |
+| `to` | `{ name?, phone?, state, area, street, mark }`: عنوان التوصيل. الاسم والتليفون بس لو «توصيل لعنوان تاني». **الشحن بيتحسب من `to.state` بس**، و`area` لازم تبقى من مناطقها (وفاضية لو المحافظة مالهاش مناطق في `shop_areas`). المدينة السيرفر بيملاها من المنطقة |
 | `source` | `utm_source` · `utm_medium` · `utm_campaign` · `utm_content` · `utm_term` · `fbclid` · `gclid` · `ttclid` · `fbp` · `fbc`، كل واحد ≤ 200 حرف، و`ua` (نوع المتصفح) ≤ 300 |
 | `me` | `{ phone, name, addresses }` (التليفون مغطّى) |
 | `address` | `to` كامل + `id` و`first` (الأساسي) |
@@ -278,6 +278,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | `shop_collections` | المجموعات | SF-039 |
 | `shop_mail_out` · `shop_event_out` | طابور الإيميلات · طابور أحداث الإعلانات | SF-027 · SF-028 |
 | `shop_missing` · `shop_form_in` | عناوين 404 · اللي جه من الفورمز | SF-029 · SF-030 |
+| `shop_upload_rows` | سطور دفعة الرفع وقت ما بدأت، وحالة كل سطر | SF-041 |
 | `shop_style_runs` · `shop_twin_orders` | الرجوع من تغيير الستايلات · المقارنة | SF-031 · SF-032 |
 | `old_order_notes` · `old_statements` · `shop_move_log` | أرشيف القديم (قراية للأدمن بس) · خطوات يوم النقل | SF-032 · SF-043 |
 
@@ -289,7 +290,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | `sf_pages.blocks · picture` / `published · modified · topic` | المحتوى / المقال | SF-014 / SF-013 |
 | `orders.origin text not null default 'woo' check (origin in ('woo','store'))` | عشان مفيش كود يبعت أوردر الموقع الجديد لـ WooCommerce | SF-034 |
 | `order_items.variation_id · unit_price · discount · answers` | الاختيارات والتخصيص يبانوا للفريق والمبتكر | SF-034 |
-| `sub_orders.shop_no bigint unique` | رقم الأوردر الفرعي. `woo_order_id` بيفضل فاضي | SF-034 |
+| `sub_orders.shop_no bigint unique` · `alone boolean` | رقم الأوردر الفرعي (`woo_order_id` بيفضل فاضي) · اتلغى أو اتشال لوحده مش مع الأوردر | SF-034 |
 
 ### 5.1 دوال الداتابيز
 
@@ -416,7 +417,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 
 كل حزمة بتتبني فوق اللي قبلها. وSF-033 (Paymob) واقفة لحد ما صفوت يقول.
 
-- **ملف migration بتاع حزمة خلصت مابيتعدّلش في حزمة بعدها.** محتاج تغيّر دالة؟ `create or replace` في ملفك إنت، من آخر نص ليها. الاستثناء: الملفات اللي بتكتبها أداة (`0383` · `0385` · `0421` · `0423`)، بتتولد تاني.
+- **ملف migration بتاع حزمة خلصت مابيتعدّلش في حزمة بعدها.** محتاج تغيّر دالة؟ `create or replace` في ملفك إنت، من آخر نص ليها. الاستثناء: الملفات اللي بتكتبها أداة (`0383` · `0385` · `0421` · `0423`)، بتتولد تاني. كلها `upsert` بتتشغّل أكتر من مرة، وحزمة غيّرت واحد منها تقول ده في الـ `request`: رقم migration اتطبّق مابيتعادش لوحده، فأنا بعيد تنفيذه بإيدي.
 - **الجداول الجديدة مابتدخلش `MUST`** بتاعة `tools/backup/plan.mjs` (النسخة اليومية بتقع لو الجدول مش على الحي): اكتب أساميها في الـ `request`، وأنا بزوّدها يوم التطبيق.
 
 ## 13. المتجر كله على جهازك

@@ -1166,7 +1166,8 @@ Deno.test('decision 21: one read a tick of what several looks ask the same way; 
   // each assistant's notes once for all its rules: the general manager's four «تحديث» and the developer's two «معلومات»
   assertEquals(sel(C, 'ai_agent_notes', (c) => has(c, 'gte', 'created_at')).map((c: any) => c.filters.find((x: any) => x[0] === 'eq' && x[1] === 'agent')[2]).sort(), ['dev', 'manager']);
   // the auto-reply's sending rules: the channels' names once and the engine's rows since the last run once
-  assertEquals([sel(C, 'cs_channels', (c) => c.columns === 'id, name, audience').length, sel(C, 'ar_runs').length], [1, 1]);
+  // PW-001: the welcome message's own cap asks the auto-reply's runs of today a second time (autoSentToday) — one read more, nothing else
+  assertEquals([sel(C, 'cs_channels', (c) => c.columns === 'id, name, audience').length, sel(C, 'ar_runs').length], [1, 2]);
   // the conversations waiting for us: the «الرسايل» rules once, the round's assistants once
   assertEquals(sel(C, 'cs_conversations', (c) => (c.filters ?? []).some((x: any) => x[0] === 'eq' && x[1] === 'status' && x[2] === 'مستنية ردنا')).length, 2);
   assertEquals(sel(C, 'ai_agents').length, 2, 'the round\'s one read (its rules, the teams, the ready actions, the changes) and the rules engine\'s');
@@ -2537,4 +2538,39 @@ Deno.test('2026-12-23-ai-models-live.md decision 10: the developer\'s check — 
     const refs = notes.filter((x) => x.p_agent === 'dev').map((x) => x.p_ref).filter((r: string) => r.startsWith('dev:media:'));
     assertEquals(refs.sort(), ['dev:media:gone:video:higgsfield:acme-gone', 'dev:media:list:higgsfield_models']);
   } finally { IT.setLive('higgsfield', null); VT.setLive('higgsfield', null); }
+});
+
+// ---------------------------------------------------------------- PW-001 (0410 — docs/superpowers/plans/2026-12-29-portal-welcome.md)
+// The temporary password marks the row (welcome_due), the database pokes the engine with `fast: 'portal'`, and the message goes out at
+// once from the makers' number — its own path, so it works while the quarter's round is working (the row's own update is the lock).
+const PW_ROW = (x: any = {}) => ({ vendor_id: VENDOR, username: 'art.craft', email: 'maker@x.test', status: 'active', must_change: true, secret_id: 'sec-1',
+  password_set_at: '2026-11-08T07:00:00Z', welcome_due: 'new', welcome_kind: null, welcome_at: null, welcome_result: null, welcome_msg: null, last_login_at: null, updated_at: '2026-11-08T07:00:00Z', ...x });
+const welcomeSetup = (x: any = {}, rpc: Record<string, (a: any) => unknown> = {}) => setup({ seed: { ...SEED(), cs_channels: [{ ...WA2 }], vendor_logins: [PW_ROW(x)], cs_conversations: [], cs_messages: [] },
+  rpc: { vendor_login_temp_for_send: () => 'Temp12345', ...rpc } });
+
+Deno.test('PW-001 10: the portal poke is its own path — no round claim at all, and it sends while the round is working', async () => {
+  // the round holds its claim (notify_run_claim says busy): the welcome poke still goes, and nothing of the round's is written
+  const s = welcomeSetup({}, { notify_run_claim: () => false, notify_run_free: () => null });
+  const r = await cron(s.deps, 'sync-secret-ok', { action: 'tick', fast: 'portal' });
+  assertEquals([r.res.status, r.body.result, r.body.fast], [200, 'ok', 'portal']);
+  assertEquals(r.body.welcome.queued, 1);
+  assertEquals(s.db.rows('cs_messages').map((m: any) => [m.delivery, m.meta.notif]), [['queued', 'portal-welcome']]);
+  const claims = s.db.calls.filter((c: any) => c.op === 'rpc' && /claim/.test(String(c.name)));
+  assertEquals(claims.map((c: any) => c.name), [], 'neither the round\'s claim nor the fast one is taken');
+  assertEquals([s.db.rows('alerts').length, s.db.rows('sync_state').filter((x: any) => x.key === 'notify').length], [0, 0], 'nothing of the round');
+});
+
+Deno.test('PW-001 11: the full round catches a message whose poke was missed, and says so in sync_state «notify»', async () => {
+  const s = welcomeSetup();
+  const r = await cron(s.deps);
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('cs_messages').filter((m: any) => m.meta.notif === 'portal-welcome').length, 1);
+  const st = s.db.rows('sync_state').find((x: any) => x.key === 'notify');
+  assertEquals(st.value.welcome.queued, 1);
+  const row = s.db.rows('vendor_logins')[0];
+  assertEquals([row.welcome_due, row.welcome_result], [null, 'queued']);
+  // the round after it: nothing is left, so «welcome» is not in the record (a zero says nothing)
+  const t = await cron({ ...s.deps, now: () => '2026-11-08T08:10:00.000Z' });
+  assertEquals(t.res.status, 200);
+  assertEquals(s.db.rows('sync_state').find((x: any) => x.key === 'notify').value.welcome, undefined);
 });

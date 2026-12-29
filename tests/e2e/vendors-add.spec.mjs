@@ -143,8 +143,8 @@ test('the admin adds a complete maker (basics + login with its temporary passwor
   await expect.poll(() => acts('vendor.login')).toEqual([{ action: 'vendor.login', entity: 'vendor', entity_id: NEW1, new_value: 'username, email' }]);
   await expect.poll(() => acts('vendor.bank')).toEqual([{ action: 'vendor.bank', entity: 'vendor', entity_id: NEW1, new_value: 'bank' }]);
   await expect(note(page)).toContainText('اتضاف المبتكر Wood & Rope');
-  await expect(note(page)).toContainText('الباسورد المؤقت جاهز تبعته له');
-  await expect(note(page)).not.toContainText('اتبعت');
+  await expect(note(page)).toContainText('وهيتبعتله على الواتساب خلال دقيقة.'); // PW-001: the row is marked, so the message follows by itself
+  await expect(note(page)).not.toContainText('اتبعتت');
   await expect(note(page)).not.toContainText('لينك');
   const ls = loginSec(page);
   await expect(info(ls, page, 'اسم المستخدم')).toHaveText('wood.rope');
@@ -372,8 +372,8 @@ test('a temporary password from the generator passes the rules and reaches the R
   expect(ins.map((w) => w.table)).toEqual(['vendors', 'vendor_rates', 'vendor_logins', 'vendor_bank']);
   expect(ins[2].pw_mode).toBe('temp');
   expect(ins[3]).toEqual({ table: 'vendor_bank', op: 'insert', vendor_id: NEW1, method: 'cash', bank_name: null, holder: null, iban: null, wallet: null, account_number: null, account_type: null, bank_address: null, routing_number: null, swift: null, updated_by: 'صفوت كمال' });
-  await expect(note(page)).toContainText('الباسورد المؤقت جاهز تبعته له');
-  await expect(note(page)).not.toContainText('اتبعت');
+  await expect(note(page)).toContainText('وهيتبعتله على الواتساب خلال دقيقة.'); // PW-001: the row is marked, so the message follows by itself
+  await expect(note(page)).not.toContainText('اتبعتت');
   await expect(info(loginSec(page), page, 'الباسورد')).toContainText('••••••••');
   await expect(page.locator('body')).not.toContainText(pw);
   await expect(section(page, 'سجل النشاط')).toContainText('صفوت كمال عمل باسورد مؤقت للمبتكر');
@@ -535,8 +535,8 @@ test('«متابعة الموردين» (vendors.edit = F): reveals the temporar
   expect(mock.vault.get(mock.vendorLogins.find((l) => l.vendor_id === V2).secret_id)).toBe(pw2);
   expect(JSON.stringify([mock.vendorWrites, mock.activity, mock.activityRows])).not.toContain(pw2);
   expect(writes().filter((w) => w.table === 'vendor_logins')).toHaveLength(3); // disable, enable, e-mail — the password is no table write
-  await expect(note(page)).toContainText('الباسورد المؤقت جاهز تبعته له');
-  await expect(note(page)).not.toContainText('اتبعت');
+  await expect(note(page)).toContainText('وهيتبعتله على الواتساب خلال دقيقة.'); // PW-001: the row is marked, so the message follows by itself
+  await expect(note(page)).not.toContainText('اتبعتت');
   await expect.poll(() => serverActs('vendor.login.password')).toEqual([{ action: 'vendor.login.password', actor: VF_ID, entity: 'vendor', entity_id: V2, new_value: null }]);
   await expect(section(page, 'سجل النشاط')).toContainText('هدى سمير عمل باسورد مؤقت للمبتكر');
   await expect(page.locator('body')).not.toContainText(pw2); // the modal went with it; the drawer shows the mask
@@ -585,7 +585,7 @@ test('«ناقص» in the drawer header (the admin sees the three pieces); the l
   await modal(page).locator('[data-newpw]').click();
   await modal(page).locator('#l-login-pw').fill('Test1234');
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
-  await expect(note(page)).toContainText('الباسورد المؤقت جاهز تبعته له');
+  await expect(note(page)).toContainText('وهيتبعتله على الواتساب خلال دقيقة.'); // PW-001: the row is marked, so the message follows by itself
   expect(mock.rpcs.map((r) => r.result)).toEqual(['0A000', 'ok']);
   expect(writes().filter((w) => w.table === 'vendor_logins')).toHaveLength(1); // the password is no table write
   await expect(info(loginSec(page), page, 'الباسورد')).toContainText('••••••••');
@@ -711,4 +711,89 @@ test('0307: the maker\'s sub-categories — picked from the site\'s tree in «ب
   await modal(page).last().getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => mock.vendorWrites.filter((w) => w.table === 'vendor_sub_categories').map((w) => w.ids)).toEqual([[151]]);
   await expect(info(section(page, 'الهوية'), page, 'الأقسام الفرعية')).toHaveText('إضاءة');
+});
+
+// ---------------------------------------------------------------- PW-001 v1 — «رسالة الدخول» (docs/superpowers/plans/2026-12-29-portal-welcome.md)
+// The drawer's own line and its button: the state comes from the row (welcome_due / welcome_result / welcome_at), the words from
+// IBPortalWelcome alone, the button is closed with its reason, and the press asks first (X3) then marks the row on the server.
+const WL = (page) => loginSec(page).locator('[data-login-welcome]');
+const reload = async (page) => { await page.evaluate(() => window.IBVendors.load({ quiet: true })); };
+const lgRow = (id) => mock.vendorLogins.find((x) => x.vendor_id === id);
+
+test('PW-001: the drawer\'s «رسالة الدخول» line, state by state — waiting, sent with its time, queued, and each way it did not go', async ({ page }) => {
+  await openVendors(page, ADMIN);
+  await openDrawer(page, V2);
+  // nothing was sent yet
+  await expect(WL(page)).toHaveText('لسه ماتبعتتش');
+  // waiting for the run (the row was marked a minute ago)
+  Object.assign(lgRow(V2), { welcome_due: 'new', welcome_kind: 'new', welcome_at: null, welcome_result: null });
+  await reload(page);
+  await expect(WL(page)).toHaveText('مستنية تتبعت (خلال دقيقة)');
+  // the day's cap: still waiting, and it says which waiting
+  Object.assign(lgRow(V2), { welcome_due: 'new', welcome_result: 'capped' });
+  await reload(page);
+  await expect(WL(page)).toHaveText('مستنية: رقم المبتكرين وصل حد الرسايل النهارده');
+  // the bridge has it
+  Object.assign(lgRow(V2), { welcome_due: null, welcome_result: 'queued', welcome_kind: 'new', welcome_at: new Date().toISOString() });
+  await reload(page);
+  await expect(WL(page)).toContainText('رسالة الحساب الجديد على رقم المبتكرين، مستنية الموبايل يبعتها · النهارده');
+  // it went
+  Object.assign(lgRow(V2), { welcome_result: 'sent' });
+  await reload(page);
+  await expect(WL(page)).toContainText('رسالة الحساب الجديد اتبعتت · النهارده');
+  // the four ways it did not go: each says why, and nothing else
+  for (const [res, text] of [['failed', 'ماتبعتتش: الواتساب رفضها'], ['no_phone', 'ماتبعتتش: مفيش رقم موبايل للمبتكر'],
+    ['not_linked', 'ماتبعتتش: رقم المبتكرين مش مربوط'], ['no_password', 'ماتبعتتش: مفيش باسورد مؤقت'], ['disabled', 'ماتبعتتش: الحساب أو المبتكر موقوف']]) {
+    Object.assign(lgRow(V2), { welcome_result: res });
+    await reload(page);
+    await expect(WL(page)).toContainText(text);
+  }
+});
+
+test('PW-001: the button is closed with its reason in the five cases, and open otherwise', async ({ page }) => {
+  await openVendors(page, ADMIN);
+  await openDrawer(page, V2);
+  const btn = loginSec(page).locator('[data-send-login]'); const why = loginSec(page).locator('[data-send-login-why]');
+  await expect(btn).toBeEnabled(); await expect(why).toHaveCount(0); // a temporary password, no message waiting
+  Object.assign(lgRow(V2), { welcome_due: 'new' }); await reload(page);
+  await expect(btn).toBeDisabled(); await expect(why).toHaveText('فيه رسالة مستنية تتبعت');
+  Object.assign(lgRow(V2), { welcome_due: null, own_password: true }); await reload(page);
+  await expect(btn).toBeDisabled(); await expect(why).toHaveText('المبتكر عامل باسورده بنفسه، اعمل له باسورد مؤقت جديد الأول');
+  Object.assign(lgRow(V2), { own_password: false, status: 'disabled' }); await reload(page);
+  await expect(btn).toBeDisabled(); await expect(why).toHaveText('الحساب موقوف');
+  Object.assign(lgRow(V2), { status: 'invited', password_set_at: null, secret_id: null }); await reload(page);
+  await expect(btn).toBeDisabled(); await expect(why).toHaveText('مفيش باسورد مؤقت لسه');
+  Object.assign(lgRow(V2), { password_set_at: new Date().toISOString(), secret_id: 'sec-1' });
+  mock.vendors.find((v) => v.id === V2).phone = null; await reload(page);
+  await expect(btn).toBeDisabled(); await expect(why).toHaveText('مفيش رقم موبايل للمبتكر');
+});
+
+test('PW-001: the press asks first, then the row waits for the message — and the server did the marking', async ({ page }) => {
+  await openVendors(page, ADMIN);
+  await openDrawer(page, V2);
+  await loginSec(page).locator('[data-send-login]').click();
+  await expect(modal(page)).toContainText('تبعت بيانات الدخول؟');
+  await expect(modal(page)).toContainText('هتتبعت رسالة «حساب جديد» لـ Antikiano على الواتساب من رقم المبتكرين خلال دقيقة، وفيها الباسورد المؤقت.');
+  await modal(page).locator('.btn', { hasText: 'ابعت الرسالة' }).click();
+  await expect(note(page)).toContainText('هتتبعت لـ Antikiano على الواتساب خلال دقيقة');
+  expect(mock.welcomeRequests).toEqual([{ vendor_id: V2, kind: 'new', by: ADMIN }]);
+  expect(mock.activityRows.filter((r) => r.action === 'vendor.login.welcome')).toHaveLength(1);
+  await expect(WL(page)).toHaveText('مستنية تتبعت (خلال دقيقة)');
+});
+
+test('PW-001: the toast after a new temporary password says the message follows — or says the maker has no phone, or the old line when the switch is off', async ({ page }) => {
+  await openVendors(page, ADMIN);
+  await openDrawer(page, V2);
+  // the switch of «حساب جديد» is on and he has a phone: the row is marked by the server, so the toast promises the message
+  mock.vendorLogins.find((x) => x.vendor_id === V2).last_login_at = null;
+  await loginSec(page).getByRole('button', { name: /بيانات الدخول$/ }).click();
+  await modal(page).locator('[data-newpw]').click();
+  await modal(page).locator('.btn', { hasText: 'حفظ' }).click();
+  await expect(note(page)).toContainText('وهيتبعتله على الواتساب خلال دقيقة.');
+  // no phone: the toast says so, and asks the member to send it himself
+  mock.vendors.find((v) => v.id === V2).phone = null;
+  await loginSec(page).getByRole('button', { name: /بيانات الدخول$/ }).click();
+  await modal(page).locator('[data-newpw]').click();
+  await modal(page).locator('.btn', { hasText: 'حفظ' }).click();
+  await expect(note(page)).toContainText('مفيش رقم موبايل للمبتكر، فابعت الباسورد بنفسك.');
 });

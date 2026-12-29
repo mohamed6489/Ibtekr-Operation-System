@@ -4230,3 +4230,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
 4. **اتأكد** (قراية بس، والرد الآلي مقفول): `select name, jsonb_array_length(spec->'keys') from ar_items where aud = 'customers' order by 2 desc limit 5` — أكتر واحد 56؛ و`ar_runs` الجديدة على أرقام العملاء فيها `info` لعنوان أو رقم لوحده. وفي الصفحة: «جرّب المحادثة» ← «عندي سؤال» = خمس اختيارات.
 5. **الرجوع:** revert للـ PR ونشر الدوال من الـ commit اللي قبله؛ الكلمات والردود الأربعة بتفضل من غير ضرر (وكل رد بيتقفل من مفتاحه).
+
+#### 2.7.340 رسالة الدخول على الواتساب لبوابة المبتكرين (PW-001 · صفوت 29 ديسمبر — `docs/superpowers/plans/2026-12-29-portal-welcome.md`؛ `0410`)
+
+1. **قبل التطبيق:** قارن تعريف `vendor_login_set_password` (من `0012`) و`portal_settings` (من `0287`) على الحي بأساس الـ migration بـ `pg_get_functiondef` — الـ `0410` بيعيد كتابتهم `create or replace`، فأي تعديل حي عليهم لازم يبان الأول.
+2. **طبّق `0410_portal_welcome.sql`** على الحي: خمسة أعمدة على `vendor_logins` وفهرسين جزئيين، وسبع دوال، وتريجر على `cs_messages`، وتصليح مرة واحدة لـ `own_password`. من غير `drop` ومن غير تعليم لأي صف قديم.
+3. **ادمج** على `main`.
+4. «Deploy functions» من `main`: **`notify`** بس (وفيه `welcome.ts` الجديد).
+5. **`PORTAL_URL`** في أسرار Supabase اختياري — من غيره `DEFAULT_PORTAL_URL` من `_shared/portal.js`.
+6. **اتأكد (قراية بس):** `select welcome_due, welcome_kind, welcome_result from vendor_logins where welcome_due is not null` فاضي بعد أول ربع ساعة، و`select jsonb_build_object('welcome', welcome, 'edit', welcome_edit) from public.portal_settings()` بيرجّع النوعين، ورسالة واحدة على الأقل في `cs_messages` بـ `meta->>'notif' = 'portal-welcome'` بعد أول حساب جديد.
+7. **الرجوع:** revert للـ PR ونشر `notify` من الكوميت اللي قبله؛ الأعمدة والدوال بتفضل من غير ضرر (والرسالة بتقف لوحدها).

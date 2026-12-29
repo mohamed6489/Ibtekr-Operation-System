@@ -39,5 +39,11 @@
     const { data, error } = await c.rpc('portal_approvers_set', { p_access: access });
     return error ? { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid', message: error.message } : { ok: true, approvers: data };
   }
-  window.IBPortalRequests = { list, decide, pictures, settings, approversSet, BUCKET };
+  /** the admin: the login message on WhatsApp — { new?: { on, text|null }, reset?: { … } }; null = back to the defaults */
+  async function welcomeSet(welcome) {
+    const c = cl(); if (!c) return { ok: false, reason: 'offline' };
+    const { data, error } = await c.rpc('portal_welcome_set', { p_welcome: welcome });
+    return error ? { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid', message: error.message } : { ok: true, welcome: data };
+  }
+  window.IBPortalRequests = { list, decide, pictures, settings, approversSet, welcomeSet, BUCKET };
 })();

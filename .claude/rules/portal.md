@@ -8,6 +8,7 @@ paths:
   - "app/js/adapter/portal-requests.js"
   - "supabase/functions/portal/**"
   - "supabase/functions/_shared/portal.js"
+  - "supabase/functions/_shared/portal-welcome.js"
 ---
 
 # بوابة المبتكر
@@ -21,3 +22,4 @@ paths:
 **T4 — بوابة المبتكر:** `app/portal/index.html` (كانت `app/portal.html`) + `js/pages/portal.js` (الكتلة 32 بتاعة الـ v6) على Edge Function `portal` (`verify_jwt = false`) — المبتكر **مش** عضو Supabase Auth: الدخول عبر `vendor_login_check` (مقارنة بالـ digest، 5 محاولات = قفل 15 دقيقة، مجهول/غلط/موقوف/من غير باسورد كلهم «wrong»)، توكن HS256 بتاع البوابة (Vault `app_portal_jwt`، 12 ساعة، الهيدر `x-portal-token`، بيموت مع تغيير الباسورد أو إيقاف الحساب)، أول دخول بيجبر باسورد جديد (`vendor_login_set_own` → `own_password` و`vendor_login_reveal` بترجّع null للفريق)، «نسيت الباسورد» بإيميل Resend ولينك `#portal-reset/<token>` (hash بس، 30 دقيقة، مرة واحدة)، واللي بيشوفه: بياناته والبراندات والبنك مطموس، سطور أوردراته (90 يوم بقاعدة التأخير) من غير أي بيانات عميل، حسابه («الصافي» من Dokan والحركات) وآخر 3 طلبات سحب، وطلب تعديل البنك = تذكرة لـ «الحسابات» باسم «بوابة المبتكر». لينك البوابة في درج المبتكر («بيانات الدخول»). **T5:** CLAUDE.md اتنضّف من «قريبًا» القديمة (قرار 12).
 
 - **طلب السحب من البوابة = طلب سحب على Dokan مستني** (صفوت 29 ديسمبر): `request_create` ← `withdrawOnDokan` ← `dokanWithdraw`، وطلب البوابة بيتقفل «اتنفّذ» برقمه، واللي وقّفه بيسيبه مستني للفريق. الخطة `docs/superpowers/plans/2026-12-29-maker-balance-after-push.md` القرار 2.
+- **رسالة الدخول على الواتساب (PW-001 · `0410`، 29 ديسمبر — `docs/superpowers/plans/2026-12-29-portal-welcome.md`):** أي باسورد مؤقت بيعدّي على `vendor_login_set_password`، وهي اللي بتعلّم `welcome_due` (`new` / `reset`)، و`notify/welcome.ts` هو اللي بيبعتها من رقم المبتكرين في الدقيقة (على الـ poke `fast: 'portal'`، وبتعويض في اللفة الكاملة). الزرار اليدوي `vendor_login_welcome_request` بيعلّم الصف بنفسه، فبيشتغل حتى لو مفتاح النوع مقفول. **الباسورد مابيطلعش غير في الرسالة نفسها** (`vendor_login_temp_for_send` لـ `service_role` بس) — ممنوع في log أو `activity_log` أو `sync_state` أو رد أي دالة تانية. **النصوص في `IBPortalWelcome`** (نسختين بالحرف: `app/js/pages/portal-welcome.js` و`supabase/functions/_shared/portal-welcome.js`، وبيتقارنوا في `tests/domain/portal-welcome.test.mjs`)، والنتيجة بترجع على الصف من تريجر `cs_messages_welcome_result`.

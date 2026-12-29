@@ -14,7 +14,7 @@
   const { h, Icon, Button } = U;
   const PR = () => window.IBPortalRequests;
   const VS = () => (window.IBVendors && window.IBVendors.store) || null;
-  const st = { tab: 'requests', f: 'pending', kind: 'all', q: '', uq: '', rows: null, loading: false, err: '', set: null, setErr: '', busy: {} };
+  const st = { tab: 'requests', f: 'pending', kind: 'all', q: '', uq: '', rows: null, loading: false, err: '', set: null, setErr: '', busy: {}, wl: { kind: 'new', draft: { new: null, reset: null } } };
   const R = () => { if (window.IBPages.current === 'portal') window.IBPages.render('portal'); };
 
   const KINDS = { newprod: 'إضافة منتجات جديدة', price: 'تغيير السعر', stock: 'تحديث المخزون', lead: 'مدة التصنيع', capacity: 'الحد الأقصى للتصنيع', delivery: 'قيمة التوصيل',
@@ -110,6 +110,98 @@
     return [U.TextInput({ id: 'pa-uq', label: 'بحث', placeholder: 'اسم المبتكر أو اسم المستخدم', value: st.uq, onInput: (v) => { st.uq = v; R(); } }),
       K.TableSection({ title: 'مستخدمين البوابة', sub: 'الدخول بيتعمل ويتوقف ويتغيّر باسورده المؤقت من ملف المبتكر › «بيانات الدخول»', body: table, noun: ['مستخدم', 'المستخدمين'], th: false })];
   }
+  // «رسالة الدخول على الواتساب» (PW-001 §3.1 — docs/superpowers/plans/2026-12-29-portal-welcome.md): the two texts and their two
+  // switches. The admin alone writes (portal_welcome_set); everyone else reads the same card with the preview only. The drafts live in
+  // st.wl so a redraw keeps them (X13), and each text has one way to save and each switch one way (X14/X15).
+  const WL_SUB = 'بتتبعت للمبتكر على الواتساب من رقم المبتكرين، خلال دقيقة من ما نعمله حساب أو باسورد مؤقت جديد.';
+  function welcomeCard() {
+    const W = window.IBPortalWelcome; const S = st.set;
+    const note = (txt) => K.Section('رسالة الدخول على الواتساب', [U.InlineNote({ kind: 'warning', children: txt })], null, { sub: WL_SUB, th: false, cols: false });
+    if (!W) return note('الإعداد ده هيشتغل بعد تحديث قاعدة البيانات.');
+    if (!S) return note(st.setErr === 'not_ready' ? 'الإعداد ده هيشتغل بعد تحديث قاعدة البيانات.' : 'مقدرناش نقرا الإعداد ده دلوقتي.');
+    if (S.welcome_edit === undefined || S.welcome_edit === null) return note('الإعداد ده هيشتغل بعد تحديث قاعدة البيانات.'); // before 0410: no `welcome_edit` in portal_settings
+    const cfg = W.config(S.welcome); const canEdit = S.welcome_edit === true; const kind = st.wl.kind;
+    const cur = () => (st.wl.draft[kind] != null ? st.wl.draft[kind] : cfg[kind].text);
+    const company = ((window.IBSettings && window.IBSettings.section('general')) || {}).company || (((window.IBSettings && window.IBSettings.public()) || {}).general || {}).company || '';
+    const portalUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal/';
+    const vals = Object.assign({}, W.SAMPLE, { 'اسم_الشركة': company, 'لينك_البوابة': portalUrl });
+
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'نوع الرسالة' }, W.KINDS.map((k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(kind === k), 'data-pa-wl-kind': k,
+      onClick: () => { st.wl.kind = k; R(); } }, W.KIND_LABEL[k])));
+    const err = h('p', { class: 'ferr t-small', role: 'alert', 'data-pa-wl-err': '' });
+    const warn = h('p', { class: 't-small', 'data-pa-wl-warn': '' });
+    const countEl = h('span', { class: 't-small sub', 'data-pa-wl-count': '' });
+    const prev = h('p', { class: 'nr-mprev-t', dir: 'auto', 'data-pa-wl-prev': '' });
+    const why = h('span', { class: 't-small sub', 'data-pa-wl-save-why': '' });
+
+    const errText = () => { const p = W.problems(cur());
+      if (p.empty) return 'الرسالة فاضية';
+      if (p.long) return 'الرسالة أطول من ' + W.MAX + ' حرف';
+      if (p.angle) return 'ماينفعش < أو >';
+      if (p.unknown.length) return p.unknown.map((k) => '{' + k + '}').join('، ') + ' مش من المتغيرات. المتاح: ' + W.KEYS.map((k) => '{' + k + '}').join('، ');
+      if (p.brace) return 'فيه قوس { أو } لوحده';
+      if (p.repeated.length) return p.repeated.map((k) => '{' + k + '}').join('، ') + ' مكتوب أكتر من ' + W.REPEAT + ' مرات';
+      return ''; };
+    const warnText = () => W.missing(cur()).map((k) => (k === 'الباسورد' ? 'الرسالة من غير {الباسورد}، فالمبتكر مش هيعرف يدخل.' : 'الرسالة من غير {لينك_البوابة}، فالمبتكر مش هيلاقي البوابة.')).join(' ');
+    const dirty = () => st.wl.draft[kind] != null && st.wl.draft[kind] !== cfg[kind].text;
+    let saveBtn = null;
+    const paint = () => {
+      countEl.textContent = String(cur().length) + ' / ' + String(W.MAX);
+      err.textContent = errText(); warn.textContent = warnText();
+      prev.textContent = W.render(cur(), vals);
+      if (saveBtn) { const ok = dirty() && W.valid(cur()); saveBtn.disabled = !ok; why.textContent = !dirty() ? 'مفيش تعديل لسه' : !W.valid(cur()) ? 'صلّح الغلط اللي فوق الأول' : ''; }
+    };
+    const putVar = (key) => { const ta = root.querySelector('[data-pa-wl-text]'); if (!ta) return; const v = '{' + key + '}';
+      const a0 = ta.selectionStart == null ? ta.value.length : ta.selectionStart; const a1 = ta.selectionEnd == null ? a0 : ta.selectionEnd;
+      if (ta.value.length - (a1 - a0) + v.length > W.MAX) { K.toast('الرسالة وصلت لآخرها (' + W.MAX + ' حرف)', 'error'); return; }
+      ta.focus(); ta.setRangeText(v, a0, a1, 'end'); st.wl.draft[kind] = ta.value; paint(); ta.focus(); };
+
+    const root = h('div', { 'data-pa-welcome': '' }, chips,
+      h('div', { class: 'pa-wl' },
+        K.Switch({ id: 'pa-wl-on-' + kind, label: 'ابعتها تلقائي', checked: cfg[kind].on, disabled: !canEdit || !!st.busy.wl,
+          help: 'لو قفلته، الزرار اللي في ملف المبتكر بيفضل شغال.', onChange: (v) => saveSwitch(v) }),
+        canEdit ? U.Textarea({ id: 'pa-wl-text-' + kind, label: 'نص الرسالة', value: cur(), maxlength: W.MAX, rows: 8, onInput: (v) => { st.wl.draft[kind] = v; paint(); } })
+          : h('div', { class: 'nr-mprev', 'data-pa-wl-prev-box': '' }, h('span', { class: 't-label' }, 'الرسالة'), prev),
+        canEdit ? h('div', { class: 'nr-vars t-small' }, h('span', null, 'متغيرات — اضغط على واحد يتحط في الرسالة:'),
+          W.VARS.map((v) => h('button', { type: 'button', class: 'nr-var', 'data-pa-wl-var': v.key, title: 'حط {' + v.key + '} في الرسالة', onClick: () => putVar(v.key) }, '{' + v.key + '}'))) : null,
+        canEdit ? h('div', { class: 't-small sub' }, countEl) : null,
+        canEdit ? err : null, canEdit ? warn : null,
+        canEdit ? h('div', { class: 'nr-mprev', 'data-pa-wl-prev-box': '' }, h('span', { class: 't-label' }, 'هتوصله كده'), prev) : null,
+        canEdit ? h('div', { class: 'row', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, (saveBtn = Button({ type: 'primary', label: 'حفظ الرسالة', attrs: { 'data-pa-wl-save': '' }, onClick: () => saveText() })), why,
+          cfg[kind].custom ? Button({ type: 'default', label: 'رجّع الرسالة الأصلية', attrs: { 'data-pa-wl-default': '' }, onClick: () => resetText() }) : null) : null,
+        canEdit ? null : U.InlineNote({ children: 'الأدمن بس اللي يعدّل الرسالة.' })));
+
+    async function saveSwitch(v) {
+      if (st.busy.wl) return; st.busy.wl = true; R();
+      const x = await PR().welcomeSet({ [kind]: { on: v, text: cfg[kind].custom ? cfg[kind].text : null } });
+      st.busy.wl = false;
+      K.toast(x.ok ? (v ? 'اتشغلت ' : 'اتقفلت ') + 'رسالة ' + W.KIND_TITLE[kind] : toastWhy(x), x.ok ? 'success' : 'error');
+      if (x.ok) await load(); else R();
+    }
+    async function saveText() {
+      if (st.busy.wl || !dirty() || !W.valid(cur())) return; st.busy.wl = true; R();
+      const next = st.wl.draft[kind];
+      const x = await PR().welcomeSet({ [kind]: { on: cfg[kind].on, text: next === W.DEFAULTS[kind] ? null : next } });
+      st.busy.wl = false;
+      if (!x.ok) { K.toast(toastWhy(x), 'error'); R(); return; }
+      st.wl.draft[kind] = null; K.toast('اتحفظت رسالة ' + W.KIND_TITLE[kind], 'success'); await load();
+    }
+    function resetText() {
+      K.confirm({ title: 'ترجّع الرسالة الأصلية؟', text: 'النص اللي اتكتب هيتمسح وترجع رسالة «' + W.KIND_LABEL[kind] + '» الأصلية.', okLabel: 'رجّع الأصلية', onOk: async () => {
+        if (st.busy.wl) return; st.busy.wl = true; R();
+        const x = await PR().welcomeSet({ [kind]: { on: cfg[kind].on, text: null } });
+        st.busy.wl = false;
+        if (!x.ok) { K.toast(toastWhy(x), 'error'); R(); return; }
+        st.wl.draft[kind] = null; K.toast('رجعت رسالة ' + W.KIND_TITLE[kind] + ' الأصلية', 'success'); await load(); } });
+    }
+    const toastWhy = (x) => (!x || x.reason === 'offline' ? 'مفيش اتصال، جرّب تاني' : x.reason === 'forbidden' ? 'مش مسموحلك تعدّل الرسالة' : 'الرسالة فيها حاجة مش مظبوطة، راجع الغلط اللي فوق');
+
+    const ta = root.querySelector('#pa-wl-text-' + kind); // the textarea U.Textarea made (the box the chips write into)
+    if (ta) { ta.setAttribute('dir', 'auto'); ta.setAttribute('data-pa-wl-text', ''); }
+    paint();
+    return K.Section('رسالة الدخول على الواتساب', [root], null, { sub: WL_SUB, th: false, cols: false });
+  }
+
   const LV = [['manager', 'مدير'], ['employee', 'موظف'], ['viewer', 'مشاهد']];
   function settingsTab() {
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal/';
@@ -142,7 +234,7 @@
     }
     const sec = K.Section('أمان الدخول', [K.Kv([['الباسورد', '8 حروف على الأقل، فيه حرف إنجليزي ورقم، ومن غير مسافات'], ['أول دخول', 'الباسورد المؤقت لازم يتغيّر'], ['محاولات غلط', '5 محاولات غلط = الدخول بيتقفل 15 دقيقة'], ['الجلسة', '12 ساعة على نفس المتصفح'], ['نسيت الباسورد', 'لينك على الإيميل صالح 30 دقيقة ومرة واحدة']]),
       U.InlineNote({ children: 'القواعد دي ثابتة على السيرفر — أي تغيير فيها بطلب للمبرمج.' })], null, { th: false, cols: false });
-    return [linkCard, appr, sec];
+    return [linkCard, welcomeCard(), appr, sec];
   }
 
   const TABS = [['requests', 'الطلبات'], ['users', 'المستخدمين'], ['settings', 'الإعدادات']];

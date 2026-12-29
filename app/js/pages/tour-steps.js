@@ -502,6 +502,12 @@
       FORM('اكتب الرد للمبتكر (والسبب لو رفض) واضغط الزرار — الرد بيوصله في «طلباته» على البوابة.')] },
     'portal.approvers': { title: 'إزاي أحدد مين يوافق على طلبات البوابة', done: 'اتحفظ — اللي اخترتهم بقوا يقرروا في طلبات المبتكرين ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الإعدادات'),
       LOOK('في «مين يوافق على الطلبات» اضغط على المستوى جنب الدور عشان يقرر (أو اضغطه تاني تشيله) — بيتحفظ على طول. الأدمن بس اللي بيغيّرها.', () => one('[data-pa-appr]') || one('main .card', 'مين يوافق على الطلبات'))] },
+    // PW-001: the login message's text and its manual send — the card in the portal's settings, and the maker's file
+    'portal.welcome': { title: 'إزاي أعدّل رسالة الدخول اللي بتتبعت للمبتكر على الواتساب', done: 'الرسالة اتحفظت — واللي جاي بيتبعت بالنص الجديد ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الإعدادات'),
+      LOOK('دي رسالة الدخول. اختار «حساب جديد» أو «باسورد جديد»، عدّل النص وحط المتغيرات من الأزرار، وبص على المعاينة، ودوس «حفظ الرسالة».', () => one('[data-pa-welcome]') || one('main .card', 'رسالة الدخول على الواتساب'))] },
+    'portal.sendlogin': { title: 'إزاي أبعت بيانات الدخول للمبتكر على الواتساب', done: 'الرسالة في الطريق لرقم المبتكر ✓', steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow,
+      S('في «بيانات الدخول» دوس «ابعت بيانات الدخول على الواتساب». لو الزرار مقفول، السبب مكتوب جنبه.', () => inDrawer('[data-send-login]') || inDrawer('button', 'ابعت بيانات الدخول') || inDrawer('[data-edit="login"]'), // a maker without a login row has no button: the tour shows the section it lives in
+      { any: '.drawer button', lost: 'المبتكر ده مالوش بيانات دخول لسه — الزرار بيبان لما يكون له اسم مستخدم وباسورد مؤقت.' })] },
     'count.cancel': { title: 'إزاي ألغي الجرد', done: 'الجرد اتلغى — والمخزن زي ما هو ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «إلغاء الجرد» على الجرد الشغّال.', () => one('[data-count-drop]'), { lost: 'مفيش جرد شغال دلوقتي — مفيش حاجة تتلغي.' }),
       FORM('اتأكد واضغط «إلغاء الجرد» — العدّ اللي اتكتب بيتلغي والمخزن مايتغيّرش، والقطع اللي اتضافت فيه ماتدخلش.')] },
     // البراندات
@@ -967,6 +973,9 @@
     // «بوابة المبتكرين»: who decides the portal's requests, then a request approved / rejected — before «طلب» reaches anything else
     if (/بواب(ه|ات)/.test(t) && /(مين|صلاحي|يوافق علي|بيوافق)/.test(t) && !/(اوافق|ارفض)/.test(t)) return 'portal.approvers';
     if (/بواب(ه|ات)/.test(t) && /(وافق|موافق|رفض|ارفض|نفذ|اتنفذ|قرار)/.test(t)) return 'portal.decide';
+    // PW-001 (29 Dec): the login message — its text (the portal's card) and sending it by hand (the maker's file); before «باسورد» / «رسالة» reach anything else
+    if (/(رسال(ه|ة) (ال)?دخول|رسال(ه|ة) (ال)?ترحيب|نص الرساله|رساله الواتساب)/.test(t)) return 'portal.welcome';
+    if (/(ابعت|بعت|ارسل|ارسال)/.test(t) && /(بيانات (ال)?دخول|باسورد|دخول)/.test(t) && /(واتساب|مبتكر|للمبتكر)/.test(t)) return 'portal.sendlogin';
     if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
     // a product by its photo (23 Dec) — «ادوّر بالصورة» · «أعرف المنتج من صورته»; never «صورة المنتج» that is to change or to make
     if (/(ادور|دور|ابحث|بحث|البحث|اعرف|الاقي|لاقي|اجيب|اطلع|القي).*((^|\s)(ب|من|لل|ل)?(ال)?صور(ه|ته|تها)(\s|$))/.test(t) && !/(ولد|توليد|كامبين|بوست|اضيف|ضيف|اغير|غير|اعدل|عدل|ارفع|جهز|اجهز)/.test(t)) return 'photo.find';

@@ -46,6 +46,8 @@ import { tellDue } from '../_shared/design-tell.ts';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
 import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
 import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.js';
+import { DEFAULT_PORTAL_URL } from '../_shared/portal.js'; // PW-001: the link the maker's welcome message carries
+import { portalWelcome } from './welcome.ts'; // PW-001: the makers' welcome message on WhatsApp
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -97,7 +99,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'woo', 'ar']), // «woo»: the site's own keys, for the approved SEO change (0324) // «notif_wa»: the default numbers (sendOutside) // «ar» (0318)
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta', 'woo', 'ar', 'portal']), // «portal»: the welcome message's text and switches (PW-001) // «woo»: the site's own keys, for the approved SEO change (0324) // «notif_wa»: the default numbers (sendOutside) // «ar» (0318)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -393,9 +395,32 @@ async function runClaim(deps: Deps, kind: string, tries: number): Promise<boolea
 }
 const runFree = async (deps: Deps) => { try { await deps.db.rpc('notify_run_free'); } catch { /* before 0276, or the claim went with its ttl */ } };
 
+// PW-001: the welcome messages waiting on vendor_logins, up to three passes of twenty rows (a pass that took twenty may have more)
+async function runWelcome(deps: Deps, ctx: Ctx): Promise<Json> {
+  const settings = autoSettingsOf(isObj(ctx.settings.cs) ? ctx.settings.cs.auto : null);
+  const nums = await numbersOf(deps);
+  const auto = await autoSentToday(deps, ctx.nowMs);
+  const tools = {
+    cap: async (ch: string) => Math.max(0, numberCapOf(settings, nums, ch) - await waUsedToday(deps, ctx.nowMs, ch, auto)),
+    template: waTemplateOf(ctx.notif),
+    prefer: [null, defaultsOf(ctx.settings.notif_wa).vendors] as (string | null)[],
+    portalUrl: (deps.env?.PORTAL_URL ?? '').trim() || DEFAULT_PORTAL_URL,
+  };
+  const total: Record<string, number> = { picked: 0, sent: 0, queued: 0, failed: 0, no_phone: 0, not_linked: 0, no_password: 0, disabled: 0, capped: 0 };
+  for (let i = 0; i < 3; i += 1) {
+    const one = await portalWelcome(deps, { now: ctx.now, nowMs: ctx.nowMs, settings: ctx.settings }, tools);
+    for (const k of Object.keys(total)) total[k] += Number((one as unknown as Record<string, number>)[k] || 0);
+    if (one.picked < 20) break;
+  }
+  return total;
+}
+
 export async function tick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
   const fast = typeof opts.fast === 'string' && opts.fast ? opts.fast : null;
   if (opts.dry) return await runTick(deps, opts); // a preview writes nothing, so it holds nothing
+  // PW-001 §2 decision 2: the welcome message leaves within the minute, even while the quarter's round is working — the row's own
+  // conditional update is the lock, so this needs no round claim
+  if (fast === 'portal') { const ctx = await context(deps); const welcome = await runWelcome(deps, ctx); return json(200, { result: 'ok', fast: 'portal', at: ctx.now, welcome }); }
   const claimed = await runClaim(deps, fast ? 'fast' : 'tick', fast ? 1 : 3);
   if (fast && !claimed) return json(200, { result: 'skipped', reason: 'busy', fast }); // the round is working: it reads this event too
   try { return await runTick(deps, opts); } finally { if (claimed) await runFree(deps); }
@@ -506,8 +531,10 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const learn = await learnBatch(deps, ctx, kept).catch((e) => { console.error('notify ar learn: ' + quiet(e)); return null; }); // Safwat 27 Dec: the week's questions the system could not answer (0318)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
+  // PW-001: the welcome messages a missed poke left behind — the round picks them up (the poke's own path covers the minute)
+  const welcome = await runWelcome(deps, ctx).catch((e) => { console.error('notify welcome: ' + quiet(e)); return null; });
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(designs && designs.due ? { designs } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(designs && designs.due ? { designs } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}), ...(welcome && Object.values(welcome).some((n) => Number(n) > 0) ? { welcome } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }

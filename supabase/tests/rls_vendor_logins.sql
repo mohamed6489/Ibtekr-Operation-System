@@ -70,12 +70,14 @@ do $$ begin
     raise exception 'case vendors_status_check is the one status check and lists active / leave / inactive failed: %',
       coalesce((select pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid = 'public.vendors'::regclass and c.conname = 'vendors_status_check'), '<missing>');
   end if;
-  -- vendor_logins: the 12 columns of decision 3 with their types, nullability and defaults (+ the four of 0065: fails / locked_until / own_password / last_login_at)
+  -- vendor_logins: the 12 columns of decision 3 with their types, nullability and defaults (+ the four of 0065: fails / locked_until / own_password / last_login_at,
+  -- + PW-001's five of 0410: welcome_due / welcome_kind / welcome_at / welcome_result / welcome_msg)
   if not ((select string_agg(column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '∅'), ',' order by ordinal_position)
            from information_schema.columns where table_schema = 'public' and table_name = 'vendor_logins')
           = 'vendor_id:uuid:NO:∅,username:text:NO:∅,email:text:NO:∅,pw_mode:text:NO:''link''::text,status:text:NO:''invited''::text,'
             || 'must_change:boolean:NO:true,invite_sent_at:timestamp with time zone:YES:∅,password_set_at:timestamp with time zone:YES:∅,'
-            || 'secret_id:uuid:YES:∅,created_by:text:YES:∅,created_at:timestamp with time zone:NO:now(),updated_at:timestamp with time zone:NO:now(),fails:integer:NO:0,locked_until:timestamp with time zone:YES:∅,own_password:boolean:NO:false,last_login_at:timestamp with time zone:YES:∅') then
+            || 'secret_id:uuid:YES:∅,created_by:text:YES:∅,created_at:timestamp with time zone:NO:now(),updated_at:timestamp with time zone:NO:now(),fails:integer:NO:0,locked_until:timestamp with time zone:YES:∅,own_password:boolean:NO:false,last_login_at:timestamp with time zone:YES:∅,'
+            || 'welcome_due:text:YES:∅,welcome_kind:text:YES:∅,welcome_at:timestamp with time zone:YES:∅,welcome_result:text:YES:∅,welcome_msg:uuid:YES:∅') then
     raise exception 'case vendor_logins has the 12 columns of decision 3 (types, nullability, defaults) failed: %',
       (select string_agg(column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '∅'), ',' order by ordinal_position)
        from information_schema.columns where table_schema = 'public' and table_name = 'vendor_logins');
@@ -85,7 +87,8 @@ do $$ begin
                              || ':' || coalesce(nullif(c.confdeltype::text, ' '), '∅'), ',' order by c.conname)
            from pg_constraint c where c.conrelid = 'public.vendor_logins'::regclass)
           = 'vendor_logins_email_check:c:∅:∅,vendor_logins_fails_check:c:∅:∅,vendor_logins_pkey:p:∅:∅,vendor_logins_pw_mode_check:c:∅:∅,vendor_logins_status_check:c:∅:∅,'
-            || 'vendor_logins_username_check:c:∅:∅,vendor_logins_vendor_id_fkey:f:vendors:c') then
+            || 'vendor_logins_username_check:c:∅:∅,vendor_logins_vendor_id_fkey:f:vendors:c,'
+            || 'vendor_logins_welcome_due_check:c:∅:∅,vendor_logins_welcome_kind_check:c:∅:∅,vendor_logins_welcome_result_check:c:∅:∅') then
     raise exception 'case vendor_logins keys (pk vendor_id, fk vendors on delete cascade, the four checks) failed: %',
       (select string_agg(c.conname || ':' || c.contype::text || ':' || coalesce(nullif(c.confdeltype::text, ' '), '∅'), ',' order by c.conname)
        from pg_constraint c where c.conrelid = 'public.vendor_logins'::regclass);

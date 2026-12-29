@@ -165,7 +165,7 @@
   // a vendors row + its vendor_rates rows + its vendor_bank row (or null) → the prototype's vendor; opts.ratesVisible says
   // whether the caller may see the rates (rate / rateSince / rateHistory stay null / [] otherwise); opts.today for the effective rate
   // a vendor_logins row (without secret_id) → the login shape; hasPassword = a temporary password was set on the server
-  const toLogin = (l) => (l ? { username: text(l.username), email: l.email || null, pwMode: l.pw_mode === 'temp' ? 'temp' : 'link', status: LOGIN_STATUSES.includes(l.status) ? l.status : 'invited', mustChange: !!l.must_change, passwordSetAt: l.password_set_at || null, inviteSentAt: l.invite_sent_at || null, hasPassword: !!l.password_set_at, ownPassword: l.own_password === true, lastLoginAt: l.last_login_at || null, lockedUntil: l.locked_until || null } : null); // ownPassword (0065): the maker set their own in the portal — the team's reveal answers null from then on
+  const toLogin = (l) => (l ? { username: text(l.username), email: l.email || null, pwMode: l.pw_mode === 'temp' ? 'temp' : 'link', status: LOGIN_STATUSES.includes(l.status) ? l.status : 'invited', mustChange: !!l.must_change, passwordSetAt: l.password_set_at || null, inviteSentAt: l.invite_sent_at || null, hasPassword: !!l.password_set_at, ownPassword: l.own_password === true, lastLoginAt: l.last_login_at || null, lockedUntil: l.locked_until || null, welcomeDue: l.welcome_due == null ? null : !!l.welcome_due, welcomeKind: l.welcome_kind || null, welcomeAt: l.welcome_at || null, welcomeResult: l.welcome_result || null } : null); // ownPassword (0065): the maker set their own in the portal — the team's reveal answers null from then on
   function toVendor(r, rates, bank, opts = {}) {
     const T = (opts && opts.today) || today(); const visible = !!(opts && opts.ratesVisible);
     const hist = (rates || []).filter((x) => x.vendor_id == null || String(x.vendor_id) === String(r.id)).map((x) => ({ rate: Number(x.rate), flat: x.flat == null ? null : num(x.flat), since: localDate(x.since), by: text(x.set_by), type: x.commission_type === 'category_based' ? 'category_based' : 'fixed' })).filter((x) => Number.isFinite(x.rate) && x.since).sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
@@ -239,7 +239,7 @@
   function syncVendorBrands() { const T = today(); for (const v of vendors.values()) { v.brands = brandsOf(v.id, T); v.brandsEver = brandsEverOf(v.id, T); } }
   const contractRow = (ct) => (ct ? { path: ct.path || null, file_name: ct.fileName, size: ct.size, expires: ct.expires || null, uploaded_by: ct.uploadedBy, uploaded_at: ct.uploadedAt } : null);
   // an activity_log row → the drawer's timeline event (text in the actor's voice, like the prototype's events)
-  const VERB = { 'vendor.create': 'أضاف المبتكر', 'vendor.update': 'عدّل بيانات المبتكر', 'vendor.status': 'غيّر حالة المبتكر', 'vendor.rate': 'غيّر نسبة إبتكر', 'vendor.bank': 'عدّل بيانات الحساب البنكي', 'vendor.reveal': 'أظهر', 'vendor.contract': 'رفع عقد التعاون', 'vendor.remove': 'حذف المبتكر', 'vendor.share': 'شارك أوردرات المبتكر', 'vendor.login': 'عدّل بيانات الدخول', 'vendor.login.status': 'غيّر حالة حساب الدخول', 'vendor.login.password': 'عمل باسورد مؤقت للمبتكر', 'vendor.login.reveal': 'أظهر باسورد الدخول (دعم)',
+  const VERB = { 'vendor.create': 'أضاف المبتكر', 'vendor.update': 'عدّل بيانات المبتكر', 'vendor.status': 'غيّر حالة المبتكر', 'vendor.rate': 'غيّر نسبة إبتكر', 'vendor.bank': 'عدّل بيانات الحساب البنكي', 'vendor.reveal': 'أظهر', 'vendor.contract': 'رفع عقد التعاون', 'vendor.remove': 'حذف المبتكر', 'vendor.share': 'شارك أوردرات المبتكر', 'vendor.login': 'عدّل بيانات الدخول', 'vendor.login.status': 'غيّر حالة حساب الدخول', 'vendor.login.password': 'عمل باسورد مؤقت للمبتكر', 'vendor.login.reveal': 'أظهر باسورد الدخول (دعم)', 'vendor.login.welcome': 'طلب إرسال بيانات الدخول على الواتساب',
     'vendor.category_rate': 'حدّد عمولة الفئة', // phase 3.3
     'vendor.label': 'غيّر حالة المتابعة' }; // 0178 (Safwat 29 Nov): the label's key → its name in toEvent
   // phase 3.3: the server's sync rows (actor null, new_value = the field names joined by ', ') read in the site's voice with the Arabic
@@ -298,6 +298,16 @@
   let has0178 = true;
   const LABEL_COLS = ', label, label_note, label_at, label_by';
   let has0307 = true; // Instinct item 5 (0307): the maker's sub-categories — before 0307 is applied the column is not there (42703)
+  // PW-001 (0410): the login message's own columns; before 0410 is applied they are not there (42703) — no welcome line, the rest as it was
+  let has0410 = true;
+  const WELCOME_COLS = ', welcome_due, welcome_kind, welcome_at, welcome_result';
+  async function loginRows(cl) {
+    for (;;) {
+      const r = await cl.from('vendor_logins').select(COLS.login + (has0410 ? WELCOME_COLS : ''));
+      if (!r.error || String(r.error.code) !== '42703' || !has0410) return r;
+      has0410 = false;
+    }
+  }
   const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '') + (has0307 ? ', sub_categories' : '');
   async function vendorRows(cl, g) {
     for (;;) {
@@ -337,7 +347,7 @@
         vendorRows(cl, g),
         cl.from('vendor_rates').select(COLS.rate).order('since', { ascending: true }).order('id', { ascending: true }),
         cl.from('vendor_bank').select(COLS.bank),
-        cl.from('vendor_logins').select(COLS.login),
+        loginRows(cl),
         pages(() => cl.from('brands').select(COLS.brand).order('name', { ascending: true }).order('id', { ascending: true }), g).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
         pages(() => cl.from('brand_owners').select(COLS.owner).order('since', { ascending: true }).order('id', { ascending: true }), g).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
         none, // plan 3.4 decision 5: the brand's special rate is retired — brand_rates is no longer read
@@ -827,6 +837,25 @@
     emit({ id, written: true });
     return { vendor: get(id), missing, reasons };
   }
+  // PW-001 (§5.7): the admin asks for the maker's login message on WhatsApp. The row's own claim on the server is the lock, so this only
+  // asks — the message itself leaves within the minute. 22023 carries the reason's code, so it is read from IBPortalWelcome.BLOCK and never
+  // through reasonOf (its 22023 is weak_password). Resolves { kind } after the reload.
+  async function sendLogin(id) {
+    const v = must(id); if (!canLogin()) throw noPerm();
+    const cl = c(); if (!cl) throw new Error(MESSAGES.network);
+    let out; try { out = await cl.rpc('vendor_login_welcome_request', { p_vendor: id }); } catch (e) { throw new Error(MESSAGES.network); }
+    const error = out && out.error; const data = out && out.data;
+    if (error) {
+      const code = String(error.code || '');
+      if (code === '42501') throw noPerm();
+      if (code === 'P0002') throw new Error(MESSAGES.no_login);
+      const W = window.IBPortalWelcome;
+      const why = code === '22023' && W && W.BLOCK ? W.BLOCK[String(error.message || '').trim()] : null;
+      throw new Error(why || MESSAGES.network);
+    }
+    await load({ quiet: true });
+    return { kind: data && data.kind ? String(data.kind) : null };
+  }
   // the client may set invited / disabled only (active is the portal's, when the maker makes his own password)
   function setLoginStatus(id, status, actor) {
     const v = must(id); if (!canLogin()) throw noPerm(); if (status !== 'invited' && status !== 'disabled') throw new Error('bad status');
@@ -1193,5 +1222,5 @@
     setPhoto, photoUrl, canPhoto, // phase 13 decision 51
     createStore, canStore, STORE_MSG, brandSite, deleteVendor,
     labels, labelName, labelsReady, canLabel, canAddLabel, canManageLabels, setLabel, addLabel, renameLabel, deleteLabel, LABEL_MSG, LABEL_NOTE_MAX: NOTE_MAX, LABEL_NAME }; // 0178 // the owner, 11 Nov: the maker's store on the site (woo-sync vendor_store)
-  window.IBVendors = { load, state: () => st, data, clear, store, loadEvents, events, loadMakersLog, makersLog: () => makersLog, setContract, contractUrl, setPhoto, photoUrl, PHOTO_BUCKET, stats, statsOf, toVendor, toBrand, lineShare, rateAt, rateFor, storeOwnerAt, safeName, norm, today, MESSAGES, BUCKET, SYNC_FIELDS, toEvent, categories };
+  window.IBVendors = { load, state: () => st, data, clear, store, loadEvents, events, loadMakersLog, makersLog: () => makersLog, sendLogin, setContract, contractUrl, setPhoto, photoUrl, PHOTO_BUCKET, stats, statsOf, toVendor, toBrand, lineShare, rateAt, rateFor, storeOwnerAt, safeName, norm, today, MESSAGES, BUCKET, SYNC_FIELDS, toEvent, categories };
 })();

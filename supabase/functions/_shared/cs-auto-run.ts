@@ -171,7 +171,7 @@ export async function customerOptedOut(deps: Deps, order: Json): Promise<boolean
 // on a QR number left queued for the bridge (one at a time, «typing…» first — like before); on a number on Meta sent now by that number's
 // link — free text inside the 24-hour window after his last message, else the approved template `template` with the message its one
 // variable (Meta charges it — Safwat chose Meta at link time). → { status: queued | sent | failed | no_contact | not_linked, channel }
-export async function makerSend(deps: Deps, links: Links, vendor: Json, text: string, ruleId: string, template: string, lang = 'ar', opt: SendOpt = {}): Promise<{ status: string; channel: string | null }> {
+export async function makerSend(deps: Deps, links: Links, vendor: Json, text: string, ruleId: string, template: string, lang = 'ar', opt: SendOpt = {}): Promise<{ status: string; channel: string | null; msg?: string | null }> {
   const t = await vendorTarget(deps, links.nums, vendor, true, { prefer: opt.prefer, use: 'alerts' }); if (!t) return { status: 'no_contact', channel: null };
   await deps.db.from('cs_conversations').update({ status: 'مستنية العميل' }).eq('id', t.convId).eq('status', 'اتحلت');
   const bridge = onBridge(links.nums, t.channel);
@@ -179,8 +179,8 @@ export async function makerSend(deps: Deps, links: Links, vendor: Json, text: st
   const meta: Json = { auto: true, notif: ruleId, mode, ...(mode === 'template' ? { tpl: template } : {}) };
   const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text, author: null, delivery: 'queued', meta, created_at: deps.now() }).select('id').single();
   if (error || !isObj(m)) return { status: 'failed', channel: t.channel };
-  if (bridge) return { status: 'queued', channel: t.channel };
-  const fail = async (code: string) => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: code } }).eq('id', m.id); return { status: code === 'not_linked' ? 'not_linked' : code === 'no_phone' ? 'no_contact' : 'failed', channel: t.channel }; };
+  if (bridge) return { status: 'queued', channel: t.channel, msg: String(m.id) }; // PW-001: the row that queued it knows its message
+  const fail = async (code: string) => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: code } }).eq('id', m.id); return { status: code === 'not_linked' ? 'not_linked' : code === 'no_phone' ? 'no_contact' : 'failed', channel: t.channel, msg: String(m.id) }; };
   const link = links.wa[t.channel]; if (!link) return await fail('not_linked');
   const waId = t.phone ? waIdOfPhone(t.phone) : null; if (!waId) return await fail('no_phone');
   try {
@@ -189,7 +189,7 @@ export async function makerSend(deps: Deps, links: Links, vendor: Json, text: st
     const { error: e2 } = await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: externalId }).eq('id', m.id);
     if (e2 && e2.code !== '23505') throw new Error('cs_messages: ' + e2.code);
     await deps.db.from('cs_conversations').update({ last_out_at: deps.now(), updated_at: deps.now() }).eq('id', t.convId);
-    return { status: 'sent', channel: t.channel };
+    return { status: 'sent', channel: t.channel, msg: String(m.id) };
   } catch (e) {
     if (e instanceof GraphError) return await fail(e.code);
     throw e;
@@ -254,7 +254,7 @@ export async function customerSend(deps: Deps, links: Links, order: Json, text: 
   const meta: Json = { auto: true, customer: true, notif: ruleId, mode, ...(mode === 'template' ? { tpl: template } : {}) };
   const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text, author: null, delivery: 'queued', meta, created_at: deps.now() }).select('id').single();
   if (error || !isObj(m)) return { status: 'failed', channel: t.channel };
-  if (bridge) return { status: 'queued', channel: t.channel };
+  if (bridge) return { status: 'queued', channel: t.channel }; // PW-001: the row that queued it knows its message
   const fail = async (code: string) => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: code } }).eq('id', m.id); return { status: code === 'not_linked' ? 'not_linked' : code === 'no_phone' ? 'no_contact' : 'failed', channel: t.channel }; };
   const link = links.wa[t.channel]; if (!link) return await fail('not_linked');
   const waId = t.phone ? waIdOfPhone(t.phone) : null; if (!waId) return await fail('no_phone');

@@ -4741,6 +4741,22 @@
   // the drawer's products tab follows the mirror (a load, a write); the makers list carries no product counts of its own
   document.addEventListener('ib:products', () => { if (vredraw && vtab === 'products') vredraw(); if (state.page === 'vendors' && (state.vsel.size || state.vtab === 'records') && !document.querySelector('.pop-anchor .menu, .modal[role=dialog]')) { vkeep(); renderVendors(true); } }); // records: the brands column / filter read the products' brands
   let vnote = null; const vnotify = (kind, text) => { vnote = { kind, text }; offToast(state.page === 'vendors', vnote); renderVendors(); };
+  // PW-001 (§3.2): the login message's own line in «بيانات الدخول» and the tail of the toasts after an account or a temporary
+  // password. The words are IBPortalWelcome's alone (LABELS / BLOCK / KIND_LABEL) — nothing here says them again (X10).
+  const wlWhen = (iso) => { const d = new Date(iso); if (isNaN(d.getTime())) return '';
+    const f = (ms) => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); } catch (e) { return ''; } };
+    const now = Date.now(); const dd = f(d.getTime()); const when = dd === f(now) ? 'النهارده' : dd === f(now - 86400000) ? 'امبارح' : dd.split('/').slice(0, 2).reverse().join('/');
+    let hm = ''; try { hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d); } catch (e) { hm = ''; }
+    const K1 = window.IBKit; return when + (hm && K1 && K1.t12 ? ' ' + K1.t12(hm) : ''); };
+  const wlRow = (l) => (l ? { due: l.welcomeDue, result: l.welcomeResult, kind: l.welcomeKind, at: l.welcomeAt } : null);
+  const welcomeLine = (l) => { const W = window.IBPortalWelcome; if (!W || !l) return 'لسه ماتبعتتش';
+    const s = W.stateOf(wlRow(l)); const text = W.labelOf(s.code, s.kind); const at = l.welcomeAt ? wlWhen(l.welcomeAt) : '';
+    return at && ['sent', 'failed', 'queued'].includes(s.code) ? text + ' · ' + at : text; };
+  // the toast's tail: the message that follows by itself, or the missing phone, or null (the switch is closed → the old line stays)
+  const pwTail = (id) => { const W = window.IBPortalWelcome; const v = vstore.get(id); const L = v && v.login;
+    if (!W || !L || !W.marked(wlRow(L))) return null;
+    return String((v && v.phone) || '').trim() ? ' وهيتبعتله على الواتساب خلال دقيقة.' : ' — مفيش رقم موبايل للمبتكر، فابعت الباسورد بنفسك.'; };
+  const pwToast = (prefix, off, id) => { const t = pwTail(id); return prefix + (t == null ? off : t); };
   // the owner 15 Nov (docs/superpowers/plans/2026-11-15-page-notes.md — «Keep the makers page note visible after a save»): the note
   // was taken by the first draw, and the redraw for the save's own reload (ib:vendors), the bell's recount or a teammate's change drew
   // the page without it a blink later. A redraw for the server's answer keeps the note that is on the screen (the accounts page's
@@ -5320,7 +5336,8 @@
           if (b) { const br = await vstore.brandSite(b.id, brandPic).catch(() => ({ ok: false })); brandPic = null;
             storeNote += br.ok ? ' · والبراند «' + b.name + '» على الموقع' + (br.image === 'failed' ? ' (صورته ماترفعتش)' : '') + (br.attr === 'failed' ? ' (خاصية Brand ماتكتبتش)' : '') + '.' : ' · البراند على الموقع ماتعملش: ' + (br.message || 'جرّب تاني') + '.'; }
         }
-        vnotify(miss.length ? 'warning' : 'success', 'اتضاف المبتكر ' + v.name + (miss.filter((x) => x !== 'المتجر على الموقع').length ? ' — ناقص: ' + miss.filter((x) => x !== 'المتجر على الموقع').join('، ') + '. كمّله من ملفه.' : ' · الباسورد المؤقت جاهز تبعته له.') + storeNote);
+        const added = miss.filter((x) => x !== 'المتجر على الموقع');
+        vnotify(miss.length ? 'warning' : 'success', (added.length ? 'اتضاف المبتكر ' + v.name + ' — ناقص: ' + added.join('، ') + '. كمّله من ملفه.' : pwToast('اتضاف المبتكر ' + v.name, ' · الباسورد المؤقت جاهز تبعته له.', v.id)) + storeNote);
         if (typeof done === 'function') done(v); else openVendor(v.id);
         afterSave(v.id).then((did) => { if (did && vredraw) vredraw(); });
       }, (e) => { busy = false; errs._form = e.message; draw(); });
@@ -5554,13 +5571,13 @@
           Promise.resolve().then(() => vstore.addLogin(id, { username: f.username, email: f.email, password: pw }, vstore.actor())).then((res) => {
             f.password = ''; m.close(); pwShown = null; log.append({ action: 'vendor.update', actor: ME.name, newValue: id });
             const miss = res.missing && res.missing.length;
-            vnotify(miss ? 'warning' : 'success', 'اتحفظت بيانات الدخول' + (miss ? ' — ناقص: الباسورد المؤقت' + (res.reasons && VMSG[res.reasons.password] ? ' (' + VMSG[res.reasons.password] + ')' : '') + '. اعمله من «تعديل».' : ' والباسورد المؤقت جاهز تبعته له.')); draw();
+            vnotify(miss ? 'warning' : 'success', miss ? 'اتحفظت بيانات الدخول — ناقص: الباسورد المؤقت' + (res.reasons && VMSG[res.reasons.password] ? ' (' + VMSG[res.reasons.password] + ')' : '') + '. اعمله من «تعديل».' : pwToast('اتحفظت بيانات الدخول', ' والباسورد المؤقت جاهز تبعته له.', id)); draw();
           }, (e) => { errs._form = e.message; redraw(); });
           return;
         }
         try { vstore.setLogin(id, { username: f.username, email: f.email }, vstore.actor()); } catch (e) { errs._form = e.message; redraw(); return; }
         m.close(); log.append({ action: 'vendor.update', actor: ME.name, newValue: id });
-        if (f.newPw) { const pw = f.password; f.password = ''; vstore.setLoginPassword(id, pw, vstore.actor()).then(() => { pwShown = null; vnotify('success', 'اتحفظت بيانات الدخول والباسورد المؤقت جاهز تبعته له.'); draw(); }, (e) => { vnotify('error', e.message); draw(); }); }
+        if (f.newPw) { const pw = f.password; f.password = ''; vstore.setLoginPassword(id, pw, vstore.actor()).then(() => { pwShown = null; vnotify('success', pwToast('اتحفظت بيانات الدخول', ' والباسورد المؤقت جاهز تبعته له.', id)); draw(); }, (e) => { vnotify('error', e.message); draw(); }); }
         else { vnotify('success', 'اتحفظت بيانات الدخول.'); draw(); }
       }
       m = U.Modal({ title: 'بيانات الدخول — ' + v.name, body: body(), footer: [Button({ type: 'primary', label: 'حفظ', onClick: save }), Button({ label: 'إلغاء', onClick: () => m.close() })] });
@@ -5840,6 +5857,12 @@
             : !L0.hasPassword ? h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, 'باسورد مؤقت — لسه ماتعملش')
             : h('span', { class: 'pw-cell' }, h('span', { dir: 'ltr', class: 'pw-val' }, pwShown != null ? pwShown : '••••••••'),
               canLogin ? Button({ type: 'text', size: 'sm', label: pwShown != null ? 'إخفاء' : 'إظهار', attrs: { 'data-pw-reveal': '', 'aria-pressed': String(pwShown != null) }, onClick: () => { if (pwShown != null) { pwShown = null; draw(); return; } vstore.revealPassword(id, vstore.actor()).then((p) => { pwShown = p == null ? '—' : p; draw(); }, (e) => vnotify('error', e.message)); } }) : null);
+          // PW-001 (§3.2): «ابعت بيانات الدخول على الواتساب» — closed with its reason (X4); the press confirms, then the server marks the row
+          const wlBlock = (() => { const W = window.IBPortalWelcome; if (!W || !L0) return null; const c = W.blockOf({ ownPassword: L0.ownPassword, status: ls, hasPassword: L0.hasPassword, phone: v.phone, due: L0.welcomeDue }); return c ? W.BLOCK[c] : null; })();
+          const sendNow = () => { const W = window.IBPortalWelcome; const K1 = window.IBKit; if (!K1 || !W) return;
+            const kind = W.kindFor(L0.lastLoginAt);
+            K1.confirm({ title: 'تبعت بيانات الدخول؟', text: 'هتتبعت رسالة «' + W.KIND_LABEL[kind] + '» لـ ' + v.name + ' على الواتساب من رقم المبتكرين خلال دقيقة، وفيها الباسورد المؤقت.', okLabel: 'ابعت الرسالة',
+              onOk: () => { window.IBVendors.sendLogin(id).then(() => { vnotify('success', 'هتتبعت لـ ' + v.name + ' على الواتساب خلال دقيقة'); draw(); }, (e) => vnotify('error', e.message)); } }); };
           const copyLogin = () => { const lines = ['بوابة مبتكرين إبتكر: ' + portalLink, 'اسم المستخدم: ' + L0.username, 'الإيميل: ' + (email || '—')]; const done = (pw) => copyText(lines.concat([pw ? 'الباسورد المؤقت: ' + pw + ' (هيتطلب منك تغيّره أول ما تدخل)' : L0.ownPassword ? 'الباسورد: انت عامله بنفسك — لو نسيته دوس «نسيت الباسورد؟»' : L0.hasPassword ? 'الباسورد المؤقت: اطلبه من الأدمن أو متابعة المبتكرين' : 'الباسورد المؤقت: لسه ماتعملش']).join('\n'), 'بيانات الدخول');
             if (canLogin && L0.hasPassword && !L0.ownPassword) vstore.revealPassword(id, vstore.actor()).then(done, (e) => vnotify('error', e.message)); else done(null); };
           return section('بيانات الدخول', canLogin ? Button({ type: 'text', size: 'sm', label: L0 ? 'تعديل' : 'إضافة', attrs: { 'aria-label': (L0 ? 'تعديل' : 'إضافة') + ' بيانات الدخول', 'data-edit': 'login' }, onClick: () => loginForm(v) }) : null,
@@ -5849,7 +5872,11 @@
             U.InfoRow({ label: 'الباسورد', value: pwCell }),
             L0 ? U.InfoRow({ label: 'لينك البوابة', value: h('a', { href: portalLink, target: '_blank', rel: 'noopener', dir: 'ltr', 'data-portal-link': '' }, portalLink), copy: true, onCopy: () => copy(portalLink, 'لينك البوابة') }) : null,
             L0 && L0.lastLoginAt ? U.InfoRow({ label: 'آخر دخول', value: U.num(String(L0.lastLoginAt).slice(0, 10).split('-').reverse().join('/')) }) : null,
+            // PW-001 (§3.2): the login message's own state, written by IBPortalWelcome.stateOf — the server's row, never a guess
+            L0 ? U.InfoRow({ label: 'رسالة الدخول', value: h('span', { 'data-login-welcome': '' }, welcomeLine(L0)) }) : null,
             L0 ? h('div', { class: 'acts-inline' }, Button({ size: 'sm', icon: 'copy', label: 'انسخ بيانات الدخول للمبتكر', attrs: { 'data-copy-login': '' }, onClick: copyLogin }),
+              canLogin ? Button({ size: 'sm', icon: 'whatsapp', label: 'ابعت بيانات الدخول على الواتساب', disabled: !!wlBlock, attrs: { 'data-send-login': '' }, onClick: sendNow }) : null,
+              canLogin && wlBlock ? h('span', { class: 't-small sub', 'data-send-login-why': '' }, wlBlock) : null,
               canLogin ? Button({ type: 'text', size: 'sm', label: ls === 'disabled' ? 'شغّل حساب الدخول' : 'وقف حساب الدخول', attrs: { 'data-login-toggle': '' }, onClick: () => act(() => vstore.setLoginStatus(id, ls === 'disabled' ? 'invited' : 'disabled', vstore.actor()), ls === 'disabled' ? 'اتشغّل حساب الدخول.' : 'اتوقف حساب الدخول.') }) : null) : null,
             U.InlineNote({ children: canLogin ? 'إظهار الباسورد ونسخه بيتسجلوا في السجل باسمك.' : 'بيانات الدخول بيديرها الأدمن ومتابعة المبتكرين.' }));
         };

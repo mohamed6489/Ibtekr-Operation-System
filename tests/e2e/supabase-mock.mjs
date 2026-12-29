@@ -26,7 +26,8 @@ import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supa
 import { parseWrite, parseStudio, parsePrompts, parseExtract, parseCategoryName, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, cleanCategoryName, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
 import { parseBundle, cleanBundle } from '../../supabase/functions/_shared/ai-content.js'; // B2: «الطقم»'s copy — the pieces go by their ids, the server reads them
 import { parseAlertWrite, cleanAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
-import { parseSellerWords, cleanSellerWords } from '../../supabase/functions/_shared/ai-content.js'; // 0326: the seller's words translated at save time
+import { parseSellerWords, cleanSellerWords } from '../../supabase/functions/_shared/ai-content.js';
+import '../../app/js/pages/portal-welcome.js'; // PW-001 (0410): the mock checks a welcome text with the page's own rules (IBPortalWelcome.problems) // 0326: the seller's words translated at save time
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
 import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tables, RPCs, team-admin and the bucket hr-docs
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
@@ -119,7 +120,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'], // 0014: sensitive.commission, add-only
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'ar_id', 'updated_at'], // 0014: the sync's, vendors.view; image_url 0088; menu_order 0108 (mock.noCatOrder = before it is applied); ar_id 0121
   vendor_bank: ['vendor_id', 'method', 'bank_name', 'holder', 'iban', 'wallet', 'updated_by', 'updated_at', 'account_number', 'account_type', 'bank_address', 'routing_number', 'swift'], // 0017: + Dokan's bank fields
-  vendor_logins: ['vendor_id', 'username', 'email', 'pw_mode', 'status', 'must_change', 'invite_sent_at', 'password_set_at', 'secret_id', 'created_by', 'created_at', 'updated_at', 'fails', 'locked_until', 'own_password', 'last_login_at'], // 0065 (phase 13 T4): the portal's four columns, readable // 0012 (plan 3.1): secret_id is never granted to the client; created_by is the member's name
+  vendor_logins: ['vendor_id', 'username', 'email', 'pw_mode', 'status', 'must_change', 'invite_sent_at', 'password_set_at', 'secret_id', 'created_by', 'created_at', 'updated_at', 'fails', 'locked_until', 'own_password', 'last_login_at', 'welcome_due', 'welcome_kind', 'welcome_at', 'welcome_result', 'welcome_msg'], // PW-001 (0410): the welcome message's own five (mock.no0410 = before it is applied) // 0065 (phase 13 T4): the portal's four columns, readable // 0012 (plan 3.1): secret_id is never granted to the client; created_by is the member's name
   products: ['id', 'sku', 'name', 'image_url', 'permalink', 'vendor_id', 'price', 'status', 'raw', 'updated_at',
     'lang', 'translation_ids', 'type', 'regular_price', 'sale_price', 'stock_quantity', 'stock_status', 'manage_stock', 'backorders', 'low_stock_amount',
     'total_sales', 'category_ids', 'brand_ids', 'image_count', 'weight', 'featured', 'desc_filled', 'short_desc_filled', 'woo_modified_at', 'trashed_at', 'attrs'], // 0021 (phase 5); attrs: 0221 (mock.noAttrs = before it is applied)
@@ -261,8 +262,8 @@ function ordersSeed(opts = {}) {
     syncActivity: [{ id: 1, at: T0, actor: null, action: 'vendor.sync', entity: 'vendor', entity_id: VND(1), old_value: null, new_value: 'phone, address_parts' }, { id: 2, at: T0, actor: null, action: 'vendor.sync.conflict', entity: 'vendor', entity_id: VND(1), old_value: null, new_value: 'name' }, { id: 3, at: T0, actor: null, action: 'vendor.sync.refused', entity: 'vendor', entity_id: VND(1), old_value: null, new_value: 'social' }],
     vendorBank: [{ vendor_id: VND(3), method: 'bank', bank_name: 'البنك الأهلي المصري', holder: 'Bian Egypt', iban: IBAN, wallet: '01000000000', updated_by: 'منى حسن', updated_at: T0 }],
     // 0012 (plan 3.1): Antikiano with a temporary password in the vault (secret_id → the vault entry), Bian eg with a row but no password yet
-    vendorLogins: [{ vendor_id: VND(2), username: 'antikiano', email: 'antikiano.dev@ibtekr.local', pw_mode: 'temp', status: 'invited', must_change: true, invite_sent_at: null, password_set_at: T0, secret_id: SECRET_ID, created_by: 'صفوت كمال', created_at: T0, updated_at: T0, fails: 0, locked_until: null, own_password: false, last_login_at: null },
-      { vendor_id: VND(3), username: 'bian.eg', email: 'bian.dev@ibtekr.local', pw_mode: 'temp', status: 'invited', must_change: true, invite_sent_at: null, password_set_at: null, secret_id: null, created_by: 'صفوت كمال', created_at: T0, updated_at: T0, fails: 0, locked_until: null, own_password: false, last_login_at: null }], // bian.eg: a row whose password step was refused (no password yet)
+    vendorLogins: [{ vendor_id: VND(2), username: 'antikiano', email: 'antikiano.dev@ibtekr.local', pw_mode: 'temp', status: 'invited', must_change: true, invite_sent_at: null, password_set_at: T0, secret_id: SECRET_ID, created_by: 'صفوت كمال', created_at: T0, updated_at: T0, fails: 0, locked_until: null, own_password: false, last_login_at: null, welcome_due: null, welcome_kind: null, welcome_at: null, welcome_result: null, welcome_msg: null },
+      { vendor_id: VND(3), username: 'bian.eg', email: 'bian.dev@ibtekr.local', pw_mode: 'temp', status: 'invited', must_change: true, invite_sent_at: null, password_set_at: null, secret_id: null, created_by: 'صفوت كمال', created_at: T0, updated_at: T0, fails: 0, locked_until: null, own_password: false, last_login_at: null, welcome_due: null, welcome_kind: null, welcome_at: null, welcome_result: null, welcome_msg: null }], // bian.eg: a row whose password step was refused (no password yet)
     vault: new Map([[SECRET_ID, TEST_PW]]), // vault.secrets: id → the decrypted secret (never read by the client)
     objects: new Map([[CONTRACT_PATH, { type: 'application/pdf', bytes: CONTRACT_BYTES }]]), // the bucket vendor-contracts
     // attrs (0221): the site's colours / sizes / materials / styles — the Arabic translation's names where it has one («التفاصيل» in the reports)
@@ -396,7 +397,7 @@ export async function installSupabaseMock(page, opts = {}) {
     ...ordersSeed(opts), patches: [], ordersDown: false, pushes: [], syncs: [], wooDown: false, wooRefuses: false, functionsDown: false, vendorWrites: [], vendorsDown: false, uploads: [], signs: [], signed: new Map(),
     // 0178: the seven seeded follow-up labels (opts.vendorLabels to change), each RPC call in labelCalls; opts.noLabels = before 0178
     vendorLabels: (opts.vendorLabels || [['late', 'عنده تأخير'], ['deposit', 'عربون'], ['lost', 'منتج مفقود'], ['exchange', 'استبدال'], ['waybill', 'إصدار بوليصة'], ['new_products', 'منتجات جديدة'], ['price', 'تغيير سعر']].map(([id, name], i) => ({ id, name, sort: i + 1 }))),
-    labelCalls: [], labelSeq: 0, noLabels: !!opts.noLabels, rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
+    labelCalls: [], labelSeq: 0, noLabels: !!opts.noLabels, no0410: !!opts.no0410, rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
   // phase 3.3: vendorCategoryRates / wooCategories: the 0014 tables (ordersSeed()); vendorPushes: each woo-sync push_vendor as { vendor_id, fields, by, result, reason? }
   // (the body names the fields only — the mock reads the row like the server); pushEnabled: WOO_PUSH_ENABLED on the server (false → skipped/push_disabled,
   // the fields added to push_pending); wooDown → 502 pending:true with the fields in push_pending; wooRefuses → 502 pending:false, nothing
@@ -1910,11 +1911,39 @@ export async function installSupabaseMock(page, opts = {}) {
         const bankOk = isAdmin(u) || hasPerm(u, 'sensitive.vendor_bank') === 'F';
         return json(200, (mock.portalRequests || []).filter((r) => r.kind !== 'bank' || bankOk).slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
       }
-      if (method === 'POST' && /^\/rest\/v1\/rpc\/portal_(settings|approvers_set|request_decide)$/.test(path)) {
+      // PW-001 (0410): the two texts live in the settings' «portal» section; the switch of a kind is on unless the admin turned it off
+      const wlStored = () => { const r = (mock.settings || []).find((x) => x.section === 'portal'); const w = r && r.data && r.data.welcome; return w && typeof w === 'object' ? w : {}; };
+      const wlOn = (kind) => { const one = wlStored()[kind]; return !(one && typeof one === 'object' && one.on === false); };
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/portal_(settings|approvers_set|request_decide|welcome_set)$/.test(path)) {
         const fn = path.split('/').pop(); const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         const DEF = { vendors_followup: ['manager'] }; const appr = () => mock.portalApprovers || DEF;
         const canDecide = () => isAdmin(u) || (hasPerm(u, 'vendors.view') !== 'N' && ((appr()[u.role_id] || []).includes(u.level || 'employee') || (u.extra_roles || []).some((r) => (appr()[r] || []).includes('employee'))));
-        if (fn === 'portal_settings') return json(200, isAdmin(u) || hasPerm(u, 'vendors.view') !== 'N' ? { approvers: appr(), approvers_custom: !!mock.portalApprovers, approvers_default: DEF, can_decide: canDecide() } : null);
+        if (fn === 'portal_settings') return json(200, isAdmin(u) || hasPerm(u, 'vendors.view') !== 'N' ? Object.assign({ approvers: appr(), approvers_custom: !!mock.portalApprovers, approvers_default: DEF, can_decide: canDecide() },
+          mock.no0410 ? {} : { welcome: wlStored(), welcome_edit: isAdmin(u) }) : null); // 0410: the two texts and who may edit them
+        if (fn === 'portal_welcome_set') {
+          // PW-001 (0410) §5.1-و: the admin alone, the same rules the page and the server check, and a kind that is not sent keeps what is stored
+          if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+          const W = globalThis.IBPortalWelcome; const p = b.p_welcome;
+          if (p != null) {
+            if (typeof p !== 'object' || Array.isArray(p)) return refuse(400, '22023', 'invalid: welcome');
+            if (Object.keys(p).some((k) => !['new', 'reset'].includes(k))) return refuse(400, '22023', 'invalid: welcome');
+            for (const k of Object.keys(p)) {
+              const one = p[k];
+              if (!one || typeof one !== 'object' || typeof one.on !== 'boolean') return refuse(400, '22023', 'invalid: welcome');
+              if (one.text != null && (typeof one.text !== 'string' || !W || !W.valid(one.text))) return refuse(400, '22023', 'invalid: welcome');
+            }
+          }
+          const kept = Object.assign({}, wlStored());
+          const next = p == null ? null : Object.keys(p).reduce((m, k) => { m[k] = { on: p[k].on, text: p[k].text == null ? null : String(p[k].text).trim() }; return m; }, {});
+          const row = (mock.settings || []).find((x) => x.section === 'portal');
+          const data = Object.assign({}, (row && row.data) || {});
+          if (p == null) delete data.welcome; else data.welcome = Object.assign({}, kept, next);
+          if (row) { row.data = data; row.updated_at = new Date().toISOString(); row.updated_by = u.id; } else mock.settings.push({ section: 'portal', data, updated_at: new Date().toISOString(), updated_by: u.id });
+          mock.welcomeWrites = (mock.welcomeWrites || []).concat([{ by: u.email, welcome: next }]);
+          activityId += 1; mock.activityRows.push({ id: activityId, at: new Date().toISOString(), actor: u.id, action: 'portal.welcome', entity: 'settings', entity_id: 'portal', new_value: { default: p == null, kinds: next ? Object.keys(next).sort() : null, on: next ? Object.fromEntries(Object.keys(next).map((k) => [k, next[k].on])) : {} } });
+          const got = wlStored();
+          return json(200, Object.keys(got).length ? got : null);
+        }
         if (fn === 'portal_approvers_set') {
           if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
           mock.portalApprovers = b.p_access == null ? null : b.p_access; return json(200, appr());
@@ -2019,7 +2048,7 @@ export async function installSupabaseMock(page, opts = {}) {
         v.push_pending = [...new Set((Array.isArray(v.push_pending) ? v.push_pending : []).concat(asked))].sort();
         return json(200, v.push_pending);
       }
-      const vrpc = /^\/rest\/v1\/rpc\/(vendor_login_set_password|vendor_login_reveal)$/.exec(path);
+      const vrpc = /^\/rest\/v1\/rpc\/(vendor_login_set_password|vendor_login_reveal|vendor_login_welcome_request)$/.exec(path);
       if (method === 'POST' && vrpc) {
         const fn = vrpc[1]; const b = body(); const vid = String(b.p_vendor || '');
         const rec = { fn, vendor_id: vid, by: u.email, result: 'ok' }; mock.rpcs.push(rec);
@@ -2033,9 +2062,31 @@ export async function installSupabaseMock(page, opts = {}) {
           if (pw.length < 8 || pw.length > 128 || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw) || /\s/.test(pw)) return refuse(400, '22023', 'password: 8 to 128 characters, a latin letter, a digit and no spaces');
           if (!row) return refuse(400, 'P0002', 'vendor login not found');
           if (!row.secret_id) { n += 1; row.secret_id = 'c0000000-0000-4000-8000-' + String(n).padStart(12, '0'); }
-          mock.vault.set(row.secret_id, pw); Object.assign(row, { password_set_at: at, must_change: true, pw_mode: 'temp', updated_at: at });
+          mock.vault.set(row.secret_id, pw);
+          // PW-001 (0410): a temporary password takes own_password back to false, and marks the row for the welcome message unless its
+          // kind's switch is off or the account is stopped (the right side reads the row as it was, like the SQL)
+          const wKind = row.last_login_at == null ? 'new' : 'reset';
+          Object.assign(row, { password_set_at: at, must_change: true, pw_mode: 'temp', updated_at: at, own_password: false, welcome_due: row.status === 'disabled' || !wlOn(wKind) ? null : wKind });
           logRow('vendor.login.password');
           return json(200, at);
+        }
+        if (fn === 'vendor_login_welcome_request') {
+          // PW-001 (0410) §5.1-د: the six refusals in the server's own order, then the row is marked for the message
+          const v = mock.vendors.find((x) => x.id === vid.toLowerCase());
+          if (!row) return refuse(400, 'P0002', 'the maker has no login row');
+          const phone = v ? String(v.phone || '').trim() : '';
+          const code = row.own_password ? 'own'
+            : row.status === 'disabled' || (v && (v.status === 'inactive' || v.archived_at)) ? 'disabled'
+            : !row.secret_id || !row.password_set_at || !row.must_change ? 'no_password'
+            : !phone ? 'no_phone'
+            : row.welcome_due != null ? 'pending'
+            : row.welcome_at && Date.parse(row.welcome_at) > Date.now() - 60000 ? 'too_soon' : null;
+          if (code) return refuse(400, '22023', code);
+          const kind = row.last_login_at == null ? 'new' : 'reset';
+          Object.assign(row, { welcome_due: kind });
+          mock.welcomeRequests = (mock.welcomeRequests || []).concat([{ vendor_id: vid, kind, by: u.email }]);
+          activityId += 1; mock.activityRows.push({ id: activityId, at, actor: u.id, action: 'vendor.login.welcome', entity: 'vendor', entity_id: vid, new_value: { kind } });
+          return json(200, { kind });
         }
         logRow('vendor.login.reveal'); // every call, as 0012 does: the row is logged before the read, even without a login row or a password
         if (!row) return json(200, null);
@@ -2138,6 +2189,7 @@ export async function installSupabaseMock(page, opts = {}) {
           const sel = readSelect(t, asked);
           if (sel.bad) return json(400, { code: '42703', details: null, hint: null, message: `column ${sel.bad} does not exist` });
           if (t === 'woo_categories' && mock.noCatOrder && /menu_order/.test(asked || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column woo_categories.menu_order does not exist' }); // before 0108 is applied
+          if (t === 'vendor_logins' && mock.no0410 && /welcome_/.test(asked || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column vendor_logins.welcome_due does not exist' }); // PW-001: before 0410 is applied
           const visible = t === 'woo_categories' ? hasPerm(u, 'vendors.view') !== 'N' || hasPerm(u, 'products.view') !== 'N' : t === 'vendors' || t === 'vendor_logins' ? hasPerm(u, 'vendors.view') !== 'N' : F;
           return json(200, pageOf(visible ? rows().filter(f.match) : [], url.searchParams).map(sel.pick));
         }

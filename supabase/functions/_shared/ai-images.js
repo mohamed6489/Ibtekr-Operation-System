@@ -28,7 +28,7 @@ export const usdOf = (credits) => Math.round((Number(credits) || 0) * CREDIT_USD
 
 // The studio's slots (the page's PD.SLOTS, same order) and the images tool's shapes
 export const SLOTS = ['closeup', 'environment', 'feature', 'sizes', 'extra1', 'extra2'];
-export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size', 'category']; // size (decision 15, the images tool): the dimension drawing of a site product
+export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size', 'category', 'bundle']; // bundle (B2b, 29 Dec): a set's pieces from their own photos, together in one picture // size (decision 15, the images tool): the dimension drawing of a site product
 // category (Safwat 22 Dec — 2026-12-22-category-ai.md decision 4: «اقدر اولد الصورة بال ai ب برومت … اكتب الوصف و ممكن احط صورة مرجعية»):
 // a shop category's square image from «قسم جديد» / «تعديل» — the member's description (required), a reference photo if any, square only
 export const CATEGORY_SIZE = '1080x1080';
@@ -143,6 +143,18 @@ export function parseCreate(b) {
   if (!isObj(b)) return bad('body');
   if (!SOURCES.includes(b.source)) return bad('source');
   if (!SHAPES.includes(b.shape)) return bad('shape');
+  // B2b (29 Dec): a bundle's image is made from its pieces' photos — one to four different products, nothing else with them
+  let bundleIds = null; let bundleName = null;
+  if (b.shape === 'bundle') {
+    if (b.source !== 'image') return bad('source');
+    if (b.image != null || b.product_id != null) return bad('image');
+    const raw = Array.isArray(b.product_ids) ? b.product_ids : [];
+    const ids = raw.map((x) => posInt(x));
+    if (!ids.length || ids.some((x) => x === null) || ids.length > MAX_BUNDLE_REFS) return bad('product_ids');
+    if (new Set(ids).size !== ids.length) return bad('product_ids');
+    bundleIds = ids;
+    bundleName = line(b.bundle_name, 120) || null;
+  }
   const prompt = line(b.prompt, MAX_PROMPT);
   if ((b.shape === 'custom' || b.shape === 'category' || b.source === 'text') && !prompt) return bad('prompt');
   const size = sizeOf(b.size == null ? (b.shape === 'category' ? CATEGORY_SIZE : PRODUCT_SIZE) : b.size, b.width, b.height); if (!size) return bad('size');
@@ -153,7 +165,7 @@ export function parseCreate(b) {
   const image = imageArg(b.image); if (image === undefined) return bad('image');
   const productId = b.product_id == null ? null : posInt(b.product_id);
   if (b.product_id != null && productId === null) return bad('product_id');
-  if (b.source === 'image' && !image && !productId) return bad('image');
+  if (b.shape !== 'bundle' && b.source === 'image' && !image && !productId) return bad('image');
   // the size drawing (decision 15): from a photo only, with the product's sizes as the studio writes them (one numeric at least)
   let sizes = null;
   if (b.shape === 'size') {
@@ -161,7 +173,7 @@ export function parseCreate(b) {
     sizes = Array.isArray(b.sizes) ? b.sizes.map((s) => line(String(s == null ? '' : s), 30)).filter(Boolean).slice(0, MAX_SIZES) : [];
     if (!sizes.length || !sizePrompt(sizes)) return bad('sizes');
   }
-  return { req: { source: b.source, prompt, shape: b.shape, size, count, model, image, productId, sizes } };
+  return { req: { source: b.source, prompt, shape: b.shape, size, count, model, image, productId, sizes, bundleIds, bundleName } };
 }
 
 // ---------------------------------------------------------------- prompts (English; the provider reads English best)
@@ -179,6 +191,7 @@ const subjectOf = (it, ctx) => {
  */
 // decision 14 (the owner, 1 Nov): every result is center-cropped to 7:8 (700×800) afterwards — the prompt asks for the product in the
 // middle with room above and below (the same words in magnific-bridge.js FRAME_NOTE and the page's products-domain.js slotPrompt)
+export const MAX_BUNDLE_REFS = 4; // a bundle's image takes four pieces' photos at most (the brief B2b §1) — the page marks the first four
 export const FRAME_NOTE = 'Framing for a later center crop to 7:8: the whole product sits in the middle of the frame with clear empty margins above and below it (at least 12% of the height each), nothing important near the top or bottom edges.';
 export function slotPrompt(item, slot, ctx = {}) {
   const it = isObj(item) ? item : {};
@@ -223,6 +236,7 @@ export function flowShotPrompt(item, shot, ctx = {}) {
 }
 // a shop category's image (decision 4): square, one clear subject, calm at a small size — the site shows the category's name itself
 export const CATEGORY_NOTE = 'A square category image for an online shop menu: one clear subject that shows what the category holds (one product or a small styled group of that kind of product), centered with even empty margins on all four sides, a calm warm background that still reads at a small size, nothing important near the edges, no words or letters anywhere.';
+export const BUNDLE_NOTE = 'One photograph of these pieces together as one set: each piece exactly as it is in its own reference photo — the same shape, colors, material and proportions — arranged together in one natural group where every piece is fully visible and none hides another, the relative sizes between them as they really are. No piece that is not in the references, no words, no letters, no price tags, nothing added.';
 const CATEGORY_REF = 'Use the product in the reference photo as the subject, exactly as it is (its shape, colors and materials unchanged).';
 /** The images tool's prompt from its shape: a scene around the product (from its photo or its name) or the user's own words. */
 export function shapePrompt(shape, subject, extra, opts = {}) {
@@ -233,6 +247,8 @@ export function shapePrompt(shape, subject, extra, opts = {}) {
   if (shape === 'custom') return [BASE, FRAME_NOTE, more].filter(Boolean).join(' ');
   // decision 4: no product of the site behind it — the member's description is the subject, the reference photo (if any) its product
   if (shape === 'category') return [BASE, CATEGORY_NOTE, opts.ref ? CATEGORY_REF : '', more ? 'The image: ' + more : ''].filter(Boolean).join(' ');
+  // B2b: one picture of the set — every piece exactly as its own photo, the sizes between them as they really are, and nothing else in it
+  if (shape === 'bundle') { const nm = line(opts.name, 120); return [BASE, nm ? 'The set: ' + nm + '.' : '', BUNDLE_NOTE, FRAME_NOTE, more].filter(Boolean).join(' '); }
   const scene = shape === 'studio' ? `${s} centered on a clean warm cream studio background, soft natural window light, gentle shadow.`
     : shape === 'home' ? `${s} in its place in a warm modern Egyptian home, lifestyle scene, afternoon daylight, plants in the background.`
     : shape === 'detail' ? `A close detail shot of ${s}: the material, the handmade craft and texture, shallow depth of field.`

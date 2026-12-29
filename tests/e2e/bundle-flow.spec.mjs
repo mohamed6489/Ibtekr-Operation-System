@@ -187,3 +187,24 @@ for (const S of [{ name: 'desktop 1440', viewport: { width: 1440, height: 1000 }
     });
   });
 }
+
+// B2b (29 Dec — brief-B2b-v1): «ولّد من صور القطع» in the bundle's «الصور» step. The popup lists the set's pieces with their photos, a
+// piece the site has no photo of is shut with its reason, and nothing is generated until at least one piece is picked (the server refuses
+// the whole request when one reference cannot be read — the Deno test of create covers that half).
+test('B2b: the AI picture popup — the pieces, the shut ones with their reason, and no generation without a picked piece', async ({ page }) => {
+  await bundleSetup(page);
+  await openBundle(page);
+  await toStep(page, 4);
+  const ai = page.locator('[data-bundle-ai]');
+  await expect(ai).toBeVisible();
+  await ai.click();
+  const pop = page.locator('[data-bndl-ai]');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('القطع اللي هتظهر في الصورة');
+  // the walk's three pieces carry no photo on the site: each row is shut and says why, and «ولّد الصورة» waits for a picked piece
+  await expect(pop.locator('[data-bndl-ai-piece]')).toHaveCount(PIECES.length);
+  await expect(pop.locator('[data-bndl-ai-piece][disabled]')).toHaveCount(PIECES.length);
+  await expect(pop).toContainText('مالهاش صورة على الموقع');
+  await expect(pop.locator('[data-bndl-ai-go]')).toBeDisabled();
+  await expect(pop).toContainText('الصورة بتتعمل من صور القطع نفسها على الموقع');
+});

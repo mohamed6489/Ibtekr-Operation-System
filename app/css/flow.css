@@ -381,3 +381,10 @@ textarea.fl-in{display:block;width:100%}
 /* R3: two notes never sit on each other — 8px at least between them, and between a note and what is above it */
 .bndl-body .inline-note{margin:8px 0}
 .bndl-search{margin-bottom:8px}
+/* B2b (29 Dec): «ولّد من صور القطع» — the popup's pieces, each a row with its photo, its name and what will happen to it (bndl-ai-) */
+.bndl-ai-pieces{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+.bndl-ai-piece{display:flex;align-items:center;gap:10px;width:100%;text-align:start;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg-elevated);cursor:pointer}
+.bndl-ai-piece b{display:block}
+.bndl-ai-piece small{display:block;color:var(--color-text-secondary);font-size:12px}
+.bndl-ai-piece.on{border-color:var(--color-brand-default)}
+.bndl-ai-piece.off{opacity:.55;cursor:not-allowed}

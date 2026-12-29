@@ -443,12 +443,17 @@
       FORM('اكتب الاسم بالعربي وبالإنجليزي، وبعدها «أضف» — القسم بيتعمل في اللغتين مترابط.', { box: () => (one('[data-blog-cat-form]') ? one('[data-blog-cat-form]').closest('.modal, .dlg, dialog') : null), fields: '[data-blog-cat-form] input', primary: () => one('[data-blog-cat-save]'), hint: 'الاسم الإنجليزي لو فاضي بياخد العربي' })] },
     // 0325 review #11: تركيب جسر المدونة على الموقع — مشواره على شاشة «الربط بالمنصات» (خطوات الملف نفسه في «إزاي…»)
     // the site's data the bridge needs — nothing on the page tests the bridge itself (blog-publish «ping» has no button yet): its first draft does
-    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', done: 'بيانات الموقع جاهزة ✓ — فاضل ملف ibtekr-blog-bridge.php في wp-content/mu-plugins على الموقع، وأول مسودة من تاب «بلوج» بتأكدلك إنه شغّال.', steps: INTEG.concat([
+    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', done: 'السطر بيقولك حالة الجسر ✓ — لو «الجسر مش مركّب»، ركّب الإضافة من لوحة ووردبريس واضغط «اختبر» تاني.', steps: INTEG.concat([
       S('اختار تاب «الموقع والبيانات».', () => one('[data-itabs] [role="tab"]', 'الموقع والبيانات'), { prefer: 'below' }),
       S('افتح كارت الموقع.', () => one('[data-integ-open="woo"]'), { hint: 'كارت WooCommerce — أول كارت في التاب' }),
       LOOK('«مستخدم WordPress» لازم يكون محرر أو أعلى، و«باسورد التطبيق» اللي جنبه متسجّل.', () => one('#w-wp_user')),
       LOOK('و«السماح بالكتابة على الموقع» مفتوح.', () => one('#w-push')),
-      LOOK('غيّرت حاجة؟ «اختبار الاتصال» وبعدها «احفظ المفاتيح». ده بيتأكد من مفاتيح الموقع، مش من الجسر نفسه.', () => one('[data-woo-test]'))]) },
+      LOOK('غيّرت حاجة؟ «اختبار الاتصال» وبعدها «احفظ المفاتيح» — ده بيتأكد من مفاتيح الموقع، مش من الجسر نفسه.', () => one('[data-woo-test]')),
+      // OA-002: the bridge's own answer — the blog tab's «اختبر» (blog-publish 'ping', read-only), and the publish that waits on it
+      NAV('marketing', 'التسويق'), TAB('إنشاء'),
+      S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين')),
+      S('في «الميديا» اختار تاب «بلوج».', atCamp(1, () => all('[role="tab"]').find((el) => /^بلوج/.test((el.textContent || '').trim()))), { hint: 'التابات: فيديو · بوستات · كاروسيل · بلوج', lost: 'مش لاقي تاب «بلوج» — الكامبين ممكن تكون مفتوحة على نوع تاني.' }),
+      S('في «جسر المدونة» اضغط «اختبر» — بيقولك شغّال ولا مش مركّب وسببه، والنشر بيقف لحد ما يبقى شغّال.', atCamp(1, '[data-blog-bridge-test]'), { hint: 'السطر بيقرا حالته من الموقع نفسه — مش من مفاتيح الإعدادات' })]) },
     'edit.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «افتح» على الكامبين اللي عايز تعدّلها.', () => one('main table tbody button', 'افتح'), { any: 'main table tbody button' })].concat(CAMPAIGN) },
     'delete.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «⋮» على الكامبين.', () => one('main button[aria-label="إجراءات"]'), { any: 'main button[aria-label="إجراءات"]' }),
       S('اختار «احذف الكامبين».', item('احذف الكامبين')), FORM('أكّد الحذف — الكامبين بتتشال من «آخر الشغل».')] },

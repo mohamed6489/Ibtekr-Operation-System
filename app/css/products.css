@@ -122,8 +122,8 @@
 #pg-products .pr-ov-two table{min-width:0}
 /* B4 (the owner, 11 Nov): the categories tab — a main category is a green card (beige text), its sub-categories beige rows under it
    with «-» / «--» / «---» by depth; the products' count is a button; the arrow turns toward the reading side when closed */
-#pg-products .cat-sum{margin:0 0 8px}
-#pg-products .cat-mains{display:flex;flex-direction:column;gap:10px}
+:is(#pg-products,#pg-bundles) .cat-sum{margin:0 0 8px}
+:is(#pg-products,#pg-bundles) .cat-mains{display:flex;flex-direction:column;gap:10px}
 .cat-main{border:1px solid var(--color-brand-default);border-radius:var(--radius-md,10px);overflow:hidden;background:var(--color-bg-container)}
 .cat-main-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:48px;padding:6px 12px;background:var(--color-brand-default);color:var(--color-text-on-brand)}
 .cat-main-h .cat-name{font-size:15px}
@@ -457,27 +457,37 @@
 .mg-last>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
 
 /* ===== «العروض المجمعة» (B5, 29 Dec — brief-B5-v2.md §1) =====
-   The page's own pieces: the note over the list, the bar of chips and the search, the offer's name beside its picture, the pieces'
-   small pictures with their count, the price and what it was before, the state's words and its warning tags, and the category field
-   with «قسم جديد» beside it. The measurements are the kit's (--ctl-sm / --ctl-md on the controls, 8px between boxes, 24 between
-   blocks); the phone gets the table as the kit's own cards (data-l), so nothing slides sideways. */
-.bndl-note{display:flex;align-items:center;gap:6px;margin:0 0 12px}
-.bndl-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.bndl-chips{display:flex;gap:8px;flex-wrap:wrap}
-.bndl-search{min-width:260px}
-.bndl-name{display:flex;align-items:center;gap:10px;min-width:0}
-.bndl-nm{display:flex;flex-direction:column;min-width:0}
-.bndl-nm b{overflow-wrap:anywhere}
-.bndl-thumb{width:44px;height:44px;flex:none}
-.bndl-pieces{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.bndl-thumbs{display:flex;gap:4px}
-.bndl-mini{width:26px;height:26px}
-.bndl-price{display:flex;flex-direction:column;gap:2px}
-.bndl-state{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.bndl-warn{display:flex;gap:4px;flex-wrap:wrap}
-.bndl-stock{white-space:nowrap}
-.bndl-menu{display:inline-flex}
-.bndl-cat{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
-.bndl-cat .cat-field{flex:1 1 220px;min-width:0}
-.bndl-err{color:var(--color-error-text);margin:0 0 8px}
-@media (max-width:1023px){ .bndl-search{min-width:0;flex:1 1 100%} }
+   The page's own classes are bnp-: bndl- is the bundle's five steps (flow.css), and a rule here would restyle them. The measurements
+   are the kit's (--ctl-sm / --ctl-md on the controls, 8px between boxes); on a phone the table is the kit's own cards. */
+.bnp-note{display:flex;align-items:center;gap:6px;margin:0}
+.bnp-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bnp-bar .grow{flex:1}
+.bnp-chips{display:flex;gap:8px;flex-wrap:wrap}
+.bnp-search{width:320px;max-width:100%}
+.bnp-name{display:flex;align-items:center;gap:10px;min-width:0;text-align:start}
+.bnp-nm{display:flex;flex-direction:column;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.thumb.bnp-thumb{width:48px;height:48px;flex:none}
+.bnp-pieces{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.bnp-thumbs{display:flex;gap:4px}
+.thumb.bnp-mini{width:28px;height:28px;flex:none}
+.bnp-price{display:inline-flex;flex-direction:column;gap:2px;white-space:nowrap}
+.bnp-state{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:start;white-space:normal;min-width:180px;max-width:320px}
+.bnp-warn{display:flex;gap:4px;flex-wrap:wrap}
+.bnp-stock{white-space:nowrap}
+.bnp-menu{display:inline-flex}
+.acts-inline.bnp-acts{flex-wrap:nowrap}
+.bnp-root{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container)}
+.bnp-root>span:first-child{display:flex;flex-direction:column;min-width:0}
+.bnp-root .grow{flex:1}
+.bnp-err{color:var(--color-error-text);margin:0 0 8px}
+@media (max-width:1023px){.bnp-search{width:100%;flex:1 1 100%}}
+/* a phone's card: the kit keeps the card's corner for one small «⋮»; a row with two buttons has them on a line of its own under the
+   offer — beside its name they sat on it */
+@media (max-width:767px){
+  .scroll-x.bnp-table tbody tr>td:first-child{grid-column:1/-1;padding-inline-end:0}
+  .scroll-x.bnp-table tbody tr>td[data-l=""]:not(:first-child){position:static;grid-column:1/-1;grid-row:auto;order:9;justify-self:stretch;align-self:auto}
+  .bnp-table .acts-inline.bnp-acts{width:100%;justify-content:space-between}
+  .bnp-table .bnp-acts>.btn{flex:1}
+  .bnp-table td[data-l="الحالة"]{grid-column:1/-1}
+  .bnp-state{max-width:none}
+}

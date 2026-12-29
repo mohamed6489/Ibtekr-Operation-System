@@ -95,12 +95,17 @@ test('three makers’ pieces: the numbers, the ceiling that refuses, and the sav
   expect(batch.state.bundle.discountPct).toBe(12);
   expect(JSON.stringify(batch.state.bundle)).not.toMatch(/"(price|sale|total)"\s*:\s*\d/); // a bundle's money is never saved in the batch
 
-  // …and it is found again by its own name, at its own step («الشغل المحفوظ» — Safwat 29 Dec: «أشوف الحاجات اللي ضفتها منين»)
+  // …and it is found again by its own name, at its own step, on its own page (Safwat 29 Dec: «أشوف الحاجات اللي ضفتها منين») — whichever
+  // way it was opened: «الشغل المحفوظ» says how many there are and takes the member there (B5)
   await expect(page.locator('#pg-products .page-head h1')).toHaveText('طقم البامبو — طقم (عرض مجمّع)');
   await page.getByRole('button', { name: 'اخرج' }).click();
-  const row = page.locator('#pg-products .panel tr', { hasText: 'طقم البامبو' });
-  await expect(row).toContainText('طقم البامبو — طقم (عرض مجمّع)');
-  await expect(row).toContainText('الخطوة 5 · الحفظ');
+  await expect(page).toHaveURL(/#bundles$/);
+  const row = page.locator('#pg-bundles .bnp-table tbody tr', { hasText: 'طقم البامبو' });
+  await expect(row).toContainText('3 قطع'); await expect(row).toContainText(NUMBERS.price); await expect(row).toContainText('ناقص: القسم');
+  await page.evaluate(() => { location.hash = 'products-add'; });
+  await expect(page.locator('#pg-products [data-bundle-saved]')).toContainText('عرض مجمّع واحد محفوظ');
+  await expect(page.locator('#pg-products .panel tr', { hasText: 'طقم البامبو' })).toHaveCount(0);
+  await page.locator('[data-bundle-saved-link]').click();
   await row.getByRole('button', { name: 'كمّل' }).click();
   await expect(page.locator('.fl-card:has([data-bundle-card]) h2')).toContainText('ملخص الطقم');
   expect(mock.unhandled).toEqual([]);

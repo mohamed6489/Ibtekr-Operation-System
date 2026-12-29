@@ -148,15 +148,6 @@
     const bosta = P('Bosta API', 'API', 'البوالص والبيك أب وتعديل التحصيل', 'الاتجاهين', { state: keyState(raw, 'bosta') });
     sys.push({ id: 'ship', glyph: 'ship', name: 'الشحن', now: 'بوسطة', job: 'البوالص والبيك أب والتحصيل', imp: 3, state: bosta.state, pauseKeys: ['bosta'], link: 'site', stops: 'إرسال البوالص والطباعة والبيك أب', parts: [bosta] });
     const resend = P('Resend', 'API', 'الإيميلات من السيستم', 'كتابة', { state: keyState(raw, 'resend') });
-    // B5 (29 Dec — brief-B5-v2.md): «العروض المجمعة» — the page reads the studio's own table (studio_batches, type «Bundle») and its one
-    // write is the site's categories (woo-sync category_create / update / delete). Nothing else reaches the site from here: the price
-    // and the stock are read from the products' records, and publishing (B3) is not built.
-    sys.push({ id: 'bundles', glyph: 'layers', name: 'العروض المجمعة', now: 'الاستوديو + أقسام الموقع', job: 'عروض مجمعة من قطع موجودة، وقسم «العروض المجمعة» على الموقع', imp: 2,
-      state: 'on', pauseKeys: ['woo'], link: 'bundles',
-      stops: 'قراية العروض المحفوظة — بتفضل زي ما هي. وعمل أقسام «العروض المجمعة» على الموقع',
-      note: 'العروض بتتحفظ في studio_batches نوعها «Bundle»، والسعر والمتاح بيتقروا من منتجات الموقع كل مرة. الكتابة الوحيدة على الموقع من هنا هي الأقسام. النشر على الموقع لسه مقفول (B3).',
-      parts: [P('studio_batches', 'جدول', 'العروض المحفوظة (type = Bundle)', 'الاتجاهين', { state: 'on' }),
-        P('أقسام الموقع', 'ووكومرس', 'القسم الرئيسي «العروض المجمعة» وأقسامه الفرعية', 'كتابة', { state: 'on' })] });
     // ---- «الطرف التالت» (Safwat 28 Dec — brief-bundles-thirdparty-seller-28-dec.md §2.2): four shops beside the site, each read from its
     // own card's state (a key in the Vault and a test that passed) — never a made-up state. Its keys are in «الإعدادات › الربط بالمنصات».
     const TP = [['amazon', 'أمازون'], ['noon', 'نون'], ['jumia', 'جوميا'], ['etsy', 'Etsy']];

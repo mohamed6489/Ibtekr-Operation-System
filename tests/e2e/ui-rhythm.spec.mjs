@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { LIVE, signIn, setup, MORE_2B, seed2b } from './tour-walk.mjs';
 import { auditPage, auditHash, auditScreen } from './ui-audit.mjs';
 import { seedDesign } from './design-site.mjs';
-import { bundleSetup, openBundle, addPiece, PIECES } from './bundle-walk.mjs'; // B2 (28 Dec): «الطقم (عرض مجمّع)»
+import { bundleSetup, openBundle, addPiece, seedPhotos, PIECES } from './bundle-walk.mjs'; // B2 (28 Dec): «الطقم (عرض مجمّع)»
 
 // The system's layout rules on every page and tab (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md; the rules R1–R6 in
 // tests/e2e/ui-audit.mjs): the admin opens every page of the side menu (and «ملفي»), every tab and sub-tab, and nothing on the screen breaks
@@ -59,9 +59,9 @@ for (const S of SIZES) {
     test.use({ viewport: S.viewport, hasTouch: !!S.touch, isMobile: !!S.touch });
     test('the bundle\'s five screens keep the layout rules', async ({ page }) => {
       test.setTimeout(300000);
-      const mock = await bundleSetup(page); await openBundle(page);
+      const mock = await bundleSetup(page, { photos: true }); await openBundle(page);
       const res = [];
-      const take = async (where) => { (await auditScreen(page)).forEach((f) => res.push({ ...f, at: where })); };
+      const take = async (where, opt) => { (await auditScreen(page, opt)).forEach((f) => res.push({ ...f, at: where })); };
       for (const p of PIECES) await addPiece(page, p);
       await take('الطقم › القطع');
       await page.getByRole('button', { name: 'التالي: البيانات' }).click(); await page.waitForURL(/-2$/); await take('الطقم › البيانات');
@@ -69,6 +69,8 @@ for (const S of SIZES) {
       await page.getByRole('button', { name: 'التالي: السعر' }).click(); await page.waitForURL(/-3$/);
       await page.fill('#bndl-pct', '12'); await page.waitForTimeout(200); await take('الطقم › السعر');
       await page.getByRole('button', { name: 'التالي: الصور' }).click(); await page.waitForURL(/-4$/); await take('الطقم › الصور');
+      await page.locator('[data-bndl-ai-open]').click(); await page.locator('[data-bndl-ai] #bndl-ai-model').waitFor(); await take('الطقم › ولّد من صور القطع', { root: '[data-bndl-ai]' });
+      await page.keyboard.press('Escape'); await expect(page.locator('[data-bndl-ai]')).toHaveCount(0);
       await page.getByRole('button', { name: 'التالي: الحفظ' }).click(); await page.waitForURL(/-5$/); await take('الطقم › الحفظ');
       if (process.env.UI_AUDIT_PRINT) { console.log('\n' + res.map(fmt).join('\n') + '\n'); return; }
       expect(res.map(fmt), res.map(fmt).join('\n')).toEqual([]);

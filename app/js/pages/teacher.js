@@ -26,6 +26,7 @@
     // salary's numbers, the orders' quick filters and archive (below), the bell, a custom report
     ['الاشتراكات', ['sub.add', 'sub.renew', 'sub.edit', 'sub.hold', 'sub.pause', 'sub.resume', 'sub.cycle', 'sub.delete']], ['الأقسام', ['add.category', 'edit.category', 'delete.category']],
     ['الفريق', ['add.member', 'edit.member', 'delete.member']], ['الحضور والمرتبات', ['hr.log', 'hr.payedit']],
+    ['الطرف التالت', ['tp.enter', 'tp.rate', 'tp.price', 'tp.unlink', 'tp.sheet', 'tp.settings']],
     ['الأوردرات', ['add.order', 'edit.order', 'delete.order', 'ord.quick', 'ord.quick.edit', 'ord.archive', 'ord.unarchive']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['الرسايل', ['cs.msg.delete']],
     ['شرايح العملاء والحملات', ['seg.add', 'camp.add', 'camp.pause', 'camp.live', 'camp.number', 'camp.safety']], // 2026-12-22-campaign-safety.md

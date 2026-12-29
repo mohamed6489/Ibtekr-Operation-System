@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LIVE } from './supabase-mock.mjs';
 import { bundleSetup, openBundle, addPiece, next, toStep, PIECES, NUMBERS, OPS } from './bundle-walk.mjs';
+import { signIn } from './tour-walk.mjs';
 
 // «الطقم (عرض مجمّع)» — B2 (28 Dec): pieces that already live on the site, sold together at one offer price. The screen had no browser
 // test at all in v1 (the review, H6), so this one walks it as the member does: the search by name, the two pieces at least, the numbers
@@ -94,12 +95,17 @@ test('three makers’ pieces: the numbers, the ceiling that refuses, and the sav
   expect(batch.state.bundle.discountPct).toBe(12);
   expect(JSON.stringify(batch.state.bundle)).not.toMatch(/"(price|sale|total)"\s*:\s*\d/); // a bundle's money is never saved in the batch
 
-  // …and it is found again by its own name, at its own step («الشغل المحفوظ» — Safwat 29 Dec: «أشوف الحاجات اللي ضفتها منين»)
+  // …and it is found again by its own name, at its own step, on its own page (Safwat 29 Dec: «أشوف الحاجات اللي ضفتها منين») — whichever
+  // way it was opened: «الشغل المحفوظ» says how many there are and takes the member there (B5)
   await expect(page.locator('#pg-products .page-head h1')).toHaveText('طقم البامبو — طقم (عرض مجمّع)');
   await page.getByRole('button', { name: 'اخرج' }).click();
-  const row = page.locator('#pg-products .panel tr', { hasText: 'طقم البامبو' });
-  await expect(row).toContainText('طقم البامبو — طقم (عرض مجمّع)');
-  await expect(row).toContainText('الخطوة 5 · الحفظ');
+  await expect(page).toHaveURL(/#bundles$/);
+  const row = page.locator('#pg-bundles .bnp-table tbody tr', { hasText: 'طقم البامبو' });
+  await expect(row).toContainText('3 قطع'); await expect(row).toContainText(NUMBERS.price); await expect(row).toContainText('ناقص: القسم');
+  await page.evaluate(() => { location.hash = 'products-add'; });
+  await expect(page.locator('#pg-products [data-bundle-saved]')).toContainText('عرض مجمّع واحد محفوظ');
+  await expect(page.locator('#pg-products .panel tr', { hasText: 'طقم البامبو' })).toHaveCount(0);
+  await page.locator('[data-bundle-saved-link]').click();
   await row.getByRole('button', { name: 'كمّل' }).click();
   await expect(page.locator('.fl-card:has([data-bundle-card]) h2')).toContainText('ملخص الطقم');
   expect(mock.unhandled).toEqual([]);
@@ -125,18 +131,29 @@ test('«اكتب بالذكاء الاصطناعي» sends the pieces by their i
   expect(mock.unhandled).toEqual([]);
 });
 
-test('a member without sensitive.commission builds the bundle but sees no maker price and no Ibtekr share', async ({ page }) => {
+// «السعر (الأدمن بس — قرار صفوت 28 ديسمبر)» (the brief B2 §2.5): the step says who sets the discount, the rail and the save hold no ceiling, no
+// discount and no share, and the draft is saved as usual — then the admin opens the same draft and puts the discount
+test('a member who is not the admin builds the bundle and saves it: the price step is the admin\'s, with its reason — and the admin finishes the same draft', async ({ page }) => {
   const mock = await bundleSetup(page, { who: OPS });
   await openBundle(page);
-  await toStep(page, 3, { pct: 12 });
-  // the numbers are not guessed: the table says so, and neither the maker's price nor the share is on the screen
-  await expect(page.locator('[data-bundle-facts]')).toContainText('نسب ابتكر في قطعة مش ظاهرة ليك');
-  await expect(page.locator('[data-bundle-facts]')).not.toContainText(NUMBERS.makers);
-  await expect(page.locator('[data-bundle-facts]')).not.toContainText(NUMBERS.ibtekr);
+  await toStep(page, 3);
+  await expect(page.locator('[data-bundle-locked]')).toContainText('الخصم بيحطه الأدمن');
+  await expect(page.locator('#bndl-pct')).toHaveCount(0); await expect(page.locator('[data-bundle-facts]')).toHaveCount(0);
   const rail = page.locator('[data-bundle-rail]');
-  await expect(rail).toContainText('مش ظاهر');
-  await expect(rail).not.toContainText(NUMBERS.price);
-  await expect(rail).not.toContainText(NUMBERS.ibtekrAfter);
+  for (const w of ['سقف الخصم', 'نصيب ابتكر', 'سعر الطقم', NUMBERS.cap, NUMBERS.ibtekr]) await expect(rail).not.toContainText(w);
+  await expect(rail).toContainText('الخصم بيحطه الأدمن'); await expect(rail).toContainText('المتاح');
+  await next(page, 3); await next(page, 4);
+  const card = page.locator('[data-bundle-card]'); await expect(card).toContainText('طقم البامبو'); await expect(card).toContainText('الخصم بيحطه الأدمن'); await expect(card).toContainText('الخصم (الأدمن)');
+  await expect(page.locator('[data-bundle-facts]')).toHaveCount(0); await expect(card).not.toContainText('نصيب ابتكر');
+  await page.locator('[data-bundle-save]').click();
+  await expect.poll(() => mock.studioBatches[0].state.bundle.pieces.length).toBe(3);
+  expect(mock.studioBatches[0].type).toBe('Bundle'); expect(mock.studioBatches[0].state.bundle.discountPct || 0).toBe(0);
+  // the admin, on the same draft: his step is open, and what he sets is what is saved
+  const id = mock.studioBatches[0].id;
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await signIn(page); await page.evaluate((x) => { location.hash = 'products-flow-' + x + '-3'; }, id);
+  await expect(page.locator('#bndl-pct')).toBeVisible(); await expect(page.locator('[data-bundle-locked]')).toHaveCount(0);
+  await page.fill('#bndl-pct', '12'); await expect(rail).toContainText(NUMBERS.price); await expect(rail).toContainText(NUMBERS.ibtekrAfter);
+  await expect.poll(() => mock.studioBatches[0].state.bundle.discountPct).toBe(12);
   expect(mock.unhandled).toEqual([]);
 });
 

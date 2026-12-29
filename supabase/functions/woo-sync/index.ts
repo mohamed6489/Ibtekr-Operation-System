@@ -168,7 +168,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
-import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
+import { BALANCE_STATUSES, makersOfOrder, readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
@@ -933,7 +933,26 @@ async function pushStatus(run: Run, args: Json) {
   const upd = await run.db.from('orders').update(patch).eq('id', id);
   if (upd.error) throw new Error(`orders: ${upd.error.message}`);
   await logSync(run.db, { ...entry, result: conflict ? 'conflict' : 'ok', detail: { status, woo_status: patch.woo_status, ...(conflict ? { woo_before: before.status ?? null } : {}) } });
+  if (movesBalance(typeof before.status === 'string' ? before.status : order.woo_status, patch.woo_status)) await balancesAfterPush(run, [id]);
   return json(200, { action: 'push_status', result: 'ok', conflict, counts: { pushed: 1 } });
+}
+
+// Safwat 29 Dec («الرصيد بتاع المبتكر في صفحة الحسابات مش مطابق لرصيد بوابة المبتكر» — vendor test, IB-184421 made «مكتمل» from
+// the system): Dokan moves a maker's balance the moment his order (or his sub-order) lands on — or leaves — a status it counts
+// (BALANCE_STATUSES). The portal reads that balance live; the accounts page reads dokan_balances, kept by the hourly round (30 makers
+// an hour) — and the site seldom sends order.updated back for a change we pushed ourselves. So a push that moves the balance reads the
+// makers of what it moved right after it. Best effort: a failure is logged (readBalances) and never fails the push.
+export const movesBalance = (from: unknown, to: unknown) =>
+  String(from ?? '') !== String(to ?? '') && (BALANCE_STATUSES.includes(String(to ?? '')) || BALANCE_STATUSES.includes(String(from ?? '')));
+async function balancesAfterPush(run: Run, wooIds: number[]) {
+  if (!wooIds.length) return;
+  try {
+    const makers: Json[] = []; const seen = new Set<string>();
+    for (const w of wooIds) for (const v of await makersOfOrder(run.db, w)) if (!seen.has(String(v.id))) { seen.add(String(v.id)); makers.push(v); }
+    if (makers.length) await readBalances(run, makers, run.now(), 4);
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'dokan_balances', entity_id: wooIds.join(','), action: 'stats', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)), after: 'push' } }).catch(() => {});
+  }
 }
 
 // The owner 11 Nov («زي الـ automation»): Dokan deletes and recreates the sub-orders of a multi-vendor parent whenever that parent is
@@ -969,7 +988,7 @@ async function currentSubOrders(db: Db, id: number): Promise<SubRef[]> {
 // status kept in sub_orders.woo_status; gone from the site (orderGone: 404 / 410 / 400 invalid id) is not a failure; any other refusal
 // is counted and answered 502 after the rest.
 async function pushSubStatuses(run: Run, woo: ReturnType<typeof wooApi>, entry: Json, status: string, slug: string, subs: SubRef[]) {
-  const done: number[] = [], failed: number[] = []; let gone = 0, first: string | null = null;
+  const done: number[] = [], failed: number[] = [], moved: number[] = []; let gone = 0, first: string | null = null;
   for (const s of subs) {
     let after: Json;
     try { after = (await woo.put(`wc/v3/orders/${s.woo}`, { status: slug })).data ?? {}; } catch (e) {
@@ -982,9 +1001,11 @@ async function pushSubStatuses(run: Run, woo: ReturnType<typeof wooApi>, entry: 
     const { error } = await run.db.from('sub_orders').update({ woo_status: now }).eq('id', s.id);
     if (error) throw new Error(`sub_orders: ${error.message}`);
     done.push(s.woo);
+    if (movesBalance(s.status, now)) moved.push(s.woo);
   }
   const detail = { status, woo_status: slug, subs: done, ...(gone ? { gone } : {}), ...(failed.length ? { failed, error: first } : {}) };
   await logSync(run.db, { ...entry, result: failed.length ? 'error' : 'ok', detail });
+  await balancesAfterPush(run, moved); // the sub-orders that did move — before a refusal of another one answers 502
   if (failed.length) return json(502, { error: 'woo_error', subs: done, failed });
   return json(200, { action: 'push_status', result: 'ok', conflict: false, subs: done, woo_status: slug, counts: { pushed: done.length } });
 }
@@ -1377,6 +1398,7 @@ async function suborderStatus(run: Run, args: Json) {
   const { error: upErr } = await run.db.from('sub_orders').update({ woo_status: now }).eq('id', sub.id);
   if (upErr) throw new Error(`sub_orders: ${upErr.message}`);
   await logSync(run.db, { ...entry, result: 'ok', detail: { sub: sid, from: sub.woo_status ?? null, to: now } });
+  if (movesBalance(sub.woo_status, now)) await balancesAfterPush(run, [sid]);
   return json(200, { action: 'suborder_status', result: 'ok', sub: sid, status: now });
 }
 

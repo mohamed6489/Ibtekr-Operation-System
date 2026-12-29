@@ -2,6 +2,7 @@
 paths:
   - "app/js/blocks/11-seed-product-images.js"
   - "app/js/pages/products.js"
+  - "app/js/pages/bundles.js"
   - "app/js/pages/products-domain.js"
   - "app/js/pages/product-*.js"
   - "app/js/pages/photo-*.js"
@@ -20,6 +21,11 @@ paths:
 # المنتجات — السجل، الأقسام، المخزون، الأسعار، البحث، الصور بالبصمة، أسعار المنافسين
 
 **اقرا معاه لو شغلك وصل له:** الاستوديو والصور بالـ AI في `studio-images.md` · الكتابة على الموقع في `site-writes.md`.
+
+- **«العروض المجمعة» صفحة في القايمة اليمين بتابين** (29 ديسمبر — `docs/superpowers/plans/2026-12-29-bundles-page.md`، مافيش migration): `app/js/pages/bundles.js` (مش كتلة، `#bundles` و`#bundles-cats`). «العروض» كل طقم في `studio_batches` نوعه `Bundle` (`IBStudio.bundles()`، حد 300)، و«الأقسام» القسم الرئيسي `bundles` واللي تحته بس. الأرقام من دوال الخطوات نفسها (`IBFlowView.readBundle` · `bundleMissing` · `IBBundleRules.customerOf` / `stockOf`): مفيش رقم بيتحسب تاني في الصفحة ولا سعر بيتحفظ في الدفعة، و«السعر» للأدمن بس (`bndlAdmin`). وبيت الطقم واحد: «اخرج» بيودّي للصفحة، و«الشغل المحفوظ» فيه سطر بعددهم بس.
+  - **أي صفحة بتقرا من مرآة المنتجات ماتقولش «اتشالت» ولا «مفيش قسم» غير لما `IBProducts.state()` تبقى `ready`** — قبلها «بنحمّل…».
+  - **أي صفحة بتحتفظ بقايمتها من الاستوديو تعيد القراية بعد `ib:studio` حتى لو الحدث جه وهي مقفولة** (`st.loaded = false`)، وحدث لينك الصورة (`detail.url`) رسمة بس. ولينك `https://` بتاع صورة منتج مايروحش لـ `IBStudio.imageUrl` (دي لمسارات الـ bucket).
+  - **الشجرة واحدة:** `catsView({ root, counts, unit, linkOf, bulk })` في `products.js` بترسم أي فرع، و`R()` هناك بترسم «العروض المجمعة» لو هي المفتوحة، وغير كده «المنتجات» — عمرها ما ترسم صفحة تانية العضو بيكتب فيها. كلاسات الصفحة `bnp-`، و`bndl-` للخطوات الخمسة (`flow.css`).
 
 - الخصم الوهمي بالشرايح (15 نوفمبر — الإعدادات › إعدادات المبتكرين، وخطوة «الأسعار» في رفع الشيت — `0106`): الخطة `docs/superpowers/plans/2026-11-15-fake-discount.md`. النشر `tools/deploy.md` §2.7.84.
 

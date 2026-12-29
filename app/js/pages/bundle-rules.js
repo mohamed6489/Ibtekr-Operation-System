@@ -159,5 +159,20 @@
     return out;
   }
 
-  return Object.freeze({ ownerOf, subCount, capOf, priceOf, customerOf, stockOf, pieceOf, makerPriceOf, ibtekrOf, saleOf });
+  // B5 (29 Dec — brief-B5-v2 §2): what a bundle still misses before it is ready, as keys only — the Arabic words live in the page
+  // (products-flow.js MISSING_WORDS, and the bundles page reads them from there). `pieces` is the bundle's pieces read from the
+  // products' records now, so a product taken off the site counts as gone and the bundle says it is short of pieces.
+  function missingOf(bundle, pieces) {
+    const b = bundle && typeof bundle === 'object' ? bundle : {};
+    const rows = list(pieces);
+    return [
+      !String(b.nameAr == null ? '' : b.nameAr).trim() && 'nameAr',
+      !String(b.nameEn == null ? '' : b.nameEn).trim() && 'nameEn',
+      rows.length < 2 && 'pieces',
+      !b.categoryId && 'category',
+      !(num(b.discountPct) > 0) && 'discount',
+    ].filter(Boolean);
+  }
+
+  return Object.freeze({ ownerOf, subCount, capOf, priceOf, customerOf, stockOf, pieceOf, makerPriceOf, ibtekrOf, saleOf, missingOf });
 });

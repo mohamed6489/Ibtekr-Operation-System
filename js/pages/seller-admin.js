@@ -17,7 +17,7 @@
   const SL = () => window.IBSellerLine;
   const RUN_KEYS = ['freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
   const WORD_KEYS = ['greetings', 'offers', 'occasions', 'states']; // one place for every word (review §2-1)
-  const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>';
+  const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" data-no-minify="1" defer></script>';
   const st = { tab: 'run', raw: null, at: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
     voiceStats: null, voiceAsked: false, voice: null, voiceLines: null, voiceKey: '', wordsBusy: '' };
   const clone = (x) => JSON.parse(JSON.stringify(x));

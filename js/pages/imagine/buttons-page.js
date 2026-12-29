@@ -14,7 +14,7 @@
   const SHAPE = { soft: 'أطراف ناعمة', round: 'مدوّر', square: 'مستقيم' }, SIZE = { m: 'عادي', l: 'كبير' }, LAYOUT = { row: 'جنب بعض', stack: 'تحت بعض' };
   const PLACE = { after: 'تحت «أضف للسلة»', before: 'فوق «أضف للسلة»', price: 'تحت السعر', gallery: 'على صورة المنتج' };
   const MAX = { text: 40, note: 100, cats: 400, products: 1000 };
-  const LINE = '<script src="https://operation-system.ibtekr.club/imagine-buttons.js" data-cfasync="false" nowprocket defer></' + 'script>';
+  const LINE = '<script src="https://operation-system.ibtekr.club/imagine-buttons.js" data-cfasync="false" data-no-minify="1" nowprocket defer></' + 'script>';
   const STORE = { ar: 'https://ibtekr.club/ar/', en: 'https://ibtekr.club/' };
   let d = null; // { v: the settings as they are being written, saved: what the server has, as text }
   const st = { open: new Set(), q: '', hits: null, lang: 'ar', big: false, pane: 'edit', at: 0, busy: false };

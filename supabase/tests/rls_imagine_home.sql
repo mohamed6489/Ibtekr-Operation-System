@@ -5,9 +5,9 @@
 --   * settings «seeded»: the ready designs' keys the team took once — an editor's, never on the public page;
 --   * the public config carries home and site, and the stamp the Edge Function's memory hangs on;
 --   * settings «buttons» (decision 34): the look of the two buttons and who carries them — an editor's, its shape checked;
---   * settings «shop_ai» · «shop_each» · «room_week» (decision 33): the admin's only, a tool of the three (Cloudflare since 0431), never on
+--   * settings «shop_ai» · «shop_each» · «room_week» (decision 33): the admin's only, a tool of the three (Cloudflare since 0432), never on
 --     the public page — and room_open only while there is a tool, a weekly number and some of this week's left;
---   * the free tool's day (0431, decision 37): its share used up closes the pictures for the rest of that UTC day and says so (room_why) —
+--   * the free tool's day (0432, decision 37): its share used up closes the pictures for the rest of that UTC day and says so (room_why) —
 --     yesterday's mark, another tool's, or a week whose number is reached say nothing of it;
 --   * the bucket takes 20 MB and the editors upload under looks/ and home/ only;
 --   * the popups' counters (decision 31): studio · try (with a product on sale, or alone) · made · cart_room · cart_piece.

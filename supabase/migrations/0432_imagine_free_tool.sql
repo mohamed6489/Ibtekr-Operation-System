@@ -1,4 +1,4 @@
--- 0431: «تخيّل» — Cloudflare's free tool may make a shopper's own picture (docs/superpowers/plans/2026-12-23-imagine.md decision 37 —
+-- 0432: «تخيّل» — Cloudflare's free tool may make a shopper's own picture (docs/superpowers/plans/2026-12-23-imagine.md decision 37 —
 -- صفوت 29 ديسمبر: «ضيف Cloudflare المجانية»).
 --   * settings «imagine».shop_ai takes a third tool, cloudflare: it takes the photo inside the call, answers in it and keeps nothing (its
 --     own page: «zero data retention») — decision 33's condition. imagine_settings_set is 0306's with that one word;

@@ -3390,7 +3390,7 @@ Deno.test('«تخيّل» decision 37: Cloudflare\'s free share of the day used 
   const A = shopMount(KLEIN, { env: CF_KEYS, week: 5, replies: [used(), made(), used(), made(), made()] as any });
   const a = await scall(A.deps); assertEquals([a.res.status, a.body, A.took, A.back, A.asked.length], [429, { error: 'today' }, 1, 1, 1]);
   const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.error, Number(run.cost_usd), run.output.provider], ['error', 'credits_low', 0, 'cloudflare']);
-  assertEquals([mark(A).value, mark(A).updated_at], [{ low: true, at: NOW }, NOW], 'imagine_public reads its time (0431)');
+  assertEquals([mark(A).value, mark(A).updated_at], [{ low: true, at: NOW }, NOW], 'imagine_public reads its time (0432)');
   const b = await scall(A.deps); assertEquals([b.res.status, b.body, A.took, A.rate.length, A.asked.length, A.db.rows('ai_runs').length], [429, { error: 'today' }, 1, 1, 1, 1], 'no count, no run, no call: a run failed for each of them would be a fault to the developer');
   // the day turns at 00:00 UTC
   A.deps.now = () => new Date(Date.parse(NOW.slice(0, 10) + 'T00:00:00Z') + 24 * 3600_000).toISOString();

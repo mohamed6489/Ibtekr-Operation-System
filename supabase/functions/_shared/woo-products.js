@@ -31,49 +31,76 @@ const safeHtml = (v) => !v.replace(SAFE_TAG, '').includes('<');
 // same list the system saves, SAFE_TAG), the direction of a paragraph kept, every sign in the text a sign, and nothing that runs: a
 // script, a style, a comment, an attribute, an image, an iframe. A tag it does not know goes and its words stay; a tag left open is
 // closed; a closing tag that closes nothing is dropped. Cleaned twice it is the same text.
-const DROP_WITH_TEXT = /<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+// Anyone who may write a description may write a hostile one, and this runs inside the products' pull: every step reads the text once,
+// however it is made (80,000 « < » in a row took twelve seconds before).
+/** The comments out. One that is never closed stays, and is looked for once. */
+function noComments(s) {
+  let out = '', i = 0;
+  for (;;) {
+    const a = s.indexOf('<!--', i), z = a < 0 ? -1 : s.indexOf('-->', a + 4);
+    if (z < 0) return out + s.slice(i);
+    out += s.slice(i, a); i = z + 3;
+  }
+}
+/** The four that go with their words, from the opening to its own closing. One that is never closed stays, and is looked for once. */
+function noScripts(s) {
+  const open = /<(script|style|template|noscript)\b/gi, never = new Set();
+  let out = '', i = 0, m;
+  while ((m = open.exec(s))) {
+    const name = m[1].toLowerCase();
+    if (never.has(name)) continue;
+    const end = s.indexOf('>', open.lastIndex);
+    if (end < 0) break;
+    const shut = new RegExp('</' + name + '\\s*>', 'gi'); shut.lastIndex = end + 1;
+    if (!shut.exec(s)) { never.add(name); continue; }
+    out += s.slice(i, m.index); i = open.lastIndex = shut.lastIndex;
+  }
+  return out + s.slice(i);
+}
+const TAGS_LOST = 50; // tags with no end: past this many, what is left is text
 const OPEN_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'h5', 'span', 'div',
   'blockquote', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'a']);
 const esc = (t) => t.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const attrsOf = (t) => {
   const out = {};
-  for (const m of t.matchAll(/([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
+  for (const m of t.matchAll(/(?<![a-z-])([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
   return out;
 };
 export function cleanHtml(html) {
   if (typeof html !== 'string' || !html.trim()) return '';
-  const s = html.replace(/<!--[\s\S]*?-->/g, '').replace(DROP_WITH_TEXT, '');
-  let out = '';
-  const stack = [];
+  const s = noScripts(noComments(html)), last = s.lastIndexOf('>'), start = /<\s*(\/?)\s*([a-z][a-z0-9]*)/iy;
+  let out = '', lost = 0;
+  const stack = [], held = new Map(); // held: how many of a name are open, so a closing that closes nothing is not looked for
+  const push = (t) => { stack.push(t); held.set(t, (held.get(t) ?? 0) + 1); };
+  const pop = () => { const t = stack.pop(); held.set(t, held.get(t) - 1); return '</' + t + '>'; };
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
-    if (lt < 0) { out += esc(s.slice(i)); break; }
-    if (s.indexOf('>', lt + 1) < 0) { out += esc(s.slice(i)); break; } // no tag can start here: the rest is text, read once
+    if (lt < 0 || lt > last || lost > TAGS_LOST) { out += esc(s.slice(i)); break; } // no tag can start here: the rest is text
     out += esc(s.slice(i, lt));
-    let j = lt + 1;
+    start.lastIndex = lt;
+    const m = start.exec(s);
+    if (!m) { out += '&lt;'; i = lt + 1; continue; } // a < that starts no tag is a sign in the text
+    let j = start.lastIndex;
     let q = null; // the tag ends at a > outside its quotes, so a quoted <script> inside an attribute is not the end of it
     while (j < s.length) { const c = s[j]; if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === '>') break; j += 1; }
-    const raw = s.slice(lt, j + 1);
-    const m = j < s.length ? /^<\s*(\/?)\s*([a-z][a-z0-9]*)/i.exec(raw) : null;
-    if (!m) { out += '&lt;'; i = lt + 1; continue; } // a < that starts no tag is a sign in the text
+    if (j >= s.length) { lost += 1; out += '&lt;'; i = lt + 1; continue; }
     const name = m[2].toLowerCase();
     if (m[1] === '/') {
-      const at = stack.lastIndexOf(name);
-      if (at >= 0) while (stack.length > at) out += '</' + stack.pop() + '>';
+      if (held.get(name)) for (let t = ''; t !== name;) { t = stack.at(-1); out += pop(); }
     } else if (OPEN_TAGS.has(name)) {
-      const attrs = attrsOf(raw.slice(m[0].length));
+      const attrs = attrsOf(s.slice(start.lastIndex, j + 1));
       if (name === 'a') {
-        if (typeof attrs.href === 'string' && /^https:\/\/[^"<>\s]+$/.test(attrs.href)) { out += '<a href="' + attrs.href + '">'; stack.push('a'); }
+        if (typeof attrs.href === 'string' && /^https:\/\/[^"<>\s]+$/.test(attrs.href)) { out += '<a href="' + attrs.href + '">'; push('a'); }
       } else {
         const dir = ['rtl', 'ltr', 'auto'].includes(attrs.dir) ? ' dir="' + attrs.dir + '"' : '';
         out += '<' + name + dir + '>';
-        if (name !== 'br') stack.push(name);
+        if (name !== 'br') push(name);
       }
     }
     i = j + 1;
   }
-  while (stack.length) out += '</' + stack.pop() + '>';
+  while (stack.length) out += pop();
   return out;
 }
 const MAX_PRICE = 10_000_000;

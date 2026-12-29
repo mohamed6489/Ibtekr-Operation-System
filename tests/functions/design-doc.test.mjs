@@ -246,6 +246,12 @@ test('where a product the team added starts: its own way of designing, in parts 
   assert.deepEqual(at({ shape: 'pieces', tools: ['photo'] }, many(3))[1], ['full', null, null], 'the rest of a set waits for «انسخه على الباقي»');
   assert.deepEqual(at({ shape: 'pieces', tools: ['photo'] }, many(2, (i) => ['front', 'inside'][i]))[1], ['full', 'blank'], 'faces with names of their own are not copies of each other');
   assert.deepEqual(at({ shape: 'options', tools: ['item', 'photo'] }, many(2, (i) => ['front', 'back'][i]))[1], ['full', 'blank']);
+  // it opens on the first of them that has words: a bare place for a photo is a grey box over the whole product
+  const bare = { id: 'coast-c-photo', elements: [{ k: 'frame', shape: 'rect', x: 1, y: 1, w: 1, h: 1 }] }, says = { id: 'cush-gift', elements: [{ k: 'text', t: { ar: 'هدية ليك' }, x: 1, y: 1 }] };
+  const opens = (shape, areas, templates) => at(shape, areas, { templates })[1];
+  assert.deepEqual(opens({ shape: 'full', tools: ['photo', 'text'] }, [FACE()], [bare, says]), ['cush-gift']);
+  assert.deepEqual(opens({ shape: 'full', tools: ['photo'] }, [FACE()], [bare, says]), ['coast-c-photo'], 'no words on this product');
+  assert.deepEqual(opens({ shape: 'full', tools: ['photo', 'text'] }, [FACE()], [bare]), ['coast-c-photo'], 'nothing better to open on');
   // the templates the team chose for it come first; one closed since is not a start; questions have none
   const chosen = { templates: [{ id: 'mug-gone', hid: true }, { id: 'mug-party' }] };
   assert.deepEqual(at({ shape: 'full', tools: ['photo'] }, [FACE()], chosen)[1], ['mug-party']); assert.deepEqual(at({ shape: 'steps' }), [[], [null]]);

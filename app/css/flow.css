@@ -346,3 +346,35 @@ textarea.fl-in{display:block;width:100%}
 .fl-money{display:inline-flex;align-items:center;gap:6px;width:100%}
 .fl-money>.input{flex:1 1 auto;min-width:0}
 .fl-cur{flex:none;font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+/* B2 (28 Dec): «طقم (عرض مجمّع)» — the five screens and the rail beside them (bndl-). The rail is a column on a wide screen and a card
+   under the step on a narrow one; the pieces' table scrolls sideways rather than pushing the page. */
+.bndl-wrap{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+.bndl-main{min-width:0;display:flex;flex-direction:column;gap:14px}
+.bndl-rail{position:sticky;top:12px;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-bg-elevated);padding:14px}
+.bndl-rail .t-h6{margin:0 0 10px}
+.bndl-fact{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--color-border)}
+.bndl-fact:last-of-type{border-bottom:0}
+.bndl-fact small{color:var(--color-text-secondary);font-size:12px}
+.bndl-fact b{font-variant-numeric:tabular-nums}
+.bndl-rail .t-small{margin:10px 0 0}
+.bndl-search{max-width:420px}
+.bndl-found{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.bndl-found li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.bndl-found small{display:block;color:var(--color-text-secondary);font-size:12px}
+.bndl-qty{width:80px}
+.bndl-photo{display:flex;align-items:center;gap:12px}
+.bndl-thumb{width:96px;height:96px}
+.bndl-pub{display:flex;align-items:center;gap:10px} /* beside «حفظ كمسودة» in the card's head: one line (R1), no margin of its own */
+@media (max-width:1024px){.bndl-wrap{grid-template-columns:minmax(0,1fr)}.bndl-rail{position:static;order:-1}}
+
+/* the bundle's pieces search: the line the system writes for a product (IBProductFind.line), its image, and its facts under it */
+.bndl-found li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bndl-found-main{display:flex;align-items:center;gap:8px;min-width:0}
+.bndl-found-main img{width:36px;height:36px;object-fit:cover;border-radius:6px;flex:0 0 auto}
+.bndl-found-main small{display:block;color:var(--color-text-secondary);font-size:12px;line-height:18px}
+/* the bundle's numbers in the save step (its own classes, never the third-party page's) */
+.bndl-facts{display:flex;flex-wrap:wrap;gap:16px;margin:8px 0}
+.bndl-facts .bndl-fact{border-bottom:0;padding:0;flex-direction:column;gap:2px}
+/* R3: two notes never sit on each other — 8px at least between them, and between a note and what is above it */
+.bndl-body .inline-note{margin:8px 0}
+.bndl-search{margin-bottom:8px}

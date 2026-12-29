@@ -306,6 +306,20 @@
     // المنتجات
     'add.product': { done: 'كده خلصت — المنتجات اترفعت على الموقع مسودة: راجعها في «سجل المنتجات» وانشرها لما تكون جاهزة.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
       FORM('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات (Simple · Variable)، واضغط «ابدأ».', { only: 'button', primary: () => inTop('[data-flow-start]') })].concat(STUDIO) },
+    // B2 (28 Dec): the bundle — pieces that already live on the site, sold together at one offer price; the walk is its own five steps
+    'add.bundle': { title: 'إزاي أضيف طقم (عرض مجمّع)', done: 'كده خلصت ✓ — الطقم اتحفظ مسودة في «الشغل المحفوظ»؛ النشر على الموقع لسه مقفول لحد ما يتجرّب هناك.', steps: [
+      NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
+      S('اختار «طقم (عرض مجمّع)» — مش Simple ولا Variable: الطقم نوعه Bundle.', btn('طقم (عرض مجمّع)'), { prefer: 'below' }),
+      FORM('واضغط «ابدأ» — هتفتح شاشة الطقم بخمس خطوات.', { only: 'button', primary: () => inTop('[data-flow-start]') }),
+      // the pieces are picked, not typed (teacher.md: a row picked = a search step before it): the search, «ضيف» on a result, then «التالي»
+      TYPE('«القطع»: دوّر على المنتج بالاسم أو الـ SKU في الخانة دي.', () => one('[data-bundle-q]'), { skip: () => flowStep() > 1, hint: 'اكتب — النتايج بتظهر تحت الخانة' }),
+      S('اضغط «ضيف» جنب المنتج — ودوّر تاني و«ضيف» للقطعة التانية: الطقم قطعتين على الأقل، وكمية كل قطعة بتتعدّل في الجدول.', () => one('[data-bundle-found] li button'),
+        { skip: () => flowStep() > 1, lost: 'مفيش منتج ظهر لسه — اكتب اسم المنتج أو الـ SKU في خانة البحث.' }),
+      S('لما الطقم يبقى فيه قطعتين اضغط «التالي: البيانات».', () => one('[data-bundle-next-pieces]'), { skip: () => flowStep() > 1, lost: 'الطقم محتاج قطعتين على الأقل — ضيف التانية الأول.' }),
+      FORM('«البيانات»: اسم الطقم ووصفه بالقسمين، والقسم.', { box: () => (flowStep() === 2 ? one('[data-bundle-card]') : null), fields: '#bndlCat', done: () => flowStep() > 2, skip: () => flowStep() > 2 }),
+      FORM('«السعر»: الخصم بالنسبة — الخصم بيطلع من نصيب ابتكر بس وسعر المبتكر ما بيتغيّرش، والسقف بيتحسب من القطع نفسها.', { box: () => (flowStep() === 3 ? one('[data-bundle-card]') : null), fields: '[data-bundle-pct]', done: () => flowStep() > 3, skip: () => flowStep() > 3 }),
+      FORM('«الصور»: صورة واحدة للطقم.', { box: () => (flowStep() === 4 ? one('[data-bundle-card]') : null), done: () => flowStep() > 4, skip: () => flowStep() > 4 }),
+      FORM('«الحفظ»: راجع «ملخص الطقم» واضغط «حفظ كمسودة» — «انشر على الموقع» لسه مقفول.', { box: () => (flowStep() === 5 ? one('[data-bundle-card]') : null), primary: () => one('[data-bundle-save]'), done: () => flowStep() > 5 })] },
     'edit.product': { done: 'اتحفظ على الموقع ✓', steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), prodSearch, rowMenu('اضغط «⋮» على المنتج اللي ظهر.'), S('اختار «تعديل».', item('تعديل')),
       S('صفحة المنتج اتفتحت — عدّل اللي محتاجه في التابات (البيانات · الأوصاف · الأسعار · الصور · SEO)، وبعدين اضغط «احفظ على الموقع».', () => one('[data-psave]'),
         { wait: () => !one('#pg-products .unsaved') && !/بنحفظ/.test(txtOf(one('[data-psave]'))), waitText: 'بنحفظ على الموقع…', hint: 'عدّل الأول وبعدين الحفظ — أنا مش هضغط حاجة بدالك' })] },
@@ -952,6 +966,9 @@
     if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
     // a product by its photo (23 Dec) — «ادوّر بالصورة» · «أعرف المنتج من صورته»; never «صورة المنتج» that is to change or to make
     if (/(ادور|دور|ابحث|بحث|البحث|اعرف|الاقي|لاقي|اجيب|اطلع|القي).*((^|\s)(ب|من|لل|ل)?(ال)?صور(ه|ته|تها)(\s|$))/.test(t) && !/(ولد|توليد|كامبين|بوست|اضيف|ضيف|اغير|غير|اعدل|عدل|ارفع|جهز|اجهز)/.test(t)) return 'photo.find';
+    // «طقم» (B2, 28 Dec): pieces that already live on the site sold together at one offer price — before «ضيف منتج» reaches the studio's
+    // own add, and before «عرض» reaches anything else
+    if (/(^|\s)(ال)?طقم(\s|$)|عرض مجم(ع|ّع)/.test(t) && /(اضيف|ضيف|اضف|اعمل|جديد|ابني|ازاي|اعمله)/.test(t)) return 'add.bundle';
     if (/فلتر(ه)? (ال)?سريع|فلاتر (ال)?سريعه|quick filter/.test(t)) return DEL_WORD.test(t) || EDIT_W.test(t) ? 'ord.quick.edit' : 'ord.quick';
     if (/ارشيف|ارشف|archive/.test(t)) return /(اطلع|طلع|اخرج|خرج|ارجع|رجع|unarchive)/.test(t) ? 'ord.unarchive' : 'ord.archive';
     if (/حال(ه|ات) (ال)?متابعه/.test(t)) return 'maker.label';

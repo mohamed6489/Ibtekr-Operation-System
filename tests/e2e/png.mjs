@@ -11,8 +11,9 @@ export function pngOf(w, h, at) {
 
 /** What is on the screen inside a locator, at these points of it (parts of its width and height) → a [r, g, b] each. */
 export async function shown(loc, ...points) {
-  // the page may draw it again under the camera: another look, up to three
-  const take = (left) => loc.screenshot({ animations: 'disabled', timeout: 8000 }).catch((e) => { if (left > 0 && /not attached/.test(String(e))) return take(left - 1); throw e; });
+  // the page may draw it again under the camera: another look, up to three. Playwright has two words for that one miss — the node went before
+  // the camera reached it («not attached»), or between its place and its picture («not visible or not an HTMLElement»: CI 29 Dec)
+  const take = (left) => loc.screenshot({ animations: 'disabled', timeout: 8000 }).catch((e) => { if (left > 0 && /not attached|not visible or not an HTMLElement/.test(String(e))) return take(left - 1); throw e; });
   const b64 = (await take(3)).toString('base64');
   return loc.page().evaluate(async ([b, l]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0);
     return l.map(([x, y]) => [...g.getImageData(Math.min(c.width - 1, Math.floor(x * c.width)), Math.min(c.height - 1, Math.floor(y * c.height)), 1, 1).data].slice(0, 3)); }, [b64, points]);

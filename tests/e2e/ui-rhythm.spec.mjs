@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { LIVE, signIn, setup, MORE_2B, seed2b } from './tour-walk.mjs';
-import { auditPage, auditHash } from './ui-audit.mjs';
+import { auditPage, auditHash, auditScreen } from './ui-audit.mjs';
 import { seedDesign } from './design-site.mjs';
+import { bundleSetup, openBundle, addPiece, PIECES } from './bundle-walk.mjs'; // B2 (28 Dec): «الطقم (عرض مجمّع)»
 
 // The system's layout rules on every page and tab (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md; the rules R1–R6 in
 // tests/e2e/ui-audit.mjs): the admin opens every page of the side menu (and «ملفي»), every tab and sub-tab, and nothing on the screen breaks
@@ -48,5 +49,30 @@ for (const S of RUN) {
         expect(mock.unhandled).toEqual([]);
       });
     }
+  });
+}
+
+// «الطقم (عرض مجمّع)» (B2, 28 Dec): the bundle's five screens are a page of their own («دفعة منتجات جديدة» → «طقم»), so the walk above
+// never opens them — each step is measured here like any page, on the three sizes.
+for (const S of SIZES) {
+  test.describe(S.name + ' · «الطقم»', () => {
+    test.use({ viewport: S.viewport, hasTouch: !!S.touch, isMobile: !!S.touch });
+    test('the bundle\'s five screens keep the layout rules', async ({ page }) => {
+      test.setTimeout(300000);
+      const mock = await bundleSetup(page); await openBundle(page);
+      const res = [];
+      const take = async (where) => { (await auditScreen(page)).forEach((f) => res.push({ ...f, at: where })); };
+      for (const p of PIECES) await addPiece(page, p);
+      await take('الطقم › القطع');
+      await page.getByRole('button', { name: 'التالي: البيانات' }).click(); await page.waitForURL(/-2$/); await take('الطقم › البيانات');
+      await page.fill('#bndl-f-nameAr', 'طقم البامبو'); await page.fill('#bndl-f-nameEn', 'Bamboo Set');
+      await page.getByRole('button', { name: 'التالي: السعر' }).click(); await page.waitForURL(/-3$/);
+      await page.fill('#bndl-pct', '12'); await page.waitForTimeout(200); await take('الطقم › السعر');
+      await page.getByRole('button', { name: 'التالي: الصور' }).click(); await page.waitForURL(/-4$/); await take('الطقم › الصور');
+      await page.getByRole('button', { name: 'التالي: الحفظ' }).click(); await page.waitForURL(/-5$/); await take('الطقم › الحفظ');
+      if (process.env.UI_AUDIT_PRINT) { console.log('\n' + res.map(fmt).join('\n') + '\n'); return; }
+      expect(res.map(fmt), res.map(fmt).join('\n')).toEqual([]);
+      expect(mock.unhandled).toEqual([]);
+    });
   });
 }

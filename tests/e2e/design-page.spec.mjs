@@ -2017,8 +2017,8 @@ const inkedOn = (loc) => loc.evaluate((c) => { const { data } = c.getContext('2d
 const turnedBy = async (page, loc, dx) => { const b = await loc.boundingBox(), y = b.y + b.height / 2; await page.mouse.move(b.x + b.width / 2, y); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + dx, y, { steps: 5 }); await page.mouse.up(); };
 test('P5: the mug is its photographs with the design round it, turned by hand over its flat print; in the preview the magic one comes black, warms by itself and by hand, and turns; an engraved cup is shown engraved', async ({ page }) => {
   test.setTimeout(240_000);
-  // one look at the screen takes about 3 seconds where there is no graphics card (CI): time for a few of them
-  const seen = { timeout: 20_000 };
+  // one look at the screen takes 3 seconds and more where there is no graphics card (CI): time for a few of them
+  const seen = { timeout: 45_000 };
   const dir = process.env.SHOTS_DIR || 'test-results/shots';
   mkdirSync(dir, { recursive: true });
   // the middle of what is on the screen, a little under the rim, where the glazed wall is

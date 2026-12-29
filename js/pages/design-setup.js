@@ -324,7 +324,7 @@
       U.TextInput({ id: 'tp-q', label: 'دوّر على قالب', placeholder: 'اسم القالب', value: v.q, trail: Icon('search', 'sm'), onInput: (t) => { v.q = t; f.redraw(); } }),
       U.Select({ id: 'tp-o', label: 'المناسبة', value: v.occ, search: false, options: [{ value: 'all', label: 'كل المناسبات' }].concat(G.OCC.filter((y) => fit.some((t) => t.occ.includes(y.id))).map((y) => ({ value: y.id, label: y.ar }))), onChange: (t) => { v.occ = t; f.redraw(); } }),
       K.Switch({ id: 'tp-s', label: 'اعرض اللي اخترته بس', checked: v.only, onChange: (t) => { v.only = t; f.redraw(); } }),
-      h('div', { class: 'da-newt' }, h('b', null, 'مش لاقي اللي عايزه؟'), sub('اعمل قالب جديد على نفس المقاس. بيتحفظ في «القوالب» وبيتعلّم هنا لوحده.'), Button({ icon: 'plus', label: 'إضافة قالب جديد', attrs: { id: 'tp-new' }, onClick: () => o.add() }))];
+      can('ready') ? h('div', { class: 'da-newt' }, h('b', null, 'مش لاقي اللي عايزه؟'), sub('اعمل قالب جديد على نفس المقاس. بيتحفظ في «القوالب» وبيتعلّم هنا لوحده.'), Button({ icon: 'plus', label: 'إضافة قالب جديد', attrs: { id: 'tp-new' }, onClick: () => o.add() })) : null];
   }
   // how many of its templates the customers see: a hidden one stays on the product, and is not counted
   const seen = (f) => f.tpls.filter((id) => (tplById(id) || {}).on).length;

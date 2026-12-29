@@ -70,12 +70,13 @@ export function draw(data, { lang, words, site }) { return { head: {…}, mainHt
 | `sf_posts(ask)` | قايمة المقالات | SF-013 |
 | `sf_checkout(lang)` | المحافظات `[{ code, label }]` · الخانات · طرق الدفع · النصوص | SF-017 |
 | `sf_areas(state, lang)` | مناطق المحافظة `[{ id, label }]` | SF-017 |
-| `sf_preview(token, ask)` | نفس ردود `sf_site` · `sf_page` · `sf_list` · `sf_product` بس من المسودات | SF-022 |
+| `sf_preview(token, ask)` | نفس ردود `sf_links` · `sf_site` · `sf_page` · `sf_list` · `sf_product` بس من المسودات | SF-022 |
 | `sf_feed(name, page)` · `sf_map(name)` | الفيدز · الـ sitemap | SF-028 · SF-029 |
 
 - كلهم `security definer` · `stable` · `set search_path = public` · `set jit = off` · مفتوحين لـ `anon` و`service_role` بس. اسم كل واحدة في `supabase/tests/rls_security_advisor.sql` وفي قايمة المفتوحين جوه `supabase/tests/sf_reads.sql`.
 - أسامي الـ arguments زي ما هي هنا بالحرف (من غير `p_`): الـ Worker بيبعتها بالاسم.
 - **أول سطر في كل واحدة `if not sf_door() then return null`** (SF-014): مفتاح `anon` بتاعنا معروف للكل، فأي حد يقدر ينادي الداتابيز من ورا الكاش. ‏`sf_door()` بتقبل النداء اللي من جوه الداتابيز، أو اللي معاه هيدر `x-store-read` بصمته في `shop_keys`.
+- **`sf_links` و`sf_site` عمرهم ما يرجّعوا `null` لسؤال سليم.** رجعوا `null`؟ يبقى المفتاح غلط والباب مقفول: الـ Worker بيعتبرها «الداتا ماردتش» (آخر نسخة عنده، وإلا 503) ومابيحفظهاش. من غير كده غلطة في المفتاح تخلّي الموقع كله 404 وجوجل يشيل الصفحات.
 - سؤال غلط = `null` أو أقرب سؤال صح، عمره ما يبقى error. وكل دالة ليها اختبار بيقارن **كل** مفاتيح الرد بقايمة مكتوبة.
 
 ### 3.2 الكتابة: `POST /api/<الفعل>`
@@ -166,8 +167,8 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 |---|---|---|---|---|
 | `quote` | 600 / 10 دقايق | — | — | — |
 | `place` | 3 / ساعة | 200 / ساعة | بعد 600 / ساعة الكل `human` | التليفون 8 أوردرات **اتعملوا** / يوم |
-| `code_send` | صفر (لازم من أول مرة) | 200 / ساعة | 60 رسالة / ساعة، وبعدها `say: 'ask_us'` للكل | التليفون 1 / دقيقة و5 / يوم **اتبعتوا** |
-| `code_check` | 60 / ساعة | 200 / ساعة | بعد 300 غلط / ساعة الكل `human` | الـ `ticket` 5 محاولات · التليفون 10 غلط / يوم |
+| `code_send` | صفر (لازم من أول مرة) | 200 / ساعة | 60 رسالة / ساعة، وبعدها `say: 'ask_us'` للكل | التليفون 1 / دقيقة و5 / يوم **اتبعتوا**، وبعدها `say: 'ask_us'` من غير إرسال |
+| `code_check` | 60 / ساعة | 200 / ساعة | بعد 300 غلط / ساعة الكل `human` | الـ `ticket` 5 محاولات · التليفون بعد 10 غلط / يوم `human` وتنبيه، **من غير قفل** |
 | `track` | 5 / ساعة | 60 / ساعة | بعد 2,000 / ساعة الكل `human` | الأوردر 10 غلط / ساعة · التليفون 10 غلط / يوم (والرد 404 عادي) |
 | `thanks` · `orders` · `order` · `me` | 300 / 10 دقايق | — | — | — |
 | `photo_start` | 5 / ساعة | 40 / ساعة | 300 / ساعة، والمستني كله ≤ 5 جيجا | — |
@@ -246,13 +247,13 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 **الأوردر للزبون (`order`):**
 
 ```jsonc
-{ "number": "231045", "at": "2027-01-02T14:05:00Z", "status": "processing", "pay": { "kind": "cod", "words": "…" },
+{ "number": "231045", "first": "سلمى", "at": "2027-01-02T14:05:00Z", "status": "processing", "pay": { "kind": "cod", "words": "…" },
   "lines": [ /* زي سطر الحساب، بالاسم والسعر المختومين */ ], "sums": { … }, "deposit": 30,
   "to": { "name": "سلمى م.", "phone": "01•••••1234", "state": "EG-01", "city": "…", "street": "12 شارع …" },
   "eta": { … }, "parts": [{ "store": "Maker One", "status": "processing" }], "ship": { "url": "…" } }
 ```
 
-`status` = كلمة من التسعة: `pending · processing · on-hold · ready-shipping · in-shipping · completed · refunded · cancelled · failed`. كلامها للزبون في `words/status.js`.
+`first` = الاسم الأول لصاحب الطلب (`to` اللي هيستلم)، و`null` لأوردر عمره أكتر من 90 يوم. ‏`status` = كلمة من التسعة: `pending · processing · on-hold · ready-shipping · in-shipping · completed · refunded · cancelled · failed`. كلامها للزبون في `words/status.js`.
 
 ## 5. الجداول الجديدة
 
@@ -260,17 +261,19 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 
 | الجدول | المفتاح والأعمدة المهمة | الحزمة |
 |---|---|---|
+| `sf_term_seed` | ألوان وملاحظات ومقاسات صور الكلمات قبل ما تيجي | SF-014 |
 | `shop_keys` · `shop_mode` | `(name, hash)` · صف واحد `(live, site, ops)` بيكتبه `service_role` بإيد بس | SF-014 |
 | `sf_reviews` | `id` · `product_id` · `rating` · `words` · `name` · `day` · `hidden_at` · `hidden_by` · `hidden_why` | SF-014 |
 | `shop_docs` | `(kind, key)` · `live jsonb` (ممكن فاضي) · `live_at` · `live_by` · `version int default 0` | SF-015، وSF-022 بتزوّد `draft` |
 | `shop_fields` | `id` · `kind` · `label_en/ar` · `note_en/ar` · `required` · `rules` · `price` · `products[]` · `categories[]` · `sort` · `is_on` | SF-015 |
 | `shop_coupons` · `shop_coupon_uses` | الكوبون بشروطه · `(code, order_id)` · `phone_tag` | SF-015 |
 | `shop_rate` · `shop_areas` | `(what, tag, slot)` · `n` — ‏`(state, id text)` · `name_ar` · `name_en` | SF-017 |
-| `shop_orders` | `order_id` · `key` فريد · `ask_hash` · `token_hash` فريد · `lang` · `email` · `sums` · `coupons` · `source` · `holds boolean` · `taken jsonb` · `terms_at` · `told_at` | SF-034 |
+| `shop_orders` | `order_id` · `key` فريد · `ask_hash` · `token_hash` فريد · `lang` · `email` · `sums` · `coupons` · `source` · `holds boolean` · `taken jsonb` · `hub_next` · `terms_at` · `told_at`. ‏`sums` فيها الحساب كله زي ما الزبون وافق عليه، بالعربون والميعاد وكل سطر | SF-034 |
 | `shop_codes` · `shop_sessions` | الأكواد · الجلسات | SF-019 |
 | `shop_addresses` | العناوين المحفوظة | SF-036 |
 | `shop_uploads` | `id` · `token_hash` · `path` · `state` · `order_id` | SF-020 |
-| `shop_history` · `shop_previews` · `shop_shapes` | كل نشر · مفاتيح المعاينة (الـ hash) · شكل كل نوع مستند | SF-022 |
+| `shop_history` · `shop_previews` · `shop_shapes` · `shop_kinds` | كل نشر · مفاتيح المعاينة (الـ hash) · شكل كل نوع مستند · مين يقرا ومين يكتب كل نوع في التاريخ | SF-022 |
+| `shop_words` | كل كلمة على الموقع ومتغيّراتها (بتكتبه الأداة) | SF-038 |
 | `shop_media` | الصور المرفوعة | SF-026 |
 | `shop_collections` | المجموعات | SF-039 |
 | `shop_mail_out` · `shop_event_out` | طابور الإيميلات · طابور أحداث الإعلانات | SF-027 · SF-028 |
@@ -296,22 +299,25 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 |---|---|---|
 | `sf_door()` | جوه الداتابيز | 014 |
 | `shop_rate_take` · `shop_rate_look` · `shop_facts(p_lang, p_lines, p_codes)` | سيرفر | 017 |
-| `shop_order_of_key(p_key)` · `shop_coupons_used(p_codes, p_phone)` · `shop_numbers(p_subs, p_lines)` · `shop_place(p)` · `shop_order_view(p_order)` · `shop_thanks(p_order, p_hash)` | سيرفر | 034 |
-| `shop_line_qty(p_item, p_qty)` | سيرفر | 035 |
+| `shop_order_of_key(p_key)` · `shop_key_take(p_key)` · `shop_key_free(p_key)` · `shop_coupons_used(p_codes, p_phone, p_tag)` · `shop_numbers(p_subs, p_lines)` · `shop_book_facts(p_vendors, p_products, p_day)` · `shop_place(p)` · `shop_stock_back(p_order, p_items)` · `shop_order_view(p_order)` · `shop_thanks(p_order, p_hash)` | سيرفر | 034 |
+| `shop_line_qty(p_item, p_qty)` · `shop_lines_off(p_order, p_items)` | سيرفر | 035 |
 | `shop_session_phone(p_hash)` · `shop_phone_new_owner(p_phone)` · `shop_trial_code(p_phone)` | سيرفر | 019 |
 | `shop_my_orders(p_session, p_page)` · `shop_my_order(p_session, p_number)` · `shop_addresses_of(p_session)` · `shop_address_save(p_session, p)` · `shop_address_drop(p_session, p_id)` · `shop_track(p_number, p_phone)` | سيرفر | 036 |
 | `shop_upload_plan(p_limit)` · `shop_upload_done(p_ids)` | سيرفر | 020 |
 | `shop_board()` · `shop_doc(p_kind, p_key)` · `shop_doc_ok(p_kind, p_doc)` · `shop_doc_save(p_kind, p_key, p_draft, p_version)` · `shop_publish(p_kind, p_key, p_version, p_why)` · `shop_history_of(p_kind, p_key)` · `shop_restore(p_history)` · `shop_preview_open()` | عضو: `store.*` حسب النوع | 022 |
+| `shop_more_<النوع>(p_doc)` · `shop_part_<النوع>(p_doc, p_lang)` · `shop_put_<النوع>(p_key, p_doc)` | جوه الداتابيز: فحص زيادة للنوع · شكله في `sf_site` · كتابته في جدول القراية بتاعه (SF-022 §2) | كل نوع حزمته |
+| `shop_page_put(p, p_by)` | سيرفر | 023 |
 | `shop_coupon_list(p_ask)` · `shop_coupon_save(p)` · `shop_coupon_close(p_code)` · `shop_coupon_orders(p_code)` · `shop_field_list()` · `shop_field_save(p)` · `shop_try_facts(p_lines, p_codes)` | عضو: `store.money` | 024 |
 | `shop_product_write(p, p_seen)` | سيرفر | 025 |
 | `shop_product_check(p)` · `shop_product_problems(p_page)` | عضو: `products.view` | 025 |
-| `shop_term_save(p)` · `shop_terms_merge(p_keep, p_drop)` | عضو: `products.add` | 040 |
+| `shop_term_save(p)` · `shop_terms_merge(p_keep, p_drop)` · `shop_terms_unmerge(p_history)` | عضو: `products.add` | 040 |
+| `shop_preview_product(p_id)` | عضو: `products.view` | 041 |
 | `mk_mirror(p_vendors)` | سيرفر | 042 |
 | `shop_out_run()` · `shop_out_take(p_what, p_most)` · `shop_out_done(p_what, p_id, p_state, p_why)` | سيرفر | 027 |
-| `shop_missing_add(p_rows)` · `shop_move_list(p_ask)` · `shop_move_check(p_rows)` · `shop_move_save(p_rows)` | الأولى سيرفر · الباقي عضو: `store.edit` | 029 |
+| `shop_missing_add(p_rows)` · `shop_move_list(p_ask)` · `shop_move_check(p_rows)` · `shop_move_save(p_rows)` · `shop_seo_save(p_path, p_title, p_description)` | الأولى سيرفر · الباقي عضو: `store.edit` | 029 |
 | `shop_form_take(p_name, p_lang, p_fields, p_mark)` · `shop_reviews(p_ask)` · `shop_review_hide(p_id, p_hide, p_why)` | الأولى سيرفر · عضو: `store.view` · `store.edit` | 030 |
 | `shop_style_run_open(p_rows)` · `shop_style_run_of(p_id)` · `shop_style_run_done(p_id, p_undone)` | عضو: `products.bulk` | 031 |
-| `shop_move_platform(p_to)` · `shop_move_numbers()` | سيرفر | 043 |
+| `shop_move_platform(p_to)` · `shop_move_numbers()` · `shop_move_ledger_reset()` | سيرفر | 043 |
 
 ## 6. الأرقام
 
@@ -333,7 +339,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | `sf:to` | آخر محافظة ومنطقة (مش العنوان ولا التليفون) | 90 يوم |
 | `sf:from` | مصدر الزيارة | 30 يوم |
 | `sf:key` | مفتاح التكرار بتاع الدفع الجاري | لحد ما الأوردر يتعمل |
-| الجلسة: `sf:quote` · `sf:list` · `sf:pass` | آخر حساب · مكان الرجوع في القايمة · مفتاح صفحة الشكر | لحد ما التاب يتقفل |
+| الجلسة: `sf:quote` · `sf:codes` · `sf:list` · `sf:pass` | آخر حساب · أكواد الكوبون اللي الزبون كتبها (5 بالكتير، وبتتبعت مع كل `quote` و`place`) · مكان الرجوع في القايمة · مفتاح صفحة الشكر | لحد ما التاب يتقفل |
 
 - كله من ملف واحد `src/js/store.js` بيستحمل نافذة خاصة وجهاز مليان.
 - **الكوكي الوحيد `__Host-sf`:** `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=5184000`.
@@ -389,7 +395,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | الدالة | مين بيناديها | الحزمة |
 |---|---|---|
 | `store-checkout` · `store-account` · `store-upload` · `store-forms` | الـ Worker بالتوقيع | 017 · 019 · 020 · 029 |
-| `store-catalog` | عضو بالـ JWT: ‏`picture_start` · `picture_done` · `social_keep` (026)، ثم نفس أفعال `woo-sync` بتاعة المنتجات (025 · 040 · 041) | 026 |
+| `store-catalog` | عضو بالـ JWT: ‏`picture_start` · `picture_done` · `social_keep` (026)، ثم نفس أفعال `woo-sync` بتاعة المنتجات (025 · 040 · 041). و`social_keep` وتكملة الدفعة بسر المزامنة | 026 |
 | `store-events` | الداتابيز بسر المزامنة الموجود (`sync_secret_matches`): الإيميلات (027) وأحداث الإعلانات (028) | 027 |
 
 - **`index.ts` ‏20 سطر:** ‏`Deno.serve` والـ `deps` الحقيقية. **و`handle.js` فيه الشغل:** ‏`handle(request, { db, env, now, fetch, after })`، وبيشتغل في Node زي ما هو.
@@ -406,17 +412,18 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | 4 | SF-015 ← SF-016 ← SF-017 ← SF-034 ← SF-035 ← SF-018 ← SF-019 ← SF-036 ← SF-020 ← SF-021 ← SF-037 |
 | 5 | SF-022 ← SF-038 ← SF-026 ← SF-023 ← SF-039 ← SF-024 ← SF-025 ← SF-040 ← SF-041 ← SF-042 ← SF-027 ← SF-028 ← SF-029 ← SF-030 ← SF-031 ← SF-032 ← SF-043 |
 
-**أرقام الـ migrations بنفس الترتيب:** ‏`0381` `0383` (006) · `0382` (007) · `0384` (014) · `0385` (013) · `0386` (015) · `0387` (017) · `0388` (034) · `0389` (035) · `0390` (019) · `0391` (036) · `0392` (020) · `0393` (037) · `0394` (022) · `0395` (026) · `0396` (023) · `0397` (039) · `0398` (024) · `0399` (025) · `0411` (040) · `0412` (041) · `0413` (042) · `0414` (027) · `0415` (028) · `0416` (029) · `0417` (030) · `0418` (031) · `0419` (032) · `0420` (043) · `0421` أشكال المستندات (بتكتبه الأداة من SF-022 وطالع). (‏`0400`–`0410` لشغل تاني، و`0422`–`0429` محجوزين للموقع.)
+**أرقام الـ migrations بنفس الترتيب:** ‏`0381` `0383` (006) · `0382` (007) · `0384` (014) · `0385` (013) · `0386` (015) · `0387` (017) · `0388` (034) · `0389` (035) · `0390` (019) · `0391` (036) · `0392` (020) · `0393` (037) · `0394` (022) · `0395` (026) · `0396` (023) · `0397` (039) · `0398` (024) · `0399` (025) · `0411` (040) · `0412` (041) · `0413` (042) · `0414` (027) · `0415` (028) · `0416` (029) · `0417` (030) · `0418` (031) · `0419` (032) · `0420` (043) · `0421` أشكال المستندات (بتكتبه الأداة من SF-022 وطالع) · `0422` (038) · `0423` كلام الموقع (بتكتبه الأداة من SF-038 وطالع). (‏`0400`–`0410` لشغل تاني، و`0424`–`0429` محجوزين للموقع.) **التلاتة الأخرانيين رقمهم أكبر من ترتيبهم، فمافيهمش غير صفوف ودوال جديدة: عمرهم ما يعيدوا دالة موجودة.**
 
 كل حزمة بتتبني فوق اللي قبلها. وSF-033 (Paymob) واقفة لحد ما صفوت يقول.
 
-- **ملف migration بتاع حزمة خلصت مابيتعدّلش في حزمة بعدها.** محتاج تغيّر دالة؟ `create or replace` في ملفك إنت، من آخر نص ليها. الاستثناء: الملفات اللي بتكتبها أداة (`0383` · `0385` · `0421`)، بتتولد تاني.
+- **ملف migration بتاع حزمة خلصت مابيتعدّلش في حزمة بعدها.** محتاج تغيّر دالة؟ `create or replace` في ملفك إنت، من آخر نص ليها. الاستثناء: الملفات اللي بتكتبها أداة (`0383` · `0385` · `0421` · `0423`)، بتتولد تاني.
 - **الجداول الجديدة مابتدخلش `MUST`** بتاعة `tools/backup/plan.mjs` (النسخة اليومية بتقع لو الجدول مش على الحي): اكتب أساميها في الـ `request`، وأنا بزوّدها يوم التطبيق.
 
 ## 13. المتجر كله على جهازك
 
 **`node tools/storefront/whole.mjs`** (بيتعمل في SF-017): قاعدة Postgres حقيقية جوه Node (`@electric-sql/pglite`، ‏`devDependency` مسموحة للأداة دي بس) + كل الـ migrations + كتالوج صغير متألّف (`tests/fixtures/catalog-2026-12.json`) + الـ Worker + دوال `store-*` بـ `handle.js`. واتساب والإيميل وTurnstile وبوسطة وهميين وبيسجّلوا اللي جالهم.
 
+- **دالتين `design` و`imagine` والتخزين (Storage) بدايل وهمية** بنفس شكل الرد، وبديل التخزين بيطبّق حد الحجم والنوع. الدالة الحقيقية بتتجرّب في `deno:test`.
 - أي اختبار شاشة من السلة وطالع بيشتغل عليها: أوردر من المتصفح لحد الصف في الداتابيز.
 - كود الدخول في التجربة من جدول `shop_trial_codes(phone, code)`: موجود في قاعدة التجربة بس، **ومالوش migration**، والدالة بتبص عليه بـ `to_regclass`. الكود عمره ما بيرجع في رد.
 - **اللي محتاج حاجة برّه جهازك** (الموقع القديم · الـ staging · برامج البريد · لينك التجربة · أسبوعين مقارنة) مكتوب في البريف «عند Claude»، ومش عليك.

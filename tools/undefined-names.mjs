@@ -1,4 +1,4 @@
-// npm run names — a name nobody defined, anywhere in the front end or the WhatsApp bridge.
+// npm run names — a name nobody defined, anywhere in the front end, the design page (design/) or the WhatsApp bridge.
 //
 // JavaScript finds it only when its line runs, so it waits for the one person who presses that button: «الملفات › استيراد من Excel» and
 // «قالب الاستيراد» crashed from every page for five weeks (the settings page's api still named a helper its rebuild had removed), and
@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const BROWSER = ['document', 'SpeechSynthesisUtterance', 'history', 'getComputedStyle', 'Image', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS', 'Node', 'NodeFilter', 'HashChangeEvent', 'ResizeObserver', 'IntersectionObserver', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'TouchEvent', 'FontFace', 'ClipboardItem', 'DOMParser', 'XMLSerializer', 'FileReader', 'HTMLElement', 'Element', 'matchMedia', 'getSelection', 'DataTransfer', 'Audio', 'Option', 'XMLHttpRequest', 'innerWidth',
+export const BROWSER = ['document', 'SpeechSynthesisUtterance', 'history', 'getComputedStyle', 'Image', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS', 'Node', 'NodeFilter', 'HashChangeEvent', 'ResizeObserver', 'Path2D', 'IntersectionObserver', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'TouchEvent', 'FontFace', 'ClipboardItem', 'DOMMatrix', 'DOMParser', 'XMLSerializer', 'FileReader', 'HTMLElement', 'Element', 'matchMedia', 'getSelection', 'DOMRect', 'devicePixelRatio', 'DataTransfer', 'Audio', 'Option', 'XMLHttpRequest', 'innerWidth',
   'module', 'require']; // the domain files run in Node's tests too: `typeof module === 'object'` / `typeof require === 'function'`
 export const NODE = ['process', 'Buffer', '__dirname', '__filename', 'setImmediate', 'clearImmediate', 'global'];
 
@@ -44,13 +44,13 @@ export function check(root) {
     if ((out.errors || []).length) throw new Error('deno lint could not read: ' + out.errors.map((e) => e.file_path || e.filename || e.message).join(', '));
     return out;
   };
-  const page = js('app/js/'); const bridge = js('services/wa-bridge/src/');
+  const page = js('app/js/'); const design = js('design/js/'); const bridge = js('services/wa-bridge/src/');
   const ours = onWindow(page.map((f) => readFileSync(f, 'utf8')));
-  return { files: page.length + bridge.length,
+  return { files: page.length + design.length + bridge.length,
     found: undefinedNames(lint(page), new Set([...BROWSER, ...ours])).filter((x) => {
       const rel = Object.keys(SHARED).find((k) => x.file.endsWith(k)); if (!rel) return true;
       return !SHARED[rel].some((f) => topNames(readFileSync(fileURLToPath(new URL(f, root)), 'utf8')).has(x.name));
-    }).concat(undefinedNames(lint(bridge), new Set(NODE))) };
+    }).concat(undefinedNames(lint(design), new Set(BROWSER)), undefinedNames(lint(bridge), new Set(NODE))) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

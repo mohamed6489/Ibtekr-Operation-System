@@ -79,7 +79,7 @@ test('a new alert on «العملاء»: its three types, the customer in place 
   // his message: the side shows the default as it reaches him (a sample customer); his variables only
   const side = form.locator('[data-nr-side-cu] .nr-mprev-t');
   await expect(side).toHaveText('أهلًا منى\nتحديث على أوردرك رقم 183870: سلة راتان × 2، فازة فخار — «جاهز للشحن من المبتكر للعميل»');
-  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{وقت_التوصيل_المتوقع}', '{التاريخ}']);
+  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{وقت_التوصيل_المتوقع}', '{التاريخ}', '{رابط_التصميم}']);
   await form.locator('#nr-ctpl').fill('يا ');
   await form.locator('[data-nr-cvar="العميل"]').click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('يا {العميل}');
@@ -108,7 +108,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
   await page.locator('.modal[role=dialog]', { hasText: 'رسالة العميل بالذكاء الاصطناعي' }).getByRole('button', { name: 'ابدأ التوليد' }).click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»');
   const call = mock.aiCalls.find((c) => c.action === 'alert');
-  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']]);
+  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ', 'رابط_التصميم']]);
   await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى\nأوردرك 183870 بقى «قيد الشحن»');
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
   const r = mock.notif.rules.find((x) => x.id === 'cu1');

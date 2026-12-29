@@ -6,6 +6,7 @@ import { openProduct, openStore } from './imagine-store.mjs';
 // page — off = nothing; on = the yarn-ball icon above WhatsApp after the page loaded, nothing opens and nothing speaks by itself; a press =
 // the visit's one line, the piece's line, made-to-order and when; the browser's voice after the press only, «اسكت» remembered; the × = 90 days
 // of silence; the cart from the store's own header, the thank-you page, the birthday asked once; English pages in English; 390 · 820 · 1280.
+// And the piece's own audio file (task 5): played in place of the browser's voice, with «اسكت» in a browser that has no Arabic voice too.
 const LINE = '<script src="/smart-seller.js" data-cfasync="false" nowprocket defer></script>';
 const SOFA = 173671;
 let mock = null; let pageErrors = [];
@@ -21,6 +22,21 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 const on = (cfg = {}) => { mock.imagine.seller = { on: true, cfg, info: {} }; };
+// the piece's own file: what the page asked to play and how often it was paused. `how`: 'ok' plays · 'dead' = no such file (the browser says it
+// twice: an error event and a refused play()) · 'slow' = still on its way (a pause refuses the play() that had not begun)
+const FILE = 'https://files.test/seller-voice/ar/173671-0123456789abcdef.mp3?token=t';
+const AUDIO = ([how, voices]) => {
+  window.__files = []; window.__paused = 0;
+  window.Audio = class { constructor(u) { this.src = u; }
+    play() { window.__files.push(this.src); if (how === 'dead') { setTimeout(() => this.onerror && this.onerror(), 5); return Promise.reject(new DOMException('no source', 'NotSupportedError')); }
+      return how === 'slow' ? new Promise((ok, no) => { this.no = no; }) : Promise.resolve(); }
+    pause() { window.__paused++; if (this.no) this.no(new DOMException('interrupted by a call to pause()', 'AbortError')); } };
+  window.speechSynthesis.getVoices = () => voices;
+};
+const AR_VOICE = [{ lang: 'ar-EG', name: 'ar' }];
+const withFile = async (page, how = 'ok', voices = AR_VOICE, cfg = {}) => { await page.addInitScript(AUDIO, [how, voices]); on({ azure: true, ...cfg });
+  mock.imagine.seller.info[SOFA] = { line: 'كنبة بامبو مقاسها ٢٠٠ في ٩٠ في ٨٠ سم.', voice: FILE, ready: false, eta: { ar: 'من 13 لـ 18 يوم عمل', en: '13 to 18 working days' } }; await open(page); await icon(page).click(); await expect(bubble(page)).toContainText('كنبة بامبو'); };
+const heard = (page) => page.evaluate(() => ({ files: window.__files, paused: window.__paused, said: window.__said.length }));
 const seller = (page) => page.locator('[data-ibtekr-seller]');
 const icon = (page) => seller(page).locator('[data-ibs="icon"]'), bubble = (page) => seller(page).locator('.bb');
 const asked = () => mock.imagine.calls.filter((c) => c.action === 'seller');
@@ -97,4 +113,29 @@ test('an English page in English; the store\'s styles never reach the seller', a
   await expect(bubble(page).locator('.say')).toContainText('Welcome to Ibtekr'); await expect(bubble(page).locator('.mode')).toHaveText('Made especially for you — 13 to 18 working days');
   const bg = await seller(page).locator('[data-ibs="hear"]').evaluate((e) => getComputedStyle(e).backgroundColor); expect(bg).not.toBe('rgb(204, 0, 0)'); // the theme paints buttons red
   expect((await said(page))[0][0]).toBe('en-US');
+});
+
+test('the piece\'s own file: the press plays it and not the browser\'s voice; «اسكت» stops it and «اسمعني» plays it again — a browser with no Arabic voice too', async ({ page }) => {
+  await withFile(page, 'ok', []); const hear = seller(page).locator('[data-ibs="hear"]');
+  await expect(hear).toHaveText('اسكت'); await expect(icon(page)).toHaveClass(/talk/); expect(await heard(page)).toEqual({ files: [FILE], paused: 0, said: 0 });
+  await hear.click(); await expect(hear).toHaveText('اسمعني'); await expect(icon(page)).not.toHaveClass(/talk/); expect(await heard(page)).toEqual({ files: [FILE], paused: 1, said: 0 });
+  await hear.click(); await expect(hear).toHaveText('اسكت'); await expect(icon(page)).toHaveClass(/talk/); expect(await heard(page)).toEqual({ files: [FILE, FILE], paused: 1, said: 0 });
+  await page.keyboard.press('Escape'); expect((await heard(page)).paused).toBe(2); // closing hushes it
+});
+
+test('a file that does not play = the browser\'s voice says the words, once', async ({ page }) => {
+  await withFile(page, 'dead'); await expect.poll(async () => (await heard(page)).said).toBe(1); await page.waitForTimeout(100);
+  expect(await heard(page)).toEqual({ files: [FILE], paused: 0, said: 1 }); expect((await said(page))[0][1]).toContain('كنبة بامبو');
+});
+
+test('«اسكت» or closing while the file is still on its way: nothing speaks after it', async ({ page }) => {
+  await withFile(page, 'slow'); await seller(page).locator('[data-ibs="hear"]').click(); await page.waitForTimeout(100);
+  expect(await heard(page)).toEqual({ files: [FILE], paused: 1, said: 0 });
+  await seller(page).locator('[data-ibs="hear"]').click(); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  expect(await heard(page)).toEqual({ files: [FILE, FILE], paused: 2, said: 0 }); await expect(icon(page)).not.toHaveClass(/talk/);
+});
+
+test('«الزائر يقدر يسمع الكلام» off = silence: neither the file nor the browser\'s voice, and no button for it', async ({ page }) => {
+  await withFile(page, 'ok', AR_VOICE, { voice: false });
+  await expect(seller(page).locator('[data-ibs="hear"]')).toHaveCount(0); expect(await heard(page)).toEqual({ files: [], paused: 0, said: 0 });
 });

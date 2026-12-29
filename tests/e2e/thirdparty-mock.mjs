@@ -209,7 +209,7 @@ export function thirdpartyRoute(c) {
 
   // ---- the two reads the adapter makes with the shop's key joined in (tp_stores!inner(key))
   const t = tbl[1];
-  if (!view) return json(200, []);
+  if (t === 'tp_orders' ? hasPerm(u, 'orders.view') === 'N' : !view) return json(200, []); // 0329: tp_orders_select asks orders.view
   if (t === 'tp_rates' && !comm) return json(200, []); // the rates' own RLS: thirdparty.view and sensitive.commission = F
   const want = (url.searchParams.get('select') || '*').split(',').map((s) => s.trim()).filter(Boolean);
   const plain = want.filter((s) => s !== 'tp_stores!inner(key)');
@@ -221,9 +221,8 @@ export function thirdpartyRoute(c) {
   const filters = [...url.searchParams].filter(([k]) => !NOT_FILTERS.has(k));
   const one = ([k, v]) => {
     if (k === 'tp_stores.key') { const want0 = v.startsWith('eq.') ? v.slice(3) : null; return (r) => want0 != null && keyOf(r) === want0; }
-    if (k === 'order_id') { if (v === 'not.is') return () => true; return null; }
     if (v === 'is.null') return (r) => r[k] == null;
-    if (v === 'not.is') return (r) => r[k] != null;
+    if (v === 'not.is.null') return (r) => r[k] != null;
     if (v.startsWith('eq.')) return (r) => r[k] != null && String(r[k]) === v.slice(3);
     if (/^in\.\(.*\)$/.test(v)) { const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); return (r) => set.includes(String(r[k])); }
     if (v.startsWith('gte.')) { const T0 = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) >= T0; }
@@ -234,6 +233,6 @@ export function thirdpartyRoute(c) {
   const keys = (url.searchParams.get('order') || '').split(',').filter(Boolean).map((k) => { const [col, dir] = k.split('.'); return [col, dir === 'desc' ? -1 : 1]; });
   const cmp = (x, y) => { for (const [col, d] of keys) { if (x[col] < y[col]) return -d; if (x[col] > y[col]) return d; } return 0; };
   const lim = Math.min(Number(url.searchParams.get('limit')) || 1000, 5000);
-  const rows = T[t].filter((r) => (t === 'tp_orders' ? r.order_id != null : true)).filter((r) => fns.every((f) => f(r))).sort(cmp).slice(0, lim).map(pick);
+  const rows = (t === 'tp_orders' ? T.orders : T.rates).filter((r) => fns.every((f) => f(r))).sort(cmp).slice(0, lim).map(pick);
   return json(200, rows);
 }

@@ -144,25 +144,22 @@
     const r = await rpc('tp_product_variations', { p_product: Number(productId) });
     return r.ok ? { ok: true, rows: list(r.data) } : r;
   }
-  /** The shop's own address for each order (tp_orders): the «افتح على المنصة» link, by our order id. Read once, cached. */
-  let urls = null; let loading = null;
-  async function orderRefs(fresh) {
-    if (!fresh && urls) return { ok: true, rows: urls };
-    if (loading) return loading;
+  /** One order's own page on its shop (tp_orders.url) — «افتح على المنصة». One row by our order id, read when the order's ⋮ opens: never the
+   *  whole table (a read stops at 1000 rows, and an order past them would have no link). An address does not move, so a link is kept; an
+   *  order that has none yet is asked again. */
+  const urls = new Map();
+  async function orderRef(orderId) {
+    const id = String(orderId == null ? '' : orderId); if (!(Number(id) > 0)) return no('invalid', 'رقم الأوردر مش صحيح.');
+    if (urls.has(id)) return { ok: true, url: urls.get(id) };
     const c = cl(); if (!c) return no('network', 'مش متصل.');
-    loading = (async () => {
-      const { data, error } = await c.from('tp_orders').select('order_id, external_id, url, status_platform, store_id, tp_stores!inner(key)')
-        .not('order_id', 'is', null).limit(5000);
-      loading = null;
-      if (error) return refusal(error);
-      urls = new Map(); (data || []).forEach((r) => urls.set(String(r.order_id), { ...r, store: r.tp_stores && r.tp_stores.key }));
-      return { ok: true, rows: urls };
-    })();
-    return loading;
+    const { data, error } = await c.from('tp_orders').select('order_id, url').eq('order_id', Number(id)).not('url', 'is', null).order('at', { ascending: false }).limit(1);
+    if (error) return refusal(error);
+    const url = String((list(data)[0] || {}).url || ''); if (url) urls.set(id, url);
+    return { ok: true, url };
   }
-  const urlOf = (orderId) => (urls && urls.get(String(orderId)) ? urls.get(String(orderId)).url || '' : '');
+  const urlOf = (orderId) => urls.get(String(orderId)) || '';
 
-  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, linkRef, unlinkRef, confirm, variations, priceSet, pushStatus, pullProducts, orderRefs, urlOf };
+  window.IBThirdParty = { can, state, store, products, rates, rateSet, link, unlink, linkRef, unlinkRef, confirm, variations, priceSet, pushStatus, pullProducts, orderRef, urlOf };
   // the line (0104 «sync», topic 'thirdparty' from 0329's triggers): a change by anyone redraws the page — IBLive drops a topic nobody
   // registered, so the page's own event is raised here (this file loads before live.js: the hook waits for the page to be parsed)
   let hooked = false;

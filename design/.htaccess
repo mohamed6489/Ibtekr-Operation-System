@@ -1,0 +1,43 @@
+# «اعمل تصميمك» - a static page on Hostinger (Apache / LiteSpeed), published from design/ to the branch `deploy-design`
+# (.github/workflows/deploy-design.yml) and pulled into the subdomain's document root by Hostinger's Git deployment.
+
+Options -Indexes
+RedirectMatch 404 "(^|/)\.(git|svn|hg|env)(/|$)"
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+AddCharset UTF-8 .html .js .css
+AddType font/woff2 .woff2
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  # no-referrer: the customer goes back to the store as a direct visit, so the order keeps the ad it came from (WooCommerce's order
+  # attribution would call a visit that arrives with our address a new source)
+  Header always set Referrer-Policy "no-referrer"
+  # No X-Frame-Options: it cannot name our own subdomains, and a browser that reads both lets CSP win. frame-ancestors below is the list.
+  Header always set X-Robots-Tag "noindex"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  # Every script, style and font is a file of ours, no inline code. Two addresses are allowed and no others: our function's (a save, a
+  # photo's link, a picture) and Cloudflare's Turnstile, which is asked for only when the function asks for it (js/turnstile.js)
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://ibtekr.club https://*.ibtekr.club https://fsynculhaupcktzkfkdd.supabase.co; connect-src https://fsynculhaupcktzkfkdd.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; frame-ancestors https://ibtekr.club https://*.ibtekr.club"
+</IfModule>
+
+# No version in these names, so a browser asks again on every visit (a cheap 304)
+<FilesMatch "\.(html|js|css|svg)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+    Header unset Expires
+  </IfModule>
+</FilesMatch>
+# A font's name and a library's carry their version: the file never changes at its address
+<FilesMatch "(\.woff2|-[0-9.]+\.min\.js)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </IfModule>
+</FilesMatch>
+# The mug's photographs: asked for again once a day
+<FilesMatch "\.webp$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=86400"
+  </IfModule>
+</FilesMatch>

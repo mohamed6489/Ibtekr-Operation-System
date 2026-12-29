@@ -235,6 +235,11 @@
         ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) }] },
       // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
       // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
+    // P8 — «اعمل تصميمك»: the design's own state, the queue the team works from, and the one that waited over a day (the same 24 hours the
+    // review page says «متأخر» for). The element is here in both copies of the catalogue, byte for byte, and notify/rules.ts reads it.
+    { id: 'designs', label: 'اعمل تصميمك', perm: 'orders.view', types: [
+      { id: 'status', label: 'حالة التصميم', kind: 'state', states: [S('pending_review', 'مستني المراجعة'), S('needs_changes', 'مستني العميل'), S('approved', 'جاهز للطباعة'),
+        S('printed', 'اتطبع'), S('late', 'متأخر', { level: 'critical', param: { key: 'hours', label: 'مستني أكتر من (ساعة)', def: 24 } })] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', maker: true, types: [
       // Safwat 21 Dec («شيل الاوردر الملغي من حالة التصنيع» — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات ملغية»
       // is gone from here — a cancelled product is one of the sub-order's own statuses below
@@ -676,11 +681,13 @@
     }
     return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
   }
-  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ'];
+  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ', 'رابط_التصميم']; // P8: the design's own link
   const CUSTOMER_MSG = Object.freeze({
     order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر', // «حالة الأوردر الرئيسي › أوردر جديد»
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
+    // P8: the design's message — the link opens that one design and nothing else (the words are _shared/design-msg.js, the same in the function)
+    design: 'أهلًا {العميل}\nتصميمك جاهز — شوفه ووافق عليه من اللينك ده:\n{رابط_التصميم}',
   });
   // (Safwat 21 Dec — «شيل الـ limited character»): the customer's message has no length of ours any more — what is left is WhatsApp's own
   // body limit (4096), so a message that is written here always leaves. The box has no counter and stops nothing; the check is on save only

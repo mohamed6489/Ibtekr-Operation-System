@@ -3435,6 +3435,32 @@ Deno.test('bridge_tool: one product, the shots picked → its photos up once, a 
 // images-01 (Safwat 27 Dec): Cloudflare Workers AI — the card's two env vars, klein multipart for text and for an edit, schnell
 // JSON, the picture's type from its own bytes, the neuron arithmetic of the free daily pool, and the probe that is the account's
 // image catalogue. The shape is Cloudflare's own: POST /accounts/{id}/ai/run/@cf/… → { success, result: { image: "<base64>" } }.
+// Safwat 29 Dec («في بيانات مش مقبولة في ال tool»): the catalog listed Cloudflare and the picker offered it, but the price and the
+// generation had no branch for it — every pick came back 400 { field: 'tool' }
+Deno.test('Cloudflare picked on a products page: a free price, an image made with its model and kept, never held by the AI cap; no key = said', async () => {
+  const CF = { CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'cf-token-0123456789abcdef' }; const KLEIN = { tool: 'cloudflare', model: 'flux-2-klein-4b' };
+  const IT = (globalThis as any).IBImageTools;
+  const caps: unknown[] = []; const spent = [{ section: 'ai', data: { monthly_limit_usd: 1 } }];
+  const mount = (o: any = {}) => { const x = imgMount(imgSeed({}, {}, spent), { env: CF, ...o }); (x.deps as any).providers.cloudflare = x.deps.provider; const orig = (x.deps.db as any).rpc; (x.deps.db as any).rpc = (n: string, a: any) => { if (n === 'ai_run_start') caps.push([a.p_cap, a.p_reserve]); return orig(n, a); }; return x; };
+  const A = mount({ replies: [{ images: [img()], credits: null }, { images: [img()], credits: null }] });
+  const q = await call(A.deps, { action: 'image_price', ...KLEIN, size: '700x800', refs: 1 }, 'jwt-add');
+  assertEquals([q.res.status, q.body], [200, { result: 'ok', tool: 'cloudflare', model: 'flux-2-klein-4b', unit: 'free', amount: 0 }]);
+  const c = await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a macrame bag', ...KLEIN }, 'jwt-edit');
+  assertEquals([c.res.status, c.body.result, c.body.credits, c.body.cost_usd, c.body.bucket], [200, 'ok', 0, 0, 'ai-images'], JSON.stringify(c.body));
+  assertEquals(caps, [[null, 0]], 'nothing reserved and no dollar cap asked: a month past its AI cap still makes a free image');
+  assertEquals([A.asked.at(-1).model, A.asked.at(-1).count], ['flux-2-klein-4b', 1]);
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.model, run.tool, Number(run.cost_usd), run.output.provider], ['ok', 'flux-2-klein-4b', 'cloudflare', 0, 'cloudflare']);
+  const g = await call(A.deps, { ...GEN, slot: 1, ...KLEIN }, 'jwt-add'); // the studio's slot, the same way
+  assertEquals([g.res.status, g.body.result, g.body.bucket], [200, 'ok', 'studio'], JSON.stringify(g.body));
+  const none = await call(mount({ env: {} }).deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', ...KLEIN }, 'jwt-edit');
+  assertEquals([none.res.status, none.body.error, none.body.provider], [503, 'not_configured', 'cloudflare']);
+  // every platform of the catalog has a way to be made: a new one with no branch is caught here, not by a member
+  for (const t of IT.TOOLS.filter((x: any) => x.id !== 'space')) {
+    const r = await call(mount({ replies: [{ images: [img()], credits: null }] }).deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: t.id, model: IT.modelsOf(t.id)[0].id }, 'jwt-edit');
+    assert(!(r.res.status === 400 && r.body.field === 'tool'), t.id + ' is listed but toolImage has no branch for it');
+  }
+});
+
 Deno.test('Cloudflare (providers/cloudflare.ts): klein takes multipart for text and for an edit, schnell takes JSON, the type comes from the bytes, and the probe lists the account catalogue', async () => {
   const seen: any[] = []; let next: any = { success: true, result: { image: btoa('\x89PNG\r\n\x1a\n') } }; let status = 200;
   const f = ((url: string, init: any) => { seen.push({ url, headers: init.headers, body: init.body }); return Promise.resolve(new Response(JSON.stringify(next), { status })); }) as any;

@@ -17,9 +17,9 @@
   const SL = () => window.IBSellerLine;
   const RUN_KEYS = ['freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
   const WORD_KEYS = ['greetings', 'offers', 'occasions', 'states']; // one place for every word (review §2-1)
-  const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>';
+  const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" data-no-minify="1" defer></script>';
   const st = { tab: 'run', raw: null, at: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
-    voiceStats: null, voiceAsked: false, voice: null, voiceLines: null, voiceKey: '', wordsBusy: '' };
+    voiceStats: null, voiceAsked: false, voice: null, voiceLines: null, voiceKey: '', wordsBusy: '', link: null };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const R = () => { if (window.IBPages.current === 'seller') window.IBPages.render('seller'); };
 
@@ -85,6 +85,7 @@
     // keep what is still being typed: only the keys this save changed take the server's answer (the row carries every key, so
     // Object.keys(row) would put the saved words back over a greeting still being typed — the switch on «التشغيل» did that)
     st.draft = draft ? Object.assign(draft, pick(fresh, keys)) : fresh;
+    if (keys.includes('azureVoice')) voiceForget(); // another voice makes every Arabic file «قديم»
     K.toast(said, 'success'); R();
     if (!st.voiceAsked && st.may && fresh.azure === true) { st.voiceAsked = true; voiceStats(); } // the paid voice just turned on: its counts once
     return true;
@@ -154,46 +155,79 @@
   }
 
   // ------------------------------------------------------------------ «التشغيل والترحيب»
+  // why a run stopped, and what to do about it. The server says its reason in a refusal, and the page said «failed» for every one of them
+  // (Safwat 29 Dec: the switch was on the screen and not saved, and nothing told him)
+  const AGAIN = 'دوس تاني، هيكمّل من مكانه';
+  const VOICE_ERR = { voice_off: 'الصوت المدفوع مقفول — شغّله من «التشغيل» ودوس «حفظ»', not_linked: 'مفتاح Azure مش مربوط أو الكارت موقوف — راجعه من «الربط بالمنصات»',
+    cap: 'سقف الحروف للشهر ده خلص — اللي اتعمل محفوظ، وتقدر تكمّل أول الشهر الجاي', busy: 'اتطلب أصوات كتير في وقت قليل — استنى ربع ساعة و' + AGAIN, forbidden: 'توليد الأصوات لنفس ناس «تخيّل» بس',
+    network: 'تعذّر الاتصال — جرّب تاني', storage: 'الملف اتعمل بس ماعرفناش نحفظه', row: 'الملف اتعمل بس السطر ماحفظش', failed: 'السيرفر ماكمّلش — اللي اتعمل محفوظ، استنى شوية و' + AGAIN };
+  const AZURE_ERR = { unauthorized: 'Azure رفض المفتاح — راجع المفتاح والمنطقة من «الربط بالمنصات»', not_found: 'Azure مالقاش الخدمة في المنطقة دي — راجع المنطقة من «الربط بالمنصات»', rate: 'طلبات Azure في الدقيقة خلصت — استنى دقيقة و' + AGAIN, refused: 'Azure رفض السطر ده — جرّب صوت تاني من «صوت Azure»' };
+  const voiceWhy = (r) => (r.error === 'azure' ? AZURE_ERR[r.code] || 'Azure ماردّش — استنى شوية و' + AGAIN : VOICE_ERR[r.error] || VOICE_ERR.failed + ' (' + r.error + ')');
   // the Azure voices as people say them (the ids are Microsoft's; the list and the default are IBSellerSay's)
-  const VOICE_ERR = { voice_off: 'الصوت المدفوع مقفول — شغّله الأول', not_linked: 'مفتاح Azure مش مربوط أو الاختبار فشل', cap: 'السقف الشهري خلص — ارفعه من «مصادر الذكاء»', busy: 'في حد تاني بيولّد دلوقتي — استنى شوية', azure: 'Azure رفض الطلب — راجع المفتاح والمنطقة', network: 'تعذّر الاتصال — جرّب تاني', storage: 'الملف اتعمل بس ماعرفناش نحفظه', row: 'الملف اتعمل بس السطر ماحفظش' };
   const AZURE_VOICE_W = { 'ar-EG-SalmaNeural': 'سلمى (مصرية)', 'ar-EG-ShakirNeural': 'شاكر (مصري)', 'ar-SA-ZariyahNeural': 'زارية (سعودية)',
     'ar-SA-HamedNeural': 'حامد (سعودي)', 'ar-AE-FatimaNeural': 'فاطمة (إماراتية)', 'ar-AE-HamdanNeural': 'حمدان (إماراتي)',
     'ar-SY-AmanyNeural': 'أماني (شامية)', 'ar-MA-MounaNeural': 'منى (مغربية)' };
-  // the link's state as the settings page holds it (its api reads the cards; nothing is fetched here)
+  // the link's state. The settings page holds it once it has read its cards; opened on its own address, this page reads the one link itself,
+  // once — a linked key read «مش مربوط», its switch locked, until somebody opened the settings (Safwat 29 Dec). The links are the admin's to
+  // read: another editor is told so, not a state nobody read.
+  const SET = () => window.IBSettings;
+  const isAdmin = () => !!(SET() && SET().can && SET().can().admin);
+  const linkCard = () => { const sp = window.IBPages.all().settings; const list = sp && sp.api && sp.api.integrations ? sp.api.integrations() || [] : []; return list.find((x) => x && x.id === 'azure') || null; };
+  async function loadLink() {
+    if (st.link || linkCard()) return; st.link = { wait: true };
+    const [r, own] = await Promise.all([SET().links(), SET().ensure()]); // `ensure`: a pause is in the settings' own row, not in the link
+    const until = Date.parse((SET().section('integrations').paused || {}).azure || '');
+    st.link = r.ok && own.ok ? { read: { link: r.links.azure || null, paused: until > Date.now() } } : { lost: true }; R();
+  }
   function azureState() {
-    const sp = window.IBPages.all().settings;
-    const list = sp && sp.api && sp.api.integrations ? sp.api.integrations() || [] : [];
-    const a = list.find((x) => x && x.id === 'azure') || null;
-    const ready = !!(a && a.link && a.link.ready);
-    const paused = !!(a && a.paused);
-    return { ready, paused, state: paused ? 'موقوف مؤقتًا' : ready ? 'مربوط' : 'مش مربوط', test: a && a.link ? a.link.test : null,
+    const a = linkCard() || (st.link && st.link.read) || null;
+    const ready = !!(a && a.link && a.link.ready), paused = !!(a && a.paused);
+    const [state, help] = paused ? ['موقوف مؤقتًا', 'مقفول — كارت Azure موقوف من «الربط بالمنصات».']
+      : ready ? ['مربوط', 'الصوت بيتولّد على السيرفر ويتحفظ مرة لكل سطر — الزائر بيسمعه بعد ما يدوس بس، ومفيش نداء لـ Azure مع كل زيارة.']
+        : a ? ['مش مربوط', 'مقفول لحد ما المفتاح يتربط ويعدّي الاختبار من «الربط بالمنصات».']
+          : !isAdmin() ? ['عند الأدمن', 'الربط والتشغيل عند الأدمن.']
+            : st.link && st.link.lost ? ['الحالة مش ظاهرة', 'ماعرفناش نقرا حالة الربط — افتح الصفحة تاني.'] : ['بنقرا الحالة…', 'بنقرا حالة الربط…'];
+    return { ready, paused, known: !!a, state, help, test: a && a.link ? a.link.test : null,
       open: () => { const s2 = window.IBPages.all().settings; if (s2 && s2.api && s2.api.openIntegrations) s2.api.openIntegrations('ai'); else location.hash = '#settings-integrations'; } };
   }
   // the lines' audio (Safwat 27 Dec — brief-azure-voice.md §3): the files are made on the server, one a line, and the page only asks
   // for the next batch and shows how far it got. A line already made is skipped there (same words, same voice), so pressing again
   // costs nothing for what exists.
   const fnClient = () => (window.IBSupabase && window.IBSupabase.client) || null;
+  // a function's answer, or { error } with the reason it gave: supabase-js hands back a bare error for a refusal and keeps the answer in its
+  // context (no answer there = it never reached the server)
+  async function ask(fn, body) {
+    const cl = fnClient(); if (!cl) return { error: 'network' };
+    try {
+      const { data, error } = await cl.functions.invoke(fn, { body }); if (!error) return data || {};
+      if (!error.context || typeof error.context.json !== 'function') return { error: 'network' };
+      const said = await error.context.json().catch(() => null);
+      return said && typeof said.error === 'string' ? said : { error: 'failed' };
+    } catch (e) { return { error: 'network' }; }
+  }
+  const voiceForget = () => { st.voiceLines = null; st.voiceKey = ''; }; // the lines' chips are asked for again when they are next drawn
   async function voiceStats() {
     const cl = fnClient(); if (!cl) return;
     try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'stats' } }); if (!error && data && typeof data === 'object') { st.voiceStats = data; st.voiceAsked = true; R(); } } catch (e) { /* the line says it is not known */ }
   }
   async function voiceRun() {
-    const cl = fnClient(); if (!cl || (st.voice && st.voice.busy)) return;
-    const stats = st.voiceStats || {};
-    st.voice = { busy: true, gen: 0, skipped: 0, failed: 0, used: Number(stats.chars_used) || 0, cap: Number(stats.cap) || 0, after: 0, err: '' };
-    R();
+    if (st.voice && st.voice.busy) return;
+    const v = { busy: true, gen: 0, skipped: 0, failed: 0, after: 0, state: 'busy', said: '' }; st.voice = v; R();
+    let r = {};
     for (let i = 0; i < 40; i++) { // 40 × 10 lines a press: 400 at most, then press again (a long run is not one stuck request)
-      let r = null;
-      try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'gen', limit: 10, after: st.voice.after } }); r = error ? { error: 'failed' } : (data || {}); }
-      catch (e) { r = { error: 'network' }; }
-      if (r.error) { st.voice.err = String(r.error); break; }
-      st.voice.gen += Number(r.generated) || 0; st.voice.skipped += Number(r.skipped) || 0; st.voice.failed += Number(r.failed) || 0;
-      if (Number(r.used)) st.voice.used = Number(r.used); if (Number(r.cap)) st.voice.cap = Number(r.cap); if (Number(r.after)) st.voice.after = Number(r.after);
+      r = await ask('seller-voice', { action: 'gen', limit: 10, after: v.after });
+      v.gen += Number(r.generated) || 0; v.skipped += Number(r.skipped) || 0; v.failed += Number(r.failed) || 0; // a run stopped midway says what it made too
+      if (r.error || !r.more) break;
+      if (Number(r.after)) v.after = Number(r.after);
       R();
-      if (!r.more) break;
     }
-    st.voice.busy = false; R();
-    K.toast(st.voice.err ? VOICE_ERR[st.voice.err] || ('وقفت: ' + st.voice.err) : 'اتعمل ' + st.voice.gen + ' صوت للسطور', st.voice.err ? 'error' : 'success');
+    v.busy = false;
+    if (r.error) { v.state = String(r.error); v.said = (v.gen ? 'اتعمل ' + v.gen + ' صوت وبعدها وقف: ' : '') + voiceWhy(r); }
+    else if (v.gen) { v.state = 'done'; v.said = 'اتعمل ' + v.gen + ' صوت جديد' + (v.skipped ? ' · ' + v.skipped + ' كان موجود' : '') + (r.more ? ' — لسه فيه سطور، ' + AGAIN : ''); }
+    else if (v.skipped) { v.state = 'same'; v.said = 'مفيش صوت جديد — السطور المحفوظة كلها ليها صوت'; }
+    else { v.state = 'empty'; v.said = 'مفيش كلام محفوظ للمنتجات لسه — الأصوات بتتعمل للكلام المحفوظ في «كلام المنتجات»'; }
+    if (v.gen) voiceForget();
+    R(); K.toast(v.said, r.error ? 'error' : v.gen ? 'success' : 'info');
     voiceStats();
   }
   // ---- a line's own audio, beside it in «كلام المنتجات» (Safwat 27 Dec): the file's state for the exact words on screen, «اسمع» for
@@ -232,47 +266,39 @@
     } catch (e) { K.toast('المتصفح ماعرفش يشغّل الصوت ده', 'error'); }
   };
   async function voiceOne(x, lang) {
-    const cl = fnClient(); if (!cl) return;
     const k = vKey(x.rec.id, lang);
     if (!st.voiceLines) st.voiceLines = new Map();
     const had = st.voiceLines.get(k) || null;
     st.voiceLines.set(k, { state: 'busy', url: had ? had.url : null });
     R();
-    let r = null;
-    try { const { data, error } = await cl.functions.invoke('seller-voice', { body: { action: 'gen', only: [{ id: x.rec.id, lang }], limit: 1 } }); r = error ? { error: 'failed' } : (data || {}); }
-    catch (e) { r = { error: 'network' }; }
-    if (r.error) K.toast(VOICE_ERR[r.error] || ('وقفت: ' + r.error), 'error');
+    const r = await ask('seller-voice', { action: 'gen', only: [{ id: x.rec.id, lang }], limit: 1 });
+    if (r.error) K.toast(voiceWhy(r), 'error');
     else if (r.generated) K.toast('الصوت اتعمل', 'success');
     else K.toast(r.skipped ? 'السطر زي ما هو — الصوت موجود' : 'مفيش جديد', 'success');
-    try {
-      const { data } = await cl.functions.invoke('seller-voice', { body: { action: 'state', rows: [{ id: x.rec.id, lang, text: String(x.row[lang] || '') }] } });
-      const one = data && Array.isArray(data.rows) ? data.rows[0] : null;
-      if (one) st.voiceLines.set(k, { state: String(one.state || 'none'), url: one.url ? String(one.url) : null });
-    } catch (e) { /* the chip keeps what it had */ }
+    const now = await ask('seller-voice', { action: 'state', rows: [{ id: x.rec.id, lang, text: String(x.row[lang] || '') }] });
+    const one = Array.isArray(now.rows) ? now.rows[0] : null; // no answer = the chip goes back to what it had, never left on «بنولّد…»
+    if (st.voiceLines) st.voiceLines.set(k, one ? { state: String(one.state || 'none'), url: one.url ? String(one.url) : null } : had || { state: 'none', url: null });
     R(); voiceStats();
   }
   const VOICE_ST = { ok: ['success', 'صوت ✓'], stale: ['orange', 'الصوت قديم'], none: ['neutral', 'مفيش صوت'], off: ['neutral', 'الصوت مقفول'], busy: ['neutral', 'بنولّد…'] };
   // the two actions of a line, for each language: «جدّد الكلام» (a model draft, the AI cap) and the voice (its file, the characters cap).
   // The words draft opens the form with it filled — he reads it, edits it, saves it: nothing is written behind his back.
+  const WORDS_ERR = { busy: 'الموديل مشغول — جرّب بعد شوية', ai_cap: 'سقف الـ AI الشهري خلص — الأدمن يزوّده من إعدادات الـ AI', not_configured: 'الذكاء الاصطناعي لسه مش مربوط — الأدمن بيربطه من «الربط بالمنصات»' };
   async function regenWords(x, lang) {
-    const cl = fnClient(); if (!cl) return;
     st.wordsBusy = vKey(x.rec.id, lang); R();
-    let r = null;
-    try {
-      const { data, error } = await cl.functions.invoke('ai-content', { body: { action: 'seller_line', lang, name: x.rec.nameAr || x.rec.nameEn || '', facts: x.facts } });
-      r = error ? { error: 'failed' } : (data || {});
-    } catch (e) { r = { error: 'network' }; }
+    const r = await ask('ai-content', { action: 'seller_line', lang, name: x.rec.nameAr || x.rec.nameEn || '', facts: x.facts });
     st.wordsBusy = ''; R();
-    if (r.error) { K.toast(r.error === 'busy' ? 'الموديل مشغول — جرّب بعد شوية' : 'ماعرفناش نكتب السطر — جرّب تاني', 'error'); return; }
+    if (r.error) { K.toast(WORDS_ERR[r.error] || 'ماعرفناش نكتب السطر — جرّب تاني', 'error'); return; }
     const said = String(r.line || '');
     if (!said) { K.toast('الموديل مارجّعش سطر — جرّب تاني', 'error'); return; }
     lineForm(x, { [lang]: said });
   }
-  function lineActions(x) {
+  // paid: the paid voice as it is saved — off, every line reads «الصوت مقفول» and has nothing to press (the server would refuse it)
+  function lineActions(x, paid) {
     return h('div', { class: 'sel-voice' }, ...[['ar', 'عربي'], ['en', 'إنجليزي']].map(([lang, label]) => {
       const text = x.row ? String(x.row[lang] || '') : '';
       const v = text && st.voiceLines ? st.voiceLines.get(vKey(x.rec.id, lang)) : null;
-      const state = !text ? 'none' : v ? v.state : 'none';
+      const state = !text ? 'none' : !paid ? 'off' : v ? v.state : 'none';
       const t = !text ? ['neutral', 'مفيش صوت'] : (VOICE_ST[state] || VOICE_ST.none);
       const busy = st.wordsBusy === vKey(x.rec.id, lang);
       return h('span', { class: 'sel-voice-b', 'data-sel-voice-b': vKey(x.rec.id, lang) + ':' + state },
@@ -304,7 +330,11 @@
       text('sel-imagine', 'لينك «تخيّل»', d.imagine, (v) => { d.imagine = String(v).trim(); }, { dir: 'ltr', maxlength: 300, help: 'زرار «جرّب تخيّل» للزائر اللي لفّ على منتجات كتير — لينك يبدأ بـ https://. فاضي = من غير زرار.' }))], null, { th: false, cols: false });
     // the paid voice (Safwat 27 Dec — brief-azure-voice.md): its key is written in «الإعدادات › الربط بالمنصات» like every other platform
     // key, so this page never holds one. What it shows is the link's state, and what it edits is the voice itself.
-    const AZ = azureState();
+    const AZ = azureState(); if (!AZ.known && !st.link && isAdmin()) setTimeout(loadLink, 0);
+    // the server voices with what is SAVED: a switch or a voice still on the screen only locks the run until «حفظ»
+    const unsaved = !!d.azure && dirtyOf(['azure', 'azureVoice']); const V = st.voice, running = !!(V && V.busy);
+    const voiceLine = st.voiceStats ? 'في صوت لـ ' + Number(st.voiceStats.done || 0) + ' سطر · الشهر ده ' + Number(st.voiceStats.chars_used || 0) + ' حرف' + (st.voiceStats.cap != null ? ' من ' + Number(st.voiceStats.cap) : '')
+      : !d.azure ? 'شغّل الصوت المدفوع الأول — الأصوات بتتعمل مرة لكل سطر' : unsaved ? '' : st.voiceAsked ? 'الحالة مش ظاهرة دلوقتي' : 'بنقرا الحالة…';
     const rates = [['0.8', 'أبطأ'], ['0.9', 'هادي'], ['1', 'عادي'], ['1.1', 'أسرع شوية'], ['1.25', 'سريع']];
     const pitches = [['0.8', 'أتقل'], ['0.9', 'تقيل شوية'], ['1', 'عادي'], ['1.1', 'أخف شوية'], ['1.25', 'أخف']];
     const near = (list, v) => list.reduce((a, b) => (Math.abs(Number(b[0]) - v) < Math.abs(Number(a[0]) - v) ? b : a))[0];
@@ -317,21 +347,18 @@
         h('div', { class: 't-small sub' }, 'صوت Azure (الصوت المدفوع)'),
         h('div', { class: 'acts-inline start' }, K.Tag(AZ.paused ? 'orange' : AZ.ready ? 'success' : 'neutral', AZ.state),
           h('span', { class: 't-small help' }, AZ.test && AZ.test.ok ? 'آخر اختبار: ' + (AZ.test.account || 'تمام') : 'المفتاح بيتحط في «الإعدادات › الربط بالمنصات» — مش هنا.'),
-          st.may ? Button({ size: 'sm', type: 'text', label: 'افتح الربط', attrs: { 'data-sel-azure-link': '' }, onClick: AZ.open }) : null)),
+          isAdmin() ? Button({ size: 'sm', type: 'text', label: 'افتح الربط', attrs: { 'data-sel-azure-link': '' }, onClick: AZ.open }) : null)),
       K.Switch({ id: 'sel-azure', label: 'الصوت المدفوع شغّال', checked: !!d.azure, disabled: !st.may || !AZ.ready || AZ.paused,
-        help: AZ.ready && !AZ.paused ? 'الصوت بيتولّد على السيرفر ويتحفظ مرة لكل سطر — الزائر بيسمعه بعد ما يدوس بس، ومفيش نداء لـ Azure مع كل زيارة.'
-          : 'مقفول لحد ما المفتاح يتربط ويعدّي الاختبار من «الربط بالمنصات».', onChange: (v) => { d.azure = v; R(); } }),
+        help: AZ.help, onChange: (v) => { d.azure = v; R(); } }),
       U.Select({ id: 'sel-azure-voice', label: 'صوت Azure', value: d.azureVoice, search: false, disabled: !st.may || !d.azure,
         options: (SAY().AZURE_VOICES || []).map((v) => ({ value: v, label: AZURE_VOICE_W[v] || v })), onChange: (v) => { d.azureVoice = v; R(); } }),
       // the files themselves: how many lines have one, the month's characters, and one button that makes the rest in batches
       h('div', { class: 'sel-ro', 'data-sel-voice': st.voiceStats ? 'stats' : 'none' },
         h('div', { class: 't-small sub' }, 'أصوات السطور'),
-        h('div', { class: 't-small' }, st.voiceStats
-          ? 'في صوت لـ ' + Number(st.voiceStats.done || 0) + ' سطر · الشهر ده ' + Number(st.voiceStats.chars_used || 0) + ' حرف' + (st.voiceStats.cap != null ? ' من ' + Number(st.voiceStats.cap) : '')
-          : (!d.azure ? 'شغّل الصوت المدفوع الأول — الأصوات بتتعمل مرة لكل سطر' : st.voiceAsked ? 'الحالة مش ظاهرة دلوقتي' : 'بنقرا الحالة…')),
-        st.voice && st.voice.busy ? h('div', { class: 't-small help', 'data-sel-voice-run': 'busy' }, 'بنجهّز… اتعمل ' + st.voice.gen + ' · اتخطّى ' + st.voice.skipped + ' · فشل ' + st.voice.failed) : null,
-        st.voice && !st.voice.busy && (st.voice.gen || st.voice.err) ? h('div', { class: 't-small help', 'data-sel-voice-run': st.voice.err || 'done' }, st.voice.err ? (VOICE_ERR[st.voice.err] || st.voice.err) : ('خلص: ' + st.voice.gen + ' صوت جديد · ' + st.voice.skipped + ' كان موجود')) : null),
-      st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: st.voice && st.voice.busy ? 'بنولّد…' : 'ولّد أصوات السطور', disabled: !!(st.voice && st.voice.busy), attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
+        voiceLine ? h('div', { class: 't-small' }, voiceLine) : null,
+        unsaved ? h('div', { class: 't-small help', 'data-sel-voice-save': '' }, 'دوس «حفظ» تحت الأول — الأصوات بتتعمل باللي اتحفظ') : null,
+        V ? h('div', { class: 't-small help', 'data-sel-voice-run': V.state }, running ? 'بنجهّز… اتعمل ' + V.gen + ' · اتخطّى ' + V.skipped + ' · فشل ' + V.failed : V.said) : null),
+      st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: running ? 'بنولّد…' : 'ولّد أصوات السطور', disabled: running || unsaved, attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
       null, { th: false, cols: false });
     return [onCard, more, voice, st.may ? saveBar(RUN_KEYS, saveRun) : null];
   }
@@ -549,13 +576,14 @@
     const q = K.foldAr ? K.foldAr(st.q.trim()) : st.q.trim();
     const shown = all.filter((x) => (st.lf === 'all' || x.kind === st.lf) && (!q || (K.foldAr ? K.foldAr : (s) => s)([x.rec.nameAr, x.rec.nameEn, x.rec.sku, String(x.rec.id)].join(' ')).includes(q)))
       .sort((a, b) => (a.kind === 'review' ? 0 : 1) - (b.kind === 'review' ? 0 : 1) || b.rec.id - a.rec.id);
-    const wantVoice = SAY().clean(st.raw).azure !== true ? '' : voiceRowsOf(shown.slice(0, st.shown)).map((r) => r.id + r.lang).join(',');
+    const paid = SAY().clean(st.raw).azure === true;
+    const wantVoice = !paid ? '' : voiceRowsOf(shown.slice(0, st.shown)).map((r) => r.id + r.lang).join(',');
     if (st.voiceKey !== wantVoice) setTimeout(() => loadVoice(shown.slice(0, st.shown)), 0);
     const cards = h('div', { class: 'cards' }, K.Stat('المنتجات المنشورة', K.n0(all.length)), K.Stat('عليها كلام محفوظ', K.n0(c.kept)), K.Stat('محتاج مراجعة', K.n0(c.review)), K.Stat('بيتقال التلقائي', K.n0(c.auto)));
     const tag = (x) => (x.kind === 'review' ? K.Tag('orange', 'محتاج مراجعة') : x.kind === 'kept' ? K.Tag('success', FROM[x.row.source] || 'محفوظ') : K.Tag('neutral', 'تلقائي'));
     const rows = shown.slice(0, st.shown).map((x) => [h('div', { class: 'sel-prod' }, h('b', null, x.rec.nameAr || x.rec.nameEn || '—'), h('span', { class: 't-small sub', dir: 'ltr' }, x.rec.sku || ('#' + x.rec.id))),
       h('div', { class: 'sel-say' }, h('span', { class: 't-small sel-said' }, x.said),
-        x.row && x.row.en ? h('span', { class: 't-small sel-said-en', dir: 'ltr' }, x.row.en) : null, lineActions(x)), tag(x), st.may ? Button({ size: 'sm', label: x.kind === 'review' ? 'راجع' : 'تعديل', attrs: { 'data-sel-line': String(x.rec.id) }, onClick: () => lineForm(x) }) : '']);
+        x.row && x.row.en ? h('span', { class: 't-small sel-said-en', dir: 'ltr' }, x.row.en) : null, lineActions(x, paid)), tag(x), st.may ? Button({ size: 'sm', label: x.kind === 'review' ? 'راجع' : 'تعديل', attrs: { 'data-sel-line': String(x.rec.id) }, onClick: () => lineForm(x) }) : '']);
     const tabs = K.SubTabs({ label: 'كلام المنتجات', active: st.lf, onChange: (id) => { st.lf = id; st.shown = 50; R(); },
       items: [{ id: 'review', label: 'محتاج مراجعة', count: c.review }, { id: 'all', label: 'كله', count: all.length }, { id: 'auto', label: 'من غير كلام', count: c.auto }] });
     const pickFile = () => { const inp = h('input', { type: 'file', accept: '.json,application/json', class: 'sr-file', onChange: () => { if (inp.files[0]) importFile(inp.files[0]); inp.remove(); } }); document.body.append(inp); inp.click(); };
@@ -620,9 +648,9 @@
     return [head, tabs, off, ro, h('div', { class: 'panel sel-panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + st.tab }, ...body.filter(Boolean))].filter(Boolean);
   }
   function route(hs) {
-    if (hs === 'seller') { st.tab = 'run'; return true; }
-    const m = /^seller-(run|words|states|occasions|lines|issues)$/.exec(hs); if (!m) return false;
-    st.tab = m[1] === 'occasions' ? 'words' : m[1]; return true; // the old address of the occasions opens the words (§2-1)
+    const m = /^seller(?:-(run|words|states|occasions|lines|issues))?$/.exec(hs); if (!m) return false;
+    if (st.link && st.link.lost) st.link = null; // opened again: the link's state is asked for again
+    st.tab = m[1] === 'occasions' ? 'words' : m[1] || 'run'; return true; // the old address of the occasions opens the words (§2-1)
   }
   let who = null;
   document.addEventListener('ib:directory', () => {
@@ -630,6 +658,7 @@
     if (id !== who) { who = id; Object.assign(st, { raw: null, draft: null, err: '', lines: null }); if (window.IBPages.current === 'seller') R(); }
   });
   document.addEventListener('ib:products', () => { if ((st.tab === 'lines' || st.tab === 'issues') && window.IBPages.current === 'seller' && !document.querySelector('.scrim')) R(); });
+  document.addEventListener('ib:settings-links', () => { if (st.tab === 'run' && window.IBPages.current === 'seller' && !document.querySelector('.scrim')) R(); });
   window.IBSellerTeam = { st, load, rowsOfFile, slimStates };
   window.IBPages.register('seller', { title: 'البائع الذكي', hash: route, defaultHash: () => 'seller-' + st.tab, canLeave: leave, view });
 })();

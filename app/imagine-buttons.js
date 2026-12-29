@@ -63,7 +63,7 @@ p{margin:0;font-size:12.5px;text-align:center;color:#5E5848}
   window.IBImagineButtons = { DEF, OK, of, kindFor, has, html };
 })();
 
-const KIT = window.IBImagineLoader, HERE = new URL('.', KIT.src || 'https://operation-system.ibtekr.club/').href, B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
+const KIT = window.IBImagineLoader, HERE = KIT.src && !KIT.src.includes('/wp-content/') ? new URL('.', KIT.src).href : 'https://operation-system.ibtekr.club/', B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
 let coming = null;
 function load() {
   if (!coming) coming = new Promise((ok, no) => {

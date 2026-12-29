@@ -99,7 +99,7 @@ test('«الزراير»: what the customers did with them, the store\'s one lin
   await expect(page.locator('#bpTop .bar')).toHaveText([/كنبة بامبو عسلي\s*٦/, /أباجورة خيزران\s*٢/]);
   await expect(page.locator('#bpOn .callout')).toHaveCount(0); // the shoppers' pictures are open: nothing to warn about
   const copied = () => page.evaluate(() => navigator.clipboard.readText());
-  await page.getByRole('button', { name: 'انسخ السطر' }).click(); await expect.poll(copied).toBe('<script src="https://operation-system.ibtekr.club/imagine-buttons.js" data-cfasync="false" nowprocket defer></' + 'script>');
+  await page.getByRole('button', { name: 'انسخ السطر' }).click(); await expect.poll(copied).toBe('<script src="https://operation-system.ibtekr.club/imagine-buttons.js" data-cfasync="false" data-no-minify="1" nowprocket defer></' + 'script>');
   const links = page.locator('.bp-links .row.between').first(); await links.getByRole('button', { name: 'العربي' }).click(); await expect.poll(copied).toBe('https://ibtekr.club/ar/#imagine-piece'); await links.getByRole('button', { name: 'جوه الموقع' }).click(); await expect.poll(copied).toBe('#imagine-piece');
 });
 

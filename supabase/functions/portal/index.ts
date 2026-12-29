@@ -17,6 +17,8 @@ import { withVault } from '../_shared/secrets.js';
 import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
+import { dokanWithdraw } from '../_shared/dokan-withdraw.js';
+import { logSync } from '../_shared/db.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
 import { DESIGN_SEEN, DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, canPrint, canUndo, designPaid, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
@@ -380,14 +382,65 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
     }
     details.pics = paths;
   }
-  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now() }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
+  const sending = kind === 'withdraw' && deps.env.WOO_PUSH_ENABLED?.trim() === '1'; // in flight from the insert on: no cancel while Dokan may make it
+  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now(), ...(sending ? { reply: PORTAL_WITHDRAW_SENDING } : {}) }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
   if (rpcCode(error) === '23505') return json(400, { error: 'pending', field: 'amount' }); // 0287: one pending withdrawal, even two calls at once
   if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
-  return json(200, { ok: true, request: requestView(data) });
+  const made = sending ? await withdrawOnDokan(deps, who, data) : null;
+  return json(200, { ok: true, request: requestView(made ?? data) });
+}
+
+// Safwat 29 Dec («لما مبتكر يعمل طلب سحب من لوحة المبتكرين … يبقي يظهر طلب سحب في الحسابات عندي حسابات المبتكرين»): the maker's
+// withdrawal request is made on Dokan at once, pending — «حسابات المبتكرين» shows it with «موافقة» / «رفض» like any request, and the
+// portal shows its state from Dokan. The portal request is closed «done» with the Dokan request's number. Anything that stops it (the
+// push off, no store, no bank, Dokan refusing or not answering) leaves the portal request pending for the team, as before.
+export const PORTAL_WITHDRAW_NOTE = 'طلب سحب من بوابة المبتكر';
+export const PORTAL_WITHDRAW_SENDING = 'بيتبعت لـ «حسابات المبتكرين»…';
+export const PORTAL_WITHDRAW_UNSURE = 'اتبعت لـ Dokan ومااتأكدش — راجع «حسابات المبتكرين» قبل أي طلب سحب تاني';
+export const PORTAL_WITHDRAW_REPLY = 'اتعمل طلب سحب في «حسابات المبتكرين» — مستني موافقة الحسابات';
+async function withdrawOnDokan(deps: Deps, who: Who, req: Json): Promise<Json | null> {
+  const entry = { kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'portal:' + String(req.id), action: 'withdraw_create' }; // woo_sync_log.kind: webhook | sync | push | manual | cron
+  try {
+    // a definite «not made on Dokan»: the marker goes, the request stays pending for the team as before
+    const clear = async (detail: Json) => {
+      await logSync(deps.db, { ...entry, result: 'skipped', detail });
+      const { data: back } = await deps.db.from('portal_requests').update({ reply: null }).eq('id', req.id).eq('status', 'pending').select('id, kind, details, summary, status, reply, created_at, decided_at');
+      return Array.isArray(back) && back.length ? back[0] : null;
+    };
+    const { data: v } = await deps.db.from('vendors').select('id, woo_vendor_id').eq('id', who.vendor).maybeSingle();
+    const store = isObj(v) ? wooId(v.woo_vendor_id) : null;
+    if (store === null) return await clear({ reason: 'no_store' });
+    const amount = Number(isObj(req.details) ? req.details.amount : NaN);
+    if (!(amount > 0)) return await clear({ reason: 'no_amount' });
+    const r = await dokanWithdraw({ db: deps.db, woo: wooApi(deps.env, deps.fetch ?? fetch), vendorId: who.vendor, store, amount, note: PORTAL_WITHDRAW_NOTE, now: deps.now() });
+    if (!r.ok) return await clear({ reason: r.reason, ...(r.code ? { code: r.code } : {}), ...(r.hint ? { hint: r.hint } : {}) });
+    const details = { ...(isObj(req.details) ? req.details : {}), wd: r.row.id };
+    const { data: done } = await deps.db.from('portal_requests').update({ status: 'done', reply: PORTAL_WITHDRAW_REPLY, decided_at: deps.now(), details })
+      .eq('id', req.id).eq('status', 'pending').select('id, kind, details, summary, status, reply, created_at, decided_at');
+    if (!Array.isArray(done) || !done.length) {
+      // the maker cancelled it while Dokan answered: the Dokan request stands (the accounts page rejects it) — its number is kept on the row
+      await deps.db.from('portal_requests').update({ details }).eq('id', req.id);
+      await logSync(deps.db, { ...entry, entity_id: String(r.row.id), result: 'conflict', detail: { request: req.id, reason: 'cancelled_meanwhile' } });
+      return null;
+    }
+    await logSync(deps.db, { ...entry, entity_id: String(r.row.id), result: 'ok', detail: { request: req.id, amount: r.row.amount, status: r.row.status } });
+    return done[0];
+  } catch (e) {
+    console.error('portal withdraw: ' + errText(e));
+    try { await logSync(deps.db, { ...entry, result: 'error', detail: { error: (e as { status?: number })?.status ? 'woo ' + (e as { status?: number }).status : 'error' } }); } catch { /* never blocks */ }
+    // an unknown outcome (Dokan did not answer, or the mirror failed): the request may stand on Dokan — the row says so to the team
+    try { await deps.db.from('portal_requests').update({ reply: PORTAL_WITHDRAW_UNSURE }).eq('id', req.id); } catch { /* never blocks */ }
+    return null;
+  }
 }
 async function requestCancel(deps: Deps, who: Who, args: Json) {
   const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  // a withdrawal whose Dokan request may stand (Dokan did not answer) is the team's to settle: cancelling it would let a second one through
+  // (the marker is set at the insert and only a definite outcome clears it, so a read before the update cannot miss a request in flight)
+  const { data: cur, error: curErr } = await deps.db.from('portal_requests').select('id, reply').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
+  if (curErr) return json(503, { error: 'try_again' });
+  if (isObj(cur) && (cur.reply === PORTAL_WITHDRAW_UNSURE || cur.reply === PORTAL_WITHDRAW_SENDING)) return json(409, { error: 'checking' });
   // his own and still pending, in one conditional update (a decision in the same second wins)
   const { data, error } = await deps.db.from('portal_requests').update({ status: 'cancelled', cancelled_at: deps.now() })
     .eq('id', id).eq('vendor_id', who.vendor).eq('status', 'pending').select('id');

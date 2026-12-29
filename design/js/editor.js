@@ -1462,9 +1462,18 @@ export function mount(host, o) {
   // a page's words are measured with the font they are printed in: the page has its fonts before it opens
   const ruler = document.createElement('canvas').getContext('2d'), wide = new Map();
   const measure = (s, id) => { const k = id + '|' + s; if (!wide.has(k)) { const f = (config.fonts || []).find((x) => x.id === id) || {}; ruler.textRendering = 'geometricPrecision'; ruler.font = `${f.weight || 400} 100px "${f.family || id}"`; wide.set(k, ruler.measureText(s).width / 100); } return wide.get(k); };
+  /** Where a font's baseline is from the middle of its line, at the size of one: from the font's own box, as the browser sets a line. */
+  const sits = new Map();
+  const sit = (id) => {
+    if (!sits.has(id)) {
+      const f = (config.fonts || []).find((x) => x.id === id) || {}; ruler.font = `${f.weight || 400} 100px "${f.family || id}"`;
+      const m = ruler.measureText('ا'), n = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 200; sits.set(id, n > 0 && n < 1 ? n : 0.36);
+    }
+    return sits.get(id);
+  };
   /** The size a box says, and what the customer made of it: half to twice what the page was drawn with. */
   const timesOf = (key) => { const b = boxes.get(key), n = Number(optsOf()[key + ':z']); return b && b.px && n > 0 ? Math.min(2, Math.max(0.5, n / b.px)) : 1; };
-  const pageOf = (place, waiting = false) => layPage(place.question.page, place, { lang, val: wordFor, scale: timesOf, measure, fontOf: fontFor, waiting });
+  const pageOf = (place, waiting = false) => layPage(place.question.page, place, { lang, val: wordFor, scale: timesOf, measure, sit, fontOf: fontFor, waiting });
   const paged = (place) => !!(place.question && place.question.page);
   /** One of the product's fonts: the first of these it has, else its own first. */
   const fontFor = (id) => { const mine = offered(config.fonts); return (mine.find((f) => f.id === id) || mine.find((f) => f.def) || mine[0] || { id: 'cairo' }).id; };

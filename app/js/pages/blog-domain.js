@@ -14,7 +14,8 @@
      IBBlog.status(a, now)        'draft' | 'future' | 'publish'
    a = { title, slug, meta, kw, body, tags[], cover:{ path, alt, width }, cat, lang, status, date }
    p = { id, n, kind:'مقال', cat, tags[], langs: { ar: a, en: a } }
-   ctx = { slugs: [], titles: [], now } — per language (WPML lets the same slug live in both languages)
+   ctx = { slugs: [], titles: [], ids: [], own, now } — per language (WPML lets the same slug live in both languages); `ids` runs
+         beside the two lists, and `own` (else the version's own wp.wpId) is this article on the site: never a duplicate of itself
    A version is blocked (level 'block') when: no title, no short description, no body under 250 words, no category, no cover or no
    alt on it, the keyword missing from the title or from the first 100 words, or the slug already used on the site in that language.
    The warnings (level 'warn') never block: under 500 words, fewer than 3 H3s, no internal link, a paragraph over 120 words, fewer
@@ -154,11 +155,14 @@
       if (!s(a.coverAlt || cov.alt)) add('cover.alt', 'block', 'صورة الغلاف من غير وصف (alt).', 'سطر واحد بيوصف الصورة — جوجل بيقراه.');
     }
 
+    // once it is published its own link is on the site too: without this the second press («حدّث النسختين») was always refused
+    const own = Number(ctx.own !== undefined ? ctx.own : (a.wp && a.wp.wpId)) || 0;
+    const others = (list) => (list || []).filter((x, i) => !(own && Number((ctx.ids || [])[i]) === own));
     const sl = s(a.slug);
     if (!sl) add('slug', 'block', 'مفيش رابط.', 'بيتعمل من العنوان لوحده.');
-    else if ((ctx.slugs || []).map((x) => s(x).toLowerCase()).indexOf(sl.toLowerCase()) >= 0) add('slug', 'block', 'الرابط ده مستعمل على الموقع.', 'غيّر كلمة في العنوان أو الرابط.');
+    else if (others(ctx.slugs).map((x) => s(x).toLowerCase()).indexOf(sl.toLowerCase()) >= 0) add('slug', 'block', 'الرابط ده مستعمل على الموقع.', 'غيّر كلمة في العنوان أو الرابط.');
 
-    const dup = (ctx.titles || []).find((t) => overlap(title, t) >= 0.75);
+    const dup = others(ctx.titles).find((t) => overlap(title, t) >= 0.75);
     if (dup) add('dup', 'warn', 'فيه مقال قريب من العنوان ده: «' + s(dup).slice(0, 70) + '».', 'مش مشكلة لو المقال زاوية تانية — بصّ عليه الأول.');
 
     const blocks = out.filter((f) => f.level === 'block').length;

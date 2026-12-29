@@ -1,0 +1,20 @@
+---
+paths:
+  - "app/js/pages/design-*.js"
+  - "app/js/design/**"
+  - "app/js/adapter/design*.js"
+  - "design/**"
+  - ".github/workflows/deploy-design.yml"
+  - "app/css/design-admin.css"
+  - "supabase/functions/design/**"
+  - "supabase/functions/_shared/design*"
+  - "tools/design-*/**"
+  - "tests/e2e/design-*.mjs"
+  - "tests/e2e/portal-design.spec.mjs"
+---
+
+# محرر التصميم — «اعمل تصميمك»
+
+القرارات كلها في `docs/superpowers/plans/2026-12-23-design-editor.md`.
+
+- **«اعمل تصميمك» — العميل بيصمّم المنتج قبل السلة** (صفوت 23 ديسمبر — `0330`–`0348`): الخطة `docs/superpowers/plans/2026-12-23-design-editor.md` (خمس مراحل، **وقفة لموافقته بعد كل واحدة**؛ والنسخة التانية منها متوافق عليها 26 ديسمبر **من غير البرمجة** — «موافق علي الخطة ماعدا البرمجة»، والبرمجة مع Instinct جزء جزء على Drive وClaude بيراجع ويدمج: `docs/superpowers/plans/2026-12-26-design-editor-instinct.md`). **البروتوتايب اتقفل 26 ديسمبر («نقفل البروتوتايب») وهو المرجع في الشكل والتجربة والكلام:** https://claude.ai/artifact/KmkHEzeL4nBTv4Q8KPzVDz (بتعديلات 26 ديسمبر — القرارات 32–37 في الخطة؛ وفلوس معاينة الذكاء الاصطناعي لسه مستنية قراره) ومصدره `Prototype file/2026-12-26-design-editor.tar.gz` — صفحة «اعمل تصميمك» لوحدها في القايمة بعد «المنتجات» بست تابات، والفروق المقصودة عنه في القسم 7 من الخطة بس، **وأي فرق جديد يتسأل عنه الأول**. المرحلة 1 (الربط) اتبنت: صفحة `design/` (`design.ibtekr.club` من فرع `deploy-design` لوحده) بتكلّم Edge Function `design` بس، وملف الموقع `tools/wp-snippets/ibtekr-design.php` في الـ child theme (من غير سر جديد — العنوان والسر من الـ webhook `ibtekr-ops:*` اللي على الموقع)، ورقم التصميم على سطر الأوردر `_ibtekr_design_id` ← `order_items.design_id` من `mapOrder` (للـ webhook والمزامنة مع بعض) والتصميم بيبقى «مستني المراجعة» ومقفول؛ و`start` مقفول من غير `DESIGN_TRIAL = 1`. **أي أكشن جديد للعميل بيفتح التصميم برقمه وتوكنه مع بعض (عندنا بصمته بس) ومن دومين في `DESIGN_ORIGINS`، وأي أكشن لكود الموقع بتوقيع `storeOk`، والسعر من ووكومرس دايمًا، و`design_id` بيتكتب للسطر اللي عليه تصميم بس (الأوردر العادي مايعتمدش عليه)، وأي تعديل في الربط يتجرّب على المتجر المحلي `tools/design-store/store.sh proof` (وWPML وWoodmart وWP Rocket وPaymob على الـ staging). وكل منتج في صفحة التصميم صورة حقيقية مش رسم (القرار 8) — من المبتكر أو من `tools/design-studio/`.** **وصفحة «اعمل تصميمك» في السيستم (28 ديسمبر، `0330`–`0349`):** «تصميمات العملاء» (`app/js/pages/design-admin.js` على `IBDesigns` في `app/js/adapter/designs.js`) — المراجعة وملف الطباعة وموافقة العميل، ومين يعمل إيه من `design_can()`؛ وصف «التصميم» في درج الأوردر (`IBDesignOrderRow`)؛ والتصميم وملفه للمبتكر في البوابة ولوحة البائع بعد الموافقة والعربون. وباقي التابات (نظرة عامة · المنتجات · القوالب والمناسبات · الخطوط · الإعدادات، و«معاينة على الموقع» و«اكتب بالذكاء الاصطناعي» — القرارات 45–57، `0349`) في `app/js/pages/design-setup.js` على `IBDesignSetup` (`app/js/adapter/design-setup.js`): `design_setup()` قراية واحدة وكل كتابة RPC بيسأل `design_can`، ومفيش مسح (`gone_at`)، وصفحة العميل جوه البوب أبات هي الحقيقية بـ `?studio=1`. **أي قراية جديدة لصور أو ملفات أو سجل تصميم تعدّي على `design_reviewable`؛ أي إعداد جديد سطره في `design_defaults()` و`design_settings_bad()` (وفي `design_page_rules()` لو صفحة العميل محتاجاه)؛ أي خانة «اكتب بالذكاء الاصطناعي» جديدة في `DESIGN_FIELDS`؛ وأي بوب أب جديد يعدّي على `tests/e2e/design-rhythm.spec.mjs`.** **ومنتج الأسئلة اللي إجابته بتنزل على صفحته (كتاب القصة · علبة الشوكولاتة — القرار 57) = صفوف بس** (`question.page` ← `design/js/story.js`)**: أي منتج جديد زيه من `tools/design-seed/build-page-seed.mjs` من غير اسم منتج في الكود، ورسوماته قوالب عليها `page`؛ وأي ملف في `app/js/design/` = نسخته في `design/js/` بالحرف؛ وأي عمود جديد دالة `design` بتقراه يدخل `supabase/functions/_test/fakes.ts`.** **أي قراية أو كتابة جديدة على التصميمات تعدّي على `IBDesigns`، وأي زرار جديد في المراجعة صلاحيته من `design_can` على السيرفر.** الكتل 10 و28 و29 اتعدّلت بقرار مكتوب في الخطة (القرار 31). النشر: الـ migrations (`0330`–`0349`) على الحي قبل الدمج، ثم `design` · `woo-webhook` · `woo-sync` · `portal` · `notify` · `ai-content` من `main`، والخطوات في الخطة.

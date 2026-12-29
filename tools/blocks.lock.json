@@ -37,7 +37,7 @@
   },
   "10-ui-kit.js": {
     "prototype": "6d7129cf7ed40e7276739b75c131c31935f1f1a10c57d62a509dcbfd5e340cca",
-    "current": "9e8c0667714453058928e49de10f795ba128a46286c437f68f509ebd92cfba2c"
+    "current": "b55359442c47b91dde242a4533952cf1cbfcc7d19f990cfded852175e38884d6"
   },
   "11-seed-product-images.js": {
     "prototype": "e378804fb28fedc3fccfbf1a287ebfb2ac99a23d28529f86e8e0afd319be6187",
@@ -65,7 +65,7 @@
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
-    "current": "57da6be26725db385484437b1355dc3c7a39be93a96529c2dcee8bc0062e3c4f"
+    "current": "d64eec6877bfb9ba36dac5b85f0089098e99c976e8a34a85d5236389b00f9a34"
   },
   "18-page-profile.js": {
     "prototype": "218eb74e001b3e909a563499cdd2d929b1893e93d86d81f9039603b34dbdaa8a",
@@ -109,7 +109,7 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "1e33f2b70d72268c645da717769d410c9aa737bbddf5c9e0c075490dc00b4ad3"
+    "current": "ca4dbda78dcca460dfa3a810e02f39c518c5053aa18bafeebdacee1758c55bdb"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",

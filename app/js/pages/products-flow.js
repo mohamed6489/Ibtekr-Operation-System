@@ -1899,114 +1899,66 @@
   }
   // step 4 — one photo for the bundle (the pieces keep their own)
   function bundleStep4() {
-    const b = bndl(); const pieces = bundlePieces();
-    // B2b: the picture was made from other pieces than the set has now — said under it (a picture uploaded by hand says nothing)
-    const made = b.ai && Array.isArray(b.ai.pieces) ? b.ai.pieces.map(Number).filter(Boolean) : null;
-    const now = pieces.map((p) => Number(p.productId)).filter(Boolean);
-    const changed = !!(made && b.ai.main && b.main === b.ai.main && (made.length !== now.length || made.some((id) => !now.includes(id))));
+    const b = bndl();
+    // B2b: the bundle's pieces changed since its picture was made from them — said under it (a picture uploaded by hand says nothing). What
+    // is compared is the bundle as it was then, not the pieces picked for the picture: five pieces and four in it is no change
+    const made = b.ai && b.ai.main && b.ai.main === b.main && Array.isArray(b.ai.pieces) ? b.ai.pieces.map(Number).sort().join() : null;
+    const changed = made != null && made !== bundlePieces().map((p) => Number(p.productId)).sort().join();
     return [
-      bundleCard('صورة الطقم', 'صورة واحدة للعرض المجمّع — من صور القطع نفسها، أو ولّدها بالذكاء الاصطناعي من القطع اللي تختارها.',
+      bundleCard('صورة الطقم', 'صورة واحدة للعرض المجمّع — ارفعها، أو ولّدها بالذكاء الاصطناعي من صور القطع.',
         [h('div', { class: 'bndl-photo' }, Thumb(b.main, 'bndl-thumb'),
-          Button({ type: 'default', label: b.main ? 'بدّل الصورة' : 'ارفع صورة', icon: 'upload', onClick: () => filePick('image/*', false, async (f) => {
+          h('div', { class: 'bndl-photo-acts' }, Button({ type: 'default', label: b.main ? 'بدّل الصورة' : 'ارفع صورة', icon: 'upload', onClick: () => filePick('image/*', false, async (f) => {
             const r = await ST().uploadImage(S.id, f[0], 'bundle-main', { webp: true });
             if (r.ok) bundleSet({ main: r.path }); else K.toast('الصورة ماترفعتش — ' + why(r.reason), 'error');
           }) }),
-          Button({ type: 'default', icon: 'sparkle', label: 'ولّد من صور القطع', attrs: { 'data-bundle-ai': '' }, onClick: () => bundleAiImage() })),
+          Button({ type: 'default', icon: 'sparkle', label: 'ولّد من صور القطع', attrs: { 'data-bndl-ai-open': '' }, onClick: () => bundleAiImage() }))),
           changed ? U.InlineNote({ kind: 'warning', children: 'الصورة فيها قطع غير اللي في الطقم دلوقتي — ولّد صورة جديدة.' }) : null],
         [Button({ type: 'primary', label: 'التالي: الحفظ', onClick: () => go(hashFor(5)) })]),
     ];
   }
-  // B2b (29 Dec — brief-B2b-v1 §1): «ولّد من صور القطع» — one picture of the set made from the pieces' own photos on the site. The page sends
-  // the pieces' ids only (ai-images shape «bundle» reads their photos itself and refuses with the ids it could not read). The states are
-  // catAiImage's own: a run, a platform that has not finished (asked again, then «هات الصورة»), a refusal, and a spent ceiling.
+  // B2b (29 Dec — brief-B2b-v1 §1): «ولّد من صور القطع» — one picture of the bundle made from its pieces' own photos on the site. The page
+  // sends the pieces' ids only: ai-images (shape «bundle») reads their photos itself, and refuses with the ids it could not read. The run's
+  // states are the one maker's (IBModelPick.maker — «صورة القسم» has it too); the picture is the products' own 7:8.
+  const BNDL_AI_MAX = 4; // = MAX_BUNDLE_REFS in supabase/functions/_shared/ai-images.js (tests/functions/ai-images.test.mjs compares them)
+  const BNDL_AI_SIZE = '700x800';
   function bundleAiImage() {
-    const I = window.IBImages; if (!I || !I.create) { K.toast(why('network'), 'error'); return; }
-    const b = bndl(); const pieces = bundlePieces();
+    const I = window.IBImages; const MP = window.IBModelPick; if (!I || !I.create || !MP) { K.toast(why('network'), 'error'); return; }
+    const id = S.id; const b = bndl(); const pieces = bundlePieces(); const all = pieces.map((p) => Number(p.productId));
     if (pieces.length < 2) { K.toast('الطقم محتاج قطعتين على الأقل قبل ما تولّد صورته', 'error'); return; }
-    const photoOf = (id) => { const r = recOf(id); return r && r.img ? r.img : null; };
-    const MAXR = 4; // MAX_BUNDLE_REFS in supabase/functions/_shared/ai-images.js — the server refuses more
-    const S2 = { style: '', result: null, err: '', running: false, wait: null, picked: new Set(pieces.filter((p) => photoOf(p.productId)).slice(0, MAXR).map((p) => p.productId)) };
-    const pick = window.IBModelPick ? window.IBModelPick.image({ id: 'bndl-ai', size: '1080x1080', refs: () => S2.picked.size, needRefs: true }) : null;
-    const drop = () => { if (S2.result) { URL.revokeObjectURL(S2.result.url); S2.result = null; } };
-    const m = U.Modal({ title: 'صورة الطقم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => { drop(); S2.wait = null; },
-      canClose: () => { if (S2.running) { K.toast('استنى الصورة تخلص', ''); return false; } return true; } });
+    const photoOf = (x) => safeSrc((recOf(x) || {}).img); const nameOf = (x) => { const p = pieces.find((y) => Number(y.productId) === Number(x)); return (p && p.name) || '#' + x; };
+    const S2 = { style: '', picked: new Set(all.filter(photoOf).slice(0, BNDL_AI_MAX)) };
+    const pick = MP.image({ id: 'bndl-ai', size: BNDL_AI_SIZE, refs: () => S2.picked.size, needRefs: true, every: true });
+    const M = MP.maker({ mark: 'bndl-ai', frame: null, alive: () => m.el.isConnected, draw: () => draw(), close: () => m.close(), change: 'القطع أو المكان',
+      said: (r) => (r.field === 'reference' ? 'صورة ' + ((r.ids || []).map(nameOf).join(' و') || 'قطعة من القطع') + ' ماتقرتش من الموقع — شيل علامتها أو غيّر صورتها على الموقع، وجرّب تاني' : null) });
+    const m = U.Modal({ title: 'صورة الطقم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => M.stop(), canClose: () => M.canClose() });
     m.el.setAttribute('data-bndl-ai', '');
-    async function shown(r) {
-      if (r.ok && r.result === 'ok' && r.paths.length) {
-        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
-        if (d.ok && d.blob) return { blob: d.blob, url: URL.createObjectURL(d.blob) };
-        S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني'; return null;
-      }
-      S2.err = !r.ok ? (I.why(r) || 'الصورة ماتعملتش — جرّب تاني') : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر المكان أو القطع وجرّب تاني' : 'الصورة ماتعملتش — جرّب تاني';
-      return null;
+    function make() {
+      const ids = all.filter((x) => S2.picked.has(x)); if (!ids.length) { M.fail('اختار قطعة واحدة على الأقل تظهر في الصورة'); return; }
+      const no = pick.why(); if (no) { M.fail(no); return; }
+      const v = pick.value();
+      M.run({ source: 'image', shape: 'bundle', productIds: ids, bundleName: b.nameAr || b.nameEn || '', prompt: S2.style.trim(), size: BNDL_AI_SIZE, count: 1, tool: v.tool, model: v.model });
     }
-    async function follow(runId) {
-      const w = { runId }; S2.wait = w; draw();
-      const r = await window.IBModelPick.follow(runId, { frame: I.SQUARE, alive: () => S2.wait === w && m.el.isConnected });
-      if (S2.wait !== w || !m.el.isConnected) return;
-      if (r && r.ok && r.result === 'pending') { w.manual = true; draw(); return; }
-      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
-    }
-    async function fetchNow() {
-      const w = S2.wait; if (!w) return; S2.running = true; draw();
-      const r = await I.fetchRun(w.runId, I.SQUARE); S2.running = false;
-      if (r.ok && r.result === 'pending') { draw(); return; }
-      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
-    }
-    async function run() {
-      if (S2.running) return;
-      const ids = pieces.map((p) => Number(p.productId)).filter((id) => S2.picked.has(id));
-      if (!ids.length) { S2.err = 'اختار قطعة واحدة على الأقل تظهر في الصورة'; draw(); return; }
-      const v = pick && pick.value(); const no = pick ? pick.why() : null;
-      if (no) { S2.err = no; draw(); return; }
-      S2.running = true; S2.err = ''; S2.wait = null; drop(); draw();
-      const r = await I.create({ source: 'image', shape: 'bundle', productIds: ids, bundleName: b.nameAr || b.nameEn || '', prompt: S2.style.trim() || undefined, size: '1080x1080', count: 1, tool: v ? v.tool : undefined, model: v ? v.model : undefined });
-      S2.running = false;
-      if (!r.ok && r.field === 'reference') {
-        const bad = (r.ids || []).map((id) => { const rec = recOf(id) || {}; return rec.nameAr || rec.nameEn || ('#' + id); });
-        S2.err = 'صور القطع دي ماتقرتش من الموقع: ' + bad.join('، ') + ' — شيلها من الصورة أو ارفع لها صورة وجرّب تاني';
-        draw(); return;
-      }
-      if (r.ok && r.result === 'pending' && r.runId) { if (m.el.isConnected) follow(r.runId); return; }
-      const res = await shown(r);
-      if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; }
-      S2.result = res; draw();
-    }
-    async function use() {
-      const res = S2.result; if (!res) return;
-      const file = new File([res.blob], 'bundle-ai.webp', { type: res.blob.type || 'image/webp' });
-      const up = await ST().uploadImage(S.id, file, 'bundle-main', { webp: true });
-      if (!up.ok) { S2.err = 'الصورة ماترفعتش — ' + why(up.reason); draw(); return; }
-      const ids = pieces.map((p) => Number(p.productId)).filter((id) => S2.picked.has(id));
-      m.close(); bundleSet({ main: up.path, ai: { pieces: ids, main: up.path, at: new Date().toISOString() } });
-    }
-    const row = (p) => { const has = !!photoOf(p.productId); const on = S2.picked.has(p.productId); const full = S2.picked.size >= MAXR && !on;
-      return h('button', { type: 'button', role: 'checkbox', 'aria-checked': String(on), disabled: has ? null : '', 'data-bndl-ai-piece': String(p.productId),
-        class: 'bndl-ai-piece' + (on ? ' on' : '') + (has ? '' : ' off'), onClick: () => {
-          if (!has) return;
-          if (on) S2.picked.delete(p.productId); else if (S2.picked.size < MAXR) S2.picked.add(p.productId); else return;
-          draw(); if (pick) pick.again();
-        } },
-        h('span', { class: 'thumb bndl-thumb sm' }, has ? h('img', { src: safeSrc(photoOf(p.productId)), alt: '', loading: 'lazy' }) : Icon('image', 'sm')),
-        h('span', null, h('b', null, p.name || ('#' + p.productId)), h('small', null, has ? (on ? 'هتظهر في الصورة' : full ? 'الحد 4 صور — شيل واحدة الأول' : 'مش هتظهر') : 'مالهاش صورة على الموقع')));
-    };
+    // the same way as «ارفع صورة» — into the draft this popup was opened on, with the bundle's pieces as they are now
+    const use = () => M.use(async (res) => {
+      const up = await ST().uploadImage(id, new File([res.blob], 'bundle-ai.webp', { type: res.blob.type || 'image/webp' }), 'bundle-main', { webp: true });
+      if (!up.ok) { M.s.err = 'الصورة ماترفعتش — ' + why(up.reason); return false; }
+      if (S.id === id) bundleSet({ main: up.path, ai: { main: up.path, pieces: all } });
+      return true; });
+    const row = (x) => { const src = photoOf(x); const on = S2.picked.has(x); const full = !on && S2.picked.size >= BNDL_AI_MAX;
+      return h('button', { type: 'button', role: 'checkbox', class: 'bndl-ai-piece', 'aria-checked': String(on), disabled: src ? null : '', title: nameOf(x), 'data-bndl-ai-piece': String(x),
+        onClick: () => { if (full) return; if (on) S2.picked.delete(x); else S2.picked.add(x); draw(); pick.check(); const n = m.el.querySelector('[data-bndl-ai-piece="' + x + '"]'); if (n) n.focus({ preventScroll: true }); } },
+        h('span', { class: 'bndl-ai-mark', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null),
+        src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('span', { class: 'bndl-ai-none', 'aria-hidden': 'true' }, Icon('image', 'sm')),
+        h('span', { class: 'bndl-ai-nm' }, h('b', { dir: 'auto' }, nameOf(x)), !src ? h('small', null, 'مالهاش صورة على الموقع') : full ? h('small', null, 'الحد ' + BNDL_AI_MAX + ' صور — شيل واحدة الأول') : null)); };
     function draw() {
-      const more = pieces.filter((p) => photoOf(p.productId)).length > MAXR;
+      const out = all.filter((x) => photoOf(x)).length - BNDL_AI_MAX; const left = all.length - S2.picked.size;
       m.setBody(...[
-        h('p', { class: 't-small sub' }, 'الصورة بتتعمل من صور القطع نفسها على الموقع — الذكاء الاصطناعي بيحطهم مع بعض في مشهد واحد.'),
-        h('div', { class: 'bndl-ai-pieces', 'data-bndl-ai-pieces': '' }, h('span', { class: 'flabel' }, 'القطع اللي هتظهر في الصورة (' + K.n0(S2.picked.size) + ' من ' + K.n0(pieces.length) + ')'), pieces.map(row)),
-        more ? h('p', { class: 't-small help' }, 'الحد 4 صور — أول 4 قطع عليهم العلامة، والباقي مش هيبان في الصورة.') : null,
-        U.TextInput({ id: 'bndl-ai-style', label: 'المكان أو الستايل (اختياري)', value: S2.style, placeholder: 'أوضة نوم بيج ونور دافي…', onInput: (v) => { S2.style = v; } }),
-        pick ? pick.el : null,
-        S2.running ? U.InlineNote({ children: S2.wait ? 'بنجيب الصورة…' : 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
-        S2.wait && !S2.running ? (() => { const n = U.InlineNote({ children: S2.wait.manual ? 'الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» كمان شوية' : 'الصورة لسه بتتعمل على المنصة — بنجيبها أول ما تخلص…' }); n.setAttribute('data-bndl-ai-wait', ''); return n; })() : null,
-        S2.err ? U.InlineNote({ kind: 'error', children: S2.err }) : null,
-        S2.result ? h('div', { class: 'cat-ai-out' }, h('img', { src: S2.result.url, alt: 'الصورة اللي اتولدت', 'data-bndl-ai-prev': '' })) : null].filter(Boolean));
-      m.setFooter(...[Button({ label: 'إلغاء', onClick: () => { if (!S2.running) m.close(); } }),
-        S2.wait && S2.wait.manual ? Button({ label: 'هات الصورة', disabled: S2.running, attrs: { 'data-bndl-ai-fetch': '' }, onClick: fetchNow }) : null,
-        S2.result ? Button({ label: 'ولّد تاني', disabled: S2.running, attrs: { 'data-bndl-ai-again': '' }, onClick: run }) : null,
-        S2.result ? Button({ type: 'primary', label: 'استخدم الصورة', attrs: { 'data-bndl-ai-use': '' }, onClick: use })
-          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running || !!S2.wait || !S2.picked.size, attrs: { 'data-bndl-ai-go': '' }, onClick: run })].filter(Boolean));
+        h('div', { class: 'bndl-ai-box' }, h('b', { class: 'flabel' }, 'القطع اللي هتظهر في الصورة (' + K.n0(S2.picked.size) + ' من ' + K.n0(all.length) + ')'),
+          h('div', { class: 'bndl-ai-pieces', role: 'group', 'aria-label': 'القطع اللي هتظهر في الصورة' }, all.map(row)),
+          out > 0 || left > 0 ? h('p', { class: 't-small help', 'data-bndl-ai-left': '' }, (out > 0 ? 'الصورة بتاخد ' + BNDL_AI_MAX + ' قطع بالكتير. ' : '') + 'القطع اللي من غير علامة مش هتبان في الصورة.') : null),
+        U.TextInput({ id: 'bndl-ai-style', label: 'المكان أو الستايل (اختياري)', value: S2.style, maxlength: 300, placeholder: 'أوضة نوم بيج ونور دافي…', onInput: (v) => { S2.style = v; } }),
+        pick.el, ...M.notes()]);
+      m.setFooter(...M.buttons({ go: make, use, can: S2.picked.size > 0 }));
     }
     draw();
   }

@@ -3474,20 +3474,30 @@ Deno.test('Cloudflare (providers/cloudflare.ts): klein takes multipart for text 
   assertEquals(await kind(() => C.generate({ model: 'flux-2-klein-4b', prompt: 'x', width: 512, height: 512, count: 1, references: [] } as any)), 'ai_error');
 });
 
-Deno.test('B2b (29 Dec): create shape bundle — the pieces\' photos are the references, in the order the page sent; a piece with no readable photo = 400 reference with its ids and no call; products.add only', async () => {
-  const { deps, asked, db } = setup({ replies: [{ images: [img()], credits: 75 }] });
+Deno.test('B2b (29 Dec): create shape bundle — the pieces\' photos are the references, in the order the page sent; a piece with no readable photo = 400 reference with its ids and no call; a model that takes fewer photos is refused; products.add only', async () => {
+  const runner = { id: 4003, sku: 'Y', name: 'Linen Runner', lang: 'en', image_url: 'https://woo.test/wp-content/uploads/r.jpg' };
+  const { deps, asked, db, fetched } = setup({ seed: { ...SEED, products: [...SEED.products, runner] }, replies: [{ images: [img()], credits: 75 }, { images: [img()], credits: 75 }] });
   // one piece, its own photo as the reference, the run named after the bundle
   const r = await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001], bundle_name: 'طقم البامبو', prompt: 'a beige bedroom, warm light' }, 'jwt-add');
   assertEquals([r.res.status, r.body.result, r.body.paths.length, asked[0].refs], [200, 'ok', 1, [['image/jpeg', 11]]]);
-  assert(asked[0].prompt.includes('طقم البامبو') && asked[0].prompt.includes('One photograph of these pieces together'), 'the set is named, and the pieces-together words are there');
+  assert(asked[0].prompt.includes('One photograph of these pieces together') && /in the order of the reference photos: 1\) /.test(asked[0].prompt), 'the pieces are named one by one');
+  assertFalse(asked[0].prompt.includes('طقم البامبو'), 'the selling name is for the history: a model that reads a name writes it on the picture');
   assert(asked[0].prompt.endsWith('a beige bedroom, warm light'), 'the member\'s place comes last');
   assertEquals([db.rows('ai_runs')[0].label, db.rows('ai_runs')[0].source], ['صورة طقم · طقم البامبو', 'tool']);
   // a piece whose photo cannot be read: no image at all, and the server says which piece
   const bad = await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001, 4002], bundle_name: 'طقم' }, 'jwt-add');
   assertEquals([bad.res.status, bad.body.field, bad.body.product_ids], [400, 'reference', [4002]]);
   assertEquals(asked.length, 1, 'no call was made for the refused one');
-  // the shape is products.add's (or edit's), and a member with neither gets 401
+  // two pieces: two photos, named in the order the page sent
+  await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4003, 4001], bundle_name: 'طقم' }, 'jwt-add');
+  assertEquals([asked[1].refs.length, asked[1].prompt.includes('1) Linen Runner; 2) Boho Cushion.')], [2, true]);
+  assertEquals(fetched.slice(-2).map((u) => u.split('/').pop()).sort(), ['c.jpg', 'r.jpg']);
+  // a draft's picture: products.add — a member who only edits products, or sees them, gets 401
   assertEquals((await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001] }, 'jwt-view')).res.status, 401);
+  assertEquals((await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001] }, 'jwt-edit')).res.status, 401);
+  // a picked model that takes fewer photos than the pieces would leave one out in silence: refused before any photo is read
+  const few = await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001, 4002], tool: 'higgsfield', model: 'ideogram/v4.0' }, 'jwt-add');
+  assertEquals([few.res.status, few.body.field], [400, 'model']);
   // the body: image only, one to four different pieces, nothing else with them
   assertEquals((await call(deps, { action: 'create', source: 'text', shape: 'bundle', product_ids: [4001] }, 'jwt-add')).body.field, 'source');
   assertEquals((await call(deps, { action: 'create', source: 'image', shape: 'bundle', product_ids: [4001, 4001] }, 'jwt-add')).body.field, 'product_ids');
@@ -3503,6 +3513,6 @@ Deno.test('B2b: parseCreate and shapePrompt of the bundle — the ids keep their
   assertEquals((parseCreate({ source: 'image', shape: 'bundle', product_ids: [] }) as Bad).field, 'product_ids');
   assertEquals((parseCreate({ source: 'image', shape: 'bundle', product_ids: [1], product_id: 1 }) as Bad).field, 'image');
   assertEquals(MAX_BUNDLE_REFS, 4);
-  const p = shapePrompt('bundle', '', null, { name: 'Bamboo Set' }) ?? '';
-  assert(p.includes('The set: Bamboo Set.') && p.includes('No piece that is not in the references') && p.includes(FRAME_NOTE));
+  const p = shapePrompt('bundle', 'طقم البامبو', 'a beige bedroom', { pieces: ['Bamboo Mirror', ''] }) ?? '';
+  assert(p.includes('1) Bamboo Mirror; 2) a handmade piece.') && p.includes('No piece that is not in the references') && p.includes(FRAME_NOTE) && p.endsWith('The place and the style: a beige bedroom'));
 });

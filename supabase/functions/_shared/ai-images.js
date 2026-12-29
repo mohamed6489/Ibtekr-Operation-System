@@ -28,7 +28,8 @@ export const usdOf = (credits) => Math.round((Number(credits) || 0) * CREDIT_USD
 
 // The studio's slots (the page's PD.SLOTS, same order) and the images tool's shapes
 export const SLOTS = ['closeup', 'environment', 'feature', 'sizes', 'extra1', 'extra2'];
-export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size', 'category', 'bundle']; // bundle (B2b, 29 Dec): a set's pieces from their own photos, together in one picture // size (decision 15, the images tool): the dimension drawing of a site product
+export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size', 'category', 'bundle']; // size (decision 15, the images tool): the dimension drawing of a site product
+// bundle (B2b, 29 Dec — «طقم (عرض مجمّع)»): the bundle's pieces, each from its own photo on the site, together in one picture — ids only
 // category (Safwat 22 Dec — 2026-12-22-category-ai.md decision 4: «اقدر اولد الصورة بال ai ب برومت … اكتب الوصف و ممكن احط صورة مرجعية»):
 // a shop category's square image from «قسم جديد» / «تعديل» — the member's description (required), a reference photo if any, square only
 export const CATEGORY_SIZE = '1080x1080';
@@ -236,6 +237,8 @@ export function flowShotPrompt(item, shot, ctx = {}) {
 }
 // a shop category's image (decision 4): square, one clear subject, calm at a small size — the site shows the category's name itself
 export const CATEGORY_NOTE = 'A square category image for an online shop menu: one clear subject that shows what the category holds (one product or a small styled group of that kind of product), centered with even empty margins on all four sides, a calm warm background that still reads at a small size, nothing important near the edges, no words or letters anywhere.';
+// B2b: a bundle's picture — the pieces are named one by one in the order of their photos, never by the bundle's own (selling) name: a model
+// that reads a name in quotes writes it on the picture
 export const BUNDLE_NOTE = 'One photograph of these pieces together as one set: each piece exactly as it is in its own reference photo — the same shape, colors, material and proportions — arranged together in one natural group where every piece is fully visible and none hides another, the relative sizes between them as they really are. No piece that is not in the references, no words, no letters, no price tags, nothing added.';
 const CATEGORY_REF = 'Use the product in the reference photo as the subject, exactly as it is (its shape, colors and materials unchanged).';
 /** The images tool's prompt from its shape: a scene around the product (from its photo or its name) or the user's own words. */
@@ -247,8 +250,12 @@ export function shapePrompt(shape, subject, extra, opts = {}) {
   if (shape === 'custom') return [BASE, FRAME_NOTE, more].filter(Boolean).join(' ');
   // decision 4: no product of the site behind it — the member's description is the subject, the reference photo (if any) its product
   if (shape === 'category') return [BASE, CATEGORY_NOTE, opts.ref ? CATEGORY_REF : '', more ? 'The image: ' + more : ''].filter(Boolean).join(' ');
-  // B2b: one picture of the set — every piece exactly as its own photo, the sizes between them as they really are, and nothing else in it
-  if (shape === 'bundle') { const nm = line(opts.name, 120); return [BASE, nm ? 'The set: ' + nm + '.' : '', BUNDLE_NOTE, FRAME_NOTE, more].filter(Boolean).join(' '); }
+  // B2b: one picture of the set — every piece exactly as its own photo, the sizes between them as they really are, and nothing else in it;
+  // the member's place and style last
+  if (shape === 'bundle') {
+    const names = (Array.isArray(opts.pieces) ? opts.pieces : []).map((x, i) => (i + 1) + ') ' + (line(x, 120) || 'a handmade piece')).join('; ');
+    return [BASE, names ? 'The pieces, in the order of the reference photos: ' + names + '.' : '', BUNDLE_NOTE, FRAME_NOTE, more ? 'The place and the style: ' + more : ''].filter(Boolean).join(' ');
+  }
   const scene = shape === 'studio' ? `${s} centered on a clean warm cream studio background, soft natural window light, gentle shadow.`
     : shape === 'home' ? `${s} in its place in a warm modern Egyptian home, lifestyle scene, afternoon daylight, plants in the background.`
     : shape === 'detail' ? `A close detail shot of ${s}: the material, the handmade craft and texture, shallow depth of field.`

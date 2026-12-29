@@ -7,8 +7,13 @@ on:
 permissions:
   contents: read
 
+# A new push makes the older run of the same branch pointless: it is stopped. Never on main, where every commit keeps its own run.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
     env:
       # only a flag at job level; the secrets themselves reach the live step alone
@@ -21,12 +26,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # 11 Nov 2026: the runners could not resolve the Ubuntu archive («Temporary failure resolving archive.ubuntu.com») — the
-      # system packages come from apt; when apt is down the browser alone is fetched (the runner image carries Chrome's libraries)
-      - run: npx playwright install --with-deps chromium || npx playwright install chromium
-      - name: e2e (mocked Supabase)
-        run: npm run e2e
       # Against the staging project in the E2E_SUPABASE_* secrets (injected as window.IB_CONFIG), never app/config.js.
+      - name: browser for the live e2e
+        if: env.HAS_LIVE == 'true'
+        run: npx playwright install --with-deps chromium || npx playwright install chromium
       - name: e2e (live staging Supabase, only when the E2E_* secrets exist)
         if: env.HAS_LIVE == 'true'
         run: npm run e2e
@@ -38,12 +41,50 @@ jobs:
           E2E_ADMIN_PW: ${{ secrets.E2E_ADMIN_PW }}
           E2E_OPS_PW: ${{ secrets.E2E_OPS_PW }}
           E2E_VIEWER_PW: ${{ secrets.E2E_VIEWER_PW }}
+
+  # The browser tests (mocked Supabase) took an hour on one machine, so each part runs on its own, side by side (Playwright's
+  # --shard). «walks» = the specs that walk every page (tests/playwright.config.mjs). tests/tools/ci-parts.test.mjs fails when a part
+  # is missing, so no spec can be left out by a slip here.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, shard: 1/6 }
+          - { project: chromium, shard: 2/6 }
+          - { project: chromium, shard: 3/6 }
+          - { project: chromium, shard: 4/6 }
+          - { project: chromium, shard: 5/6 }
+          - { project: chromium, shard: 6/6 }
+          - { project: walks, shard: 1/3 }
+          - { project: walks, shard: 2/3 }
+          - { project: walks, shard: 3/3 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 11 Nov 2026: the runners could not resolve the Ubuntu archive («Temporary failure resolving archive.ubuntu.com») — the
+      # system packages come from apt; when apt is down the browser alone is fetched (the runner image carries Chrome's libraries)
+      - run: npx playwright install --with-deps chromium || npx playwright install chromium
+      - run: npm run e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ strategy.job-index }}
           path: test-results/
           if-no-files-found: warn
+
+  # One check for the unit tests and every part: the «test» that a merge waits for.
+  test:
+    needs: [unit, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.unit.result }} ${{ needs.e2e.result }}" = "success success"
 
   db:
     runs-on: ubuntu-latest

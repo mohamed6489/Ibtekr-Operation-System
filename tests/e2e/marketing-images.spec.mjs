@@ -113,12 +113,13 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
 });
 
 test('2026-12-23-ai-models-live.md decisions 1–3: the campaign\'s image menus — each model\'s price from its platform under its name, «جديد» on a model first seen this week, Magnific API «رصيده خلص» still picked', async ({ page }) => {
-  await start(page, { mktImageTools: { linked: ['magnific', 'space', 'higgsfield', 'magnific_api', 'openai'], low: ['magnific_api'], news: { higgsfield: ['marketing-studio/image/sunburst'] } } });
+  await start(page, { mktImageTools: { linked: ['magnific', 'space', 'higgsfield', 'magnific_api', 'openai', 'cloudflare'], low: ['magnific_api', 'cloudflare'], news: { higgsfield: ['marketing-studio/image/sunburst'] } } });
   await openMarketing(page);
   await newCampaign(page);
   await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
   const tools = await options(page, 'cw-it-post-tool');
   expect(tools.find((t) => t.name === 'Magnific API (بمفتاح الـ API)')).toMatchObject({ locked: false, hint: 'رصيده خلص' });
+  expect(tools.find((t) => t.name.startsWith('Cloudflare'))).toMatchObject({ locked: false, hint: 'نصيبه النهارده خلص' }); // 2026-12-23-imagine.md decision 37
   expect(tools.find((t) => t.name === 'Higgsfield')).toMatchObject({ locked: false, hint: 'مربوط' });
   // the account's models: the price Magnific itself gives (model_prices — the mock's 55 credits)
   await expect.poll(async () => ((await options(page, 'cw-it-post-model'))[0] || {}).hint, { timeout: 10000 }).toBe('≈ 55 كريدت');
@@ -324,7 +325,7 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
 });
 
 test('2026-12-23-ai-models-live.md decisions 1–3, 8 and 11: «الصور › الأدوات والافتراضي» — the products\' default (the one picker) saved in settings «ai».image_products; each platform\'s models with their prices and «جديد»; Magnific API «رصيده خلص»; «حدّث القوايم» reads the lists again; «مصادر الذكاء» says where the images start', async ({ page }) => {
-  const LIVE_NOW = { linked: ['magnific', 'space', 'higgsfield', 'magnific_api'], low: ['magnific_api'], news: { higgsfield: ['marketing-studio/image/sunburst'] } };
+  const LIVE_NOW = { linked: ['magnific', 'space', 'higgsfield', 'magnific_api', 'cloudflare'], low: ['magnific_api', 'cloudflare'], news: { higgsfield: ['marketing-studio/image/sunburst'] } };
   await start(page, { mktImageTools: LIVE_NOW });
   mock.imgTools = { linked: ['magnific', 'higgsfield', 'magnific_api'], low: ['magnific_api'], news: LIVE_NOW.news }; // the products' picker (place «products»)
   mock.settings.push({ section: 'ai', data: { model: 'claude-sonnet-5-5' } });
@@ -337,6 +338,7 @@ test('2026-12-23-ai-models-live.md decisions 1–3, 8 and 11: «الصور › �
   const tools = page.locator('[data-is-tools]'); await expect(tools).toBeVisible();
   await expect(tools.locator('[data-is-tool="magnific_api"] [data-is-state]')).toHaveAttribute('data-is-state', 'low');
   await expect(tools.locator('[data-is-tool="magnific_api"]')).toContainText('رصيده خلص');
+  await expect(tools.locator('[data-is-tool="cloudflare"] [data-is-state]')).toHaveText('نصيبه النهارده خلص'); // 2026-12-23-imagine.md decision 37: the free one's day
   await expect(tools.locator('[data-is-new="higgsfield"]')).toContainText('1 جديد');
   // a platform's models with their prices from the platform itself and «جديد»
   await tools.locator('[data-is-models="higgsfield"]').click();

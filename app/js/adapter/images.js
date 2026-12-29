@@ -77,6 +77,8 @@
   const PLATFORM = { magnific: 'Magnific (الحساب)', magnific_api: 'Magnific API', higgsfield: 'Higgsfield', openai: 'OpenAI', gemini: 'Gemini', cloudflare: 'Cloudflare' };
   // the free tool (Cloudflare) has a share of the day, back by itself at 00:00 UTC (decision 37 of 2026-12-23-imagine.md): that hour on Cairo's clock
   const dayBack = () => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric' }).format(new Date((Math.floor(Date.now() / 864e5) + 1) * 864e5));
+  // a platform with nothing left, beside its name in the pickers: the free one's share of the day is no credit to charge
+  const lowWord = (id) => (id === 'cloudflare' ? 'نصيبه النهارده خلص' : 'رصيده خلص');
   const why = (r) => {
     if (!r || r.ok) return '';
     // 2026-12-23-ai-models-live.md: a picked platform's refusals in its own words
@@ -603,7 +605,7 @@
     return a.result === 'ok' ? await webpAll(a, frame || null) : a;
   }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, dayBack, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, bridgeTool, bridgeToolLast, bridgeToolFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, dayBack, lowWord, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, bridgeTool, bridgeToolLast, bridgeToolFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

@@ -395,6 +395,11 @@ test('decision 12: credits_low is its own reason and words; it and the API key\'
 
 // 2026-12-23-imagine.md decision 37: Cloudflare is free by a share of the day — used up is no account to charge: its own words, and the hour
 // it comes back (00:00 UTC) on Cairo's clock, winter and summer
+test('decision 37: beside its name in the pickers the free one\'s share of the day is used up — never «رصيده», which asks for a charge', () => {
+  const { I } = load({ responses: {} });
+  assert.equal(I.lowWord('cloudflare'), 'نصيبه النهارده خلص');
+  for (const id of ['magnific', 'magnific_api', 'higgsfield', 'openai', 'gemini']) assert.equal(I.lowWord(id), 'رصيده خلص', id);
+});
 test('decision 37: Cloudflare\'s free share of the day used up is said as that, with the hour it comes back in Cairo — and marks Cloudflare, not Magnific', async () => {
   const at = async (iso) => {
     const now = Date.parse(iso); class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }

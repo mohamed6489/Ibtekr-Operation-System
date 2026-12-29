@@ -59,13 +59,13 @@ begin
         raise exception 'invalid: greetings[%]', n using errcode = '22023'; end if;
     end loop;
   end if;
-  -- the offers (§1-4): a date is YYYY-MM-DD or MM-DD (a yearly one), and an empty one is empty
+  -- the offers (§1-4): a date is YYYY-MM-DD or MM-DD (a yearly one), and the two are optional on the page — an empty one is empty
   if p ? 'offers' then
     for n in 0 .. jsonb_array_length(p -> 'offers') - 1 loop
       if jsonb_typeof(p -> 'offers' -> n) <> 'object'
          or jsonb_typeof(p -> 'offers' -> n -> 'ar') is distinct from 'string'
-         or coalesce(p -> 'offers' -> n ->> 'from', '') !~ '^(\d{4}-)?\d{2}-\d{2}$'
-         or coalesce(p -> 'offers' -> n ->> 'to', '') !~ '^(\d{4}-)?\d{2}-\d{2}$' then
+         or coalesce(p -> 'offers' -> n ->> 'from', '') !~ '^((\d{4}-)?\d{2}-\d{2})?$'
+         or coalesce(p -> 'offers' -> n ->> 'to', '') !~ '^((\d{4}-)?\d{2}-\d{2})?$' then
         raise exception 'invalid: offers[%]', n using errcode = '22023'; end if;
     end loop;
   end if;

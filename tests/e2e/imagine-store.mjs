@@ -28,9 +28,9 @@ header{height:120px;background:#F1E9D5;position:relative;z-index:390}.main-page-
 <div class="wd-toolbar">شريط الموبايل</div><div class="cart-widget-side"><div class="widget_shopping_cart_content"></div></div><div class="wd-close-side"></div><div class="chat-bubble"></div>
 <script>window.wc_cart_fragments_params = { wc_ajax_url: '/?wc-ajax=%%endpoint%%' }; window.wc_add_to_cart_params = { cart_url: '${PORT}/cart/' }; window.woodmart_settings = { add_to_cart_action: 'widget', add_to_cart_action_timeout: 'yes', add_to_cart_action_timeout_number: '5' };</script>
 <script>${JQ}</script><script>${THEME}</script>${end}</body></html>`;
-export const TWO_LINES = '<div id="ibtekr-imagine"></div>\n<script src="/imagine-embed.js" data-cfasync="false" nowprocket defer></script>';
+export const TWO_LINES = '<div id="ibtekr-imagine"></div>\n<script src="/imagine-embed.js" data-cfasync="false" data-no-minify="1" nowprocket defer></script>';
 
-export const ONE_LINE = '<script src="/imagine-buttons.js" data-cfasync="false" nowprocket defer></script>';
+export const ONE_LINE = '<script src="/imagine-buttons.js" data-cfasync="false" data-no-minify="1" nowprocket defer></script>';
 
 // the product's page: what stands around the place of the buttons, and what the script must not take for the page's own (the next product's
 // price in the arrows over the name, the bar at the bottom with a form of its own, the cards under it)

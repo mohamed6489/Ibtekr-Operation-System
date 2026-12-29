@@ -95,7 +95,7 @@
   الصفحة العربي بترد بالمنتج نفسه، حد طلبات `imagine_rate_take`، و`Cache-Control` ساعة، ومفيش أي كتابة. **مقفول لحد ما الصف يتحط `on: true`**
   (صفحة «البائع الذكي» في التاسك 3).
 - **السكريبت:** `app/smart-seller.js` متولّد (`node tools/imagine/embed.mjs` من `seller-say.js` و`seller/site-seller.js`) — السطر في الموقع:
-  `<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>` على كل الصفحات. على أي صفحة بيسجّل بس (الزيارة ·
+  `<script src="https://operation-system.ibtekr.club/smart-seller.js" data-no-minify="1" defer></script>` على كل الصفحات. على أي صفحة بيسجّل بس (الزيارة ·
   صفحة الدفع · «شكرًا لطلبك»)؛ على صفحة المنتج بعد `load` والمتصفح فاضي بيسأل السيرفر مرة. السلة من هيدر الموقع نفسه (من غير نداء
   للمتجر — الـ Store API بياخد ~3 ث للنداء). الأيقونة 56 / 52 / 48 / 40 على اليمين `bottom:148px` فوق واتساب، والنقطة الدهبي = عنده
   حاجة يقولها؛ الضغطة = الفقاعة والصوت (`speechSynthesis` — بعد الضغطة بس)، «اسكت» محفوظ، Esc / برّه بيقفل، والـ × = 90 يوم.

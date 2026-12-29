@@ -231,7 +231,7 @@ const readable = (src) => /^(data|blob):/.test(src) || src.startsWith(new URL(AP
 const pictureAt = (src) => new Promise((ok) => { const i = new Image(); if (/^https:/.test(src) && readable(src)) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
 export function mount(host, o) {
-  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone, review = null, asked = null, sent = null, look = null, build = null } = o;
+  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest, previewStart, previewDone, review = null, asked = null, sent = null, look = null, build = null, aiPreview = null } = o;
   // what the page listens to outside its own nodes is taken off with it
   const off = new AbortController(), onWindow = (kind, fn, more) => addEventListener(kind, fn, { ...more, signal: off.signal });
   // the settings' own rules, and what is on the page for this design alone (closed by the team since) is drawn and not offered
@@ -2128,6 +2128,29 @@ export function mount(host, o) {
     return out.join(' · ');
   }
 
+  /** «معاينة بالذكاء الاصطناعي», where the team picked it for this product: made when the customer asks and never by itself. The box is one for as
+   *  long as the preview is open, so a tick beside it, or another face, leaves the picture where it is. */
+  function aiCard() {
+    const out = el('div', { class: 'ai-b', hidden: true, 'aria-live': 'polite' }), said = el('p', { role: 'status', text: T('aiSay') + ' ' + T('aiSent') }), word = el('span', { text: T('aiGo') }), go = el('button', { class: 'btn green', type: 'button' }, icon(ICON.eye), word), box = el('div', { class: 'ai' }, el('div', { class: 'ai-h' }, el('b', { text: T('aiName') }), el('span', { class: 'chip', text: T('aiTrial') })), out, said, go);
+    let busy = false;
+    go.onclick = async () => {
+      if (busy) return; busy = true; go.setAttribute('aria-disabled', 'true'); const had = out.querySelector('img'); out.hidden = false; setKids(out, el('div', { class: 'w', text: T('aiWait') }));
+      const at = scenes()[state.pvAt], pic = await smallPicture(at ? at.v : activeVariant()).catch(() => null), r = pic ? await aiPreview(pic) : { ok: false, data: {} }, why = r.data && r.data.error; busy = false;
+      const made = r.ok && /^data:image\/(jpeg|png|webp);base64,/.test(r.data.image || '') ? el('img', { alt: T('aiAlt'), src: r.data.image }) : null, over = made ? !(r.data.left > 0) : why === 'max' || why === 'day';
+      if (made || had) setKids(out, made || had); else { setKids(out); out.hidden = true; }
+      said.textContent = made ? T('aiMade') + (over ? ' ' + T('aiMax') : '') : T(why === 'max' ? 'aiMax' : why === 'day' ? 'aiDay' : 'aiFail');
+      if (over) go.remove(); else { go.removeAttribute('aria-disabled'); if (made) word.textContent = T('aiAgain'); }
+    };
+    return box;
+  }
+  /** The cart's own picture, on white and under 512 each way: what the tool takes. */
+  async function smallPicture(v) {
+    const from = await linePicture(v), k = Math.min(1, 504 / Math.max(from.width, from.height)), c = el('canvas', { width: Math.max(64, Math.round(from.width * k)), height: Math.max(64, Math.round(from.height * k)) }), g = c.getContext('2d');
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(from, 0, 0, c.width, c.height);
+    for (const q of [0.9, 0.75, 0.6, 0.4]) { const u = c.toDataURL('image/jpeg', q); if (u.length < 90000) return u; }
+    return null;
+  }
+
   function drawSide() {
     const team = review === 'team', faces = every(), had = pv.side.contains(document.activeElement);
     const line = (cls, ic, text, press = null) => el('div', { class: ('note ' + cls).trim() }, icon(ic), el('p', { text }), press ? el('button', { type: 'button', text: T('fix'), onclick: press }) : null);
@@ -2189,7 +2212,7 @@ export function mount(host, o) {
       if (looking && rules.warn && rules.warn.over === 'stop') { looking.then(() => { if (go.isConnected) goToCart(go, tell); }); return; }
       goToCart(go, tell);
     };
-    setKids(pv.side, el('h1', { text: T(team ? 'afterChange' : 'happyWith') }),
+    setKids(pv.side, el('h1', { text: T(team ? 'afterChange' : 'happyWith') }), aiPreview && !team ? (pv.ai ??= aiCard()) : null,
       el('div', { class: 'notes', role: 'status' }, ...(lines.length ? lines.map((x) => line(x.level === 'error' ? 'bad' : '', ICON.warn, x.said, () => fixers[x.fix]?.(x))) : [line('good', ICON.check, T('allGood'))])),
       picked.length ? el('p', {}, el('b', { text: (config.product && config.product.name) || '' }), ...picked.flatMap((x) => [el('br'), el('span', { dir: 'auto', text: x })])) : null,
       ...(blocked ? [el('p', { class: 'mustn', role: 'status', text: T('fixFirst') })] : team ? [el('p', { text: T('teamLine') })]

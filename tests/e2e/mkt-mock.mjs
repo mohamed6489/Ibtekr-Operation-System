@@ -38,6 +38,8 @@ const COLS = {
   mkt_posts: ['id', 'campaign_id', 'piece', 'kind', 'name', 'caption', 'caption_orig', 'tags', 'images', 'platform', 'day', 'time', 'how', 'status', 'was_live', 'post_url', 'published_at', 'published_by', 'deleted_at', 'deleted_by', 'created_by', 'created_at', 'updated_by', 'updated_at',
     'src', 'external_id', 'thumb', 'thumb_path', 'views', 'reach', 'likes', 'comments', 'shares', 'saves', 'eng', 'stats_at', 'error', 'attempts', 'claimed_at', 'work'],
   mkt_templates: ['id', 'name', 'kind', 'image', 'descr', 'used', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at', 'deleted_by'],
+  // 0325: where each version of an article went on the site — read with the campaign, written by blog-publish only (no member write)
+  mkt_blog_posts: ['campaign_id', 'piece_id', 'lang', 'wp_id', 'wp_link', 'wp_status', 'cover_path', 'cover_media', 'seo_score', 'seo_at', 'error', 'published_at', 'updated_at'],
   // 0052 (9.5.3): Meta's ad objects and daily numbers — read with marketing.view, written by mkt-ads only
   mkt_ad_objects: ['platform', 'kind', 'id', 'parent_id', 'name', 'status', 'thumb', 'thumb_path', 'meta', 'updated_at'], // thumb_path: 0156
   mkt_ad_stats: ['platform', 'level', 'object_id', 'campaign_id', 'day', 'spend', 'impressions', 'reach', 'clicks', 'link_clicks', 'frequency', 'purchases', 'purchase_value', 'updated_at'],
@@ -63,7 +65,7 @@ const AI_BUILTINS = [['buyer', 'الميديا باير الذكي', 'chart', 'm
   ['makers', 'خدمة المبتكرين الذكية', 'users', 'vendors.view', ['vendors', 'orders', 'tickets'], 'متابعة المبتكرين'], ['accountant', 'المحاسب الذكي', 'wallet', 'accounts.view', ['expenses', 'sales'], 'الحسابات'],
   ['hr', 'الموارد البشرية الذكية', 'briefcase', 'hr.view', ['hr', 'tasks'], 'مدير النظام'],
   ['legal', 'الشؤون القانونية', 'book', 'reports.view', [], 'مدير النظام']].map(([id, name, icon, perm, sees, role]) => ({ id, name, icon, perm, sees, role, builtin: true }));
-const KEY = { mkt_campaigns: 'campaigns', mkt_posts: 'posts', mkt_templates: 'templates', mkt_ad_objects: 'adObjects', mkt_ad_stats: 'adStats', mkt_suggestions: 'suggestions', mkt_requests: 'requests', mkt_video_jobs: 'videoJobs', mkt_agent_chats: 'agentChats', mkt_agent_messages: 'agentMsgs', mkt_trends: 'trends', mkt_competitors: 'competitors', site_checks: 'siteChecks', ai_agent_notes: 'agentNotes', ai_agent_note_reads: 'agentNoteReads' };
+const KEY = { mkt_campaigns: 'campaigns', mkt_posts: 'posts', mkt_templates: 'templates', mkt_blog_posts: 'blogPosts', mkt_ad_objects: 'adObjects', mkt_ad_stats: 'adStats', mkt_suggestions: 'suggestions', mkt_requests: 'requests', mkt_video_jobs: 'videoJobs', mkt_agent_chats: 'agentChats', mkt_agent_messages: 'agentMsgs', mkt_trends: 'trends', mkt_competitors: 'competitors', site_checks: 'siteChecks', ai_agent_notes: 'agentNotes', ai_agent_note_reads: 'agentNoteReads' };
 const GRANT = { mkt_campaigns: { insert: ['name', 'goal', 'step', 'state'], update: ['name', 'goal', 'step', 'state', 'archived_at'] },
   mkt_templates: { insert: ['name', 'kind', 'image', 'descr'], update: ['name', 'kind', 'image', 'descr', 'deleted_at'] },
   mkt_requests: { insert: [], update: [] } }; // 0082: nothing writes it from a member any more (the requests are team requests)
@@ -106,6 +108,8 @@ export function mktState(opts = {}) {
     posts: (opts.mktPosts || []).map((x, i) => ({ id: i + 1, campaign_id: null, piece: null, caption: '', caption_orig: x.caption || '', tags: '', images: [], how: 'download', status: 'مجدول', was_live: false, post_url: null,
       published_at: null, published_by: null, deleted_at: null, deleted_by: null, created_by: null, created_at: now, updated_by: null, updated_at: now, ...POST_9_5_2, ...x })),
     templates: (opts.mktTemplates || []).map((x) => ({ image: null, descr: '', used: 0, created_by: null, created_at: now, updated_by: null, updated_at: now, deleted_at: null, deleted_by: null, ...x })),
+    // 0325: where each version of an article went on the site (opts.mktBlogPosts) — the page reads it with the campaign
+    blogPosts: (opts.mktBlogPosts || []).map((x) => ({ wp_id: null, wp_link: null, wp_status: null, cover_path: null, cover_media: null, seo_score: null, seo_at: null, error: null, published_at: null, updated_at: now, ...x })),
     objects: new Map(Object.entries(opts.mktObjects || {})),
     cap: opts.mktCap === undefined ? 5000 : opts.mktCap, used: Number(opts.mktUsed) || 0,
     calls: [], writes: [], seq: 1000, ncamp: 100, ntpl: 100, signed: 0, down: false,
@@ -188,6 +192,24 @@ function agentCanOf(H, isAdmin, hasPerm, mock) {
   return (u2, a) => { if (!u2) return false; if (H.noRegistry) return ['buyer', 'designer', 'dev'].includes(a) && (isAdmin(u2) || hasPerm(u2, 'marketing.view') !== 'N'); const r = H.aiAgents.find((x) => x.id === a && !x.archived_at);
     return !!r && (isAdmin(u2) || (hasPerm(u2, r.perm) !== 'N' && agentAccessOk(mock, u2, r))); };
 }
+// the blog's bridge (OA-002): blog-publish's read-only 'ping' — what the blog tab's status line and «اختبر» say. The mock's own answer is
+// mock.blog = { bridge: true, ver: '1.1.0', push: true }; a spec sets bridge: false for «الجسر مش مركّب». The rest of the function's
+// actions (the site's categories, its posts per language, publishing) answer as an empty site — the page's own reads, never the bridge's.
+function blogPublish(c, body) {
+  const { json, mock, u, hasPerm, isAdmin } = c; const b = body || {}; const action = String(b.action || '');
+  if (!u) return json(401, { error: 'unauthorized' });
+  const publish = isAdmin(u) || hasPerm(u, 'marketing.publish') === 'F'; // the server asks marketing.publish of every action, 'ping' too
+  if (!publish) return json(403, { error: 'forbidden' });
+  const B = mock.blog || (mock.blog = { bridge: true, ver: '1.1.0', push: true });
+  (mock.blogCalls = mock.blogCalls || []).push(action);
+  if (action === 'ping') return B.bridge
+    ? json(200, { result: 'ok', bridge: true, ver: B.ver || '1.1.0', langs: ['ar', 'en'], default: 'ar', push: B.push !== false, paused: B.paused === true })
+    : json(200, { result: 'error', reason: B.reason || 'bridge_missing', message: '', push: B.push !== false, paused: B.paused === true });
+  if (action === 'cats') return json(200, { result: 'ok', cats: mock.blogCats || [] });
+  if (action === 'index') return json(200, { result: 'ok', index: { ar: { slugs: [], titles: [] }, en: { slugs: [], titles: [] } } });
+  if (action === 'post') return json(200, { result: 'ok', published: {} });
+  return json(400, { error: 'unknown_action' });
+}
 export function mktRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const H = mock.mkt; if (!H) return null;
   const agentCan = agentCanOf(H, isAdmin, hasPerm, mock);
@@ -195,10 +217,11 @@ export function mktRoute(c) {
   const sto = /^\/storage\/v1\/object\/(sign\/)?marketing\/(.+)$/.exec(path);
   const signMany = method === 'POST' && path === '/storage/v1/object/sign/marketing'; // createSignedUrls (ش39 — the trends' pictures)
   const listing = method === 'POST' && path === '/storage/v1/object/list/marketing'; // a campaign folder listed (phase F — a scene's source video)
-  const fn = method === 'POST' && (path === '/functions/v1/ai-images' || path === '/functions/v1/ai-content' || path === '/functions/v1/mkt-publish' || path === '/functions/v1/mkt-ads');
+  const fn = method === 'POST' && (path === '/functions/v1/ai-images' || path === '/functions/v1/ai-content' || path === '/functions/v1/mkt-publish' || path === '/functions/v1/mkt-ads' || path === '/functions/v1/blog-publish');
   if (!(rest && COLS[rest[1]]) && !rpc && !sto && !fn && !signMany && !listing) return null;
   // a signed URL opened with no key (an <img>): any token the mock signed opens the object
   if (sto && sto[1] && method === 'GET') { const obj = H.objects.get(decodeURIComponent(sto[2])); return obj ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': obj.type || 'image/png' }, body: PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
+  if (fn && path === '/functions/v1/blog-publish') return blogPublish(c, c.body()); // OA-002: the bridge's own state ('ping') and the blog's reads
   if (fn && path === '/functions/v1/mkt-publish') return mktPublish(c, c.body());
   if (fn && path === '/functions/v1/mkt-ads') return mktAds(c, c.body());
   // 2026-12-23-ai-models-live.md: the products pages' platforms (image_tools with place «products») are the products mock's (supabase-mock.mjs)

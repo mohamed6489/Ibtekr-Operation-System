@@ -7,7 +7,7 @@ import { LIVE, signIn, walk, setup, MORE_2B, seed2b, seedReport } from './tour-w
 // the test stops there (the save itself is each page's own tested behavior — teacher.spec walks a few to «خلصنا ✓»). Mock only.
 test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 // the tours in groups (each a sign-in of its own — one long walk took too long for one test)
-const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
+const GROUPS = [['the products, their bulk bar and the categories (28 Dec: «الطقم (عرض مجمّع)» — B2)', /^(add|edit|delete)\.(product|category|bundle)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
   ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\./, seedReport],

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { LIVE, signIn, setup, MORE_2B, seed2b } from './tour-walk.mjs';
 import { openPage, lists, clickTab } from './ui-audit.mjs';
 import { seedDesign } from './design-site.mjs';
+import { bundleSetup, openBundle, addPiece, PIECES } from './bundle-walk.mjs'; // B2 (28 Dec): «الطقم (عرض مجمّع)»
 
 // A 44px touch target for everything you press on a touch screen under 1024 (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md,
 // css/mobile.css §51): on a phone (390) and an upright tablet (820) the admin opens every page of the side menu and «ملفي» and every tab,
@@ -71,5 +72,30 @@ for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, {
         expect(mock.unhandled).toEqual([]);
       });
     }
+  });
+}
+
+// «الطقم (عرض مجمّع)» (B2, 28 Dec): the bundle's own five screens — every «ضيف» / «شيل» / «التالي» / «حفظ كمسودة» answers a finger too
+for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 } }]) {
+  test.describe(S.name + ' · «الطقم»', () => {
+    test.use({ viewport: S.viewport, hasTouch: true, isMobile: true });
+    test('the bundle\'s buttons answer a 44px finger', async ({ page }) => {
+      test.setTimeout(300000);
+      const mock = await bundleSetup(page); await openBundle(page);
+      const res = [];
+      const take = async (where) => { await page.waitForTimeout(400); (await page.evaluate(probe)).forEach((f) => res.push(where + ' · ' + f)); };
+      await page.locator('[data-bundle-q]').fill(PIECES[0].name);
+      await page.locator('[data-bundle-found] li', { hasText: PIECES[0].sku }).waitFor();
+      await take('الطقم › القطع › نتيجة البحث');
+      for (const p of PIECES) await addPiece(page, p);
+      await take('الطقم › القطع');
+      await page.getByRole('button', { name: 'التالي: البيانات' }).click(); await page.waitForURL(/-2$/); await take('الطقم › البيانات');
+      await page.getByRole('button', { name: 'التالي: السعر' }).click(); await page.waitForURL(/-3$/); await take('الطقم › السعر');
+      await page.getByRole('button', { name: 'التالي: الصور' }).click(); await page.waitForURL(/-4$/); await take('الطقم › الصور');
+      await page.getByRole('button', { name: 'التالي: الحفظ' }).click(); await page.waitForURL(/-5$/); await take('الطقم › الحفظ');
+      const uniq = [...new Set(res)];
+      expect(uniq, uniq.join('\n')).toEqual([]);
+      expect(mock.unhandled).toEqual([]);
+    });
   });
 }

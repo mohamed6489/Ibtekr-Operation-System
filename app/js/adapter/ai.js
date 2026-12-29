@@ -73,6 +73,27 @@
     return out;
   }
 
+  // «الطقم» (B2, 28 Dec): the copy of a bundle — its name and description in both languages from the pieces it holds. The pieces go by
+  // their IDS (the server reads their names itself with the member's own client — a name typed on the page is not the site's product);
+  // the price is IBundleRules' work, never the model's. notes = the member's instructions from IBAIAsk.
+  async function bundle(ids, opts) {
+    const o = opts || {};
+    const list = (Array.isArray(ids) ? ids : []).map((x) => ({ id: Number(x && x.id != null ? x.id : x), qty: Math.max(1, Math.min(99, Math.floor(Number(x && x.qty) || 1))) }))
+      .filter((x) => Number.isInteger(x.id) && x.id > 0);
+    if (list.length < 2) return { ok: false, reason: 'invalid' };
+    const n = cleanNotes(o.notes);
+    const cat = String(o.category || '').trim().slice(0, 300);
+    const pct = Number(o.discountPct) || 0;
+    const r = await invoke(Object.assign({ action: 'bundle', ids: list }, n ? { notes: n } : {}, cat ? { category: cat } : {}, pct > 0 ? { discountPct: pct } : {}));
+    if (!r.ok) return r;
+    // the server answers the four boxes on the body itself ({ result, nameAr, nameEn, descAr, descEn, … } — runAi spreads cleanBundle's
+    // answer), never under a `fields` key: read there, a string or nothing
+    const fields = {}; for (const k of ['nameAr', 'nameEn', 'descAr', 'descEn']) if (typeof r.body[k] === 'string' && r.body[k].trim()) fields[k] = r.body[k].trim();
+    const out = Object.assign(answer(r.body), { fields });
+    log('product.ai.bundle', [list.length + ' قطع'].concat(out.result === 'refused' ? ['refused'] : []).join(' · '), 'studio_batches', null);
+    return out;
+  }
+
   // decision 13 (the owner, 1 Nov): a product category typed in the studio with no prompts in the template → the server has Claude
   // write its three shot prompts (Nano Banana Pro) into shot_prompts → { ok, result, category, rows, prompts, missing, model, cost }
   async function shotPrompts(category) {
@@ -292,5 +313,5 @@
     return text ? Object.assign(answer(r.body), { text, needs }) : { ok: false, reason: 'empty' };
   }
 
-  window.IBAI = { designWrite, extract, can, write, studio, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
+  window.IBAI = { designWrite, extract, can, write, studio, bundle, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
 })();

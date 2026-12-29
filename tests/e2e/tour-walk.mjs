@@ -79,7 +79,8 @@ export async function walk(page, id, o) {
     if (st.end) return done();
     // the studio's files are the member's own (a file chooser): the walk ends at them (teacher.spec takes a batch to «ارفع على الموقع»)
     // (and the photo searched with, in the customer service assistant's chat — photo-search.spec walks that one to its end with a file)
-    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens], [data-mk-photo]')); })) return done();
+    // (and the bundle's search: its pieces are the member's own choice of products — bundle-flow.spec walks the five screens to the save)
+    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens], [data-mk-photo], [data-bundle-q]')); })) return done();
     // «الخطوات مطابقة للشاشة» (1 Dec phase 5): every name the step quotes is on the screen while the step is the one
     if (o && o.names) { const miss = await page.evaluate(() => { const tip = document.querySelector('[data-tour-text]'); const text = tip ? tip.textContent : '';
       const seen = [...document.body.children].filter((c) => !c.matches('.ibt-tip, .ibt-hole, script, style')).map((c) => c.innerText || '').join('\n').replace(/\s+/g, ' ');

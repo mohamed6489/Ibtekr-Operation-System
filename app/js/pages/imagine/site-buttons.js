@@ -4,7 +4,8 @@
    popup for a link of the store's to #imagine-room / #imagine-piece (a banner, a menu). The popup itself (app/imagine-embed.js) is
    downloaded when somebody reaches for a button, not before. In the generated app/imagine-buttons.js only (tools/imagine/embed.mjs), after
    buttons.js; window.IBImagineLoader = { src: this script's own address, api: the project's }. */
-const KIT = window.IBImagineLoader, HERE = new URL('.', KIT.src || 'https://operation-system.ibtekr.club/').href, B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
+// the popup's file is beside this one — but not beside a copy of it: WP Rocket's «Minify JS» serves its own from the store's /wp-content/cache/min/
+const KIT = window.IBImagineLoader, HERE = KIT.src && !KIT.src.includes('/wp-content/') ? new URL('.', KIT.src).href : 'https://operation-system.ibtekr.club/', B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
 let coming = null;
 // the popup's own file, once
 function load() {

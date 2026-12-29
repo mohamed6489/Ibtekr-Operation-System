@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE } from './supabase-mock.mjs';
 import { SHOP_OPEN } from './imagine-mock.mjs';
@@ -104,6 +105,17 @@ test('the popup\'s file does not come = a word, and the button is there to press
   mock.imagine.cfg = ON; let down = true; await openProduct(page, { id: ar(SOFA) }); await page.route('**/imagine-embed.js', (r) => (down ? r.abort() : r.continue()));
   await btn(page, 'piece').click(); await expect(page.getByRole('alert')).toContainText('مقدرناش نفتحها'); await expect(btn(page, 'piece')).not.toHaveAttribute('aria-busy');
   down = false; mock.imagine.busy = true; await btn(page, 'piece').click(); await expect(pop(page).locator('#spRetry')).toBeVisible(); mock.imagine.busy = false; await pop(page).locator('#spRetry').click(); await expect(pop(page).locator('.v-photo')).toBeVisible();
+});
+
+// found on 29 Dec on a copy of a stage page: WP Rocket's «Minify JS» takes a copy of a script from outside and serves it from the store's own
+// /wp-content/cache/min/1/ — the button was there, and the popup's file was asked for next to the copy, where it is not
+test('the store\'s own copy of the file (WP Rocket\'s, an old line without «data-no-minify»): the popup\'s file still comes from our address', async ({ page }) => {
+  mock.imagine.cfg = ON; const asked = [], file = (f) => ({ contentType: 'application/javascript', body: readFileSync(new URL('../../app/' + f, import.meta.url), 'utf8') });
+  await page.route(/imagine-embed\.js/, (r) => { asked.push(r.request().url()); return r.request().url().startsWith('https://operation-system.ibtekr.club/') ? r.fulfill(file('imagine-embed.js')) : r.fulfill({ status: 404, body: '' }); });
+  await page.route('**/wp-content/cache/min/1/imagine-buttons.js*', (r) => r.fulfill(file('imagine-buttons.js')));
+  await openProduct(page, { id: ar(SOFA), end: '<script src="/wp-content/cache/min/1/imagine-buttons.js?ver=1798532426" data-minify="1" data-cfasync="false" nowprocket defer></' + 'script>' });
+  await btn(page, 'piece').click(); await expect(pop(page).locator('.v-photo')).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(asked).toEqual(['https://operation-system.ibtekr.club/imagine-embed.js']);
 });
 
 test('closed while it was coming = it does not open by itself; the piece sold out meanwhile is said', async ({ page }) => {

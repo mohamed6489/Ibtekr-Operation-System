@@ -339,7 +339,7 @@
     const pitches = [['0.8', 'أتقل'], ['0.9', 'تقيل شوية'], ['1', 'عادي'], ['1.1', 'أخف شوية'], ['1.25', 'أخف']];
     const near = (list, v) => list.reduce((a, b) => (Math.abs(Number(b[0]) - v) < Math.abs(Number(a[0]) - v) ? b : a))[0];
     const voice = K.Section('الصوت', [
-      K.Switch({ id: 'sel-voice', label: 'الزائر يقدر يسمع الكلام', checked: d.voice, disabled: !st.may, help: 'صوت متصفح الزائر نفسه (ببلاش) — بعد ما يدوس بس، وجنبه «اسكت» بيفتكرها جهازه.', onChange: (v) => { d.voice = v; R(); } }),
+      K.Switch({ id: 'sel-voice', label: 'الزائر يقدر يسمع الكلام', checked: d.voice, disabled: !st.may, help: 'بعد ما يدوس بس، وجنبه «اسكت» بيفتكرها جهازه. السطر اللي ليه ملف بالصوت المدفوع بيتقال بيه، والباقي بصوت متصفح الزائر (ببلاش). مقفول = من غير أي صوت.', onChange: (v) => { d.voice = v; R(); } }),
       two(U.Select({ id: 'sel-rate', label: 'السرعة', value: near(rates, d.rate), search: false, disabled: !st.may, options: rates.map(([value, label]) => ({ value, label })), onChange: (v) => { d.rate = Number(v); R(); } }),
         U.Select({ id: 'sel-pitch', label: 'طبقة الصوت', value: near(pitches, d.pitch), search: false, disabled: !st.may, options: pitches.map(([value, label]) => ({ value, label })), onChange: (v) => { d.pitch = Number(v); R(); } })),
       // ---- the paid voice: Azure Speech (Safwat 27 Dec). The link is opened, never typed here; the switch is locked until it is ready.

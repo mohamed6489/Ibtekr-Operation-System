@@ -74,7 +74,7 @@ async function settingsOf(deps: Deps): Promise<{ seller: Json; ai: Json }> {
 }
 
 // the lines to consider: published products that have a line, in product order, after the last id the page saw
-async function candidates(deps: Db, langs: string[], after: number): Promise<Json[]> {
+async function candidates(deps: Deps, langs: string[], after: number): Promise<Json[]> {
   let q = deps.db.from('product_seller_lines').select(LINE_COLS).gt('product_id', after).order('product_id', { ascending: true }).limit(SCAN);
   if (langs.length === 1) q = q.not(langs[0] === 'en' ? 'en' : 'ar', 'is', null); // only the lines that language has
   const { data, error } = await q;
@@ -82,19 +82,21 @@ async function candidates(deps: Db, langs: string[], after: number): Promise<Jso
   return (Array.isArray(data) ? data : []).filter(isObj);
 }
 
-async function linesOf(deps: Db, ids: number[]): Promise<Map<number, Json>> {
+async function linesOf(deps: Deps, ids: number[]): Promise<Map<number, Json>> {
   const out = new Map<number, Json>();
   if (!ids.length) return out;
-  const { data } = await deps.db.from('product_seller_lines').select(LINE_COLS).in('product_id', ids.slice(0, MAX_ROWS));
+  const { data, error } = await deps.db.from('product_seller_lines').select(LINE_COLS).in('product_id', ids.slice(0, MAX_ROWS));
+  if (error) throw new Error('lines ' + (error.code ?? ''));
   for (const r of Array.isArray(data) ? data : []) if (isObj(r)) out.set(Number(r.product_id), r);
   return out;
 }
 
-// which of these products already have a file for a language, and for what words
-async function storedOf(deps: Db, ids: number[]): Promise<Map<string, Json>> {
+// which of these products already have a file for a language, and for what words — a read that fell is a fault, never «no file yet»: Azure would be paid for the same words again
+async function storedOf(deps: Deps, ids: number[]): Promise<Map<string, Json>> {
   const out = new Map<string, Json>();
   if (!ids.length) return out;
-  const { data } = await deps.db.from('seller_voice').select('product_id, lang, text_hash, voice, path, at').in('product_id', ids.slice(0, 200));
+  const { data, error } = await deps.db.from('seller_voice').select('product_id, lang, text_hash, voice, path, at').in('product_id', ids.slice(0, SCAN));
+  if (error) throw new Error('stored ' + (error.code ?? ''));
   for (const r of Array.isArray(data) ? data : []) if (isObj(r)) out.set(String(r.product_id) + ':' + String(r.lang), r);
   return out;
 }
@@ -128,7 +130,7 @@ async function state(deps: Deps, body: Json): Promise<Response> {
   const cfg = await settingsOf(deps);
   const say = G.IBSellerSay.clean(cfg.seller);
   const on = V.mayVoice(say);
-  const stored = await storedOf(deps.db, [...new Set(rows.map((r: Json) => r.id))]);
+  const stored = await storedOf(deps, [...new Set(rows.map((r: Json) => r.id))]);
   const out: Json[] = [];
   const sign: string[] = [];
   for (const r of rows) {
@@ -171,17 +173,17 @@ async function gen(deps: Deps, who: { id: string }, body: Json): Promise<Respons
   let after = Math.max(0, Math.trunc(Number(body.after) || 0));
   let more = false;
   if (only && only.length) {
-    const rows = await linesOf(deps.db, [...new Set(only.map((o: Json) => o.id))]);
+    const rows = await linesOf(deps, [...new Set(only.map((o: Json) => o.id))]);
     tasks = only.map((o: Json) => ({ pid: o.id, lang: o.lang, text: taskText(rows.get(o.id), o.lang) }));
   } else {
     const langs = body.lang === 'en' ? ['en'] : body.lang === 'ar' ? ['ar'] : ['ar', 'en'];
-    const list = await candidates(deps.db, langs, after);
+    const list = await candidates(deps, langs, after);
     if (list.length) after = Number(list[list.length - 1].product_id);
     more = list.length === SCAN;
     for (const row of list) for (const lang of langs) tasks.push({ pid: Number(row.product_id), lang, text: taskText(row, lang) });
   }
 
-  const stored = await storedOf(deps.db, [...new Set(tasks.map((t) => t.pid))]);
+  const stored = await storedOf(deps, [...new Set(tasks.map((t) => t.pid))]);
   let generated = 0, skipped = 0, failed = 0, chars = 0;
   let stop: Json | null = null;
 
@@ -254,7 +256,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'state') return await state(deps, args);
     const cfg = await settingsOf(deps);
     const cap = G.IBSellerVoice.capOf(cfg.ai);
-    const { data, error } = await deps.db.rpc('seller_voice_stats', { p_cap: cap });
+    const { data, error } = await deps.userDb!(jwtOf(req)!).rpc('seller_voice_stats', { p_cap: cap }); // the caller's own session: the database answers a member, and null to the server's key
     if (error) throw new Error('stats ' + (error.code ?? ''));
     return json(200, { ...(isObj(data) ? data : {}), voice: G.IBSellerVoice.mayVoice(G.IBSellerSay.clean(cfg.seller)) });
   } catch (e) {

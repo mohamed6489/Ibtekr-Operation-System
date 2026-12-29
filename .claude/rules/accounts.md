@@ -7,6 +7,7 @@ paths:
   - "app/js/adapter/accounts.js"
   - "app/js/pages/subs-state.js"
   - "tests/e2e/accounts*.mjs"
+  - "supabase/functions/_shared/maker-ledger.js"
 ---
 
 # الحسابات — المبيعات، المصروفات، الاشتراكات، حسابات المبتكرين، السحب والتسوية

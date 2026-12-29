@@ -21,7 +21,7 @@ export type Provider = {
   probe: () => Promise<Json>;
 };
 export class ProviderError extends Error {
-  kind: 'not_configured' | 'busy' | 'ai_error' | 'refused';
+  kind: 'not_configured' | 'busy' | 'credits_low' | 'ai_error' | 'refused'; // credits_low: the account has none left to make it with — asking again in a minute brings nothing
   status: number | null;
   detail: string | null; // a safe word on what came back (the answer's keys and any error text, cut short) — for the diagnosis row, never an image or the key
   constructor(kind: ProviderError['kind'], status: number | null = null, detail: string | null = null) { super(kind); this.kind = kind; this.status = status; this.detail = detail; }

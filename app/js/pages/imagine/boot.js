@@ -64,7 +64,7 @@
     S.settings = Object.assign(clone(o.DEF_SETTINGS), {
       discount: Number(sell.discount) || 0, tiers: Array.isArray(sell.tiers) ? sell.tiers : null, whatsapp: String(sell.whatsapp || o.DEF_SETTINGS.whatsapp), oos: sell.oos || 'alt',
       name: sell.name || o.DEF_SETTINGS.name, disclaimer: sell.disclaimer || o.DEF_SETTINGS.disclaimer,
-      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open, wide: cfg.photo_shape === '3:2' ? [3, 2] : [4, 3],
+      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open, roomWhy: cfg.room_why || null, wide: cfg.photo_shape === '3:2' ? [3, 2] : [4, 3],
     });
     S.Q = questions(cfg, o.Q0);
     S.home = cfg.home || null; S.pics = cfg.pics || {};

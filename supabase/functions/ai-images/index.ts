@@ -98,7 +98,7 @@ import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaig
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
 import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
 import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
-import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPieces, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday } from '../_shared/imagine-room.js';
+import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPieces, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopSize, shopToday } from '../_shared/imagine-room.js';
 import { rateTag } from '../_shared/imagine.js';
 import { callerOf } from '../_shared/caller.ts'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
@@ -230,13 +230,18 @@ async function lowSet(deps: Deps, key: string, low: boolean) {
   const now = deps.now();
   try { await deps.db.from('sync_state').upsert({ key, value: { low, at: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next image says it again */ }
 }
-async function lowOf(deps: Deps, key: string): Promise<boolean> {
-  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', key).maybeSingle(); return isObj(data) && isObj(data.value) && data.value.low === true; } catch { return false; }
+async function lowOf(deps: Deps, key: string, today = false): Promise<boolean> {
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', key).maybeSingle(); return isObj(data) && isObj(data.value) && data.value.low === true && (!today || utcDay(data.value.at) === utcDay(deps.now())); } catch { return false; }
 }
 const apiLow = (deps: Deps, low: boolean) => lowSet(deps, MG_API_STATE, low);
 const apiIsLow = (deps: Deps) => lowOf(deps, MG_API_STATE);
 const accLow = (deps: Deps, low: boolean) => lowSet(deps, MG_ACC_STATE, low);
 const accIsLow = (deps: Deps) => lowOf(deps, MG_ACC_STATE);
+// Cloudflare's free share of the day (2026-12-23-imagine.md decision 37): used up = «cloudflare_state», true for its own UTC day only — the share
+// comes back at 00:00 UTC by itself — and gone sooner with a picture it makes. imagine_public (0432) reads the same row by its updated_at
+const CF_STATE = 'cloudflare_state'; const utcDay = (at: unknown) => String(at).slice(0, 10);
+const cfLow = (deps: Deps, low: boolean) => lowSet(deps, CF_STATE, low);
+const cfIsLow = (deps: Deps) => lowOf(deps, CF_STATE, true);
 // the linked account's credits left as Magnific says them (account_balance — a read, never a charge); null = not read
 async function accountCredits(deps: Deps, token: string): Promise<number | null> {
   try {
@@ -255,8 +260,8 @@ async function accountOut(deps: Deps, token: string, price: number): Promise<boo
 }
 // a read of the account's credits (the day's lists, the admin's «اختبار الربط»): none left = «رصيده خلص», some = the state gone
 async function accountState(deps: Deps, left: number | null) { if (left == null || deps.test) return; const low = left <= 0; if (low !== (await accIsLow(deps))) await accLow(deps, low); }
-// the image platforms «رصيده خلص» now (image_tools): the API key's last 402, the account's credits
-async function lowList(deps: Deps): Promise<string[]> { const out: string[] = []; if (await apiIsLow(deps)) out.push('magnific_api'); if (await accIsLow(deps)) out.push('magnific'); return out; }
+// the image platforms «رصيده خلص» now (image_tools): the API key's last 402, the account's credits, Cloudflare's day
+async function lowList(deps: Deps): Promise<string[]> { const out: string[] = []; if (await apiIsLow(deps)) out.push('magnific_api'); if (await accIsLow(deps)) out.push('magnific'); if (await cfIsLow(deps)) out.push('cloudflare'); return out; }
 type Stored = { bucket: string; path: string }[];
 // The common path of the three actions: the cap, the reservation, the key, the provider, the files, the row.
 type Work = (prov: Provider, model: string, style: string) => Promise<{ images: { bytes: Uint8Array; mime: string }[]; credits: number | null }>;
@@ -289,8 +294,9 @@ async function runImages(deps: Deps, base: Json, model: string, count: number, w
     const detail = e instanceof ProviderError ? e.detail : e instanceof Error ? line(e.name + ': ' + e.message, 200) : null;
     await finishRun(deps, run.id, { status: kind === 'refused' ? 'refused' : 'error', error: kind, credits, cost_usd: cost, output: { configured: true, status, detail, provider: pick.provider } });
     if (pick.provider === 'magnific' && status === 402) await apiLow(deps, true); // decision 3: «رصيده خلص»
+    if (pick.provider === 'cloudflare' && kind === 'credits_low') await cfLow(deps, true); // its day's share
     if (kind === 'refused') return json(200, { result: 'refused', model, credits: 0, run_id: run.id, provider: pick.provider });
-    return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : 502, { error: kind, configured: true, status, provider: pick.provider });
+    return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : kind === 'credits_low' ? 402 : 502, { error: kind, configured: true, status, provider: pick.provider });
   }
   const stored: Stored = [];
   for (let n = 0; n < out.images.length && n < count; n++) { const s = await store(out.images[n], n + 1); if (s) stored.push(s); }
@@ -298,6 +304,7 @@ async function runImages(deps: Deps, base: Json, model: string, count: number, w
   if (!stored.length) { await finishRun(deps, run.id, { status: 'error', error: 'ai_error', credits, cost_usd: cost }); return json(502, { error: 'ai_error', provider: pick.provider }); }
   await finishRun(deps, run.id, { status: 'ok', credits, cost_usd: cost, output: { paths: stored.map((s) => s.path), bucket: stored[0].bucket, provider: pick.provider } });
   if (pick.provider === 'magnific' && await apiIsLow(deps)) await apiLow(deps, false); // decision 3: charged again — the state goes
+  if (pick.provider === 'cloudflare' && await cfIsLow(deps)) await cfLow(deps, false);
   return json(200, { result: 'ok', bucket: stored[0].bucket, path: stored[0].path, paths: stored.map((s) => s.path), credits, cost_usd: cost, model, provider: pick.provider, run_id: run.id });
 }
 
@@ -2226,7 +2233,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
 // a tool's own price of one image before «ولّد» (never a number of ours for Magnific — simulate_cost; Higgsfield's estimate or its reserve)
 async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf: () => Promise<number>, pano: number | null, hfRefs: number): Promise<Response> {
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
-  if (pick.tool === 'cloudflare') return json(200, { result: 'ok', tool: 'cloudflare', model: pick.model, unit: 'free', amount: 0 }); // the account's free neurons a day
+  if (pick.tool === 'cloudflare') return json(200, { result: 'ok', tool: 'cloudflare', model: pick.model, unit: 'free', amount: 0, ...((await cfIsLow(deps)) ? { low: true } : {}) }); // the account's free neurons a day
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
   // decision 3: the API key's four — our estimate of one image (the API answers no figure), on the images' monthly credits
   if (pick.tool === 'magnific_api') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'credits', amount: Number(IT.model(pick.tool, pick.model).credits) || null, est: true, ...((await apiIsLow(deps)) ? { low: true } : {}) });
@@ -2319,12 +2326,14 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
     try {
       const out = await prov.generate({ model: mo.id, prompt: full, width: w, height: size.h, count: 1, references: refs.slice(0, mo.refs) });
       const img = out.images[0]; if (!img) throw new ProviderError('ai_error');
+      if (pick.tool === 'cloudflare' && await cfIsLow(deps)) await cfLow(deps, false);
       return await keepImage(deps, run.id, img, pathOf(extOf(img.mime)), { credits: 0, cost_usd: usd, model: mo.id, tool: pick.tool }, bucket);
     } catch (e) {
       const kind = e instanceof ProviderError ? e.kind : 'ai_error';
       await finishRun(deps, run.id, { status: kind === 'refused' ? 'refused' : 'error', error: kind, credits: 0, cost_usd: kind === 'busy' ? usd : 0, output: { provider: pick.tool } });
+      if (pick.tool === 'cloudflare' && kind === 'credits_low') await cfLow(deps, true); // its day's share
       if (kind === 'refused') return json(200, { result: 'refused', provider: pick.tool });
-      return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : 502, { error: kind, provider: pick.tool });
+      return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : kind === 'credits_low' ? 402 : 502, { error: kind, provider: pick.tool });
     }
   }
   // decision 3: the API key's Magnific — its four models, our estimate of one image held on the images' monthly credits (the old path's
@@ -2521,13 +2530,15 @@ async function imagineFetch(deps: Deps, who: Who, args: Json) {
 // the bucket (shop/<uuid>) and is answered as bytes and removed in the same call. A refusal or a failure gives the week's place back.
 const SHOP_ALL = 20000; // the page's own backstop row (imagine_rate_take's shared total — the same as the public page's; the week's limit is the real one)
 // the week's place comes back only when nothing can have been spent: no run was started for this call (refused before the tool — its cap,
-// busy, not linked, a bad request — or its run is the reservation's own «cap» row), or the tool itself refused it. Read from the call's own run (its label carries the call's key), never
+// busy, not linked, a bad request — or its run is the reservation's own «cap» row), or the tool itself refused it (the picture, or its free day used up). Read from the call's own run (its label carries the call's key), never
 // from the HTTP status: any failure after the tool was asked keeps the place (security review)
 const shopDay = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
 async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
   const c = await imagineCfg(deps); if (!c) return json(503, { error: 'unavailable' });
   if (c.cfg.on !== true) return json(403, { error: 'off' });
-  if (!(Number(c.cfg.room_week) > 0) || 'error' in shopPick(c.cfg, IT)) return json(403, { error: 'closed' });
+  const own = shopPick(c.cfg, IT); if (!(Number(c.cfg.room_week) > 0) || 'error' in own) return json(403, { error: 'closed' });
+  // the free tool's day is used up (decision 37): said before anything is counted or asked — each ask would be a run that failed
+  if ((own.pick as IPick).tool === 'cloudflare' && await cfIsLow(deps)) return json(429, { error: 'today' });
   const tag = await rateTag('shop|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
   const each = shopEach(c.cfg);
   const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: each, p_all: SHOP_ALL });
@@ -2539,22 +2550,23 @@ async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
   if (shopToday(hours, each) > each * SHOP_DAY) return json(429, { error: 'day' });
   return c;
 }
-// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL }
-async function shopDeliver(deps: Deps, path: string): Promise<Response> {
+// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL, pieces: how many of the asked ones are in it }
+async function shopDeliver(deps: Deps, path: string, pieces: number): Promise<Response> {
   const f = shopPathOk(path) ? await download(deps.db, 'imagine', path) : null;
   try { await deps.db.storage.from('imagine').remove([path]); } catch { /* the cleanup's */ }
   if (!f) return json(502, { error: 'unavailable' });
   let bin = ''; for (let i = 0; i < f.bytes.length; i += 0x8000) bin += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000));
-  return json(200, { result: 'ok', image: 'data:' + f.mime + ';base64,' + btoa(bin) });
+  return json(200, { result: 'ok', image: 'data:' + f.mime + ';base64,' + btoa(bin), pieces });
 }
-async function shopAnswer(deps: Deps, res: Response, label: string): Promise<Response> {
+async function shopAnswer(deps: Deps, res: Response, label: string, pieces: number): Promise<Response> {
   let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
-  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') return await shopDeliver(deps, b.path);
+  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') return await shopDeliver(deps, b.path, pieces);
   // not made: the week's place back, only when nothing was spent
-  const { data: runs, error } = await deps.db.from('ai_runs').select('id, status').eq('label', label).limit(2);
+  const { data: runs, error } = await deps.db.from('ai_runs').select('id, status, error').eq('label', label).limit(2);
   const list = !error && Array.isArray(runs) ? runs : null;
-  if (list && (list.length === 0 || (list.length === 1 && ['refused', 'cap'].includes(list[0].status)))) await deps.db.rpc('imagine_room_take', { p_back: true }); // 'cap': written by the reservation before the tool is asked
+  if (list && (list.length === 0 || (list.length === 1 && (['refused', 'cap'].includes(list[0].status) || list[0].error === 'credits_low')))) await deps.db.rpc('imagine_room_take', { p_back: true }); // 'cap': written by the reservation before the tool is asked · credits_low: the free share gone, nothing made
   if (res.status === 200 && b.result === 'refused') return json(200, { result: 'refused' });
+  if (b.error === 'credits_low') return json(429, { error: 'today' });
   return json(res.status === 429 ? 429 : 503, { error: res.status === 429 ? 'busy' : 'unavailable' });
 }
 async function imagineShop(deps: Deps, req: Request, args: Json): Promise<Response> {
@@ -2578,14 +2590,14 @@ async function imagineShop(deps: Deps, req: Request, args: Json): Promise<Respon
   if (usePhoto) refs.push({ bytes: parsed.photo!.bytes, mime: parsed.photo!.mime } as Ref);
   const photos = await Promise.all((q.items as number[]).slice(0, Math.max(0, max - refs.length)).map((id) => productPhoto(deps, id)));
   photos.forEach((f, i) => { if (f) { refs.push(f); list.push(pieceOf(sale.get(q.items[i])!, cats)); } });
-  const room = (Array.isArray(c.cfg.rooms) ? c.cfg.rooms : []).find((x: Json) => isObj(x) && x.v === q.room); const size = SHOP_SHAPE[q.shape as keyof typeof SHOP_SHAPE];
+  const room = (Array.isArray(c.cfg.rooms) ? c.cfg.rooms : []).find((x: Json) => isObj(x) && x.v === q.room); const size = shopSize(pick.tool, q.shape);
   const key = crypto.randomUUID(); const what = q.items.length === 1 && usePhoto ? 'قطعة في أوضته' : String(isObj(room) && room.ar ? room.ar : q.room);
   const label = line('تخيّل · عميل · ' + what + ' · ' + key.slice(0, 8), 200); const runBase = { created_by: null, action: 'image', source: 'tool', label };
   let res: Response;
   // a piece whose own photo could not be read is nothing the tool can place: no picture is asked for (and the week's place comes back)
   try { res = list.length ? await toolImage(deps, await settingsOf(deps), pick, shopPrompt(q, c.cfg, list, usePhoto), size.w + 'x' + size.h, size, refs, runBase, (ext) => shopPath(key, ext)!, null, 'imagine') : json(502, { error: 'unavailable' }); }
   catch { res = json(502, { error: 'unavailable' }); }
-  return await shopAnswer(deps, res, label);
+  return await shopAnswer(deps, res, label, list.length);
 }
 
 // ---------------------------------------------------------------- handler

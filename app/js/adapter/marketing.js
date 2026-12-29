@@ -324,8 +324,8 @@
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         const reason = s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'notfound' : s === 402 ? 'ai_cap' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : s === 409 ? 'conflict' : s === 499 ? 'stopped' : 'network';
         // 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec): a generation refused for a platform's credits (the account's
-        // credits_low, Magnific API's 402) — «رصيده خلص» beside it in the pickers now (ib:images { low }, IBImages's own word)
-        const lowTool = b && b.error === 'credits_low' ? 'magnific' : b && b.provider === 'magnific_api' && b.status === 402 ? 'magnific_api' : null;
+        // credits_low, Magnific API's 402, the free tool's share of the day) — «رصيده خلص» beside it in the pickers now (ib:images { low }, IBImages's own word)
+        const lowTool = b && b.error === 'credits_low' ? (b.provider === 'cloudflare' ? 'cloudflare' : 'magnific') : b && b.provider === 'magnific_api' && b.status === 402 ? 'magnific_api' : null;
         if (lowTool) quiet(() => document.dispatchEvent(new CustomEvent('ib:images', { detail: { tools: true, low: lowTool } })));
         return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null,
           code: b && typeof b.error === 'string' ? b.error.slice(0, 60) : null, text: b && typeof b.text === 'string' ? b.text.slice(0, 200) : null,
@@ -343,6 +343,7 @@
   function aiMessage(r, kind) {
     // the campaign images' own month caps (image_caps — Magnific credits / Higgsfield dollars): said by their tool, from the «الصور» tab
     if (r.reason === 'ai_cap' && kind === 'image' && r.code === 'credit_cap') return 'سقف صور ' + (r.provider === 'higgsfield' ? 'Higgsfield' : 'Magnific') + ' الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي › الصور» أو اختار أداة تانية للقطعة';
+    if (r.code === 'credits_low' && r.provider === 'cloudflare') { const at = quiet(() => window.IBImages.dayBack()); return 'نصيب Cloudflare المجاني النهارده خلص — بيتجدد لوحده ' + (at ? 'الساعة ' + at : 'بكرة') + '، أو اختار أداة تانية للقطعة'; } // decision 37 of 2026-12-23-imagine.md
     if (r.code === 'credits_low') return 'رصيد كريدت حساب Magnific خلص — اختار أداة تانية للقطعة، أو اشحن رصيد الحساب من موقع Magnific (مفيش حاجة اتخصمت)'; // decision 12
     if (r.reason === 'ai_cap' && kind === 'image' && (r.provider === 'openai' || r.provider === 'gemini')) return 'سقف الـ AI الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية للقطعة';
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';

@@ -437,7 +437,8 @@
   function itSelects(idp, kind, o, set, opt) {
     const I = ITL(); const type = I.typeOf(kind, o.type); const tool = o.tool; const md = tool ? I.modelFor(tool, type, o.model) : null;
     const low = (id) => !!(ITS.r && (ITS.r.low || []).includes(id)); // decision 3: Magnific API's last 402 — still picked, said
-    const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || (low(t.id) ? 'رصيده خلص' : 'مربوط') }; });
+    const lowWord = (id) => (window.IBImages && window.IBImages.lowWord ? window.IBImages.lowWord(id) : 'رصيده خلص'); // the free one's share of the day is no credit
+    const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || (low(t.id) ? lowWord(t.id) : 'مربوط') }; });
     tools.sort((a, b) => Number(a.locked) - Number(b.locked));
     const L = tool ? I.modelsOf(tool) : []; // Safwat 27 Dec: every model of the tool — the unfit locked with its reason (I.whyNot)
     const res = md ? md.res || [] : []; const q = md ? I.resOf(tool, md.id, o.res) : null;

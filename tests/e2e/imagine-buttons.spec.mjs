@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE } from './supabase-mock.mjs';
-import { SHOP_OPEN } from './imagine-mock.mjs';
+import { SHOP_FREE, SHOP_OPEN } from './imagine-mock.mjs';
 import { ONE_LINE, openProduct, openStore, variation } from './imagine-store.mjs';
 
 // «ابني أوضتك» and «جرّبها في أوضتك» on the store's product pages (decision 34 — docs/superpowers/plans/2026-12-23-imagine.md): the one line
@@ -91,6 +91,13 @@ test('an English page: English words, its own number, the English cart', async (
 
 test('no more pictures this week = «جرّبها» comes off every product page, and «ابني أوضتك» stays', async ({ page }) => {
   mock.imagine.cfg = { ...ON, room_week: 0 }; await openProduct(page, { id: ar(SOFA) }); await expect(btns(page)).toHaveText(['ابني أوضتك حواليها']);
+});
+
+// decision 37: the free tool's share of the day
+test('the free tool\'s day is used up = «جرّبها» comes off the same way and is back by itself; pressed on a page opened before that, the popup says tomorrow', async ({ page }) => {
+  mock.imgTools = { linked: ['cloudflare'], low: ['cloudflare'] }; mock.imagine.cfg = { ...ON, ...SHOP_FREE }; await openProduct(page, { id: ar(SOFA) }); await expect(btns(page)).toHaveText(['ابني أوضتك حواليها']);
+  mock.imgTools.low = []; await page.reload(); await expect(btns(page)).toHaveText(['جرّبها في أوضتك', 'ابني أوضتك حواليها']);
+  mock.imgTools.low = ['cloudflare']; await btn(page, 'piece').click(); await expect(pop(page).locator('.v-photo .empty b')).toHaveText('صور النهارده خلصت'); await expect(pop(page).locator('#spToRoom')).toBeVisible(); expect(mock.imagine.shopCalls || []).toEqual([]);
 });
 
 test('a link of the store\'s (a banner, a menu) opens the popup over the page it is on, and the address stays that page\'s; the page off = «تخيّل جاي قريب»', async ({ page }) => {

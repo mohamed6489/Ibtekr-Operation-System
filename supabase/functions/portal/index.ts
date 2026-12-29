@@ -429,6 +429,9 @@ async function withdrawOnDokan(deps: Deps, who: Who, req: Json): Promise<Json | 
 }
 async function requestCancel(deps: Deps, who: Who, args: Json) {
   const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  // a withdrawal whose Dokan request may stand (Dokan did not answer) is the team's to settle: cancelling it would let a second one through
+  const { data: cur } = await deps.db.from('portal_requests').select('id, reply').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
+  if (isObj(cur) && cur.reply === PORTAL_WITHDRAW_UNSURE) return json(409, { error: 'checking' });
   // his own and still pending, in one conditional update (a decision in the same second wins)
   const { data, error } = await deps.db.from('portal_requests').update({ status: 'cancelled', cancelled_at: deps.now() })
     .eq('id', id).eq('vendor_id', who.vendor).eq('status', 'pending').select('id');

@@ -81,7 +81,7 @@ test('the guest: nothing is written to the live site, and an order only on a sil
 
 test('no phone, mail address or key in any file of the package', () => {
   const walk = (p) => (statSync(root + p).isDirectory() ? readdirSync(root + p).flatMap((f) => walk(p + '/' + f)) : [p]);
-  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
+  const files = [...walk('tools/storefront'), ...walk('docs/storefront'), ...walk('tests/fixtures/ledger'), ...readdirSync(root + 'tests/fixtures').filter((f) => /^(urls|redirects|perf|search|shipping|descriptions|shell|titles|twins|home)-/.test(f)).map((f) => 'tests/fixtures/' + f), 'docs/superpowers/plans/2026-12-28-storefront-0.md'].filter((f) => !f.endsWith('.webp') && existsSync(root + f));
   assert.ok(files.length > 12);
   const bad = [];
   for (const f of files) {

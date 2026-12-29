@@ -324,7 +324,7 @@ Deno.test('imagine seller: the system\'s own line from the data, made-to-order w
   const { get, db } = sellerSetup();
   const r = await get('seller=501&lang=ar');
   assertEquals(r.status, 200); assertEquals(r.cache, 'public, max-age=3600');
-  assertEquals(r.body.say.welcome.ar, 'أهلاً');
+  assertEquals(r.body.say.greetings[0].ar, 'أهلاً'); // 0326: the old single `welcome` is read as the first greeting
   assert(r.body.line.includes('٢٠٠ في ٩٠ في ٨٠ سم') && r.body.line.includes('قطن'), r.body.line); // the Arabic terms (the translation's)
   assertEquals(r.body.ready, false);
   assertEquals(r.body.eta, { ar: 'من 13 لـ 18 يوم عمل', en: '13 to 18 working days' }); // the maker's 10 days + 3 shipping

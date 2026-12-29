@@ -12,10 +12,10 @@ const topics = readdirSync(root + '.claude/rules').filter((f) => f.endsWith('.md
   return { f, text, paths: [...(/^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '').matchAll(/^ {2}- "([^"]+)"$/gm)].map((m) => m[1]) }; });
 const code = ['app', 'supabase', 'storefront', 'tests', 'tools', 'services', '.github', 'design'].flatMap(walk);
 
-// 45 KB while the branches opened before the move still land their line in it (the comment in CLAUDE.md); 30 after them
-test('CLAUDE.md stays short: at most 45 KB and 200 lines', () => {
+// 30 KB: every session reads it whole with every step (it was 45 while the branches opened before the move were still landing)
+test('CLAUDE.md stays short: at most 30 KB and 200 lines', () => {
   const t = read('CLAUDE.md');
-  assert.ok(kb(t) <= 45, `CLAUDE.md is ${kb(t).toFixed(1)} KB: put the rule in its topic, .claude/rules/<topic>.md`);
+  assert.ok(kb(t) <= 30, `CLAUDE.md is ${kb(t).toFixed(1)} KB: put the rule in its topic, .claude/rules/<topic>.md`);
   assert.ok(t.split('\n').length <= 200, 'CLAUDE.md has more than 200 lines: put the rule in its topic, .claude/rules/<topic>.md');
 });
 

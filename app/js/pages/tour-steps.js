@@ -317,7 +317,7 @@
         { skip: () => flowStep() > 1, lost: 'مفيش منتج ظهر لسه — اكتب اسم المنتج أو الـ SKU في خانة البحث.' }),
       S('لما الطقم يبقى فيه قطعتين اضغط «التالي: البيانات».', () => one('[data-bundle-next-pieces]'), { skip: () => flowStep() > 1, lost: 'الطقم محتاج قطعتين على الأقل — ضيف التانية الأول.' }),
       FORM('«البيانات»: اسم الطقم ووصفه بالقسمين، والقسم.', { box: () => (flowStep() === 2 ? one('[data-bundle-card]') : null), fields: '#bndlCat', done: () => flowStep() > 2, skip: () => flowStep() > 2 }),
-      FORM('«السعر»: الخصم بالنسبة — الخصم بيطلع من نصيب ابتكر بس وسعر المبتكر ما بيتغيّرش، والسقف بيتحسب من القطع نفسها.', { box: () => (flowStep() === 3 ? one('[data-bundle-card]') : null), fields: '[data-bundle-pct]', done: () => flowStep() > 3, skip: () => flowStep() > 3 }),
+      FORM('«السعر»: الخصم بيحطه الأدمن بالنسبة — بيطلع من نصيب ابتكر بس وسعر المبتكر ما بيتغيّرش، والسقف بيتحسب من القطع نفسها. مش أدمن؟ دوس «التالي: الصور» وكمّل.', { box: () => (flowStep() === 3 ? one('[data-bundle-card]') : null), fields: '[data-bundle-pct]', done: () => flowStep() > 3, skip: () => flowStep() > 3 }),
       FORM('«الصور»: صورة واحدة للطقم.', { box: () => (flowStep() === 4 ? one('[data-bundle-card]') : null), done: () => flowStep() > 4, skip: () => flowStep() > 4 }),
       FORM('«الحفظ»: راجع «ملخص الطقم» واضغط «حفظ كمسودة» — «انشر على الموقع» لسه مقفول.', { box: () => (flowStep() === 5 ? one('[data-bundle-card]') : null), primary: () => one('[data-bundle-save]'), done: () => flowStep() > 5 })] },
     'edit.product': { done: 'اتحفظ على الموقع ✓', steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), prodSearch, rowMenu('اضغط «⋮» على المنتج اللي ظهر.'), S('اختار «تعديل».', item('تعديل')),

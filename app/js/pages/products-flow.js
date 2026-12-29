@@ -50,7 +50,9 @@
   // pricing already reads = margin ÷ (100 + margin)); the marketplace (the default) is untouched
   const SINGLE = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
   const singleRate = () => { const m = (window.IBSettings && window.IBSettings.store) ? Number(window.IBSettings.store().margin) : 30; return Math.round((m / (100 + m)) * 10000) / 100; };
-  const steps = () => { const L = st() && st().case === 'bundle' ? STEPS.bundle : st() && st().case === 'photos' ? STEPS.photos : STEPS.data; return SINGLE() ? L.map((x) => (x === 'المبتكر' ? 'البراند' : x)) : L; };
+  // a case's own steps («الشغل المحفوظ» names a draft's step from here too — one list, never a copy of it)
+  const stepsOf = (kase) => { const L = STEPS[kase] || STEPS.data; return SINGLE() ? L.map((x) => (x === 'المبتكر' ? 'البراند' : x)) : L; };
+  const steps = () => stepsOf(st() && st().case);
   const isVar = () => st() && st().type === 'Variable';
   const hashFor = (n) => 'products-flow-' + (S.id || 'new') + '-' + n;
 
@@ -79,7 +81,10 @@
     S.timer = setTimeout(run, 700);
     return null;
   }
-  const titleOf = () => (st().brandName || st().vendorName || 'دفعة') + ' — ' + CASES[st().case] + ' · ' + st().type + ' · ' + new Date().toISOString().slice(0, 10);
+  // a bundle has no brand and no maker of its own: its draft is found by the name the customer will read (Safwat 29 Dec: he saved one and
+  // could not find it — the list said «دفعة — طقم (عرض مجمّع) · Bundle»)
+  const bundleTitle = (none) => { const b = st().bundle || {}; return (b.nameAr || b.nameEn || none) + ' — ' + CASES.bundle; };
+  const titleOf = () => (st().case === 'bundle' ? bundleTitle('طقم من غير اسم') : (st().brandName || st().vendorName || 'دفعة') + ' — ' + CASES[st().case] + ' · ' + st().type + ' · ' + new Date().toISOString().slice(0, 10));
   async function goStep(n) {
     // comments decision 41: the first step is not left forward while a product has no photo or a photo has no row (the stepper too)
     if (n > 1 && S.step === 1) { const g = photoGapsNow(); if (g.missing.length || g.extra.length) { K.toast(g.missing.length ? g.missing.length + ' منتج من غير صورة — ارفع صورته الأول' : 'فيه صور زيادة مالهاش صف — امسحها أو حطها قدام صفها', 'error'); return; } }
@@ -1904,7 +1909,7 @@
     if (S.loading || !st()) return [head, U.InlineNote({ children: 'بنفتح الدفعة…' })];
     const s = st(); const photos = s.case === 'photos';
     const body = S.step === 1 ? step1() : S.step === 2 ? step2() : photos ? (S.step === 3 ? stepPhotos() : stepSheet()) : S.step === 3 ? step3() : S.step === 4 ? step4() : S.step === 5 ? step5() : step6();
-    const title = (s.brandName || s.vendorName || 'دفعة جديدة') + ' — ' + CASES[s.case] + ' · ' + s.type;
+    const title = s.case === 'bundle' ? bundleTitle('طقم جديد') : (s.brandName || s.vendorName || 'دفعة جديدة') + ' — ' + CASES[s.case] + ' · ' + s.type;
     const top = h('div', { class: 'page-head row' }, h('div', { class: 'title-block' }, h('small', { class: 't-small help' }, 'المنتجات › إضافة › استوديو المنتجات'), h('h1', { class: 't-h3' }, title)),
       h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => { touch(true); go('products-add'); } })));
     // B2: the bundle has its own five screens and its own rail — no sheet, no maker step
@@ -2003,5 +2008,5 @@
     download: () => { quiet(); downloadPopup(); }, share: () => { quiet(); shareSheet(); }, id: () => S.id,
     open: () => { CH.draw = null; if (S.id) { const s = st(); go(hashFor(s && s.case === 'photos' ? 4 : 3)); } } };
 
-  window.IBFlowView = { route, view, start, startWith: (pre) => { PRE = pre || null; location.hash = '#products-flow-new'; }, state: S, CASES, chat };
+  window.IBFlowView = { route, view, start, startWith: (pre) => { PRE = pre || null; location.hash = '#products-flow-new'; }, state: S, CASES, stepsOf, chat };
 })();

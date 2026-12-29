@@ -299,6 +299,7 @@
         siteTag(p),
         K.RowMenu([{ label: 'تعديل', icon: 'sliders', run: () => go('products-edit-' + p.id) }, p.permalink ? { label: 'افتح على الموقع', icon: 'link', run: () => openSite(p.permalink) } : null,
           { label: 'تكرار كمنتج جديد', icon: 'copy', run: () => duplicate(p) },
+          designUi() ? designUi().menuFor(p) : null, // «اعمل تصميمك»: its popup, or adding it there
           C.edit ? { label: 'نقل لبراند تاني', icon: 'tag', run: () => moveBrand([p]) } : null,
           C.bulk ? { label: 'نقل لمبتكر تاني', icon: 'users', run: () => moveVendor([p]) } : null,
           C.edit ? (siteSt(p) === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([p]) } : { label: 'نشر', icon: 'eye', run: () => publish([p]) }) : null,
@@ -1673,6 +1674,7 @@
     h('span', { class: 't-small help' }, (!r.pushError && !r.waiting && r.site > 0 ? K.n0(r.site) + ' قطعة · ' : '') + 'تلقائي'));
   // the rail of every tab (comments decision 53): «الحالة والظهور» and the product's summary — the prices, the maker's price and
   // Ibtekr's commission (sensitive.commission), the stock, the categories and the pictures as the draft has them now
+  const designUi = () => { const p = window.IBPages.all().design; return (p && p.api) || null; };
   function editRail(p, dis, rec, status) {
     const d = st.draft; const C = can(); const isVar = p.type === 'variable';
     const range = (key) => { const l = d.vars.map((v) => Number(v[key])).filter((x) => x > 0); if (!l.length) return '—'; const lo = Math.min(...l), hi = Math.max(...l); return lo === hi ? money(lo) : K.n0(lo) + ' – ' + money(hi); };
@@ -1695,7 +1697,7 @@
         row('cats', 'الأقسام', cats.length ? h('span', { title: cats.map((c) => c.path).join(' · ') }, cats.length === 1 ? cats[0].name || cats[0].path : K.n0(cats.length) + ' أقسام') : '—'),
         row('images', 'الصور', d.images.length ? K.n0(d.images.length) + (d.images.length === 1 ? ' صورة' : ' صور') : 'مفيش صور'),
         isVar ? row('vars', 'التركيبات', K.n0(d.vars.length)) : null),
-      st.etab === 'price' || st.etab === 'variants' ? null : h('div', { class: 'pe-jump' }, jump(isVar ? 'variants' : 'price', 'عدّل السعر والمخزون'))]));
+      st.etab === 'price' || st.etab === 'variants' ? null : h('div', { class: 'pe-jump' }, jump(isVar ? 'variants' : 'price', 'عدّل السعر والمخزون'))]), designUi() ? designUi().railCard(rec || { id: p.id }) : null);
   }
   // «السعر والمخزون» (comments decisions 53 and 54): a price card and a stock card. The maker's price is a field of its own (the owner
   // 15 Nov — «ممكن اعدل سعر المبتكر من هنا كمان … و يحسب حساباته لوحده»): it opens on what the maker gets from the price now, and

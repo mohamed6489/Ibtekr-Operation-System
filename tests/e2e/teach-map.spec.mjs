@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { LIVE, signIn, walk, setup } from './tour-walk.mjs';
+import { seedDesign } from './design-site.mjs';
 
 // «المعلم الذكي» بيعرف السيستم كله (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-teacher-everything.md decision 5): the admin opens
 // every page of the side menu (and «ملفي») and every tab and sub-tab in it, as a member would; on every screen
@@ -90,7 +91,7 @@ async function pageReport(page, pid) {
   }
   return out;
 }
-const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory', 'thirdparty'], ['products', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile']];
+const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory', 'thirdparty'], ['products', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile']];
 test('every page of the menu is in the map — the pages themselves', async ({ page }) => {
   await setup(page); await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
   const menu = await page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-item[data-page]')].map((b) => b.dataset.page));
@@ -101,7 +102,7 @@ test('every page of the menu is in the map — the pages themselves', async ({ p
 for (const G of GROUPS) {
   test('every tab and card on the screen is in the map, every card of the map is on the screen — ' + G.join(' · '), async ({ page }) => {
     test.setTimeout(360000);
-    const mock = await setup(page); await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
+    const mock = await setup(page); if (G.includes('design')) await seedDesign(page, mock); await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
     const res = []; for (const pid of G) res.push(...(await pageReport(page, pid)));
     expect(res, res.join('\n')).toEqual([]);
     expect(mock.unhandled).toEqual([]);

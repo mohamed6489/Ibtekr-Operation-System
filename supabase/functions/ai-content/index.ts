@@ -26,6 +26,7 @@
 //            read from mkt_agent_messages, the admin's instructions from settings.marketing.agents, the buyer's ads numbers read
 //            here; after the answer the server writes the question and the answer (and makes the chat on its first message,
 //            named by it). Text only — nothing runs from a chat; ai_runs action 'marketing', source 'agent'.
+//   'design_words' (design_can of the field's part — 2026-12-23-design-editor.md decision 50) { field, lang, context, avoid } → { text }
 //   'category_name' (Safwat 22 Dec — 2026-12-22-category-ai.md; the admin or products.add = F) { name, from: en | ar, parent? } →
 //            { result: 'ok', name, model, cost_usd, run_id }: a new category's name in the other language («قسم جديد»), the light model;
 //            '' when the answer is not in that language (the page leaves the box). ai_runs studio / studio.
@@ -53,6 +54,7 @@ import { planProducts, resolvePlan } from '../_shared/product-plan.js';
 import '../_shared/ads-insight.js';
 import { competitorQueries, dataReadBlock, liveAdsBlock, liveAdsRows, liveAdsUrl, researchBlock, researchOut, researchRequest } from '../_shared/agent-need.js';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { DESIGN_FIELDS, cleanDesignWords, designWordsRequest, parseDesignWords } from '../_shared/design-words.js';
 import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanSellerLine, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseSellerLine, parseStudio, parseWrite, promptsRequest, readAnswer, sellerLineRequest, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { AGENT_NAME } from '../_shared/campaign-draft.js';
@@ -87,7 +89,7 @@ export type Deps = {
   text?: (provider: string, params: Json) => Promise<Json>; // phase 11: OpenAI / Gemini (the Claude dep stays the Claude path)
 };
 
-const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name', 'seller_line'];
+const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name', 'seller_line', 'design_words'];
 const STUDIO_BUCKET = 'studio';
 const THROTTLE = 60; // calls of one member in THROTTLE_MINUTES (the studio fills a batch one item at a time)
 const THROTTLE_MINUTES = 10;
@@ -165,6 +167,7 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
     : action === 'brains' ? true // ids of the linked text companies — brains() checks the member is active
     : action === 'assistant' ? true // any signed-in member: the data they read is theirs by RLS, the actions run on their screen
     : action === 'seller_line' ? (await admin()) || (await sellerCan())
+    : action === 'design_words' ? true // any signed-in member: designWords() asks design_can for the field's own part of the page
     : await admin();
   return ok ? await deps.userId(jwt) : null;
 }
@@ -400,6 +403,18 @@ async function sellerLine(deps: Deps, uid: string, args: Json) {
   const cfg = await configOf(deps, 'write');
   const base = { created_by: uid, action: 'write', source: 'product', label: line('سطر البائع · ' + req.name, 200) || null };
   return await runAi(deps, base, cfg, sellerLineRequest(req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanSellerLine(answer));
+}
+// «اكتب بالذكاء الاصطناعي» in «اعمل تصميمك» (2026-12-23-design-editor.md decision 50): one short suggestion for one field; the member's own
+// client answers whether that part of the page is his (design_can; the page's own settings are the admin's). Nothing is written.
+async function designWords(deps: Deps, uid: string, args: Json, jwt: string) {
+  const parsed = parseDesignWords(args);
+  if ('error' in parsed) return json(400, parsed);
+  const { req } = parsed; const part = (DESIGN_FIELDS as Record<string, { can: string }>)[req.field].can; const member = deps.userDb!(jwt);
+  const { data: may, error } = part === 'admin' ? await member.rpc('is_admin') : await member.rpc('design_can', { p_what: part });
+  if (error || may !== true) return json(401, { error: 'unauthorized' });
+  const cfg = await configOf(deps, 'studio', 'design');
+  const base = { created_by: uid, action: 'assistant', source: 'template', label: 'design · ' + req.field };
+  return await runAi(deps, base, cfg, designWordsRequest(req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanDesignWords(answer, req));
 }
 async function categoryName(deps: Deps, uid: string, args: Json) {
   const parsed = parseCategoryName(args);
@@ -1192,7 +1207,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     return action === 'write' ? await write(deps, uid, args) : action === 'prompts' ? await prompts(deps, uid, args) : action === 'marketing' ? await marketing(deps, uid, args) : action === 'buyer' ? await buyer(deps, uid, args) : action === 'agent' ? await agent(deps, uid, args, jwtOf(req), req.signal)
-      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : action === 'seller_line' ? await sellerLine(deps, uid, args) : await studio(deps, uid, args);
+      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : action === 'seller_line' ? await sellerLine(deps, uid, args) : action === 'design_words' ? await designWords(deps, uid, args, jwtOf(req)) : await studio(deps, uid, args);
   } catch (e) {
     console.error('ai-content failed', e instanceof Error ? e.name : typeof e);
     return json(500, { error: 'failed' });

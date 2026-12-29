@@ -42,6 +42,7 @@ import { HELD, digestBody, digestTitle } from '../_shared/agent-notify.js'; // 0
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
+import { tellDue } from '../_shared/design-tell.ts';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
 import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
 import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.js';
@@ -497,13 +498,16 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late
   const ready = await readyActionNotes(deps, ctx, ctx.nowMs); // decision 7 / T7: the assistant prepares the action (a late reply written)
   const dev = await devCheckNotes(deps, ctx, kept).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
-  const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
+  const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; });
+  const dsnClean = await designCleanup(deps, ctx, kept).catch((e) => { console.error('notify design cleanup: ' + quiet(e)); return null; }); // P8 (0347) // the owner 18 Nov: the clean-up every 48 hours (0132)
+  // the customers' own designs (0349): what the settings say by themselves, and one reminder — never inside the quiet hours
+  const designs = opts.dry || quietOn ? null : await tellDue({ env: deps.env, db: deps.db, now: () => ctx.now, fetch: deps.fetch ?? fetch }).catch((e) => { console.error('notify design tell: ' + quiet(e)); return null; });
   const media = await mediaExpire(deps, ctx, kept).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
   const learn = await learnBatch(deps, ctx, kept).catch((e) => { console.error('notify ar learn: ' + quiet(e)); return null; }); // Safwat 27 Dec: the week's questions the system could not answer (0318)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(designs && designs.due ? { designs } : {}), ...(media ? { media } : {}), ...(learn ? { learn } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -823,6 +827,35 @@ async function autoCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | nu
   if (de) throw new Error('db data_cleanup ' + (de.code ?? ''));
   const value = { last_at: ctx.now, more: work.full, files, files_failed: failed.size, rows: isObj(counts) ? counts : {} };
   await deps.db.from('sync_state').upsert({ key: 'cleanup', value, updated_at: ctx.now }, { onConflict: 'key' });
+  return value;
+}
+// P8 (0347): the design's own files — a customer's photo the design no longer names, and a print file whose design is gone — go the same
+// road as every other file: the Storage API first (SQL may not delete an object), then the rows. A design that never left the cart and
+// sat 90 days goes with them; one that took an order is never deleted (0346's trigger). Once every 48 hours, its own key in sync_state.
+async function designCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | null> {
+  const last = await keptRow(deps, kept, 'design_cleanup');
+  if (!cleanupDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
+  const { data: plan, error } = await deps.db.rpc('design_files_plan', { p_limit: CLEANUP_LIMIT });
+  if (error) return null; // 0347 not applied yet
+  const work = cleanupWork(plan, CLEANUP_LIMIT) as unknown as { buckets: Record<string, string[]>; rows: Json[]; full: boolean };
+  const failed = new Set<string>(); let files = 0;
+  for (const [bucket, list] of Object.entries(work.buckets)) {
+    for (const part of chunks(list)) {
+      try {
+        const { error: re } = await deps.db.storage.from(bucket).remove(part);
+        if (re) part.forEach((f: string) => failed.add(bucket + '/' + f)); else files += part.length;
+      } catch { part.forEach((f: string) => failed.add(bucket + '/' + f)); }
+    }
+  }
+  const rowsGone = (isObj(plan) && Array.isArray((plan as Json).designs) ? (plan as Json).designs : []).map(String)
+    .filter((id: string) => ![...failed].some((f) => f.startsWith('design-print/' + id + '/')));
+  const { data: counts, error: de } = await deps.db.rpc('design_files_done', { p_designs: rowsGone });
+  if (de) throw new Error('db design_files_done ' + (de.code ?? ''));
+  // the originals of what was printed long enough ago (0349): the row goes with its file, never before it
+  const olds = (isObj(plan) && Array.isArray((plan as Json).originals) ? (plan as Json).originals : []).map(String).filter((f: string) => !failed.has('designs/' + f));
+  if (olds.length) await deps.db.rpc('design_originals_done', { p_paths: olds });
+  const value = { last_at: ctx.now, more: work.full, files, files_failed: failed.size, originals: olds.length, rows: isObj(counts) ? counts : {} };
+  await deps.db.from('sync_state').upsert({ key: 'design_cleanup', value, updated_at: ctx.now }, { onConflict: 'key' });
   return value;
 }
 // Safwat 7 Dec («اخلي الصور تتمسح بعد اد ايه» → «3 ايام» — 0234): once an hour the incoming files of the chats past their days go —

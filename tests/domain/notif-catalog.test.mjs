@@ -499,3 +499,24 @@ test('{وقت_التوصيل_المتوقع}: the making days plus the shipping 
   assert.ok(body.includes('هيوصلك من 10 لـ 15 يوم عمل'), body);
   assert.ok(C.customerSample({ element: 'customers', type: 'order_new', customer_tpl: '{وقت_التوصيل_المتوقع}' }, 'أوردر جديد').includes('يوم عمل'));
 });
+
+// P8: «اعمل تصميمك» is an element of the catalogue — the design's own state, the queue the team works from, and the one that waited over
+// its hours. It is in both copies (the byte-for-byte test above), and notify/rules.ts reads it: a rule on it finds the design by its number.
+test('«اعمل تصميمك»: five states in the catalogue, the late one with its own hours', () => {
+  const el = C.ELEMENTS.find((e) => e.id === 'designs');
+  assert.ok(el, 'the element is in the catalogue');
+  assert.equal(el.label, 'اعمل تصميمك');
+  assert.equal(el.perm, 'orders.view');
+  const t = el.types.find((x) => x.id === 'status');
+  assert.deepEqual(t.states.map((s) => [s.id, s.label]), [['pending_review', 'مستني المراجعة'], ['needs_changes', 'مستني العميل'], ['approved', 'جاهز للطباعة'], ['printed', 'اتطبع'], ['late', 'متأخر']]);
+  assert.equal(t.states.find((s) => s.id === 'late').param.def, 24, 'the same 24 hours the review page says «متأخر» for');
+  assert.equal(C.stateOf('designs', 'status', 'approved', null).label, 'جاهز للطباعة');
+});
+
+// P8: the customer's design message is a type of the catalogue's customer messages, and its variable is the design's own link — the same
+// words the function composes (_shared/design-msg.js), so the editor shows what actually goes out.
+test('the design message: its own type and the «رابط_التصميم» variable', () => {
+  assert.ok(C.CUSTOMER_MSG.design, 'the message is in the catalogue');
+  assert.match(C.CUSTOMER_MSG.design, /\{رابط_التصميم\}/);
+  assert.ok(C.CUSTOMER_MSG_VARS.includes('رابط_التصميم'), 'the editor offers the variable');
+});

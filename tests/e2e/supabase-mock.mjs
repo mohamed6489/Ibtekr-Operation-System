@@ -19,6 +19,7 @@
 // vendors_brands_guard_delete (23503 naming brand_owners_vendor_id_fkey) and the cascade of the origin's brands). Not a product feature.
 // Spec files call installSupabaseMock(page) unless E2E_SUPABASE_LIVE=1: then installLiveConfig(page) points the app at the
 // staging project in E2E_SUPABASE_URL / E2E_SUPABASE_ANON_KEY (never at whatever app/config.js holds), or skips without them.
+import { DESIGN_FIELDS, cleanDesignWords, parseDesignWords } from '../../supabase/functions/_shared/design-words.js';
 import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's first and last days (1 Dec) — first, before the other mocks
 import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
@@ -33,6 +34,7 @@ import { photoState, photoRoute } from './photo-mock.mjs';
 import { sellerState, sellerRoute } from './seller-mock.mjs'; // 0310 — «البائع الذكي»: the seller's line on each product // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
+import { designState, designRoute } from './design-mock.mjs'; // 0344–0348: «اعمل تصميمك» for the team
 import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
@@ -479,6 +481,7 @@ export async function installSupabaseMock(page, opts = {}) {
   mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.seller = sellerState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
   mock.imagine = imagineState(); // 0291
+  mock.design = designState(); // 0344–0348
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
   // «الطرف التالت» (thirdparty-mock.mjs thirdpartyState: Amazon connected with a matched product and one needing review plus its rate,
   // Noon / Jumia / Etsy needing a link; opts.tpMissing = a project before 0329; opts.thirdparty replaces the seeded rows)
@@ -559,6 +562,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const tok = url.searchParams.get('token'); const sig = tok && mock.signed.get(tok); const obj = sig && sig.path === sg[1] && sig.exp > Date.now() ? mock.objects.get(sig.path) : null;
       return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type, 'content-length': String(obj.bytes.length) }, body: obj.bytes }) : json(400, { statusCode: '400', error: 'InvalidJWT', message: 'invalid signature' });
     }
+    if (method === 'GET' && /^\/storage\/v1\/object\/(sign\/design|public\/design-lib\/)/.test(path)) return designRoute({ method, path, json, mock, route, png: PNG_1PX, cors });
     { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
@@ -577,6 +581,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
+    { const ds = designRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, isAdmin, json, mock, route, req, png: PNG_1PX, cors }); if (ds) return ds; } // «اعمل تصميمك»: the review
     { const ia = imagineAdminRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, hasPerm, isAdmin, json, mock, route, req }); if (ia) return ia; } // 0291: «تخيّل» for the team (phase 3)
     { const pt = portalRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (pt) return pt; } // phase 13 T4: the maker portal (no member token — its own x-portal-token)
     // 0260 — the words the assistants learn (Safwat 15 Dec): ai_brain_words / ai_phrase_teach / ai_phrase_miss / ai_phrase_decide and the
@@ -3165,6 +3170,12 @@ export async function installSupabaseMock(page, opts = {}) {
         const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : parsed.req.target === 'customer' ? 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
+      }
+      if (action === 'design_words') { // «اعمل تصميمك» decision 50: design_can of the field's part (the admin here), the server's own checks; mock.aiAnswer('design_words', req) → { text }
+        const p = parseDesignWords(b); if (p.error) return json(400, p); if (!u || !(isAdmin(u) || (mock.designCan && mock.designCan(u, DESIGN_FIELDS[p.req.field].can)))) return json(401, { error: 'unauthorized' });
+        mock.aiCalls.push({ action, by: u.email, ...p.req }); if (mock.aiFail) return json(mock.aiFail === 'not_configured' ? 503 : 502, { error: mock.aiFail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('design_words', p.req) : null;
+        return json(200, { result: 'ok', ...cleanDesignWords(a || { text: p.req.lang === 'en' ? 'Made with love' : 'كلام مقترح ' + (p.req.avoid.length ? 'تاني' : 'أول') }, p.req), model: 'claude-haiku-5-5', cost_usd: 0.0005, run_id: 1 });
       }
       // Safwat 22 Dec (2026-12-22-category-ai.md decision 3): a new category's name in the other language — who makes a category (the admin or
       // products.add = F), the body and the answer by the server's own parseCategoryName / cleanCategoryName; the answer is

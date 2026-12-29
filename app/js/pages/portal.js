@@ -39,6 +39,8 @@
     requestCreate: (kind, input, pics) => call('request_create', pics && pics.length ? { kind, input, pics } : { kind, input }),
     requestCancel: (id) => call('request_cancel', { id }),
     lineStatus: (id, status) => call('line_status', { id, status }),
+    // P8: the maker's designs (approved and paid only — the server's rule) and «اتطبع»
+    designs: () => call('designs'), designGot: (id) => call('design_got', { id }), designPrinted: (id, undo) => call('design_printed', undo ? { id, undo: true } : { id }),
     token,
   };
   window.IBPortalAPI = API;

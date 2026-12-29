@@ -5,8 +5,10 @@
 --   * settings «seeded»: the ready designs' keys the team took once — an editor's, never on the public page;
 --   * the public config carries home and site, and the stamp the Edge Function's memory hangs on;
 --   * settings «buttons» (decision 34): the look of the two buttons and who carries them — an editor's, its shape checked;
---   * settings «shop_ai» · «shop_each» · «room_week» (decision 33): the admin's only, a tool of the two, never on the public page — and
---     room_open only while there is a tool, a weekly number and some of this week's left;
+--   * settings «shop_ai» · «shop_each» · «room_week» (decision 33): the admin's only, a tool of the three (Cloudflare since 0431), never on
+--     the public page — and room_open only while there is a tool, a weekly number and some of this week's left;
+--   * the free tool's day (0431, decision 37): its share used up closes the pictures for the rest of that UTC day and says so (room_why) —
+--     yesterday's mark, another tool's, or a week whose number is reached say nothing of it;
 --   * the bucket takes 20 MB and the editors upload under looks/ and home/ only;
 --   * the popups' counters (decision 31): studio · try (with a product on sale, or alone) · made · cart_room · cart_piece.
 -- One transaction rolled back; prints NOTICE 'rls_imagine_home: ok'. Live-safe.
@@ -113,7 +115,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","r
 do $$ begin
   perform public.imagine_settings_set('{"on":true,"site":{"on":true,"ar":"https://ibtekr.club/ar/imagine/","en":"https://ibtekr.club/imagine/"}}'::jsonb);
   begin perform public.imagine_public(); raise exception 'case imagine_public is the server''s failed'; exception when insufficient_privilege then null; end;
-  -- the shoppers' tool: one of the two that answer inside the call, a model's name and nothing else
+  -- the shoppers' tool: one of the three that answer inside the call, a model's name and nothing else
   perform public.imagine_settings_set('{"room_week":2}'::jsonb);
   begin perform public.imagine_settings_set('{"shop_ai":{"tool":"higgsfield","model":"marketing-studio/image/sunburst"}}'::jsonb); raise exception 'case a tool that keeps the photo failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini"}}'::jsonb); raise exception 'case a tool without a model failed'; exception when invalid_parameter_value then null; end;
@@ -129,6 +131,33 @@ delete from public.imagine_room_week;
 do $$ begin
   if (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case open without a tool failed'; end if;
 end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","role":"authenticated"}';
+do $$ begin perform public.imagine_settings_set('{"shop_ai":{"tool":"cloudflare","model":"flux-2-klein-4b"}}'::jsonb); end $$;
+reset role;
+-- the free tool: open like the others, and shut with its reason once its share of today is used up (the server's mark — ai-images)
+delete from public.sync_state where key = 'cloudflare_state';
+do $$
+declare r jsonb;
+begin
+  r := public.imagine_public(); if not (r ->> 'room_open')::boolean or r ? 'room_why' or r ->> 'photo_shape' <> '4:3' then raise exception 'case open with the free tool failed: %', r; end if;
+  insert into public.sync_state (key, value, updated_at) values ('cloudflare_state', '{"low":true}', now());
+  r := public.imagine_public(); if (r ->> 'room_open')::boolean or r ->> 'room_why' is distinct from 'today' then raise exception 'case its day used up failed: %', r; end if;
+  -- the day is UTC's: a mark a moment before today began there is over, one from its first moment is not
+  update public.sync_state set updated_at = date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' - interval '1 second' where key = 'cloudflare_state';
+  r := public.imagine_public(); if not (r ->> 'room_open')::boolean or r ? 'room_why' then raise exception 'case yesterday''s mark failed: %', r; end if;
+  update public.sync_state set updated_at = date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' where key = 'cloudflare_state';
+  if (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case the day''s first moment failed'; end if;
+  -- taken off by a picture it made
+  update public.sync_state set value = '{"low":false}', updated_at = now() where key = 'cloudflare_state';
+  if not (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case the mark taken off failed'; end if;
+  -- the week's number reached too: it is the week's, not the day's — tomorrow opens nothing
+  update public.sync_state set value = '{"low":true}', updated_at = now() where key = 'cloudflare_state';
+  perform public.imagine_room_take(); perform public.imagine_room_take();
+  r := public.imagine_public(); if (r ->> 'room_open')::boolean or r ? 'room_why' then raise exception 'case the week before the day failed: %', r; end if;
+  delete from public.imagine_room_week;
+end $$;
+-- another tool is not held by that mark
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","role":"authenticated"}';
 do $$ begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini","model":"gemini-2.5-flash-image"},"shop_each":3}'::jsonb); end $$;

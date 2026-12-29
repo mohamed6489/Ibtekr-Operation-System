@@ -1461,7 +1461,7 @@ export function mount(host, o) {
   const nameFor = (b, one) => inLang(b.label) || (one && b.key === one.key ? labelOf(one) : inLang(b));
   // a page's words are measured with the font they are printed in: the page has its fonts before it opens
   const ruler = document.createElement('canvas').getContext('2d'), wide = new Map();
-  const measure = (s, id) => { const k = id + '|' + s; if (!wide.has(k)) { const f = (config.fonts || []).find((x) => x.id === id) || {}; ruler.font = `${f.weight || 400} 100px "${f.family || id}"`; wide.set(k, ruler.measureText(s).width / 100); } return wide.get(k); };
+  const measure = (s, id) => { const k = id + '|' + s; if (!wide.has(k)) { const f = (config.fonts || []).find((x) => x.id === id) || {}; ruler.textRendering = 'geometricPrecision'; ruler.font = `${f.weight || 400} 100px "${f.family || id}"`; wide.set(k, ruler.measureText(s).width / 100); } return wide.get(k); };
   /** The size a box says, and what the customer made of it: half to twice what the page was drawn with. */
   const timesOf = (key) => { const b = boxes.get(key), n = Number(optsOf()[key + ':z']); return b && b.px && n > 0 ? Math.min(2, Math.max(0.5, n / b.px)) : 1; };
   const pageOf = (place, waiting = false) => layPage(place.question.page, place, { lang, val: wordFor, scale: timesOf, measure, fontOf: fontFor, waiting });

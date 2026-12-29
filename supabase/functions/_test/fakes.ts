@@ -15,6 +15,11 @@ type Row = Record<string, any>;
 type DbErr = { code: string; message: string; details?: string };
 
 const COLUMNS: Record<string, string[]> = {
+  // the storefront's mirror (SF-005, 0380): there only when a test asks for it — fakeDb(seed, { mirror: true }); without it the code meets a
+  // database the migration has not reached yet, which is what every older test runs on
+  sf_products: ['product_id', 'short_description', 'description', 'seo_title', 'seo_description', 'chosen_categories', 'tags', 'shipping_class', 'attributes', 'default_attributes', 'has_addons', 'catalog_visibility', 'sold_individually', 'woo_modified_at', 'updated_at'],
+  sf_variations: ['variation_id', 'product_id', 'sku', 'regular_price', 'sale_price', 'price', 'manage_stock', 'stock_quantity', 'stock_status', 'image_url', 'options', 'woo_modified_at', 'updated_at'],
+  sf_terms: ['taxonomy', 'term_id', 'lang', 'name', 'slug', 'parent_id', 'twin_id', 'updated_at'],
   status_map: ['id', 'system_status', 'woo_status', 'direction', 'sort', 'base'], // 0095: base
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at',
     'legal_name', 'category', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
@@ -224,6 +229,7 @@ const SERIAL: Record<string, 'int' | 'uuid'> = { design_events: 'int', designs: 
 const UNIQUE: Record<string, string[][]> = {
   design_products: [['id'], ['product_id']], designs: [['id'], ['token_hash'], ['order_item_id']], design_links: [['hash']], // 0330
   design_assets: [['id'], ['design_id', 'storage_path']], design_rate: [['key', 'action', 'window_at']], design_product_templates: [['design_product_id', 'template_id']], // 0331
+  sf_products: [['product_id']], sf_variations: [['variation_id']], sf_terms: [['taxonomy', 'term_id', 'lang']],
   vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
   woo_webhook_events: [['id'], ['delivery_id']], woo_sync_log: [['id']], sync_state: [['key']], woo_states: [['code']],
@@ -237,6 +243,7 @@ const UNIQUE: Record<string, string[][]> = {
   notif_ext_out: [['id']], alert_reads: [['alert_id', 'user_id']], alert_state: [['source_key', 'entity_id', 'target']], tickets: [['id']], hr_requests: [['id']], hr_overtime: [['id']], hr_meetings: [['id']], hr_payroll: [['month']], inv_consolidations: [['id']], acc_expenses: [['id']], company_docs: [['id']],
 };
 const NOT_NULL: Record<string, string[]> = {
+  sf_products: ['product_id'], sf_variations: ['variation_id', 'product_id'], sf_terms: ['taxonomy', 'term_id', 'lang', 'name', 'slug'],
   status_map: ['system_status'], vendors: ['name', 'aliases', 'status'], products: ['name'],
   orders: ['number', 'customer_name', 'status', 'confirm', 'deposit', 'total', 'placed_at'],
   order_items: ['order_id', 'name', 'qty', 'total', 'status', 'pulled', 'removed'], sub_orders: ['order_id'],
@@ -269,6 +276,7 @@ const RANGE: Record<string, Record<string, [number, number]>> = {
 };
 // [column, referenced table, referenced column]
 const FK: Record<string, [string, string, string][]> = {
+  sf_products: [['product_id', 'products', 'id']], sf_variations: [['product_id', 'products', 'id']],
   orders: [['status', 'status_map', 'system_status']],
   products: [['vendor_id', 'vendors', 'id']],
   vendor_rates: [['vendor_id', 'vendors', 'id']], vendor_category_rates: [['vendor_id', 'vendors', 'id']], vendor_bank: [['vendor_id', 'vendors', 'id']],
@@ -283,7 +291,7 @@ const colsOf = (spec: string) => spec.split(',').map((c) => c.trim()).filter(Boo
 
 export type Call = { table?: string; op: string; columns?: string; rows?: Row[]; patch?: Row; filters?: unknown[]; onConflict?: string; returning?: string | null; name?: string; args?: unknown; error?: DbErr | null };
 
-export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number } = {}) {
+export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number; mirror?: boolean } = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.keys(COLUMNS).map((t) => [t, []]));
   const calls: Call[] = [];
   let serial = 1000;
@@ -322,7 +330,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
   }
 
   function checkColumns(table: string, names: string[]): DbErr | null {
-    if (!COLUMNS[table]) return err('42P01', `relation "public.${table}" does not exist`);
+    if (!COLUMNS[table] || (table.startsWith('sf_') && !opts.mirror)) return err('42P01', `relation "public.${table}" does not exist`);
     const bad = names.find((c) => c !== '*' && !COLUMNS[table].includes(c));
     return bad ? err('42703', `column "${bad}" of relation "${table}" does not exist`) : null;
   }
@@ -420,7 +428,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       upsert(rows: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) { q.op = 'upsert'; q.rows = Array.isArray(rows) ? rows : [rows]; q.onConflict = o.onConflict ?? 'id'; q.ignore = !!o.ignoreDuplicates; return b; },
       update(patch: Row) { q.op = 'update'; q.patch = patch; return b; },
       // B4: the one delete a function makes — a category gone from the site leaves the mirror (woo-sync category_delete)
-      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses' && table !== 'design_assets') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; }, // 0331: an upload that was not a picture lets go of its own row
+      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses' && table !== 'design_assets' && table !== 'sf_variations' && table !== 'sf_terms') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; }, // 0331: an upload that was not a picture lets go of its own row
       eq(col: string, v: unknown) { q.filters.push(['eq', col, v]); return b; },
       in(col: string, v: unknown[]) { q.filters.push(['in', col, v]); return b; },
       is(col: string, v: unknown) { q.filters.push(['is', col, v]); return b; },

@@ -8,6 +8,9 @@ paths:
   - "supabase/functions/_shared/route.js"
   - "supabase/functions/_shared/search-words.js"
   - "supabase/functions/_shared/shipping.js"
+  - "supabase/migrations/038*.sql"
+  - "supabase/tests/sf_*.sql"
+  - "supabase/functions/woo-sync/mirror_test.ts"
   - "storefront/**"
   - "tests/storefront/**"
 ---
@@ -29,6 +32,7 @@ paths:
   - **القوايم والـ `<head>`** `tests/fixtures/shell-2026-12.json` (`shell.mjs`): قوايم اللغتين وكل لينك بعنوانه في الموقع الجديد (`was` = اللي اتصلّح من القديم)، و`<head>` صفحة من كل نوع. أي قايمة أو صفحة جديدة لينكاتها عناوين الملف، مش العناوين القديمة.
   - **عناوين جوجل** `tests/fixtures/titles-2026-12.txt` (`titles.mjs`): عنوان ووصف 1,039 صفحة مش منتج، وعدد المنتجات في كل قايمة. الـ 282 المكتوبين بالإيد مش عندنا في أي جدول. قايمة فاضية = 200 و`noindex` وبرّه المنيو.
 - **القواعد الجاهزة** (الجزء الأول — كود إنستينكت، ومفيش حاجة شغّالة بتناديها لسه): `storefront/lib/route.js` (`IBRoute` — أي عنوان بيفتح إيه) · `storefront/lib/shipping.js` (`IBShipPrice` — `quoteOf`) · `storefront/lib/search-words.js` (`IBSearchWords` — `indexOf` مرة و`find` مع كل بحث)، وكل واحد نسخته في `supabase/functions/_shared/` بنفس البايتات · و`_shared/maker-ledger.js` (`IBMakerLedger` — `lineShare` · `orderShares` · `availableOf`). رقم أو كلمة مكتوبين غلط في الدفتر = `throw`، مش صفر.
+- **المرآة** (SF-005 — `0380`، لسه ماتطبّقتش على الحي): `sf_products` (صف لكل منتج برقمه، كل لغة منتج) · `sf_variations` · `sf_terms` (مفتاحها التصنيف والرقم **واللغة**: البراند رقمه واحد في اللغتين). بتتكتب مع المنتج نفسه من `writeProducts` ومن الـ webhook، وعمرها ما توقّفهم؛ والناقص بيكمّل مع سحبة المنتجات (`mirrorBackfill` 300 في المرة) والتركيبات والكلمات مرة في اليوم، وكله جوه ميزانية واحدة 60 ثانية (`SF_BUDGET_MS`). مفيش قراية ليها من العميل: السيرفر بس. **أي حقل جديد في المرآة يتكتب في `mirrorRowsOf` وفي عمود الـ migration وفي `COLUMNS` بتاعة `_test/fakes.ts`، والتركيبات بتتقرا للمنتج اللي نوعه `variable` بس** (منتج بقى بسيط بتفضل تركيباته القديمة مكانها).
 - **قواعد Dokan:** العمولة بالقسم مابتتورّثش من القسم الأب (رقم قسم المنتج نفسه وإلا «كل الأقسام»)، والتقريب لجنيه صحيح على كل سطر والمبتكر بياخد الباقي، ومدة الانتظار من يوم الأوردر. والموافقة على سحب بتحسب الرصيد تاني ساعتها، ومرة واحدة، وطلب مستني واحد لكل مبتكر (`tools/storefront/dokan/README.md` بند 5).
 - **الريبو عام:** أي ملف عن الموقع القديم من غير قايمة إصدارات البلجنز (في Drive «Claude Brief») ولا نسبة مبتكر ولا رقم أوردر ولا تليفون. `tests/tools/storefront-old-site.test.mjs` بيمسك التليفون والإيميل والمفتاح: أي ملف جرد جديد يدخل القايمة اللي بيفحصها.
 - **أرقام الـ migrations** `0380`–`0399` (`docs/superpowers/migration-numbers.md`).

@@ -189,7 +189,7 @@ import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
-import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
+import { VENDOR_SYNC_COLUMNS, applyPushResult, mirrorGone, mirrorPayloads, mirrorVariationsOfProduct, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -485,13 +485,174 @@ async function healOrders(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>) {
 // The counts of the two extra pulls come back under ar / trash. Once an hour a stretch of the numbers' check comes after them.
 async function pullProducts(run: Run) {
   const ctx = await run.ctx();
+  // ميزانية واحدة لشغل المرآة كله في السحبة (60 ثانية): التعبئة — بما فيها طلبات تركيبات الـVariable — بعدها التركيبات اليومية، بعدها الكلمات
+  const sfDeadline = (ms(run.now()) ?? 0) + SF_BUDGET_MS;
+  (ctx as unknown as { sfDeadline?: number }).sfDeadline = sfDeadline;
   const write = async (page: Json[]) => { const r = await writeProducts(ctx, await movedProducts(ctx, page)); return { products: r.written.length, failed: r.failed }; };
   const en: Json = await cursorPull(run, 'products', 'wc/v3/products', {}, write);
   const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { lang: 'ar' }, write);
   const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { status: 'trash', lang: 'all' }, write);
   const { read: attrs } = await detailsBackfill(run);
+  const sf = await mirrorBackfill(run, sfDeadline);
+  const sfVars = await mirrorVariationsDaily(run, sfDeadline);
+  const sfTerms = await mirrorTermsDaily(run, sfDeadline);
   const check = en.done && ar.done && checkDue(run.now()) ? await hourlyCheck(run) : null;
-  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
+  // مرآة الموقع بتظهر في الرد بس لما يكون فيها حاجة: تشغيلة مالهاش شغل في المرآة زي ما هي بالحرف
+  const mirrorOut = { ...(sf.due || sf.read || sf.down ? { sf } : {}), ...(sfVars.skipped ? {} : { sf_vars: sfVars }), ...(sfTerms.skipped ? {} : { sf_terms: sfTerms }) };
+  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, ...mirrorOut, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
+}
+
+// SF-005: مرآة الموقع الجديد مرتين في اليوم — تركيبات كل منتج Variable (193 طلب، بالـcursor على التشغيلات: 60 منتج في التشغيلة
+// واللي بعده من اللي وقف عنده)، وكلمات الموقع (12 تصنيف × لغتين، ≈45 طلب) مرة في اليوم. الحالتين بيتخطّوا لو الميجريشن لسه
+// ما اتطبّقش، وما بيوقّفوش السحب.
+const SF_VAR_KEY = 'sf_variations_daily';
+const SF_TERMS_KEY = 'sf_terms_daily';
+const SF_BUDGET_MS = 60_000; // ميزانية شغل المرآة كله في السحبة الواحدة (حد الـgateway 150 ثانية)
+const sfStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** هل جداول المرآة موجودة؟ قراية واحدة في التشغيلة: قبل الميجريشن كل حاجة زي النهارده، من غير طلبات زيادة ولا سطور خطأ. */
+async function mirrorReady(run: Run): Promise<boolean> {
+  const held = run as unknown as { sfReady?: boolean };
+  if (held.sfReady !== undefined) return held.sfReady;
+  try { const { error } = await run.db.from('sf_products').select('product_id').limit(1); held.sfReady = !error; } catch { held.sfReady = false; }
+  return held.sfReady;
+}
+const SF_VAR_BATCH = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function mirrorVariationsDaily(run: Run, deadline: number): Promise<Json> {
+  try {
+    if (!(await mirrorReady(run))) return { skipped: true }; // قبل الميجريشن: ولا طلب زيادة ولا سطر خطأ
+    const kept = await getState(run.db, SF_VAR_KEY);
+    const began = ms(run.now()) ?? 0;
+    if (kept.done && began - (ms(kept.done_at) ?? 0) < DAY_MS) return { skipped: true };
+    const from = kept.done ? 0 : Number(kept.after ?? 0);
+    const { data, error } = await run.db.from('products').select('id, type').eq('type', 'variable').is('trashed_at', null).gt('id', from).order('id').limit(SF_VAR_BATCH);
+    if (error || !Array.isArray(data)) return { skipped: true };
+    const ctx = await run.ctx();
+    let n = 0; let last = from; let cut = false;
+    for (const r of data as Json[]) {
+      const id = wooId(r.id); if (id === null) continue;
+      if ((ms(run.now()) ?? 0) >= deadline) { cut = true; break; } // الوقت خلص: اللي ماتقراش لسه مطلوب، وبيرجع التشغيلة الجاية
+      try { n += await mirrorVariationsOfProduct(ctx, id); } catch (e) { // منتج واحد بيرجع غلط مايوقفش الباقي
+        await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', entity_id: String(id), action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+      }
+      last = id;
+    }
+    // خلصت = آخر دفعة اتقرت لآخر رقم فيها، مش «الدفعة أقصر من الحد» (الوقت ممكن يقطعها في نصها)
+    const done = !cut && (data as Json[]).length < SF_VAR_BATCH;
+    await setState(run.db, SF_VAR_KEY, done ? { done: true, done_at: run.now(), after: 0 } : { done: false, after: last }, run.now());
+    if (n) await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', action: 'daily', result: 'ok', detail: { rows: n, after: last, done } });
+    return { rows: n, done };
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return { error: true };
+  }
+}
+
+// كلمات الموقع: القسم والبراند والتاج وخصايصه، باللغتين — كل كلمة سطر في sf_terms بلغتها وبـslug ونظيرها في اللغة التانية. تُقرا مرة
+// في اليوم: اللي اتغيّر بس بيتكتب، والكلمة اللي خرجت من لغتها بتتمسح من لغتها.
+async function mirrorTermsDaily(run: Run, deadline: number): Promise<Json> {
+  try {
+    if (!(await mirrorReady(run))) return { skipped: true }; // قبل الميجريشن: ولا طلب زيادة ولا سطر خطأ
+    const kept = await getState(run.db, SF_TERMS_KEY);
+    if (kept.last_run && (ms(run.now()) ?? 0) - (ms(kept.last_run) ?? 0) < DAY_MS) return { skipped: true };
+    const ctx = await run.ctx();
+    const paths: [string, string][] = [['product_cat', 'wc/v3/products/categories'], ['product_brand', 'wc/v3/products/brands'], ['product_tag', 'wc/v3/products/tags']];
+    const attrs = (await ctx.woo.get('wc/v3/products/attributes', { per_page: 100 })).data;
+    for (const a of (Array.isArray(attrs) ? attrs : []).filter(isObj)) {
+      const slug = sfStr(a.slug); const id = wooId(a.id);
+      if (slug && id !== null) paths.push([slug, `wc/v3/products/attributes/${id}/terms`]);
+    }
+    const now = run.now();
+    let rows = 0; let gone = 0; let failed = 0;
+    // منين نكمّل: (تصنيف، لغة) محفوظين، فوقف التشغيلة مايخليش الكلام يتقرا من الأول كل مرة
+    const from = Number(kept.at ?? 0); const fromLang = kept.lang === 'ar' ? 1 : 0;
+    let at = from; let langAt = fromLang;
+    for (; at < paths.length; at += 1) {
+      const [taxonomy, path] = paths[at];
+      for (; langAt < 2; langAt += 1) {
+        if ((ms(run.now()) ?? 0) >= deadline) { // الوقت خلص: المكان بيتحفظ، والباقي التشغيلة الجاية
+          await setState(run.db, SF_TERMS_KEY, { last_run: null, at, lang: langAt === 1 ? 'ar' : 'en', rows, gone, failed }, now);
+          await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: 'ok', detail: { at, lang: langAt, rows, gone, failed, cut: true } });
+          return { at, rows, gone, failed, cut: true };
+        }
+        const lang = langAt === 0 ? 'en' as const : 'ar' as const;
+        const got: Json[] = [];
+        const read = ctx.woo.eachPage(path, { per_page: 100, lang }, async (page: Json[]) => {
+          for (const t of page.filter(isObj)) {
+            const id = wooId(t.id); const name = sfStr(t.name).trim(); const slug = sfStr(t.slug);
+            if (id === null || !name || !slug) continue;
+            got.push({ taxonomy, term_id: id, lang, name, slug, parent_id: wooId(t.parent),
+              twin_id: wooId(isObj(t.translations) ? t.translations[lang === 'ar' ? 'en' : 'ar'] : null), updated_at: now });
+          }
+        });
+        // قايمة الموقع رفضها (الـclient بيرمي WooError) أو ماخلصتش: مابيتكتبش ولا بيتمسح منها حاجة النهارده، والباقي بيكمّل
+        try { if (!(await read).done) { failed += 1; continue; } } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; continue; }
+        // اللي اتغيّر بس: اللي عندنا في نفس التصنيف واللغة، ألف في القراية (الـAPI مابيرجّعش أكتر، والتاجات قربت منها)
+        const stored = new Map<string, Json>(); let unread = false;
+        for (let i = 0, more = true; more; i += 1000) {
+          const { data: held, error: readErr } = await ctx.db.from('sf_terms').select('term_id, name, slug, parent_id, twin_id').eq('taxonomy', taxonomy).eq('lang', lang).order('term_id').range(i, i + 999);
+          if (readErr) { unread = true; break; }
+          for (const r of (held ?? []) as Json[]) stored.set(String(r.term_id), r);
+          more = (held ?? []).length === 1000;
+        }
+        if (unread) { failed += 1; continue; }
+        const changed = got.filter((r) => { const h = stored.get(String(r.term_id)); return !h || h.name !== r.name || h.slug !== r.slug || (h.parent_id ?? null) !== (r.parent_id ?? null) || (h.twin_id ?? null) !== (r.twin_id ?? null); });
+        if (changed.length) {
+          const { error } = await ctx.db.from('sf_terms').upsert(changed, { onConflict: 'taxonomy,term_id,lang' });
+          if (error) { failed += 1; continue; }
+          rows += changed.length;
+        }
+        // والكلمة اللي خرجت من لغتها: بأرقامها هي، من اللي قريته — مفيش «not in» بقايمة كل الأرقام، ومفيش طلب لو مفيش حاجة راحت
+        const here = new Set(got.map((r) => String(r.term_id)));
+        const left = [...stored.keys()].filter((k) => !here.has(k)).map(Number);
+        if (left.length) {
+          const { error: delErr } = await ctx.db.from('sf_terms').delete().eq('taxonomy', taxonomy).eq('lang', lang).in('term_id', left);
+          if (delErr) { failed += 1; continue; }
+          gone += left.length;
+        }
+      }
+      langAt = 0; // التصنيف اللي بعده من الأول: إنجليزي، وبعده عربي
+    }
+    await setState(run.db, SF_TERMS_KEY, { last_run: now, rows, gone, failed }, now);
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: failed ? 'error' : 'ok', detail: { taxonomies: paths.length, rows, gone, failed } });
+    return { taxonomies: paths.length, rows, gone, failed };
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return { error: true };
+  }
+}
+
+// SF-005: الناقص في مرآة الموقع الجديد — sf_mirror_due(300) بتقول اللي مالوش صف أو إصداره على الموقع مختلف، وبيتقرا من الموقع
+// بـinclude (100 في الطلب)، وبيتكتب في الجداول الجديدة بس: من غير ولا كتابة على `products`، فمافيش إشارة 0104 للصفحات المفتوحة.
+// الميجريشن لسه ما اتطبّقش → الـrpc بيرجّع خطأ وبيتخطّى في سكوت (الكود ينشر قبل الميجريشن)، والموقع مش بيرد → down واللي بعده بكرة.
+const SF_BACKFILL = 300;
+async function mirrorBackfill(run: Run, deadline: number): Promise<{ due: number; read: number; down: boolean; gone?: number }> {
+  if (!(await mirrorReady(run))) return { due: 0, read: 0, down: false };
+  let due: Json[] = [];
+  try {
+    const { data, error } = await run.db.rpc('sf_mirror_due', { p_limit: SF_BACKFILL });
+    if (error || !Array.isArray(data)) return { due: 0, read: 0, down: false };
+    due = data as Json[];
+  } catch { return { due: 0, read: 0, down: false }; }
+  const ids = due.map((r: Json) => wooId(isObj(r) ? Object.values(r)[0] : r)).filter((x): x is number => x !== null);
+  if (!ids.length) return { due: 0, read: 0, down: false };
+  const ctx = await run.ctx();
+  let n = 0; const gone: number[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    if ((ms(run.now()) ?? 0) >= deadline) break; // الوقت خلص: الباقي في التشغيلة الجاية
+    let r: Json;
+    try { r = await ctx.woo.get('wc/v3/products', { include: ids.slice(i, i + 100).join(','), per_page: 100, status: 'any', lang: 'all' }); }
+    catch (e) { if (e instanceof WooError) return { due: ids.length, read: n, down: true }; throw e; }
+    if (!Array.isArray(r.data)) return { due: ids.length, read: n, down: true };
+    const page: Json[] = r.data.filter(isObj);
+    if (page.length) n += await mirrorPayloads(ctx, page);
+    // رقم الموقع مابقاش يعرفه: صف برقمه وإصداره بس، عشان مايتسألش عنه تاني
+    const got = new Set(page.map((p) => wooId(p.id)));
+    gone.push(...ids.slice(i, i + 100).filter((id) => !got.has(id)));
+  }
+  if (gone.length) await mirrorGone(ctx, gone);
+  return { due: ids.length, read: n, down: false, gone: gone.length };
 }
 
 // What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:

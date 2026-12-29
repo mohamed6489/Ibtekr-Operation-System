@@ -26,6 +26,56 @@ const BACKORDERS = ['no', 'notify', 'yes'];
 // the API user can post unfiltered HTML, so nothing else reaches the shop's pages (security review, 28 Oct).
 const SAFE_TAG = /<\/?(p|br|strong|b|em|i|u|ul|ol|li|h2|h3|h4|h5|span|div|blockquote|table|thead|tbody|tr|td|th)\s*\/?>|<a href="https:\/\/[^"<>\s]+">|<\/a>/gi;
 const safeHtml = (v) => !v.replace(SAFE_TAG, '').includes('<');
+
+// SF-005 · cleanHtml(html): a description as WordPress holds it → the one the new site may put in its page. The allowed tags only (the
+// same list the system saves, SAFE_TAG), the direction of a paragraph kept, every sign in the text a sign, and nothing that runs: a
+// script, a style, a comment, an attribute, an image, an iframe. A tag it does not know goes and its words stay; a tag left open is
+// closed; a closing tag that closes nothing is dropped. Cleaned twice it is the same text.
+const DROP_WITH_TEXT = /<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const OPEN_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'h5', 'span', 'div',
+  'blockquote', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'a']);
+const esc = (t) => t.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const attrsOf = (t) => {
+  const out = {};
+  for (const m of t.matchAll(/([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
+  return out;
+};
+export function cleanHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) return '';
+  const s = html.replace(/<!--[\s\S]*?-->/g, '').replace(DROP_WITH_TEXT, '');
+  let out = '';
+  const stack = [];
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) { out += esc(s.slice(i)); break; }
+    if (s.indexOf('>', lt + 1) < 0) { out += esc(s.slice(i)); break; } // no tag can start here: the rest is text, read once
+    out += esc(s.slice(i, lt));
+    let j = lt + 1;
+    let q = null; // the tag ends at a > outside its quotes, so a quoted <script> inside an attribute is not the end of it
+    while (j < s.length) { const c = s[j]; if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === '>') break; j += 1; }
+    const raw = s.slice(lt, j + 1);
+    const m = j < s.length ? /^<\s*(\/?)\s*([a-z][a-z0-9]*)/i.exec(raw) : null;
+    if (!m) { out += '&lt;'; i = lt + 1; continue; } // a < that starts no tag is a sign in the text
+    const name = m[2].toLowerCase();
+    if (m[1] === '/') {
+      const at = stack.lastIndexOf(name);
+      if (at >= 0) while (stack.length > at) out += '</' + stack.pop() + '>';
+    } else if (OPEN_TAGS.has(name)) {
+      const attrs = attrsOf(raw.slice(m[0].length));
+      if (name === 'a') {
+        if (typeof attrs.href === 'string' && /^https:\/\/[^"<>\s]+$/.test(attrs.href)) { out += '<a href="' + attrs.href + '">'; stack.push('a'); }
+      } else {
+        const dir = ['rtl', 'ltr', 'auto'].includes(attrs.dir) ? ' dir="' + attrs.dir + '"' : '';
+        out += '<' + name + dir + '>';
+        if (name !== 'br') stack.push(name);
+      }
+    }
+    i = j + 1;
+  }
+  while (stack.length) out += '</' + stack.pop() + '>';
+  return out;
+}
 const MAX_PRICE = 10_000_000;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

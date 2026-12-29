@@ -195,5 +195,21 @@ do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); s jsonb; one js
   perform pg_temp.ok((select active from public.design_product_templates where design_product_id = p and template_id = 'own-page'), 'a save leaves it');
   perform pg_temp.ok(public.design_template_set('own-page', 'drop') ->> 'reason' = 'template', 'and nobody drops it from the list');
 end $$;
+-- ---------------- «معاينة بالذكاء الاصطناعي»: kept with the product, three for a design, a day for everybody, and one that failed is given back
+do $$ declare p uuid := (select k.v::uuid from k where n = 'p'); a uuid := gen_random_uuid(); h text := repeat('a', 64); r jsonb; begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000d9c01","role":"authenticated"}', true);
+  perform pg_temp.ok(not (select ai from public.design_products where id = p), 'off until it is picked');
+  r := public.design_product_save(jsonb_build_object('product_id', (select product_id from public.design_products where id = p), 'ai', true)); perform pg_temp.ok((select ai from public.design_products where id = p), 'picked and kept');
+  r := public.design_product_save(jsonb_build_object('product_id', (select product_id from public.design_products where id = p))); perform pg_temp.ok((select ai from public.design_products where id = p), 'a save that says nothing of it leaves it');
+  insert into public.designs (id, design_product_id, token_hash) values (a, p, h);
+  perform pg_temp.ok(public.design_ai_take(a, repeat('b', 64), 3, 85) ->> 'reason' = 'design', 'its own token');
+  perform pg_temp.ok((public.design_ai_take(a, h, 3, 4) ->> 'left')::int = 2, 'one'); perform public.design_ai_back(a, h); perform pg_temp.ok((select ai_n from public.designs where id = a) = 0, 'given back');
+  perform public.design_ai_take(a, h, 3, 4); perform public.design_ai_take(a, h, 3, 4); perform pg_temp.ok((public.design_ai_take(a, h, 3, 4) ->> 'left')::int = 0, 'the third');
+  perform pg_temp.ok(public.design_ai_take(a, h, 3, 4) ->> 'reason' = 'max', 'no fourth'); update public.designs set ai_n = 0 where id = a;
+  perform pg_temp.ok(public.design_ai_take(a, h, 3, 4) ->> 'reason' = 'day' and (select ai_n from public.designs where id = a) = 0, 'the day is over, and nothing is counted on him');
+  update public.designs set locked_at = now() where id = a; perform pg_temp.ok(public.design_ai_take(a, h, 3, 85) ->> 'reason' = 'locked', 'an ordered design');
+  perform pg_temp.ok(not has_function_privilege('anon', 'public.design_ai_take(uuid, text, integer, integer)', 'execute') and not has_function_privilege('authenticated', 'public.design_ai_take(uuid, text, integer, integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.design_ai_back(uuid, text)', 'execute') and not has_column_privilege('authenticated', 'public.designs', 'ai_n', 'update'), 'the function only');
+end $$;
 rollback;
 \echo rls_design_admin ok

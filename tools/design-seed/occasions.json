@@ -1,0 +1,74 @@
+[
+ {
+  "id": "birthday",
+  "ar": "عيد ميلاد",
+  "en": "Birthday",
+  "from": null,
+  "to": null,
+  "position": 0,
+  "active": true
+ },
+ {
+  "id": "love",
+  "ar": "حب وجواز",
+  "en": "Love & wedding",
+  "from": null,
+  "to": null,
+  "position": 1,
+  "active": true
+ },
+ {
+  "id": "mum",
+  "ar": "عيد الأم",
+  "en": "Mother's day",
+  "from": "2027-03-01",
+  "to": "2027-03-21",
+  "position": 2,
+  "active": true
+ },
+ {
+  "id": "ramadan",
+  "ar": "رمضان والعيد",
+  "en": "Ramadan & Eid",
+  "from": "2027-01-20",
+  "to": "2027-03-12",
+  "position": 3,
+  "active": true
+ },
+ {
+  "id": "grad",
+  "ar": "تخرّج",
+  "en": "Graduation",
+  "from": "2027-06-01",
+  "to": "2027-08-15",
+  "position": 4,
+  "active": true
+ },
+ {
+  "id": "home",
+  "ar": "البيت والعيلة",
+  "en": "Home & family",
+  "from": null,
+  "to": null,
+  "position": 5,
+  "active": true
+ },
+ {
+  "id": "work",
+  "ar": "شغل وقهوة",
+  "en": "Work & coffee",
+  "from": null,
+  "to": null,
+  "position": 6,
+  "active": true
+ },
+ {
+  "id": "photo",
+  "ar": "صور",
+  "en": "Photos",
+  "from": null,
+  "to": null,
+  "position": 7,
+  "active": true
+ }
+]

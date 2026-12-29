@@ -30,7 +30,8 @@ const toNum = (s) => { const t = toLatin(s).replace(/[٬,\s]/g, '').replace('٫'
 // Egyptian Arabic counting: 1 → «أوردر واحد», 2 → «أوردرين», 3–10 → «3 أوردرات», 11+ → «11 أوردر»
 const WORDS = { order: ['أوردر واحد', 'أوردرين', 'أوردرات', 'أوردر'], choice: ['اختيار واحد', 'اختيارين', 'اختيارات', 'اختيار'], variant: ['متغيّر واحد', 'متغيّرين', 'متغيّرات', 'متغيّر'], photo: ['صورة واحدة', 'صورتين', 'صور', 'صورة'], day: ['يوم واحد', 'يومين', 'أيام', 'يوم'], time: ['مرة واحدة', 'مرتين', 'مرات', 'مرة'],
   prod: ['منتج واحد', 'منتجين', 'منتجات', 'منتج'], trip: ['مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار'], piece: ['قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'], req: ['طلب واحد', 'طلبين', 'طلبات', 'طلب'],
-  transfer: ['تحويل واحد', 'تحويلين', 'تحويلات', 'تحويل'], move: ['حركة واحدة', 'حركتين', 'حركات', 'حركة'] };
+  transfer: ['تحويل واحد', 'تحويلين', 'تحويلات', 'تحويل'], move: ['حركة واحدة', 'حركتين', 'حركات', 'حركة'],
+  design: ['تصميم واحد', 'تصميمين', 'تصميمات', 'تصميم'] }; // P8: the designs' own count on «نظرة عامة»
 const pl = (n, w) => { const W = WORDS[w]; return n === 0 ? '0 ' + W[3] : n === 1 ? W[0] : n === 2 ? W[1] : n <= 10 ? n + ' ' + W[2] : n + ' ' + W[3]; };
 const joined = M.joined;
 
@@ -251,6 +252,14 @@ function OverviewPage() {
     foot: 'حسب حالة الأوردر الرئيسية · الشريط نسبي لأكبر حالة · دوس على أي حالة للتفاصيل', empty: 'مفيش أوردرات في الفترة دي' });
   const accDist = DistCard({ title: 'توزيع حركة حسابك', id: 'ov-acc', sub: num(per.txt + ' · ' + money(aTot) + ' ج.م'), rows: aRows, total: aTot,
     foot: 'كل حركة على حسابك في الفترة · الشريط نسبي لأكبر بند · دوس على أي بند للتفاصيل', empty: 'مفيش حركة على حسابك في الفترة دي' });
+  // P8 «نظرة عامة»: the designs' own numbers — what waits to be printed, what was, and the orders whose design lines are all printed
+  // («جاهز للشحن» as a computed state; the office moves the order, nothing is written here)
+  const dc = DATA.dsnCounts || { approved: 0, printed: 0 };
+  const readyOrders = new Set(DATA.orders.filter((o) => o.ready).map((o) => String(o.no)));
+  const dsnRows = [['جاهز للطباعة', dc.approved, 'd-approved', 'design'], ['اتطبع', dc.printed, 'd-printed', 'design'], ['أوردرات جاهزة للشحن', readyOrders.size, 'd-ready', 'order']]
+    .map(([label, v, fk, w]) => ({ label, v, txt: String(v), fk, aria: label + ': ' + pl(v, w), onClick: v ? () => go('orders') : null }));
+  const dsnDist = DistCard({ title: 'تصميماتك', id: 'ov-dsn', sub: num(pl(dc.approved + dc.printed, 'design')), rows: dsnRows, total: Math.max(1, dc.approved + dc.printed),
+    foot: 'التصميمات اللي اتوافق عليها والعربون داخل بس · «جاهز للشحن» بتتحسب من سطور الأوردر', empty: 'مفيش تصميمات جاهزة عندك دلوقتي' });
   const urgent = DATA.orders.filter((o) => lateOf(o) || riskOf(o)).sort((a, b) => IB.delayOf(a).left - IB.delayOf(b).left);
   // sales chart: last 6 months, value of the orders (without the cancelled), in thousands
   const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(TODAY, n).slice(0, 7)); // this month last (the prototype had July–December 2026 written in)
@@ -274,7 +283,7 @@ function OverviewPage() {
       AccSec({ key: 'urgent', id: 'ov-urgent', title: 'محتاجة تتسلم الأول', sub: num(urgent.length ? pl(urgent.length, 'order') + ' متأخرة أو قابلة للتأخير دلوقتي' : 'مفيش قطع متأخرة دلوقتي'), cls: 'table-card tbl-v2 acc-urgent' + (urgent.length ? ' has-urgent' : ''),
         body: [urgent.length ? OrdersTable(urgent, { compact: true }) : InlineNote({ kind: 'success', icon: 'checkCircle', children: 'مفيش قطع متأخرة أو قابلة للتأخير — شغل ممتاز.' }),
           h('div', { class: 'acc-more-row' }, Button({ type: 'text', size: 'sm', label: 'كل الأوردرات المفتوحة', iconEnd: 'chevL', onClick: toOrders('open') }))] }),
-      ordDist, accDist, sales, best));
+      ordDist, dsnDist, accDist, sales, best));
 }
 
 // ---------- overview drill-downs: every summary tile opens a popup with the orders behind its number ----------
@@ -428,6 +437,8 @@ function notesCell(o) {
   if (o.external) t.push(Tag('brand', 'تحصيل خارجي'));
   if (o.special || o.specialPics.length) t.push(Tag('info', 'طلب خاص'));
   if (o.note || o.notePics.length) t.push(Tag('neutral', 'ملاحظة'));
+  if (o.design) t.push(Tag('brand', 'تصميم'));
+  if (o.ready) t.push(Tag('gold', 'جاهز للشحن'));
   return t.length ? h('div', { class: 'tags' }, t) : td(h('span', { class: 'help' }, '—'), 'is-empty');
 }
 // حالة الشحن (owner, 22 Dec): on every open order the maker picks one of three «جاهز للشحن» routes — or keeps it «قيد التصنيع»
@@ -506,6 +517,34 @@ function OrdersTable(rows, opts) {
   });
   return Table({ headers: H, rows: body, cls: 'ord-table', caption: 'الأوردرات', rowAttrs: (i) => ({ 'data-open': '', onClick: () => openOrder(rows[i]) }) });
 }
+// P8: the design the maker is given — his own line's, approved and the deposit in (the server decides; a line with none has nothing here).
+// «ملف الطباعة» opens the signed link for the file drawn from the reviewed version, and «اتطبع» says he printed it.
+async function printDesign(o, undo) {
+  const d = o.design; if (!d) return;
+  const r = await API.designPrinted(d.id, undo);
+  if (!r.ok) {
+    toast(r.error === 'not_ready' ? (r.reason === 'deposit' ? 'العربون لسه ماوصلش — التصميم مش جاهز للطباعة.' : r.reason === 'file' ? 'ملف الطباعة لسه مااتعملش — كلّم فريق إبتكر.' : 'التصميم لسه في المراجعة.') : r.status === 401 ? 'الجلسة خلصت — ادخل تاني.' : 'ماقدرناش نسجّل دلوقتي — جرّب تاني.', 'error');
+    if (r.status === 401) logout(); return;
+  }
+  Object.assign(d, { status: undo ? 'approved' : 'printed', word: undo ? 'جاهز للطباعة' : 'اتطبع' });
+  // the order's own computed state follows the design (readyToShip): every design line printed, and nothing written to the order
+  const sibs = DATA.orders.filter((x) => String(x.no) === String(o.no));
+  const dsn = sibs.filter((x) => x.design);
+  sibs.forEach((x) => { x.ready = dsn.length > 0 && dsn.every((y) => String(y.design.status) === 'printed'); });
+  document.querySelectorAll('.scrim').forEach((x) => x.remove()); document.documentElement.classList.remove('modal-open'); // the popup goes with the change, like the status menu
+  keepFocus(renderApp);
+  toast(undo ? 'رجّعنا التصميم ' + d.no + ' — لسه «جاهز للطباعة».' : 'سجّلنا إن التصميم ' + d.no + ' اتطبع — فريق إبتكر هيعرف.', 'success');
+}
+function designBlock(o) {
+  const d = o.design; if (!d) return null;
+  const done = String(d.status) === 'printed';
+  return h('div', { class: 'od-extra dsn-blk', 'data-pt-design': '' },
+    h('b', null, 'التصميم '), h('span', { class: 'dsn-no', dir: 'ltr' }, d.no), h('span', null, ' — ' + d.word),
+    d.url ? (d.files && d.files.length ? d.files : [{ url: d.url }]).map((f, i, l) => h('a', { class: 'dsn-file', href: f.url, target: '_blank', rel: 'noopener', 'data-pt-print': '', title: f.name || null, onClick: () => { if (API.designGot) API.designGot(d.id); } }, 'ملف الطباعة' + (l.length > 1 ? ' ' + (i + 1) : ''))) : h('span', { class: 'help' }, 'ملف الطباعة لسه مااتعملش'),
+    done
+      ? Button({ label: 'رجّعه', icon: 'refresh', attrs: { class: 'btn dsn-done', 'data-pt-undo': d.no, title: 'رجّع التصميم لـ«جاهز للطباعة» — لو دُست «اتطبع» بالغلط' }, onClick: () => printDesign(o, true) })
+      : Button({ label: 'اتطبع', icon: 'check', attrs: { class: 'btn dsn-done', 'data-pt-printed': d.no }, onClick: () => printDesign(o, false) }));
+}
 const Pics = (list, what) => (list && list.length ? h('div', { class: 'od-pics' }, list.map((u, i) => h('a', { href: u, target: '_blank', rel: 'noopener', class: 'od-pic', 'aria-label': what + ' ' + (i + 1) }, h('img', { src: u, alt: what + ' ' + (i + 1), loading: 'lazy' })))) : null);
 function openOrder(o) {
   const p = P.get(o.pid); const d = IB.delayOf(o);
@@ -517,8 +556,9 @@ function openOrder(o) {
     o.trip ? kv('مواصلات الاستلام', egp(o.trip)) : null, o.handover ? kv('سلّمت للشحن', ltr(dShort(o.handover))) : null, o.delivered ? kv('وصل للعميل', ltr(dShort(o.delivered))) : null,
     o.status === 'ملغي' && o.reason ? kv('سبب الإلغاء', o.reason) : null, o.returnedAt ? kv('سبب المرتجع', o.reason) : null, o.exchangedAt ? kv('سبب الاستبدال', o.reason) : null,
   ].filter(Boolean);
-  Modal({ title: h('span', null, 'أوردر ', ltr('#' + o.id)), wide: true,
+  Modal({ title: h('span', null, 'أوردر ', ltr('#' + o.id), o.ready ? h('span', { class: 'dsn-state', 'data-pt-ready': '', title: 'كل سطور الأوردر اللي عليها تصميم اتطبعوا — فريق إبتكر بيحرّك الأوردر بنفسه' }, 'جاهز للشحن') : null), wide: true,
     body: [h('div', { class: 'od-top' }, ProdCell(p, { lg: true }), h('div', { class: 'od-st' }, canRoute(o) ? StatusMenu(o) : StatusTag(o.status), d ? DeliveryCounter(d) : null)),
+      designBlock(o),
       o.special || o.specialPics.length ? h('div', { class: 'od-extra', 'data-pt-special': '' }, h('b', null, 'طلب خاص'), o.special ? h('span', null, ' — ', o.special) : null, Pics(o.specialPics, 'صورة الطلب الخاص')) : null,
       o.note || o.notePics.length ? h('div', { class: 'od-extra', 'data-pt-note': '' }, h('b', null, 'ملاحظة من الفريق'), o.note ? h('span', null, ': ', o.note) : null, Pics(o.notePics, 'صورة الملاحظة')) : null,
       o.status === 'مفقود' ? InlineNote({ kind: 'warning', icon: 'alert', children: 'القطعة اتفقدت في الشحن — فريق إبتكر بيتابع الموضوع وهيبلغك بالتسوية.' }) : null,

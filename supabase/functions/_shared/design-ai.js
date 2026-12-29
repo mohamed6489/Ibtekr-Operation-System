@@ -7,11 +7,20 @@ import { sniffImage } from './design-image.js';
 const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 export const MAX = 3;       // for one design
 export const DAY = 85;      // for everybody, in a UTC day (Cloudflare's own)
-export const PER_NET = 9;   // from one network address, in a day
+export const PER_NET = 9;   // from one network, in a day
+export const TRIES = 8;     // asked for by one design in a day, the ones that failed too: a try given back to the three is not given back here
 const IN_BYTES = 80_000, OUT_BYTES = 6 * 1024 * 1024, WAIT = 45_000;
 
 /** Is it linked? Both keys are Supabase secrets of the function: the account's number, and a token that may run Workers AI only. */
 export const aiOn = (env) => /^[0-9a-f]{32}$/i.test(String(env.CF_AI_ACCOUNT ?? '').trim()) && String(env.CF_AI_TOKEN ?? '').trim().length > 20;
+
+/** The network a call came from: an IPv6 customer holds a whole /64 of addresses, so that is what is counted. */
+export function netOf(ip) {
+  const s = String(ip ?? '').toLowerCase(); if (!s) return 'unknown'; if (!s.includes(':')) return s;
+  if (s.includes('.')) return s.slice(s.lastIndexOf(':') + 1);
+  const [a, b] = s.split('::'), l = a ? a.split(':') : [], r = b ? b.split(':') : [], all = b === undefined ? l : [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
 
 const bytesOf = (b64) => { try { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return null; } };
 

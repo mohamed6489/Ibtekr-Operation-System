@@ -35,7 +35,7 @@ import { designText } from '../_shared/design-msg.js';
 import { called, linkFor, orderMail, pageUrl, sayDesign } from '../_shared/design-tell.ts';
 import { designPaid, DESIGN_SEEN, printPaths } from '../_shared/portal.js';
 import { extOf, sniffImage } from '../_shared/design-image.js';
-import { DAY, MAX, PER_NET, aiOn, makePicture, picIn } from '../_shared/design-ai.js';
+import { DAY, MAX, PER_NET, TRIES, aiOn, makePicture, netOf, picIn } from '../_shared/design-ai.js';
 import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
 
@@ -1051,9 +1051,14 @@ async function aiPreview({ db, env, fetchImpl }: Deps, args: Json, req: Request)
   if (shape?.ai !== true) return [403, { error: 'off' }];
   const pic = picIn(args.pic);
   if (!pic) return [400, { error: 'pic' }];
-  const net = await within(db, 'ai:' + clientIp(req), 'ai');
-  if (net === 'error') return [503, { error: 'limit' }];
-  if (net === 'over') return [429, { error: 'day' }];
+  const who = await human({ db, env, fetchImpl } as Deps, args, req);
+  if (who === 'off') return [403, { error: 'off' }];
+  if (who === 'no') return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
+  for (const [key, limit] of [['ai:' + d.id, TRIES], ['ai:' + netOf(clientIp(req)), PER_NET]] as const) {
+    const left = await within(db, key, 'ai', limit);
+    if (left === 'error') return [503, { error: 'limit' }];
+    if (left === 'over') return [429, { error: 'day' }];
+  }
   const { data: got, error } = await db.rpc('design_ai_take', { p_id: d.id, p_hash: d.token_hash, p_max: MAX, p_day: DAY });
   if (error) return [503, { error: 'limit' }];
   if (got?.ok !== true) return got?.reason === 'max' || got?.reason === 'day' ? [429, { error: got.reason }] : got?.reason === 'locked' ? [409, { error: 'locked' }] : [404, { error: 'design' }];

@@ -4,6 +4,7 @@
 // ../_test/fakes.ts; no network (Turnstile's own test keys, and a fetch that stands in for Cloudflare).
 import { assertEquals, assertFalse, assertMatch } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
+import { netOf } from '../_shared/design-ai.js';
 import { TEST_SECRET_ALWAYS, TEST_SECRET_FAILS } from '../_shared/design-turnstile.js';
 import { storeSign } from '../_shared/design.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
@@ -810,7 +811,13 @@ Deno.test('design editor: the AI preview — picked for the product, three for a
 Deno.test('design editor: the AI preview is stopped by the day, by the network, and on an ordered design', async () => {
   const { db, page, deps } = setup({ env: CF }); let calls = 0; deps.fetchImpl = (async (url: unknown) => { if (/api\.cloudflare/.test(String(url))) calls += 1; return new Response('{"success":true}'); }) as unknown as typeof fetch;
   db.patch('design_products', DP, { ai: true }); const d = (await page({ action: 'start', product: EN, lang: 'en' })).body, ask = () => page({ action: 'ai_preview', id: d.id, token: d.token, pic: jpg(400, 400) });
-  for (let i = 0; i < 9; i += 1) assertEquals((await ask()).status, 502); const tenth = await ask(); assertEquals([tenth.status, tenth.body.error, calls], [429, 'day', 9]);
+  for (let i = 0; i < 8; i += 1) assertEquals((await ask()).status, 502); const ninth = await ask(); assertEquals([ninth.status, ninth.body.error, calls], [429, 'day', 8], 'a try that failed is still a try');
+  const e = (await page({ action: 'start', product: EN, lang: 'en' })).body, more = () => page({ action: 'ai_preview', id: e.id, token: e.token, pic: jpg(400, 400) });
+  assertEquals([(await more()).status, (await more()).status, calls], [502, 429, 9], 'another design from the same network');
+  deps.fetchImpl = (async (url: unknown) => { if (/api\.cloudflare/.test(String(url))) calls += 1; return new Response('{"success":false}'); }) as unknown as typeof fetch;
+  deps.env = { ...deps.env, DESIGN_TRIAL: undefined, TURNSTILE_SECRET: TEST_SECRET_FAILS };
+  const robot = await more(); assertEquals([robot.status, robot.body.error, calls], [403, 'turnstile', 9], 'not a person: nothing is asked for');
+  assertEquals([netOf('2001:db8:0:12:aa::1'), netOf('2001:0db8::12:1:2:3:4'), netOf('1.2.3.4'), netOf('::ffff:1.2.3.4'), netOf('')], ['2001:db8:0:12::/64', '2001:db8:0:12::/64', '1.2.3.4', '1.2.3.4', 'unknown']);
   db.patch('designs', d.id, { locked_at: NOW }); assertEquals((await ask()).status, 409);
 });
 

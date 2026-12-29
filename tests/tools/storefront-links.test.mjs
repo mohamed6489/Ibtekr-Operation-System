@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../../tools/storefront/links-core.mjs';
 import { linksOf } from '../../tools/storefront/links.mjs';
+import { WANTED, altsOf, pairsOf, readTwins } from '../../tools/storefront/twins.mjs';
 
 const read = (f) => readFileSync(new URL('../fixtures/' + f, import.meta.url), 'utf8');
 
@@ -108,4 +109,13 @@ test('the redirect table: each address goes once to a page that opens, in its ow
     assert.equal(file.has(r.from), L.PLANNED.some((p) => p.from === r.from), `${r.from}: a link that opens with its own content is sent on only when the owner decided it`);
     assert.equal(file.get(r.to)?.status, 200, r.to); assert.ok(!from.has(r.to), `${r.to} is not sent on again`); assert.equal(L.langOf(r.from), L.langOf(r.to), r.from); assert.ok(r.why);
   }
+});
+
+test('the pages of both languages: each pair is two addresses that open, of one kind, and no address is in two', () => {
+  const file = new Map(L.readFile(read('urls-2026-12.txt')).rows.map((r) => [r.path, r])), twins = readTwins(read('twins-2026-12.txt'));
+  assert.equal(twins.length, 108); assert.equal(new Set(twins.flat()).size, 216); assert.deepEqual(twins, pairsOf(twins, [...file.values()]), 'the file as the tool writes it');
+  for (const h of JSON.parse(read('shell-2026-12.json')).heads.filter((x) => x.hreflang?.en && x.hreflang?.ar && WANTED.includes(file.get(x.path)?.kind))) assert.ok(twins.some((t) => t[0] === L.pathOf(h.hreflang.en) && t[1] === L.pathOf(h.hreflang.ar)), h.path);
+  const rows = [{ path: '/a/', lang: 'en', kind: 'page' }, { path: '/ar/a/', lang: 'ar', kind: 'page' }, { path: '/ar/b/', lang: 'ar', kind: 'post' }];
+  assert.deepEqual(pairsOf([['/a/', '/ar/gone/'], ['/a/', '/ar/b/'], ['/ar/a/', '/a/'], ['/a/', '/ar/a/'], ['/a/', '/ar/a/']], rows), [['/a/', '/ar/a/']]);
+  assert.deepEqual(altsOf('<head><link rel="alternate" hreflang="en" href="https://x/a/"><link rel="alternate" type="feed" href="/f"></head><link rel="alternate" hreflang="ar" href="/no">'), { en: 'https://x/a/' });
 });

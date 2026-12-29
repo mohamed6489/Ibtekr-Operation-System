@@ -329,6 +329,17 @@ Deno.test('v2 withdraw on Dokan: no bank on the store, or the push off → nothi
   }
 });
 
+Deno.test('v2 withdraw on Dokan: Dokan not answering the request (an unknown outcome) → the portal request stays pending and says so to the team', async () => {
+  const { deps, db } = setupV2(); const posts: any[] = []; const base = dokanWd(true, posts);
+  const flaky = async (url: string, init: any = {}) => ((init.method ?? 'GET') === 'POST' ? new Response('{"code":"x"}', { status: 502 }) : base(url, init));
+  const r = await call({ ...deps, env: { ...deps.env, WOO_PUSH_ENABLED: '1' }, fetch: flaky as any }, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+  assertEquals(r.res.status, 200);
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertEquals([row.status, row.reply], ['pending', 'اتبعت لـ Dokan ومااتأكدش — راجع «حسابات المبتكرين» قبل أي طلب سحب تاني']);
+  const log = db.rows('woo_sync_log').find((x: any) => x.entity === 'dokan_withdrawals');
+  assertEquals([log.kind, log.result], ['push', 'error']);
+});
+
 Deno.test('v2 ledger (decision 8): Dokan\'s share and transfer + our moves, the order number for his sub-order, no note; Dokan down = the moves still show', async () => {
   const dokanFetch = (down: boolean) => async (url: string) => {
     const u = new URL(url);

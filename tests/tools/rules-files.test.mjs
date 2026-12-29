@@ -10,7 +10,7 @@ const walk = (dir) => readdirSync(root + dir).flatMap((f) => { const p = dir + '
 const toRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\0').replace(/\*/g, '[^/]*').replace(/\0/g, '.*') + '$');
 const topics = readdirSync(root + '.claude/rules').filter((f) => f.endsWith('.md')).map((f) => { const text = read('.claude/rules/' + f);
   return { f, text, paths: [...(/^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '').matchAll(/^ {2}- "([^"]+)"$/gm)].map((m) => m[1]) }; });
-const code = ['app', 'supabase', 'tests', 'tools', 'services', '.github'].flatMap(walk);
+const code = ['app', 'supabase', 'tests', 'tools', 'services', '.github', 'design'].flatMap(walk);
 
 // 45 KB while the branches opened before the move still land their line in it (the comment in CLAUDE.md); 30 after them
 test('CLAUDE.md stays short: at most 45 KB and 200 lines', () => {

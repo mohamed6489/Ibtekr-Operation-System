@@ -1246,6 +1246,15 @@ body .np-h .icon-btn:focus-visible{outline:2px solid var(--color-bg-base);outlin
 /* 0245 in the order popup: the line's special request and the team's note, each with its pictures (signed links) */
 .od-extra{font-size:13px;line-height:20px;padding:8px 10px;border-radius:var(--radius-sm,6px);background:var(--color-bg-tint);overflow-wrap:anywhere}
 .od-extra b{color:var(--color-brand-default)}
+/* P8: the design block in the line's popup — its number, its word, the print file and «اتطبع» on one row, each with its own space */
+.dsn-blk{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dsn-blk .dsn-no{font-weight:700;direction:ltr;unicode-bidi:isolate}
+.dsn-blk .dsn-file{color:var(--color-link-default,var(--color-brand-default));text-decoration:underline;font-weight:600}
+.dsn-blk .dsn-file:hover{text-decoration:none}
+.dsn-blk .dsn-done{margin-inline-start:auto;white-space:nowrap}
+/* P8: «جاهز للشحن» is a state the order is in, not a control — a small label in the popup's own header, never beside a button */
+.dsn-state{display:inline-block;margin-inline-start:8px;padding:1px 8px;border-radius:999px;background:var(--color-warning-bg,#fbf3da);color:var(--color-warning-text,#8a5e00);font-size:11px;font-weight:600;vertical-align:middle}
+@media (max-width:767px){.dsn-blk .dsn-done{margin-inline-start:0;width:100%}}
 .od-pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .od-pic{display:block;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--color-border-subtle)}
 .od-pic img{width:100%;height:100%;object-fit:cover;display:block}

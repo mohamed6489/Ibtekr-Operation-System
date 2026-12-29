@@ -1,0 +1,12 @@
+# بصمة كل ملف بينزّل في store.sh install — الاسم هنا هو اسم الملف جوه zip/ في فولدر المتجر.
+# اللي مش مذكور هنا مرفوض، واللي بصمته مش مطابقة مرفوض كمان. النسخ مثبّتة (مفيش latest-stable) عشان البصمة تفضل صح.
+# wp.zip            https://downloads.wordpress.org/release/wordpress-7.1.5.zip
+cd44160a3fcce179fe170331132fcfc05e84e2f9284e2aad38df2aea6edaeab1  wp.zip
+# woo.zip           https://downloads.wordpress.org/plugin/woocommerce.11.3.2.zip
+fc14c4f29b37ce23074bddd243784dcffdd4f991cfe87c24c2a5ff3278881455  woo.zip
+# dokan.zip         https://downloads.wordpress.org/plugin/dokan-lite.5.3.4.zip
+7b0f5fd048f3f167c57ec935430f2ca28743fef289699e2045dd5dd9e20edbf0  dokan.zip
+# storefront.zip    https://downloads.wordpress.org/theme/storefront.4.6.2.zip
+163b5bf217dad76a823432d8c01598ab3dc3f15cbdd69067b98f5a6ddf05c1c4  storefront.zip
+# pgrst.tar.xz      https://github.com/PostgREST/postgrest/releases/download/v13.0.7/postgrest-v13.0.7-linux-static-x86-64.tar.xz
+4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b  pgrst.tar.xz

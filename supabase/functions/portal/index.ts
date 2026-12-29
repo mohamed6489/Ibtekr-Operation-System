@@ -17,6 +17,8 @@ import { withVault } from '../_shared/secrets.js';
 import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
+import { dokanWithdraw } from '../_shared/dokan-withdraw.js';
+import { logSync } from '../_shared/db.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
 import { DESIGN_SEEN, DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, canPrint, canUndo, designPaid, lineStatusOk, makerDesigns, startRefusal, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
@@ -384,7 +386,37 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
   if (rpcCode(error) === '23505') return json(400, { error: 'pending', field: 'amount' }); // 0287: one pending withdrawal, even two calls at once
   if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
-  return json(200, { ok: true, request: requestView(data) });
+  const made = kind === 'withdraw' ? await withdrawOnDokan(deps, who, data) : null;
+  return json(200, { ok: true, request: requestView(made ?? data) });
+}
+
+// Safwat 29 Dec («لما مبتكر يعمل طلب سحب من لوحة المبتكرين … يبقي يظهر طلب سحب في الحسابات عندي حسابات المبتكرين»): the maker's
+// withdrawal request is made on Dokan at once, pending — «حسابات المبتكرين» shows it with «موافقة» / «رفض» like any request, and the
+// portal shows its state from Dokan. The portal request is closed «done» with the Dokan request's number. Anything that stops it (the
+// push off, no store, no bank, Dokan refusing or not answering) leaves the portal request pending for the team, as before.
+export const PORTAL_WITHDRAW_NOTE = 'طلب سحب من بوابة المبتكر';
+export const PORTAL_WITHDRAW_REPLY = 'اتعمل طلب سحب في «حسابات المبتكرين» — مستني موافقة الحسابات';
+async function withdrawOnDokan(deps: Deps, who: Who, req: Json): Promise<Json | null> {
+  const entry = { kind: 'portal', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'portal:' + String(req.id), action: 'withdraw_create' };
+  try {
+    if (deps.env.WOO_PUSH_ENABLED?.trim() !== '1') { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return null; }
+    const { data: v } = await deps.db.from('vendors').select('id, woo_vendor_id').eq('id', who.vendor).maybeSingle();
+    const store = isObj(v) ? wooId(v.woo_vendor_id) : null;
+    if (store === null) { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: 'no_store' } }); return null; }
+    const amount = Number(isObj(req.details) ? req.details.amount : NaN);
+    if (!(amount > 0)) return null;
+    const r = await dokanWithdraw({ db: deps.db, woo: wooApi(deps.env, deps.fetch ?? fetch), vendorId: who.vendor, store, amount, note: PORTAL_WITHDRAW_NOTE, now: deps.now() });
+    if (!r.ok) { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: r.reason, ...(r.code ? { code: r.code } : {}), ...(r.hint ? { hint: r.hint } : {}) } }); return null; }
+    const details = { ...(isObj(req.details) ? req.details : {}), wd: r.row.id };
+    const { data: done } = await deps.db.from('portal_requests').update({ status: 'done', reply: PORTAL_WITHDRAW_REPLY, decided_at: deps.now(), details })
+      .eq('id', req.id).eq('status', 'pending').select('id, kind, details, summary, status, reply, created_at, decided_at');
+    await logSync(deps.db, { ...entry, entity_id: String(r.row.id), result: 'ok', detail: { request: req.id, amount: r.row.amount, status: r.row.status } });
+    return Array.isArray(done) && done.length ? done[0] : null;
+  } catch (e) {
+    console.error('portal withdraw: ' + errText(e));
+    try { await logSync(deps.db, { ...entry, result: 'error', detail: { error: (e as { status?: number })?.status ? 'woo ' + (e as { status?: number }).status : 'error' } }); } catch { /* never blocks */ }
+    return null;
+  }
 }
 async function requestCancel(deps: Deps, who: Who, args: Json) {
   const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });

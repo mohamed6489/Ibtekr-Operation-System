@@ -169,6 +169,7 @@ import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
 import { BALANCE_STATUSES, makersOfOrder, readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
+import { dokanWithdraw, mapWithdrawal } from '../_shared/dokan-withdraw.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
@@ -1793,13 +1794,7 @@ const localTs = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[ T
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A dokan/v1/withdraw item → a dokan_withdrawals row (allow-listed: no details / ip / note), or null without ids. */
-export function mapWithdrawal(w: Json, vendorOf: (store: number) => string | null) {
-  const id = wooId(w?.id);
-  const store = wooId(isObj(w?.user) ? w.user.id : w?.user_id);
-  if (id === null || store === null) return null;
-  return { id, woo_vendor_id: store, vendor_id: vendorOf(store), amount: numOrNull(w.amount), charge: numOrNull(w.charge), receivable: numOrNull(w.receivable),
-    status: strOrNull(w.status, 20) ?? 'unknown', method: strOrNull(w.method, 40), requested_at: localTs(w.created ?? w.date) };
-}
+export { mapWithdrawal }; // _shared/dokan-withdraw.js (the portal makes requests too)
 
 /** the meeting of 23 Nov [#19]: a request the system made (withdraw_create's fixed note) — the note is read for this only, never stored */
 export const internalRequest = (w: Json) => isObj(w) && String(w.note ?? '').trim() === WITHDRAW_NOTE;
@@ -2161,41 +2156,21 @@ async function withdrawCreate(run: Run, args: Json) {
     await logSync(run.db, { ...entry, result: 'skipped', detail: { reason } });
     return json(200, { action: 'withdraw_create', result: 'skipped', reason, ...extra });
   };
+  // the push check comes after «one pending at a time» (a pending one is said even with the push off) — then the shared request
   const { data: open, error: openErr } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
   if (openErr) throw new Error(`dokan_withdrawals: ${openErr.message}`);
   if ((open ?? []).length) return await skip('pending_exists', { id: Number(open[0].id) });
   if (!pushEnabled(run.env)) return await skip('push_disabled');
-  const woo = run.woo();
-  const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
-  const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
-  if (balance === null || balance <= 0) return await skip('no_balance', { balance });
-  if (typed !== null && typed > Math.floor(balance * 100) / 100) return await skip('over_balance', { balance: Math.floor(balance * 100) / 100 });
-  // the owner 16 Nov («شوف ال error ده»): Dokan refuses a bank request (dokan_rest_withdraw_error) for a store with no bank account
-  // in its payment settings — every refusal on the live site was such a store. Read the store first and say so; nothing of the
-  // account is kept or logged, only whether it has a number.
-  const { data: shop } = await woo.get(`dokan/v1/stores/${store}`);
-  const bank = isObj(shop) && isObj(shop.payment) && isObj(shop.payment.bank) ? shop.payment.bank : null;
-  const has = (k: string) => !!bank && String(bank[k] ?? '').trim() !== '';
-  if (!has('ac_number') && !has('iban')) return await skip('no_bank');
-  const amount = typed ?? Math.floor(balance * 100) / 100;
-  let created: Json;
-  try {
-    created = (await woo.post('dokan/v1/withdraw', { user_id: store, amount, method: 'bank', note: WITHDRAW_NOTE })).data as Json;
-  } catch (e) {
-    if (e instanceof WooError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
-      // Dokan's own code (e.g. dokan_rest_withdraw_error) from the answer's excerpt in the message; never its text
-      const code = (/"code"\s*:\s*"([a-z0-9_]{1,60})"/i.exec(String(e.message)) ?? [])[1] ?? String(e.status);
-      // what kind of refusal, from Dokan's message (only the kind travels, never the text): the limit, the method or the balance
-      const msg = String(e.message); const hint = /minimum|maximum|greater than|less than|at least|limit/i.test(msg) ? 'limit' : /method|payment/i.test(msg) ? 'method' : /balance|insufficient|enough/i.test(msg) ? 'balance' : null;
-      await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'refused', code, ...(hint ? { hint } : {}) } });
-      return json(409, { action: 'withdraw_create', result: 'refused', reason: code, ...(hint ? { hint } : {}) });
+  const r = await dokanWithdraw({ db: run.db, woo: run.woo(), vendorId: v.id, store, amount: typed, note: WITHDRAW_NOTE, now: run.now() });
+  if (!r.ok) {
+    const { reason, ok: _ok, ...extra } = r;
+    if (reason === 'refused') {
+      await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'refused', code: extra.code, ...(extra.hint ? { hint: extra.hint } : {}) } });
+      return json(409, { action: 'withdraw_create', result: 'refused', reason: extra.code, ...(extra.hint ? { hint: extra.hint } : {}) });
     }
-    throw e;
+    return await skip(reason, extra);
   }
-  const row = isObj(created) ? mapWithdrawal(created, () => v.id) : null;
-  if (!row) throw new Error('withdraw_create: the answer carries no request');
-  const { bad } = await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
-  if (bad.length) throw new Error('dokan_withdrawals: the new request was not mirrored');
+  const row = r.row;
   // [#19]: the system made it — «داخلي» (0152; before the migration the column is unknown and the request stays unmarked)
   await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', row.id); // best effort: the request itself is made and mirrored
   await logSync(run.db, { ...entry, entity_id: String(row.id), result: 'ok', detail: { amount: row.amount, status: row.status } });

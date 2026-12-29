@@ -45,14 +45,18 @@ function runsOf(words) {
   return out;
 }
 
+/** render.js draws a text with its baseline this far under its middle, whatever the font. */
+const MID = 0.36;
+
 /**
  * @param {any} page  the row's page
  * @param {{ w: number, h: number }} area  millimetres
- * @param {{ lang: string, val: (key: string) => { v: string, ph: string }, scale: (key: string) => number, measure: (s: string, font: string) => number, fontOf: (id: string) => string, waiting?: boolean }} by
- *        `measure`: how wide the words are at the size of one; `waiting`: with the places of the answers still to come
+ * @param {{ lang: string, val: (key: string) => { v: string, ph: string }, scale: (key: string) => number, measure: (s: string, font: string) => number, fontOf: (id: string) => string, sit?: (font: string) => number, waiting?: boolean }} by
+ *        `measure`: how wide the words are at the size of one; `sit`: how far under the middle of its line a font's
+ *        baseline is, at the size of one (each font has its own: a line sits where the prototype's sits); `waiting`: with the places of the answers still to come
  * @returns {{ objs: any[], bg: string|null, marks: any[] }}  `marks`: where every answer is, and which of them is only a place
  */
-export function layPage(page, area, { lang, val, scale, measure, fontOf, waiting = false }) {
+export function layPage(page, area, { lang, val, scale, measure, fontOf, sit = () => MID, waiting = false }) {
   const u = area.w / 100, objs = [], marks = [], full = { x: r2(area.w / 2), y: r2(area.h / 2), w: r2(area.w), h: r2(area.h) }, rtl = lang !== 'en', of = (t) => (t && typeof t === 'object' ? t[lang] || t.ar : t) || '';
   let n = 0;
   const word = (s, key, x, y, z, font, c) => objs.push({ id: key ? `a${++n}-${objOf(key)}`.slice(0, 24).replace(/-+$/, '') : 'w' + (++n), k: 'text', t: s, f: fontOf(font), c, z: r2(z), al: 'center', x: r2(x), y: r2(y), a: 0 });
@@ -77,12 +81,12 @@ export function layPage(page, area, { lang, val, scale, measure, fontOf, waiting
     let y = by + Math.max(0, bh - tall()) * ({ mid: 0.5, end: 1 }[b.at] || 0);
     for (const x of parts) {
       for (const l of x.lines) {
-        const runs = runsOf(l), all = runs.reduce((s, r) => s + (x.runW(r) + (r.space ? x.sp : 0)) * x.z, 0), cy = y + (x.z * x.p.lead) / 2;
+        const runs = runsOf(l), all = runs.reduce((s, r) => s + (x.runW(r) + (r.space ? x.sp : 0)) * x.z, 0), cy = y + (x.z * x.p.lead) / 2, low = sit(fontOf(x.p.f));
         let at = bx + bw / 2 + (rtl ? all / 2 : -all / 2);
         for (const r of runs) {
-          const w = x.runW(r) * x.z, go = rtl ? -1 : 1; if (r.space) at += go * x.sp * x.z;
-          word(r.s, r.key, at + (go * w) / 2, cy, x.z * x.small(r), x.p.f, (r.key && x.p.hi) || x.p.c);
-          if (r.key) marks.push({ key: r.key, ph: !!r.ph, x: r2(Math.min(at, at + go * w)), y: r2(cy - (x.z * x.small(r)) * 0.62), w: r2(w), h: r2(x.z * x.small(r) * 1.24) });
+          const z = x.z * x.small(r), w = x.runW(r) * x.z, go = rtl ? -1 : 1; if (r.space) at += go * x.sp * x.z;
+          word(r.s, r.key, at + (go * w) / 2, cy + low * x.z - MID * z, z, x.p.f, (r.key && x.p.hi) || x.p.c);
+          if (r.key) marks.push({ key: r.key, ph: !!r.ph, x: r2(Math.min(at, at + go * w)), y: r2(cy + low * (x.z - z) - z * 0.62), w: r2(w), h: r2(z * 1.24) });
           at += go * w;
         }
         y += x.z * x.p.lead;

@@ -4,7 +4,8 @@
 --   * seller_voice_stats() answers an editor of «تخيّل» with the counts, and a caller who is nobody gets null;
 --   * ai_voice_take refuses a character count or a voice of the wrong shape (22023), and the month's counter starts at zero;
 --   * the reservation itself, as the server makes it: a run of action and source 'voice' (0430 — until it ai_runs refused the source, so no
---     voice could be made at all), the month's counter up by its characters, «cap» when the month is full and «busy» over the caller's throttle.
+--     voice could be made at all), the month's counter up by its characters, «cap» when the month is full and «busy» over the caller's throttle;
+--   * the voice's window is its own (0431): a member whose voices filled it still writes, makes images and videos, and theirs never hold a voice back.
 -- One transaction rolled back; prints NOTICE 'rls_seller_voice: ok'. Live-safe.
 
 begin;
@@ -96,6 +97,30 @@ begin
   if n <> 1 or public.ai_voice_chars_used() <> 40 then raise exception 'case cap row: % %', n, public.ai_voice_chars_used(); end if;
   r := public.ai_voice_take(me::jsonb, 1, 100, 3, 10); -- the caller's fourth in the window
   if r ->> 'result' <> 'busy' then raise exception 'case busy: %', r; end if;
+end $$;
+
+-- 0431: the member has three rows of the voice's in the window by now (two taken, one «cap»; «busy» leaves none)
+do $$
+declare
+  r jsonb; me constant text := '{"created_by":"00000000-0000-4000-8000-0000003160a1"';
+begin
+  r := public.ai_run_start((me || ',"action":"write","source":"data"}')::jsonb, null, 0, 1, 10);
+  if r ->> 'result' <> 'ok' then raise exception 'case the voices do not hold the content tools: %', r; end if;
+  r := public.ai_run_start((me || ',"action":"write","source":"data"}')::jsonb, null, 0, 1, 10);
+  if r ->> 'result' <> 'busy' then raise exception 'case the content tools keep their own throttle: %', r; end if;
+  r := public.ai_image_run_start((me || ',"source":"studio","model":"m"}')::jsonb, null, 0, 0, 2, 10); -- the one written above, and this
+  if r ->> 'result' <> 'ok' then raise exception 'case the voices do not hold the images: %', r; end if;
+  r := public.ai_image_run_start((me || ',"source":"studio","model":"m"}')::jsonb, null, 0, 0, 2, 10);
+  if r ->> 'result' <> 'busy' then raise exception 'case the images keep their throttle: %', r; end if;
+  r := public.ai_video_credits_start((me || '}')::jsonb, 'kling', null, 0, 3, 10);
+  if r ->> 'result' <> 'ok' then raise exception 'case the voices do not hold the videos: %', r; end if;
+  r := public.ai_video_credits_start((me || '}')::jsonb, 'kling', null, 0, 3, 10);
+  if r ->> 'result' <> 'busy' then raise exception 'case the videos keep their throttle: %', r; end if;
+  -- three rows of the other tools now, three of the voice's: a throttle of four lets one more voice through, and only one
+  r := public.ai_voice_take((me || ',"voice":"ar-EG-SalmaNeural"}')::jsonb, 1, 100, 4, 10);
+  if r ->> 'result' <> 'ok' then raise exception 'case the other tools do not hold the voice: %', r; end if;
+  r := public.ai_voice_take((me || ',"voice":"ar-EG-SalmaNeural"}')::jsonb, 1, 100, 4, 10);
+  if r ->> 'result' <> 'busy' then raise exception 'case the voice keeps its throttle: %', r; end if;
 end $$;
 
 rollback;

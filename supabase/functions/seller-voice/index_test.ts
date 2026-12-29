@@ -22,14 +22,14 @@ const LINES = [
 const chars = (...l: string[]) => l.reduce((n, t) => n + V.charsOf(t), 0);
 
 type Opts = { seller?: Json; ai?: Json; env?: Json; lines?: Json[]; rows?: Record<string, Json[]>; who?: 'editor' | 'viewer' | 'nobody'; azure?: () => Response; fail?: (c: Json) => { code: string; message: string } | null };
-/** The function on a whole database: ai_voice_take answers as 0316 writes it (the reservation is a row of ai_runs, so a run the table would refuse fails here too). */
+/** The function on a whole database: ai_voice_take answers as 0316 writes it, its window the voice's own (0431) — the reservation is a row of ai_runs, so a run the table would refuse fails here too. */
 function setup(o: Opts = {}) {
   const said: { url: string; key: string | null; type: string | null; body: string }[] = [];
   const storage: Record<string, Uint8Array> = {};
   const used = () => db.rows('ai_runs').filter((r) => r.tool === 'seller_voice' && r.status !== 'cap').reduce((n, r) => n + (Number(r.credits) || 0), 0);
   // deno-lint-ignore no-explicit-any
   const take = async ({ p_row, p_chars, p_cap, p_throttle }: any) => {
-    if (db.rows('ai_runs').filter((r) => r.created_by === p_row.created_by).length >= p_throttle) return { result: 'busy' };
+    if (db.rows('ai_runs').filter((r) => r.created_by === p_row.created_by && r.action === 'voice').length >= p_throttle) return { result: 'busy' };
     const full = used() + p_chars > p_cap;
     const { data, error } = await db.from('ai_runs').insert({ created_by: p_row.created_by, action: 'voice', source: 'voice', label: 'seller-voice', tool: 'seller_voice', model: String(p_row.voice).toLowerCase(),
       status: full ? 'cap' : 'pending', error: full ? 'ai_cap' : null, credits: full ? 0 : p_chars, cost_usd: 0 }).select('id').single();
@@ -151,10 +151,14 @@ Deno.test('seller-voice gen: the month is full, or the member made too many → 
   const r = await s.call({ action: 'gen' });
   assertEquals([r.status, r.body.error, r.body.generated, r.body.used, r.body.cap], [409, 'cap', 1, first, first + 5]);
   assertEquals([s.said.length, s.db.rows('seller_voice').length], [1, 1]);
-  const many = Array.from({ length: 120 }, () => ({ created_by: EDITOR, action: 'voice', source: 'voice', status: 'ok', credits: 0, tool: 'seller_voice' }));
-  const b = setup({ rows: { ai_runs: many } });
+  const many = (n: number, more = {}) => Array.from({ length: n }, () => ({ created_by: EDITOR, action: 'voice', source: 'voice', status: 'ok', credits: 0, tool: 'seller_voice', ...more }));
+  const b = setup({ rows: { ai_runs: many(600) } });
   const busy = await b.call({ action: 'gen' });
   assertEquals([busy.status, busy.body.error, b.said.length], [409, 'busy', 0]);
+  // 599 leave room for one more; and what the member wrote with the assistants never holds the voices back
+  const c = setup({ rows: { ai_runs: [...many(599), ...many(300, { action: 'write', source: 'data', tool: null })] } });
+  const last = await c.call({ action: 'gen' });
+  assertEquals([last.status, last.body.error, last.body.generated], [409, 'busy', 1]);
 });
 
 Deno.test('seller-voice gen: a read that fell is a fault, not «no files yet» — nothing is asked of Azure twice', async () => {

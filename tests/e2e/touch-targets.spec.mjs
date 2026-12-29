@@ -50,7 +50,7 @@ function probe() {
   return out;
 }
 
-const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller', 'thirdparty', 'thirdparty-amazon-products']]; // «-» = a shop of «الطرف التالت» by its address (0329)
+const PAGES = [['dashboard', 'orders', 'vendors', 'accounts'], ['inventory', 'products', 'bundles', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'marketing', 'ai'], ['hr', 'settings', 'profile'], ['seller', 'thirdparty', 'thirdparty-amazon-products']]; // «-» = a shop of «الطرف التالت» by its address (0329)
 for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 } }]) {
   test.describe(S.name, () => {
     test.use({ viewport: S.viewport, hasTouch: true, isMobile: true });

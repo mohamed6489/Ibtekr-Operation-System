@@ -2,6 +2,7 @@
 paths:
   - "app/js/blocks/11-seed-product-images.js"
   - "app/js/pages/products.js"
+  - "app/js/pages/bundles.js"
   - "app/js/pages/products-domain.js"
   - "app/js/pages/product-*.js"
   - "app/js/pages/photo-*.js"
@@ -20,6 +21,9 @@ paths:
 # المنتجات — السجل، الأقسام، المخزون، الأسعار، البحث، الصور بالبصمة، أسعار المنافسين
 
 **اقرا معاه لو شغلك وصل له:** الاستوديو والصور بالـ AI في `studio-images.md` · الكتابة على الموقع في `site-writes.md`.
+
+- **«العروض المجمعة» صفحة في القايمة اليمين بتابين (29 ديسمبر — `brief-B5-v2.md`، مافيش migration):** `app/js/pages/bundles.js` (مش كتلة، `IBPages.register('bundles')`، الهاش `#bundles` و`#bundles-cats`) — «العروض» كل طقم محفوظ في `studio_batches` نوعه `Bundle` (`IBStudio.bundles()`، حد 300)، و«الأقسام» فرع القسم الرئيسي `bundles` بس. الأرقام كلها من دوال الفلو نفسها: `IBFlowView.readBundle(bundle)` للقطع، و`IBBundleRules.customerOf` / `stockOf` / `missingOf` — مفيش رقم بيتحسب تاني في الصفحة، ومفيش سعر بيتحفظ في الدفعة.
+- **الشجرة والصفحة دوال واحدة (29 ديسمبر):** `catsView({ root, counts, unit, linkOf, bulk })` في `products.js` بترسم فرع أي قسم، وصفحة العروض بتناديها من `IBPages.all().products.api` — مش نسخة تانية. و`R()` في `products.js` بترسم **الصفحة المفتوحة** (`IBPages.current`) مش صفحة المنتجات، عشان الشجرة تشتغل وهي على «العروض المجمعة». و«السعر» للأدمن بس (`IBFlowView.bndlAdmin`) — غيره يشوف «مستني الأدمن» أو «اتحدد» من غير أي رقم.
 
 - الخصم الوهمي بالشرايح (15 نوفمبر — الإعدادات › إعدادات المبتكرين، وخطوة «الأسعار» في رفع الشيت — `0106`): الخطة `docs/superpowers/plans/2026-11-15-fake-discount.md`. النشر `tools/deploy.md` §2.7.84.
 

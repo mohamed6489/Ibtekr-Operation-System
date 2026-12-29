@@ -18,7 +18,8 @@ test('the popup takes a fourth case «طقم (عرض مجمّع)», and it has f
   const m = /bundle: \['([^']+)', '([^']+)', '([^']+)', '([^']+)', '([^']+)'\]/.exec(SRC);
   assert.ok(m, 'STEPS.bundle is there');
   assert.deepEqual(m.slice(1, 6), ['القطع', 'البيانات', 'السعر', 'الصور', 'الحفظ']);
-  assert.match(SRC, /st\(\)\.case === 'bundle' \? STEPS\.bundle/, 'the stepper reads the bundle\'s own list');
+  assert.match(SRC, /const stepsOf = \(kase\) => \{ const L = STEPS\[kase\] \|\| STEPS\.data;/, 'each case reads its own list of steps');
+  assert.match(SRC, /const steps = \(\) => stepsOf\(st\(\) && st\(\)\.case\);/, 'the stepper reads the bundle\'s own list');
   assert.match(SRC, /if \(s\.case === 'bundle'\) return \[/, 'the page draws the bundle\'s screens, not the sheet\'s');
 });
 

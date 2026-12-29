@@ -18,6 +18,7 @@ export function inkBox(o, fonts, dir = 'rtl') {
   if (!pen || !o) return null;
   const p = textPlan(o), f = (fonts || []).find((x) => x.id === o.f) || {}, k = p.size / 100;
   pen.font = `${f.weight || 400} 100px "${f.family || o.f || 'Cairo'}"`;
+  pen.textRendering = 'geometricPrecision'; // as the sheet and the file draw it (raster.js)
   pen.direction = dir; pen.textBaseline = 'alphabetic'; pen.textAlign = p.anchor === 'start' ? 'left' : p.anchor === 'end' ? 'right' : 'center';
   const box = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
   p.lines.forEach((line, i) => {

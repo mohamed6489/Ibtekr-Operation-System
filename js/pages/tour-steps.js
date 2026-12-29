@@ -277,6 +277,32 @@
   const waAddBox = () => { const m = top(); return m && /إضافة رقم واتساب/.test(txtOf(m.querySelector('.modal-h h2'))) ? m : null; };
 
   const TOURS = {
+    // «البائع الذكي» (seller-words-0326-review §4-1/4-2 — 28 Dec): three tours, because the words live in one tab, an occasion opens its
+    // own popup and an offer is a row in the offers' list. What is a thing to read is LOOK; only the buttons are pressed.
+    'seller.words': { title: 'إزاي أعدّل كلام البائع', done: 'كده خلصت — كل كلمة البائع بيقولها في مكان واحد، والإنجليزي بيتترجم لوحده وقت الحفظ.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      LOOK('الترحيب: رسالة واحدة في الزيارة، بالترتيب — الأولى، وبعدها التانية في الزيارة اللي بعدها، ولما يخلصوا «زائر راجع».', () => one('[data-sel-words-card="greetings"]')),
+      LOOK('العروض: كل عرض بتاريخه، والبائع بيقول اللي النهارده في يومه.', () => one('[data-sel-words-card="offers"]')),
+      LOOK('المناسبات: أيام بكلام مخصوص — كل سنة في نفس اليوم أو السنة دي بس.', () => one('[data-sel-words-card="occasions"]')),
+      LOOK('كلام الحالات: كل حالة بكلامها العربي، وتحتها الإنجليزي اللي هيتقال — مش بتكتبه، بيتترجم وقت الحفظ.', () => one('[data-sel-words-card^="state-"]')),
+      S('اضغط «ضيف ترحيب» لو عايز ترحيب تاني.', () => one('[data-sel-greet-add]'), { only: 'button' }),
+      // «ضيف ترحيب» adds its box on the tab itself (no popup — S1-v3 review): the member writes in it
+      TYPE('اكتب الترحيب الجديد بالعربي في خانته — والإنجليزي بيتترجم لوحده وقت الحفظ.', () => { const l = [...document.querySelectorAll('#pg-seller [data-sel-greet] textarea')]; return l[l.length - 1] || null; },
+        { hint: 'اكتب وبعدين اخرج من الخانة — أو «التالي»' }),
+      S('اضغط «حفظ» تحت التاب.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
+    'seller.occasion': { title: 'إزاي أضيف مناسبة', done: 'المناسبة اتحفظت مع الكلام — وبتتقال في يومها لوحدها.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      S('اضغط «مناسبة جديدة» في كارت المناسبات.', () => one('[data-sel-occ-add]'), { only: 'button' }),
+      // a new occasion's popup is empty: field by field (`only: 'button'` is for a popup that opens filled — S1-v3 review)
+      FORM('الاسم للفريق بس · «بتتكرر» كل سنة أو السنة دي بس · يوم المناسبة بيملّي البداية والنهاية ±3 أيام لوحده · والكلام بالعربي.'),
+      LOOK('المناسبة اللي ليها يوم موجود بالفعل بتتقفل بسببها — عدّلها من ⋮ بدل ما تتضاف تاني.', () => one('[data-sel-words-card="occasions"]')),
+      // the form edits the tab's draft (S1-v3 review): the occasion is written with the words' «حفظ», its English translated then
+      S('اضغط «حفظ» تحت التاب — المناسبة بتتحفظ مع الكلام، والإنجليزي بيتترجم ساعتها.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
+    'seller.offer': { title: 'إزاي أضيف عرض', done: 'العرض بقى بتاريخه — بيبدأ وينتهي لوحده، ومابيتقالش بعد آخر يوم.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      S('اضغط «ضيف عرض» في كارت العروض.', () => one('[data-sel-offer-add]'), { only: 'button' }),
+      LOOK('لكل عرض «من يوم» و«لحد يوم» — وفي آخر يوم بيسمعه الزائر مع «آخر يوم:».', () => one('[data-sel-words-card="offers"]')),
+      S('اضغط «حفظ» تحت التاب.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
     // المنتجات
     'add.product': { done: 'كده خلصت — المنتجات اترفعت على الموقع مسودة: راجعها في «سجل المنتجات» وانشرها لما تكون جاهزة.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
       FORM('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات (Simple · Variable)، واضغط «ابدأ».', { only: 'button', primary: () => inTop('[data-flow-start]') })].concat(STUDIO) },

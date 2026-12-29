@@ -381,10 +381,21 @@ textarea.fl-in{display:block;width:100%}
 /* R3: two notes never sit on each other — 8px at least between them, and between a note and what is above it */
 .bndl-body .inline-note{margin:8px 0}
 .bndl-search{margin-bottom:8px}
-/* B2b (29 Dec): «ولّد من صور القطع» — the popup's pieces, each a row with its photo, its name and what will happen to it (bndl-ai-) */
-.bndl-ai-pieces{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
-.bndl-ai-piece{display:flex;align-items:center;gap:10px;width:100%;text-align:start;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg-elevated);cursor:pointer}
-.bndl-ai-piece b{display:block}
-.bndl-ai-piece small{display:block;color:var(--color-text-secondary);font-size:12px}
-.bndl-ai-piece.on{border-color:var(--color-brand-default)}
-.bndl-ai-piece.off{opacity:.55;cursor:not-allowed}
+/* B2b (29 Dec): «ولّد من صور القطع» — the popup's pieces: a mark, the photo and the name, two in a row on a computer, so the platform, its
+   model and the price stay in view (bndl-ai-); and the step's two buttons beside the picture */
+.bndl-photo-acts{display:flex;gap:8px;flex-wrap:wrap}
+.bndl-ai-box{display:flex;flex-direction:column;gap:8px}
+.bndl-ai-pieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.bndl-ai-piece{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer}
+.bndl-ai-piece[aria-checked=true]{border-color:var(--color-brand-default)}
+.bndl-ai-piece:focus-visible{outline:2px solid var(--color-action-default);outline-offset:1px}
+.bndl-ai-piece:disabled{cursor:not-allowed;border-style:dashed}
+.bndl-ai-mark{width:20px;height:20px;flex:none;display:grid;place-items:center;border:1px solid var(--color-border-default);border-radius:4px}
+.bndl-ai-piece[aria-checked=true] .bndl-ai-mark{background:var(--color-brand-default);border-color:var(--color-brand-default)}
+.bndl-ai-piece[aria-checked=true] .bndl-ai-mark .ic{color:var(--color-text-on-brand);stroke:currentColor}
+.bndl-ai-piece img,.bndl-ai-none{width:40px;height:40px;flex:none;border-radius:6px;object-fit:cover}
+.bndl-ai-none{display:grid;place-items:center;background:var(--color-bg-tint)}
+.bndl-ai-nm{display:flex;flex-direction:column;min-width:0}
+.bndl-ai-nm b{font-size:13px;line-height:20px;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.bndl-ai-nm small{color:var(--color-text-secondary);font-size:12px;line-height:18px}
+[data-bndl-ai] .cat-ai-out img{aspect-ratio:7/8} /* the products' own frame, not the category's square */

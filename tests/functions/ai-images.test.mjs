@@ -1,8 +1,8 @@
-import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import {
   IMG_MODELS, DEFAULT_MODEL, MODEL_IDS, creditsFor, modelCredits, usdOf, sizeOf, parseGenerate, parseEdit, parseCreate, slotPrompt, shapePrompt,
   editPrompt, studioPathOk, studioGenPath, studioEditPath, toolPath, extOf, imageSettings, line, MAX_IMAGE_B64, SLOTS, renameInState, FRAME_NOTE,
-  FLOW_SHOTS, flowShotPrompt, dimsOf, noteText,
+  FLOW_SHOTS, flowShotPrompt, dimsOf, noteText, MAX_BUNDLE_REFS,
 } from '../../supabase/functions/_shared/ai-images.js';
 
 test('decision 14 — renameInState: a renamed result (png → webp) is followed everywhere the batch state points at it (slots, main, refs, color images); nothing pointing = the same state, not changed', () => {
@@ -79,6 +79,8 @@ test('parseCreate: text needs a prompt, image needs a photo or a product, custom
   assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [1, 2, 3, 4, 5] }).field, 'product_ids');
   assert.equal(parseCreate({ source: 'text', shape: 'bundle', product_ids: [1] }).field, 'source');
   assert.equal(parseCreate({ source: 'image', shape: 'bundle', product_ids: [1], product_id: 1 }).field, 'image');
+  // the page marks as many pieces as the server takes
+  assert.equal(Number(/const BNDL_AI_MAX = (\d+);/.exec(readFileSync(new URL('../../app/js/pages/products-flow.js', import.meta.url), 'utf8'))[1]), MAX_BUNDLE_REFS);
   assert.equal(parseCreate({ source: 'image', shape: 'studio', product_id: 7 }).req.productId, 7);
   assert.equal(parseCreate({ source: 'text', shape: 'studio' }).field, 'prompt');
   assert.equal(parseCreate({ source: 'image', shape: 'custom', image: IMG }).field, 'prompt');

@@ -463,19 +463,23 @@ async function create(deps: Deps, who: Who, args: Json) {
   const refs: Ref[] = [];
   let subject = '';
   const st = stamp(deps);
-  // B2b (29 Dec): a bundle's image is made from its pieces' own photos — every piece read, or no image at all (the page names the pieces
-  // that could not be read). The references keep the order the page sent, and nothing but the pieces goes in.
-  if (shape === 'bundle' && bundleIds) {
-    const missing: number[] = []; const names: string[] = [];
-    const { data: rows } = await deps.db.from('products').select('id, name').in('id', bundleIds);
+  let pieces: string[] = [];
+  // the platform and model the member picked — asked before any photo is read
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  if (shape === 'bundle') {
+    // B2b (29 Dec): a bundle's image is made from its pieces' own photos, in the order the page sent. Every piece is in it, or there is
+    // no image: a photo that cannot be read = the ids of its pieces (the page names them), and a model that takes fewer photos than the
+    // pieces is refused — it would be handed the first ones and leave a piece out in silence. A draft's picture: products.add, as the draft
+    if (!who.add) return json(401, { error: 'unauthorized' });
+    const ids = bundleIds as number[];
+    if (cp && ids.length > (Number(IT.model(cp.pick.tool, cp.pick.model)?.refs) || 0)) return json(400, { error: 'bad_request', field: 'model' });
+    const { data: rows } = await deps.db.from('products').select('id, name').in('id', ids);
     const byId = new Map<number, string>(((rows as Json[] | null) ?? []).map((r) => [Number(r.id), String(r.name ?? '')]));
-    for (const id of bundleIds as number[]) {
-      const ref = await productPhoto(deps, id);
-      if (!ref) { missing.push(id); continue; }
-      refs.push(ref); const n = byId.get(id); if (n) names.push(n);
-    }
+    const photos = await Promise.all(ids.map((id) => productPhoto(deps, id)));
+    const missing = ids.filter((_, i) => !photos[i]);
     if (missing.length) return json(400, { error: 'bad_request', field: 'reference', product_ids: missing });
-    subject = bundleName || names.join(', ');
+    refs.push(...(photos as Ref[])); pieces = ids.map((id) => byId.get(id) ?? '');
+    subject = bundleName || pieces.filter(Boolean).join(' + ');
   } else if (source === 'image') {
     if (image) refs.push(await storedPhoto(deps, who.uid, image, st));
     else if (productId) {
@@ -486,7 +490,7 @@ async function create(deps: Deps, who: Who, args: Json) {
     }
     if (!refs.length) return json(400, { error: 'bad_request', field: 'image' });
   }
-  const full = shapePrompt(shape, subject, prompt, { sizes, ref: refs.length > 0, name: bundleName || subject });
+  const full = shapePrompt(shape, subject, prompt, { sizes, ref: refs.length > 0, pieces });
   if (!full) return json(400, { error: 'bad_request', field: 'sizes' });
   // Safwat 22 Dec (2026-12-22-category-ai.md decision 4): a category's image from «قسم جديد» / «تعديل» — named so in «سجل الصور»
   // B2b: a bundle's image is named in «سجل الصور» by the bundle, not by its pieces («صورة طقم · طقم البامبو»)
@@ -494,7 +498,6 @@ async function create(deps: Deps, who: Who, args: Json) {
   const base = { created_by: who.uid, action: 'image', source: 'tool', label, product_id: productId };
   // 2026-12-23-ai-models-live.md decision 5: the platform and model the member picked (the one picker) — one image a request on the
   // catalog's own path (its price asked again, its cap, a pending one fetched by image_fetch); none = the settings' provider as before
-  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
   if (cp) {
     if (count !== 1) return json(400, { error: 'bad_request', field: 'count' });
     const cfg = await settingsOf(deps);

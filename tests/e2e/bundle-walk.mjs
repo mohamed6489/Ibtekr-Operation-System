@@ -25,9 +25,26 @@ export function seedPieces(mock) {
   mock.productStock = (mock.productStock || []).concat(PIECES.map((p) => ({ sku: p.sku, maker_ready: p.stock, site_sync: false, when_out: 'demand' })));
   return mock;
 }
+// B2b: the pieces' own photos on the site (the AI picture is made from them) — served here, so a piece is seen in the popup too
+export async function seedPhotos(page, mock, ids) {
+  for (const id of ids) mock.products.find((p) => p.id === id).image_url = 'https://ibtekr.club/wp-content/uploads/p' + id + '.jpg';
+  await page.route('https://ibtekr.club/wp-content/uploads/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#8a6"/></svg>' }));
+}
+// a bundle already saved, and its own address at a step — a case about one step does not walk the ones before it
+export const SAVED = '0b6f2f5e-1d2c-4a8b-9e3f-000000000b2b';
+export function seedSaved(mock, ids, bundle = {}) {
+  mock.studioBatches.push({ id: SAVED, title: 'طقم البامبو — طقم (عرض مجمّع)', brand_id: null, vendor_id: null, type: 'Bundle', step: 4, status: 'draft', result: null, updated_at: '2026-01-01T00:00:00Z', archived_at: null,
+    state: { flow: 2, case: 'bundle', type: 'Bundle', bundle: { pieces: ids.map((id) => ({ productId: id, qty: 1 })), nameAr: 'طقم البامبو', nameEn: 'Bamboo Set', descAr: '', descEn: '', categoryId: null, discountPct: 0, main: null, ...bundle } } });
+}
+export const savedBundle = (mock) => mock.studioBatches.find((x) => x.id === SAVED).state.bundle;
+export async function openSaved(page, step) {
+  await page.evaluate((h) => { location.hash = h; }, 'products-flow-' + SAVED + '-' + step);
+  await expect(page.locator('[data-bundle-card]')).toBeVisible();
+}
 // the mock, the pieces and the admin signed in — the three specs that walk the bundle start here
 export async function bundleSetup(page, opts = {}) {
   const mock = seedPieces(await setup(page));
+  if (opts.photos) await seedPhotos(page, mock, PIECES.map((p) => p.id));
   await signIn(page, opts.who);
   return mock;
 }

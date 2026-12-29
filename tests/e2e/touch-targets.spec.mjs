@@ -12,15 +12,15 @@ import { bundleSetup, openBundle, addPiece, PIECES } from './bundle-walk.mjs'; /
 test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 test.describe.configure({ mode: 'parallel' });
 
-function probe() {
+function probe(root) {
   const vis = (e) => { if (!e || !e.isConnected) return false; const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     for (let x = e; x && x.nodeType === 1; x = x.parentElement || (x.getRootNode && x.getRootNode().host)) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05 || x.hidden) return false; } return true; };
-  const main = [...document.querySelectorAll('main.content')].find(vis); const host = document.getElementById('orders');
+  const main = root ? document.querySelector(root) : [...document.querySelectorAll('main.content')].find(vis); const host = document.getElementById('orders'); // root: one popup
   const roots = []; if (main) roots.push(main); if (host && host.shadowRoot && vis(host)) { roots.push(host.shadowRoot); if (!(main && main.contains(host))) roots.push(host); }
   const SKIP = '.drawer, .scrim, .modal, .menu, [role=dialog], .sidebar, .ai-panel, .dp, #dpop, .toast, .busy';
   const SEL = 'button, a[href], [role=tab], [role=button], [role=switch], [role=checkbox], input[type=checkbox], input[type=radio], select, summary';
   // a field's tick inside its label: the label is what is pressed
-  const els = roots.flatMap((r) => [...r.querySelectorAll(SEL)]).filter((e) => vis(e) && !e.closest(SKIP) && !(e.tagName === 'INPUT' && e.closest('label')));
+  const els = roots.flatMap((r) => [...r.querySelectorAll(SEL)]).filter((e) => vis(e) && (root || !e.closest(SKIP)) && !(e.tagName === 'INPUT' && e.closest('label')));
   const at = (x, y) => { let h = document.elementFromPoint(x, y); while (h && h.shadowRoot) { const d = h.shadowRoot.elementFromPoint(x, y); if (!d || d === h) break; h = d; } return h; };
   const up = (x) => x.parentElement || (x.getRootNode && x.getRootNode().host) || null;
   const holds = (a, b) => { for (let x = b; x; x = up(x)) if (x === a) return true; return false; };
@@ -81,9 +81,9 @@ for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, {
     test.use({ viewport: S.viewport, hasTouch: true, isMobile: true });
     test('the bundle\'s buttons answer a 44px finger', async ({ page }) => {
       test.setTimeout(300000);
-      const mock = await bundleSetup(page); await openBundle(page);
+      const mock = await bundleSetup(page, { photos: true }); await openBundle(page);
       const res = [];
-      const take = async (where) => { await page.waitForTimeout(400); (await page.evaluate(probe)).forEach((f) => res.push(where + ' · ' + f)); };
+      const take = async (where, root) => { await page.waitForTimeout(400); (await page.evaluate(probe, root)).forEach((f) => res.push(where + ' · ' + f)); };
       await page.locator('[data-bundle-q]').fill(PIECES[0].name);
       await page.locator('[data-bundle-found] li', { hasText: PIECES[0].sku }).waitFor();
       await take('الطقم › القطع › نتيجة البحث');
@@ -92,6 +92,9 @@ for (const S of [{ name: 'phone 390', viewport: { width: 390, height: 844 } }, {
       await page.getByRole('button', { name: 'التالي: البيانات' }).click(); await page.waitForURL(/-2$/); await take('الطقم › البيانات');
       await page.getByRole('button', { name: 'التالي: السعر' }).click(); await page.waitForURL(/-3$/); await take('الطقم › السعر');
       await page.getByRole('button', { name: 'التالي: الصور' }).click(); await page.waitForURL(/-4$/); await take('الطقم › الصور');
+      await page.locator('[data-bndl-ai-open]').click(); await page.locator('[data-bndl-ai] #bndl-ai-model').waitFor(); await take('الطقم › ولّد من صور القطع', '[data-bndl-ai]');
+      await page.locator('[data-bndl-ai] #bndl-ai-model').scrollIntoViewIfNeeded(); await take('الطقم › ولّد من صور القطع › المنصة', '[data-bndl-ai]');
+      await page.keyboard.press('Escape'); await expect(page.locator('[data-bndl-ai]')).toHaveCount(0);
       await page.getByRole('button', { name: 'التالي: الحفظ' }).click(); await page.waitForURL(/-5$/); await take('الطقم › الحفظ');
       const uniq = [...new Set(res)];
       expect(uniq, uniq.join('\n')).toEqual([]);

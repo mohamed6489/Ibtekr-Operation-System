@@ -455,3 +455,29 @@
 .mg-ph .ic{position:absolute;top:4px;inset-inline-start:4px;background:var(--color-brand-default);color:var(--color-bg-base);border-radius:50%;padding:2px}
 .mg-last{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
 .mg-last>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+/* ===== «العروض المجمعة» (B5, 29 Dec — brief-B5-v2.md §1) =====
+   The page's own pieces: the note over the list, the bar of chips and the search, the offer's name beside its picture, the pieces'
+   small pictures with their count, the price and what it was before, the state's words and its warning tags, and the category field
+   with «قسم جديد» beside it. The measurements are the kit's (--ctl-sm / --ctl-md on the controls, 8px between boxes, 24 between
+   blocks); the phone gets the table as the kit's own cards (data-l), so nothing slides sideways. */
+.bndl-note{display:flex;align-items:center;gap:6px;margin:0 0 12px}
+.bndl-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bndl-chips{display:flex;gap:8px;flex-wrap:wrap}
+.bndl-search{min-width:260px}
+.bndl-name{display:flex;align-items:center;gap:10px;min-width:0}
+.bndl-nm{display:flex;flex-direction:column;min-width:0}
+.bndl-nm b{overflow-wrap:anywhere}
+.bndl-thumb{width:44px;height:44px;flex:none}
+.bndl-pieces{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bndl-thumbs{display:flex;gap:4px}
+.bndl-mini{width:26px;height:26px}
+.bndl-price{display:flex;flex-direction:column;gap:2px}
+.bndl-state{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.bndl-warn{display:flex;gap:4px;flex-wrap:wrap}
+.bndl-stock{white-space:nowrap}
+.bndl-menu{display:inline-flex}
+.bndl-cat{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.bndl-cat .cat-field{flex:1 1 220px;min-width:0}
+.bndl-err{color:var(--color-error-text);margin:0 0 8px}
+@media (max-width:1023px){ .bndl-search{min-width:0;flex:1 1 100%} }

@@ -97,6 +97,7 @@
   let PRE = null; // startWith's choices, taken by the next start (the #products-flow-new route)
   function start(pre) {
     if (!pre && PRE) { pre = PRE; PRE = null; }
+    S.backTo = null; // B5: the chooser is «المنتجات › إضافة»'s way in, never the bundles page's
     if (!ST() || !ST().can()) { K.toast('مش مسموحلك تضيف منتجات — اطلب صلاحية «إضافة منتجات»', 'error'); return; }
     let kase = pre && CASES[pre.kase] ? pre.kase : 'sheet'; let type = pre && pre.type === 'Variable' ? 'Variable' : 'Simple'; let m = null;
     const typeNow = () => (kase === 'bundle' ? 'Bundle' : type); // B2: the bundle's own type, kept in studio_batches.type (0352)
@@ -189,6 +190,15 @@
   // ---------------- categories (the template's «LIGHTING > CHANDELIERS» ↔ the site's tree) ----------------
   const catKey = (p) => String(p || '').split(/[›>]/).map((x) => FD.norm(x)).filter(Boolean).join('>');
   const cats = () => (PR() && PR().categories ? PR().categories() : []);
+  // B5: the bundles' branch — the main category «العروض المجمعة» (the fixed slug `bundles`) and everything under it. The page finds it
+  // the same way (brief §1), and the bundle's second step offers this branch only; null = the main category is not made yet.
+  const bundleRoot = () => (PR() && PR().categories ? PR().categories().find((c) => !c.parentId && c.slug === 'bundles') || null : null);
+  function bundleBranch() {
+    const r = bundleRoot(); if (!r) return null;
+    const L = PR().categories(); const out = [];
+    const walk = (pid, d) => { if (d > 6) return; L.filter((c) => c.parentId === pid).forEach((c) => { out.push({ id: c.id, name: c.name, parentId: c.parentId }); walk(c.id, d + 1); }); };
+    walk(r.id, 1); return out;
+  }
   function catIdOf(path) {
     const k = catKey(path); if (!k) return null;
     const all = cats(); const hit = all.find((c) => catKey(c.path) === k); if (hit) return hit.id;
@@ -1697,8 +1707,18 @@
     const stock = s0 && !demand && Number.isFinite(Number(s0.total)) ? Number(s0.total) : null;
     const read = Object.assign({}, rec, { name: rec.nameAr || rec.nameEn || rec.sku || '', stock });
     const p = R.pieceOf(read, qty, cp); return p ? Object.assign(p, { qty: Math.max(1, Math.floor(Number(qty) || 1)), demand }) : null; };
-  /** the bundle's pieces, read from the products' own records now (a product deleted on the site leaves the bundle, never a stale row) */
-  function bundlePieces() { return bndl().pieces.map((x) => pieceOfRec(x.productId, x.qty)).filter(Boolean); }
+  /** the bundle's pieces, read from the products' own records now (a product deleted on the site leaves the bundle, never a stale row).
+      B5: it takes the bundle it reads — the bundles page reads a saved batch with the same function the steps draw with (brief §2). */
+  function bundlePieces(b) { const B = b && typeof b === 'object' ? b : bndl(); return (Array.isArray(B.pieces) ? B.pieces : []).map((x) => pieceOfRec(x.productId, x.qty)).filter(Boolean); }
+  /** B5: one saved bundle as the page shows it — its pieces read now, the pieces whose product left the site (by id), and the ones
+      that ran out (a warning tag by their name, never a hidden row). The page and the flow read this one function. */
+  function readBundle(b) {
+    const B = b && typeof b === 'object' ? b : {}; const rows = Array.isArray(B.pieces) ? B.pieces : [];
+    const pieces = []; const gone = [];
+    rows.forEach((x) => { const p = x ? pieceOfRec(x.productId, x.qty) : null; if (p) pieces.push(p); else if (x) gone.push({ productId: x.productId, qty: Math.max(1, Math.floor(Number(x.qty) || 1)) }); });
+    const out = pieces.filter((p) => !p.demand && p.stock != null && Number(p.stock) <= 0).map((p) => p.name);
+    return { pieces, gone, out };
+  }
   const bundleSet = (patch) => { Object.assign(bndl(), patch || {}); saveSheet(true); R(); };
   // typing in a field is not a redraw: the value goes to the draft, and the sheet is saved once the typing stops. A redraw would take the
   // caret with it (the field has no id of its own in a list of fields), which is what lost the search box's focus in v1.
@@ -1742,6 +1762,10 @@
   // set whoever saves the draft (0354), and the site's own write (B3) asks for the admin's role again.
   const bndlAdmin = () => { const D = window.IBDirectory; const m = D && D.me && D.me(); return !!m && m.role_id === 'admin'; };
   const BNDL_WAIT = 'الخصم بيحطه الأدمن';
+  // B5: what a bundle still misses, in the member's words — IBBundleRules.missingOf returns the keys, these are the words (one copy
+  // for the fifth step and for the page, exported below). «الخصم» is the admin's: another member's row says so.
+  const MISSING_WORDS = { nameAr: 'الاسم بالعربي', nameEn: 'الاسم بالإنجليزي', pieces: 'قطعتين على الأقل', category: 'القسم', discount: 'الخصم' };
+  const missingWords = (keys, admin) => (keys || []).map((k) => (MISSING_WORDS[k] || k) + (k === 'discount' && !admin ? ' (الأدمن)' : ''));
   // the rail: what the bundle is, in one column, updated on every change (the products page's own editRail, same idea)
   function bundleRail() {
     const R0 = BR(); const b = bndl(); const pieces = bundlePieces();
@@ -1835,8 +1859,16 @@
       bundleCard('بيانات الطقم', 'اسمه ووصفه بالقسمين — وده اللي هيظهر للعميل على الموقع.',
         [h('div', { class: 'grid2' }, bundleField('nameAr', 'الاسم بالعربي', { required: true }), bundleField('nameEn', 'الاسم بالإنجليزي')),
           bundleField('descAr', 'الوصف بالعربي', { long: true }), bundleField('descEn', 'الوصف بالإنجليزي', { long: true }),
-          window.IBCatField ? window.IBCatField({ id: 'bndlCat', label: 'القسم', single: true, ids: b.categoryId ? [Number(b.categoryId)] : [],
-            onPick: (ids) => bundleSet({ categoryId: ids.length ? Number(ids[0]) : null }), onClear: () => bundleSet({ categoryId: null }) }) : null],
+          h('div', { class: 'bndl-cat' },
+            window.IBCatField ? window.IBCatField({ id: 'bndlCat', label: 'القسم', single: true, ids: b.categoryId ? [Number(b.categoryId)] : [], cats: bundleBranch(),
+              onPick: (ids) => bundleSet({ categoryId: ids.length ? Number(ids[0]) : null }), onClear: () => bundleSet({ categoryId: null }) }) : null,
+            // B5: a bundle's category lives under «العروض المجمعة» only — and a new one is made from here, under that main category
+            Button({ type: 'text', size: 'sm', label: 'قسم جديد', attrs: { 'data-bundle-newcat': '' }, onClick: () => {
+              const P = window.IBPages.all().products; const root = bundleRoot();
+              if (P && P.api && P.api.newCat) P.api.newCat(root ? root.id : null);
+            } })),
+          bundleRoot() ? h('p', { class: 't-small help', style: 'margin:0' }, 'الأقسام اللي بتختار منها هي اللي تحت «العروض المجمعة» بس.')
+            : h('p', { class: 't-small help', style: 'margin:0' }, 'لسه مفيش قسم «العروض المجمعة» على الموقع — اعمله من «العروض المجمعة › الأقسام».')],
         [(() => { const A = window.IBAI; const can = A && A.can && A.can(); if (!can || !can.studio) return null;
             return Button({ type: 'default', icon: 'sparkle', label: S.aiBndl ? 'الـ AI بيكتب…' : 'اكتب بالذكاء الاصطناعي', disabled: !!S.aiBndl, attrs: { 'data-bundle-ai': '' }, onClick: bundleAiCopy }); })(),
           Button({ type: 'primary', label: 'التالي: السعر', onClick: () => go(hashFor(3)) })]),
@@ -1881,8 +1913,8 @@
     const fact = (k, v) => h('div', { class: 'bndl-fact' }, h('small', null, k), h('b', null, v));
     // a discount past the ceiling stops the admin's save — he is the one who can put it right; another member's draft is saved as it is
     const admin = bndlAdmin(); const over = admin && !!(R0 && R0.priceOf(pieces, b.discountPct).overCap);
-    const missing = [!b.nameAr && 'الاسم بالعربي', !b.nameEn && 'الاسم بالإنجليزي', pieces.length < 2 && 'قطعتين على الأقل', !b.categoryId && 'القسم',
-      !(Number(b.discountPct) > 0) && (admin ? 'الخصم' : 'الخصم (الأدمن)')].filter(Boolean); // an offer without its discount is not one yet
+    // B5: the list is the rule's (IBBundleRules.missingOf, the same in supabase/functions/_shared) — the page and this step read it
+    const missing = missingWords(R0 && R0.missingOf ? R0.missingOf(b, pieces) : [], admin); // an offer without its discount is not one yet
     return [
       bundleCard('ملخص الطقم', 'ده اللي هيتحفظ في «الشغل المحفوظ» كمسودة — النشر على الموقع لسه مقفول.',
         [h('div', { class: 'bndl-facts' },
@@ -1897,6 +1929,21 @@
             h('span', { class: 't-small sub' }, 'مستني تجربة الطقم على الموقع'))]),
     ];
   }
+  // B5: «+ عرض مجمّع جديد» on the bundles page — the bundle's own step 1 straight away (never the «دفعة منتجات جديدة» popup), the
+  // batch saved as «Bundle», and «اخرج» brings the member back to the page. The same five screens the studio's bundle case has.
+  async function startBundle() {
+    if (!ST() || !ST().can()) { K.toast('مش مسموحلك تضيف عروض مجمعة — اطلب صلاحية «إضافة منتجات»', 'error'); return; }
+    const s0 = blank('bundle', 'Bundle');
+    const r = await ST().create({ title: CASES.bundle + ' — Bundle · ' + new Date().toISOString().slice(0, 10), type: 'Bundle', state: s0, step: 1 });
+    if (!r.ok) { K.toast('مقدرناش نعمل الطقم — ' + why(r.reason), 'error'); return; }
+    S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s0 }; S.step = 1; S.sel.clear(); S.results = null; S.backTo = 'bundles';
+    const hs = hashFor(1); try { location.hash = hs; } catch (e) { go(hs); }
+  }
+  // B5: «كمّل» / «تعديل» on a saved bundle — its own step, and the way out is the page it was opened from
+  function openBundle(id, step) { S.backTo = 'bundles'; const hs = 'products-flow-' + id + '-' + Math.max(1, Math.min(5, Number(step) || 1)); try { location.hash = hs; } catch (e) { go(hs); } }
+  // B5: leaving the flow — back to «العروض المجمعة» when the bundle came from there, else to the add tab as before
+  const leave = () => { const to = S.backTo; S.backTo = null; if (to === 'bundles') { try { location.hash = 'bundles'; } catch (e) { go('products-add'); } return; } go('products-add'); };
+
   function bundleSteps() { const body = S.step === 1 ? bundleStep1() : S.step === 2 ? bundleStep2() : S.step === 3 ? bundleStep3() : S.step === 4 ? bundleStep4() : bundleStep5();
     return [h('div', { class: 'bndl-wrap', 'data-bundle-wrap': '' }, h('div', { class: 'bndl-main' }, ...body), bundleRail())]; }
 
@@ -1911,7 +1958,7 @@
     const body = S.step === 1 ? step1() : S.step === 2 ? step2() : photos ? (S.step === 3 ? stepPhotos() : stepSheet()) : S.step === 3 ? step3() : S.step === 4 ? step4() : S.step === 5 ? step5() : step6();
     const title = s.case === 'bundle' ? bundleTitle('طقم جديد') : (s.brandName || s.vendorName || 'دفعة جديدة') + ' — ' + CASES[s.case] + ' · ' + s.type;
     const top = h('div', { class: 'page-head row' }, h('div', { class: 'title-block' }, h('small', { class: 't-small help' }, 'المنتجات › إضافة › استوديو المنتجات'), h('h1', { class: 't-h3' }, title)),
-      h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => { touch(true); go('products-add'); } })));
+      h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => { touch(true); leave(); } })));
     // B2: the bundle has its own five screens and its own rail — no sheet, no maker step
     if (s.case === 'bundle') return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...bundleSteps())];
     return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...body.filter(Boolean))];
@@ -2008,5 +2055,7 @@
     download: () => { quiet(); downloadPopup(); }, share: () => { quiet(); shareSheet(); }, id: () => S.id,
     open: () => { CH.draw = null; if (S.id) { const s = st(); go(hashFor(s && s.case === 'photos' ? 4 : 3)); } } };
 
-  window.IBFlowView = { route, view, start, startWith: (pre) => { PRE = pre || null; location.hash = '#products-flow-new'; }, state: S, CASES, stepsOf, chat };
+  window.IBFlowView = { route, view, start, startWith: (pre) => { PRE = pre || null; location.hash = '#products-flow-new'; }, state: S, CASES, stepsOf, chat,
+    // B5 — the bundles page reads the bundle's own functions, never a second copy of them (brief §2)
+    bundlePieces, readBundle, pieceOfRec, bndlAdmin, BNDL_WAIT, MISSING_WORDS, missingWords, startBundle, openBundle, bundleRoot, bundleBranch };
 })();

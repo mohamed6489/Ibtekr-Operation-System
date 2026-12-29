@@ -163,6 +163,15 @@ test('the maker\'s price is read from IBProducts.commissionParams — the rate i
   assert.equal(B.pieceOf({ id: 8, vendorId: 12, price: 300 }, 1, null).sale, 300, 'a product without a sale sells at its price');
 });
 
+test('missingOf: what a bundle still misses, as keys — the pages say the words (B5, 29 Dec)', () => {
+  const two = [{ productId: 11, sale: 1000, qty: 1 }, { productId: 12, sale: 500, qty: 1 }];
+  assert.deepEqual(J(B.missingOf({}, two)), ['nameAr', 'nameEn', 'category', 'discount'], 'no names, no category, no discount');
+  assert.deepEqual(J(B.missingOf({ nameAr: 'طقم', nameEn: 'Set', categoryId: 15, discountPct: 12 }, two)), [], 'all four there = ready');
+  assert.deepEqual(J(B.missingOf({ nameAr: 'طقم', nameEn: 'Set', categoryId: 15, discountPct: 12 }, [{ productId: 11 }])), ['pieces'], 'one piece is not a bundle');
+  assert.deepEqual(J(B.missingOf({ nameAr: '  ', nameEn: '', categoryId: null, discountPct: 0 }, [])), ['nameAr', 'nameEn', 'pieces', 'category', 'discount'], 'blank is missing');
+  assert.deepEqual(J(B.missingOf(null, two)), ['nameAr', 'nameEn', 'category', 'discount'], 'no bundle object = nothing written yet');
+});
+
 test('quantity and fees count, and the stock is the least (available ÷ quantity)', () => {
   const two = [{ productId: 11, makerId: 2376, sale: 1000, qty: 2, rate: 20, fee: 5, stock: 9 }, { productId: 12, makerId: 1851, sale: 500, qty: 1, rate: 10, fee: 0, stock: 4 }];
   const p = B.priceOf(two, 10);

@@ -23,7 +23,7 @@ await seed({
 const linked = (id) => { const l = T.design_product_templates.filter((x) => x.design_product_id === id).map((x) => T.design_templates.find((t) => t.id === x.template_id)); return { templates: l.filter((t) => !t.page).map((t) => t.id), drawn: l.filter((t) => t.page).map((t) => ({ ...t, art: !!t.artwork, over: !!t.artwork_over, at: '1' })) }; };
 const rowOfSeed = (key, more = {}) => {
   const p = T.design_products.find((x) => x.product_id === 7001 + KEYS.indexOf(key)), at = files.products.find((x) => x.key === key);
-  return plain({ ...p, name: at.ar, name_site_en: at.en, sku: 'IBT' + p.product_id, price: 390, regular: 450, maker: 'Art Craft', image: 'https://ibtekr.club/wp-content/uploads/' + key + '.webp', photos_site: [], made: 0, sold: 0, faces: null, turn: null, name_box: null,
+  return plain({ ...p, name: at.ar, name_site_en: at.en, sku: 'IBT' + p.product_id, price: 390, regular: 450, maker: 'Art Craft', image: 'https://ibtekr.club/wp-content/uploads/' + key + '.webp', photos_site: [], made: 0, sold: 0, ai: false, faces: null, turn: null, name_box: null,
     areas: T.design_areas.filter((a) => a.design_product_id === p.id).sort((a, b) => a.position - b.position).map((a) => ({ off: false, extra_price: 0, ...a })), ...linked(p.id), ...more });
 };
 const tplRows = (ids) => T.design_templates.filter((t) => ids.includes(t.id));

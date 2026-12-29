@@ -34,7 +34,8 @@ test('the screens carry the bundle\'s own hooks: data-bundle-card · rail · fac
     assert.ok(SRC.includes("'" + a + "'"), a + ' is on the screen');
   }
   // and the pieces are read from the products' records, never a price kept in the batch
-  assert.match(SRC, /function bundlePieces\(\) \{ return bndl\(\)\.pieces\.map/);
+  // B5 (29 Dec): bundlePieces takes the bundle it reads — the bundles page reads a saved batch with the same function
+  assert.match(SRC, /function bundlePieces\(b\) \{ const B = b && typeof b === 'object' \? b : bndl\(\);/);
   assert.match(SRC, /R\.pieceOf\(read, qty, cp\)/);
 });
 

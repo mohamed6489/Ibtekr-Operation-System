@@ -74,6 +74,22 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 
+  // B5 (29 Dec — brief-B5-v2 §2): the bundles' own list. «الشغل المحفوظ» reads batches() — 100 of every type at most — so the page
+  // asks for its own: every bundle (type «Bundle») that is not archived, newest first, up to 300, with the batch's `bundle` object
+  // read as it is (a JSON path). Nothing is worked out here: the price and the stock come from the products' own records, on the page.
+  // Read by products.add = F alone (policy 0023) — a member without it gets an empty answer, never an error.
+  const BUNDLE_COLS = 'id, title, step, status, result, updated_at, bundle:state->bundle';
+  async function bundles() {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network', rows: [] };
+    if (!can()) return { ok: true, rows: [], forbidden: true };
+    try {
+      const { data, error } = await cl.from('studio_batches').select(BUNDLE_COLS).eq('type', 'Bundle').is('archived_at', null).order('updated_at', { ascending: false }).limit(300);
+      if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'network', rows: [] };
+      const rows = (data || []).map((r) => Object.assign({}, r, { bundle: r.bundle && typeof r.bundle === 'object' ? r.bundle : {} }));
+      return { ok: true, rows };
+    } catch (e) { return { ok: false, reason: 'network', rows: [] }; }
+  }
+
   // ---------- colors (decision 3) ----------
   async function addColor(row) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -333,7 +349,7 @@
   window.IBStudio = {
     load, ensure, clear, state: () => st, can, BUCKET,
     batches: () => batches.slice(), colors: () => colors.slice(), nextSerial: () => nextSerial,
-    open, create, save, archive, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, urlGone, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
+    open, create, save, archive, bundles, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, urlGone, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
     siteBrands, loadBrands, brandDelete, brandsPlugin: () => brandsPlugin, // the site's brands («القوائم والحالات › براندات الموقع» — Safwat 21 Dec)
     media, bytesOf, // the three flows (14 Nov)
     categoryGet, categoryUpdate, categoryDelete, categoryOrder, // B4 (11 Nov): the categories tab · categoryOrder: comments decision 56

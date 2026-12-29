@@ -1639,7 +1639,15 @@ export async function installSupabaseMock(page, opts = {}) {
           return json(201, single ? row : [row]);
         }
         if (!add) return method === 'GET' ? json(200, []) : json(403, { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "studio_batches"' });
-        if (method === 'GET') { const rows = mock.studioBatches.filter((x) => (idEq ? x.id === idEq : !x.archived_at)); return json(200, single ? rows[0] || null : rows.map((x) => ({ ...x }))); }
+        if (method === 'GET') {
+          // B5: the bundles page asks for type = Bundle and reads state->bundle — the mock answers both (the real PostgREST filters and
+          // aliases the JSON path itself)
+          const typeEq = (url.searchParams.get('type') || '').replace(/^eq\./, '');
+          const wantBundle = /state->bundle/.test(url.searchParams.get('select') || '');
+          const rows = mock.studioBatches.filter((x) => (idEq ? x.id === idEq : !x.archived_at) && (!typeEq || x.type === typeEq))
+            .map((x) => (wantBundle ? { ...x, bundle: x.state && x.state.bundle && typeof x.state.bundle === 'object' ? x.state.bundle : {} } : { ...x }));
+          return json(200, single ? rows[0] || null : rows);
+        }
         const b = body(); const GRANT = ['title', 'brand_id', 'vendor_id', 'type', 'state', 'step', 'archived_at'];
         if (Object.keys(b).some((k) => !GRANT.includes(k))) return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table studio_batches' });
         if (method === 'POST') { mock.studioSeq += 1; const row = { id: '0b6f2f5e-1d2c-4a8b-9e3f-' + String(mock.studioSeq).padStart(12, '0'), title: b.title, brand_id: b.brand_id || null, vendor_id: b.vendor_id || null, type: b.type || 'Simple', state: b.state || {}, step: b.step || 1, status: 'draft', result: null, updated_at: new Date().toISOString(), archived_at: null };

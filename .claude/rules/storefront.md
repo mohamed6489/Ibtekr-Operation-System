@@ -13,6 +13,7 @@ paths:
   - "supabase/functions/woo-sync/mirror_test.ts"
   - "storefront/**"
   - "tests/storefront/**"
+  - "tests/e2e/storefront*.mjs"
 ---
 
 # الموقع الجديد — ibtekr.club جوه السيستم
@@ -34,6 +35,12 @@ paths:
   - **الصفحة ونظيرها** `tests/fixtures/twins-2026-12.txt` (`twins.mjs`): 108 صفحة ومقال وموضوع باللغتين، لزرار اللغة والـ hreflang. المنتج والقسم والبراند واللون نظيرهم في المرآة.
 - **القواعد الجاهزة** (الجزء الأول — كود إنستينكت، ومفيش حاجة شغّالة بتناديها لسه): `storefront/lib/route.js` (`IBRoute` — أي عنوان بيفتح إيه) · `storefront/lib/shipping.js` (`IBShipPrice` — `quoteOf`) · `storefront/lib/search-words.js` (`IBSearchWords` — `indexOf` مرة و`find` مع كل بحث)، وكل واحد نسخته في `supabase/functions/_shared/` بنفس البايتات · و`_shared/maker-ledger.js` (`IBMakerLedger` — `lineShare` · `orderShares` · `availableOf`). رقم أو كلمة مكتوبين غلط في الدفتر = `throw`، مش صفر.
 - **المرآة** (SF-005 — `0380`، لسه ماتطبّقتش على الحي): `sf_products` (صف لكل منتج برقمه، كل لغة منتج) · `sf_variations` · `sf_terms` (مفتاحها التصنيف والرقم **واللغة**: البراند رقمه واحد في اللغتين). بتتكتب مع المنتج نفسه من `writeProducts` ومن الـ webhook، وعمرها ما توقّفهم؛ والناقص بيكمّل مع سحبة المنتجات (`mirrorBackfill` 300 في المرة) والتركيبات والكلمات مرة في اليوم، وكله جوه ميزانية واحدة 60 ثانية (`SF_BUDGET_MS`). مفيش قراية ليها من العميل: السيرفر بس. الأسامي متخزنة بحروفها (`lettersOf`): ووكومرس بيبعت «WOOD &amp; ROPE». **أي حقل جديد في المرآة يتكتب في `mirrorRowsOf` وفي عمود الـ migration وفي `COLUMNS` بتاعة `_test/fakes.ts`، والتركيبات بتتقرا للمنتج اللي نوعه `variable` بس** (منتج بقى بسيط بتفضل تركيباته القديمة مكانها).
+- **الهيكل** (SF-008 — كود إنستينكت، لسه مااتنشرش): `storefront/worker.js` بيرد على كل صفحة كاملة من السيرفر، واللي حوالين الصفحة في `storefront/ui/`. البيانات من تلات أسامي بس (`sf_links` · `sf_site` · `sf_page`) ومحفوظة خمس دقايق، و`tools/storefront/serve.mjs` بيشغّله محليًا على ملفات الجرد.
+  - **الألوان والخطوط والملفات:** المصدر في `storefront/src/`، واللي بيتقدّم في `storefront/public/_sf/` بأسامي فيها بصمة المحتوى. الألوان من `:root` في `app/css/app.css`. **أي تعديل في واحد منهم بعده `node tools/storefront/assets.mjs`** (`tests/storefront/assets.test.mjs` بيمسك اللي اتنسى). وأي حرف جديد مش في خط الموقع يتضاف لملف الخط، مش يتساب لخط الجهاز.
+  - **أي لينك جاي من البيانات بـ `href()`** (`ui/escape.js`: عنوان من الموقع أو http أو tel أو mailto، وغير كده `#`)، وأي كلام بـ `esc()`. والصفحة بتشغّل ملفات الموقع بس (`POLICY` — مفيش `style=` ولا `onclick` ولا سكريبت مكتوب جوه الصفحة).
+  - **نوع صفحة جديد** (`BUILT` في `worker.js`) بيتقري بعنوانه الأصلي مش باللي اتكتب: `/my-account/orders/` بيقرا `/my-account/` مرة واحدة.
+  - **على الموبايل:** القايمة اللي بتتمرّر مابتبقاش flex column (بتضغط اللي جواها فوق بعضه)، والهيدر `sticky` فمفيش رقم مكتوب لارتفاعه، ومفيش `scroll-padding` على `html` (بيحرّك الصفحة ورا القايمة المفتوحة). `tests/e2e/storefront-shell.spec.mjs` بيمسك أي حاجتين فوق بعض، وأي سهم بالعكس، على 390 و820 و1440 باللغتين: أي شاشة جديدة تاخد نفس الفحصين (`over` و`arrows`).
+  - **الكاش على Cloudflare:** ملفات `_sf` هيدرها من `storefront/public/_headers` (بتتقدّم من غير ما الـ Worker يتسأل)، و`s-maxage` مابيعملش حاجة من غير `[cache] enabled = true` في `wrangler.toml`.
 - **قواعد Dokan:** العمولة بالقسم مابتتورّثش من القسم الأب (رقم قسم المنتج نفسه وإلا «كل الأقسام»)، والتقريب لجنيه صحيح على كل سطر والمبتكر بياخد الباقي، ومدة الانتظار من يوم الأوردر. والموافقة على سحب بتحسب الرصيد تاني ساعتها، ومرة واحدة، وطلب مستني واحد لكل مبتكر (`tools/storefront/dokan/README.md` بند 5).
 - **الريبو عام:** أي ملف عن الموقع القديم من غير قايمة إصدارات البلجنز (في Drive «Claude Brief») ولا نسبة مبتكر ولا رقم أوردر ولا تليفون. `tests/tools/storefront-old-site.test.mjs` بيمسك التليفون والإيميل والمفتاح: أي ملف جرد جديد يدخل القايمة اللي بيفحصها.
 - **أرقام الـ migrations** `0380`–`0399` (`docs/superpowers/migration-numbers.md`).

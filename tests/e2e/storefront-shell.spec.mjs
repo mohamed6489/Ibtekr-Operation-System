@@ -19,6 +19,11 @@ const expanded = (page) => page.evaluate((s) => { const e = document.querySelect
 /** What a finger or the keyboard can press, each once: a link, a button, a line that opens, a box to write in. */
 const pressable = (page) => page.evaluate(() => [...document.querySelectorAll('a,button,summary,input:not([type=hidden])')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[inert]')).map((e) => { const l = e.tagName === 'INPUT' ? e.closest('label') ?? e : e, r = l.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), bottom: r.bottom, what: e.outerHTML.slice(0, 90) }; }).filter((r) => r.w > 0 && r.bottom > 0));
 
+/** What lies over what: two things to press that share a place, neither of them inside the other. */
+const over = (page, root) => page.evaluate((r) => { const all = [...document.querySelector(r).querySelectorAll('a,button,summary,input:not([type=hidden])')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => { let { left, right, top, bottom } = e.getBoundingClientRect(); for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible' && p !== document.body && p !== document.documentElement) { const c = p.getBoundingClientRect(); left = Math.max(left, c.left); right = Math.min(right, c.right); top = Math.max(top, c.top); bottom = Math.min(bottom, c.bottom); } return { e, b: { left, right, top, bottom } }; }).filter((x) => x.b.right > x.b.left && x.b.bottom > x.b.top), out = []; for (const [i, x] of all.entries()) for (const y of all.slice(i + 1)) { if (x.e.contains(y.e) || y.e.contains(x.e)) continue; const w = Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left), h = Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top); if (w > 2 && h > 2) out.push(`${x.e.textContent.trim().slice(0, 30)} × ${y.e.textContent.trim().slice(0, 30)}`); } return out; }, root);
+/** The arrow of a line, and the side its point is on: one drawing, no mark of the browser's own beside it. */
+const arrows = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).map((e) => { const mark = getComputedStyle(e).display === 'list-item' && getComputedStyle(e).listStyleType !== 'none', svg = [...e.querySelectorAll('svg')], line = svg.at(-1)?.querySelector('path'); if (mark || svg.length !== 1 || !line) return `${e.textContent.trim()}: ${mark ? 'the browser\'s mark too' : `${svg.length} drawings`}`; const tip = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM()), b = svg[0].getBoundingClientRect(), dx = tip.x - (b.left + b.right) / 2, dy = tip.y - (b.top + b.bottom) / 2; return Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left'; }), sel);
+
 for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) for (const lang of ['en', 'ar']) test.describe(`${width} · ${lang}`, () => {
   const wide = width >= WIDE, menus = old.menus[lang];
   test.use({ viewport: { width, height }, hasTouch: !wide });
@@ -112,9 +117,34 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) for (const
 
   if (!wide) test('the bar at the bottom: four places with a picture and a word, always there, and nothing of the page under it; the search opens where the thumb asks', async ({ page }) => {
     await open(page, HOME[lang]); const bar = page.locator(q('bottom')), b = await box(page, q('bottom')); expect(Math.abs(b.bottom - height)).toBeLessThanOrEqual(1); expect(b.height).toBeGreaterThanOrEqual(56); expect(b.height).toBeLessThanOrEqual(68);
-    expect(await bar.locator('a').evaluateAll((l) => l.map((e) => [e.getAttribute('href'), !!e.querySelector('svg,img'), e.innerText.trim().length > 0]))).toEqual(menus.bottom.map((x) => [x.to, true, true]));
+    expect(await bar.locator('a').evaluateAll((l) => l.map((e) => [e.getAttribute('href'), !!e.querySelector('svg,img'), e.innerText.trim().length > 0]))).toEqual(menus.bottom.map((x) => [x.to, true, true])); expect(new Set(await bar.locator('svg').evaluateAll((l) => l.map((e) => e.innerHTML))).size, 'four drawings, not one twice').toBe(4);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(300); expect((await box(page, 'footer')).bottom).toBeLessThanOrEqual((await box(page, q('bottom'))).top + 1); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(300);
     await page.locator(q('find')).click(); const field = page.locator(seen('header input[name=s]')); await expect(field).toBeVisible(); await expect(field).toBeFocused(); await field.fill(lang === 'ar' ? 'مرايا' : 'mirror'); await page.keyboard.press('Enter'); await page.waitForURL((u) => u.pathname === HOME[lang] && u.searchParams.get('post_type') === 'product' && u.searchParams.get('s') === (lang === 'ar' ? 'مرايا' : 'mirror'));
+  });
+
+  test('nothing lies over anything, and an arrow points the way the page reads: at rest, and with every list open', async ({ page }) => {
+    await open(page, HOME[lang]); expect([await over(page, 'header'), await over(page, 'footer'), await over(page, q('bottom'))]).toEqual([[], [], []]); const side = lang === 'ar' ? 'left' : 'right';
+    if (wide) { await page.locator('header summary').first().click(); expect(await over(page, q('panel'))).toEqual([]); const four = await arrows(page, `${q('panel')} summary`); expect(four).toEqual([side, side, side, side]); return; }
+    await page.locator(q('open')).click(); const lines = page.locator(`${q('drawer')} summary`), n = await lines.count(); expect(await arrows(page, `${q('drawer')} summary`)).toEqual(Array(n).fill(side));
+    for (let i = 0; i < n; i += 1) { const line = lines.nth(i); await line.click(); await page.waitForTimeout(220); const s = await line.boundingBox(), d = await page.locator(q('drawer')).boundingBox(), kids = await line.evaluate((e) => [...e.parentElement.querySelectorAll('a')].filter((a) => a.checkVisibility()).map((a) => { const b = a.getBoundingClientRect(); return { top: b.top, width: b.width }; }));
+      expect(kids.length).toBeGreaterThan(1); expect(kids.filter((k, j) => k.top < s.y + s.height - 1 || k.width < d.width * 0.6 || (j && k.top < kids[j - 1].top + 40)), 'each under its line, one under the other').toEqual([]); expect((await arrows(page, `${q('drawer')} summary`))[i]).toBe('down'); }
+    expect(await over(page, q('drawer')), 'the four of them open at once').toEqual([]);
+  });
+
+  test('the page begins where the header ends, with an offer or without one; a header that is out of the way comes back for the keyboard', async ({ page }) => {
+    await open(page, HOME[lang]); const gap = async () => Math.abs((await box(page, 'main')).top - (await box(page, 'header')).bottom); expect(await gap()).toBeLessThanOrEqual(1); await page.locator(q('offer')).evaluate((e) => e.remove()); expect(await gap()).toBeLessThanOrEqual(1);
+    await page.evaluate(() => { document.querySelector('main').style.minHeight = '3000px'; }); for (const y of [100, 300, 600, 900]) { await page.evaluate((v) => scrollTo(0, v), y); await page.waitForTimeout(60); } await page.waitForTimeout(250);
+    await page.locator(`header ${q('logo')}`).first().focus(); await page.waitForTimeout(300); expect((await box(page, `header ${q('logo')}`)).top).toBeGreaterThanOrEqual(0);
+  });
+
+  test('the words are drawn by the shop\'s own letters, every sign its names and titles use', async ({ page }) => {
+    await open(page, HOME[lang]); expect(await page.evaluate(async () => { const signs = [...'’‘“”é–—…×•·aA9ضغك؟،'], c = document.createElement('canvas').getContext('2d'); await Promise.all([400, 700].map((w) => document.fonts.load(`${w} 64px Cairo`, signs.join('')))); const wide = (ch, other) => { c.font = `700 64px Cairo, ${other}`; return c.measureText(ch).width; }; return signs.filter((ch) => wide(ch, 'monospace') !== wide(ch, 'serif')); })).toEqual([]);
+  });
+
+  test('a page that is not there has its search in sight; a press beside an open list is not lost', async ({ page }) => {
+    await open(page, `${HOME[lang]}there-is-no-such-page/`); const field = page.locator('main input[name=s]'); await expect(field).toBeVisible(); await field.fill('x'); await field.press('Enter'); await page.waitForURL((u) => u.searchParams.get('s') === 'x');
+    await open(page, HOME[lang]); const cart = page.locator(seen('header a[href$="/cart/"]')); if (wide) await page.locator('header summary').first().click(); else { const find = page.locator(q('find')), box2 = page.locator('header input[name=s]'); await find.click(); await expect(box2).toBeVisible(); await find.click(); await expect(box2).toBeHidden(); await find.click(); await page.keyboard.press('Escape'); await expect(box2).toBeHidden(); expect(await find.evaluate((e) => e === document.activeElement)).toBe(true); }
+    await cart.click(); await page.waitForURL((u) => u.pathname.endsWith('/cart/'));
   });
 
   test('the footer: the logo, the shop\'s words, the five pages in their pictures, the two posts, and the two lists', async ({ page }) => {

@@ -2,14 +2,16 @@
    The names are `.sf-*`; the colours are the system's own: the tokens below are `:root` of app/css/app.css, written here by tools/storefront/assets.mjs. */
 __TOKENS__
 @font-face{font-family:Cairo;font-style:normal;font-weight:400 700;font-display:swap;src:url("/_sf/__FONT_AR__") format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC}
-@font-face{font-family:Cairo;font-style:normal;font-weight:400 700;font-display:swap;src:url("/_sf/__FONT_LAT__") format("woff2");unicode-range:U+0020-007E}
+@font-face{font-family:Cairo;font-style:normal;font-weight:400 700;font-display:swap;src:url("/_sf/__FONT_LAT__") format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2122}
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-padding-block-start:80px}
-body{margin:0;padding-block-start:var(--sf-top,105px);background:var(--color-bg-base);color:var(--color-text-primary);font-family:var(--font);font-size:14px;line-height:24px}
+html{-webkit-text-size-adjust:100%}
+:target{scroll-margin-block-start:80px} /* a part of the page asked by #: under the header. On `html` it would move the page behind the open drawer */
+body{margin:0;background:var(--color-bg-base);color:var(--color-text-primary);font-family:var(--font);font-size:14px;line-height:24px}
 a{color:inherit;text-decoration:none}
 button,input{font-family:inherit;font-size:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
 .ic{width:20px;height:20px;flex:none}
+[dir=rtl] .flip{scale:-1 1}
 .sf-wrap{max-inline-size:1366px;margin-inline:auto;padding-inline:32px}
 .sf-skip{position:absolute;inset-block-start:-100px;inset-inline-start:8px;display:inline-flex;align-items:center;min-block-size:44px;padding-inline:16px;border-radius:var(--radius-sm);background:var(--color-brand-default);color:var(--color-text-on-brand);z-index:70}
 .sf-skip:focus{inset-block-start:8px}
@@ -38,13 +40,13 @@ button,input{font-family:inherit;font-size:inherit;color:inherit}
 .sf-bar-in{position:relative;min-block-size:80px;display:flex;align-items:center;gap:24px;padding-block:12px}
 .sf-logo{display:inline-flex;align-items:center;flex:none;min-block-size:44px}
 .sf-logo img{display:block;inline-size:157px;block-size:26px}
-.sf-search{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-inline-size:0;block-size:44px;padding-inline:12px;border:1px solid var(--color-border-default);border-radius:var(--radius-sm);background:var(--color-bg-base)}
+.sf-search{display:flex;align-items:center;flex:1 1 auto;min-inline-size:0;block-size:44px;padding-inline:0 12px;border:1px solid var(--color-border-default);border-radius:var(--radius-sm);background:var(--color-bg-base)}
 .sf-search:focus-within{border-color:var(--color-border-focus);outline:2px solid var(--color-border-focus);outline-offset:0}
 .sf-search input{flex:1;min-inline-size:0;block-size:100%;border:0;background:transparent;font-size:16px;outline:0;color:var(--color-text-primary)}
 .sf-search input::placeholder{color:var(--color-text-disabled)}
-.sf-search .ic{color:var(--color-text-secondary);inline-size:18px;block-size:18px}
-.sf-go{display:inline-flex;align-items:center;justify-content:center;inline-size:40px;block-size:40px;border:0;border-radius:var(--radius-sm);background:var(--color-brand-default);color:var(--color-text-on-brand);cursor:pointer}
-.sf-go .ic{color:inherit;inline-size:18px;block-size:18px}
+.sf-go{order:-1;display:inline-flex;align-items:center;justify-content:center;flex:none;inline-size:44px;block-size:100%;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-text-primary);cursor:pointer}
+.sf-go:hover{color:var(--color-brand-default)}
+.sf-go .ic{inline-size:19px;block-size:19px}
 .sf-acts{display:flex;align-items:center;gap:2px;margin-inline-start:auto;flex:none}
 .sf-lang{display:inline-flex;align-items:center;gap:6px;block-size:36px;padding-inline:8px;border-radius:var(--radius-sm);font-size:13px}
 .sf-lang:hover{background:var(--color-bg-tint)}
@@ -57,6 +59,8 @@ button,input{font-family:inherit;font-size:inherit;color:inherit}
 .sf-ico{display:inline-flex;align-items:center;justify-content:center;min-inline-size:44px;block-size:44px;border:0;border-radius:var(--radius-sm);background:none;color:inherit;cursor:pointer}
 .sf-ico:hover{background:var(--color-bg-tint)}
 .sf-burger,.sf-msearch{display:none}
+.sf-burger{gap:6px;padding-inline:0 4px}
+.sf-burger-w{font-size:14px;font-weight:700;text-transform:uppercase}
 
 /* ---------- the row of lists and the mega ---------- */
 .sf-nav{position:relative;background:var(--color-bg-container);border-block-end:1px solid var(--color-border-subtle)}
@@ -83,9 +87,12 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
 .sf-rail-h .ic{inline-size:14px;block-size:14px;color:var(--color-text-gold)}
 .sf-rail-h:hover{background:var(--color-brand-hover)}
 .sf-rail[open]>.sf-rail-h{background:var(--color-action-default);color:var(--color-text-on-action);font-weight:600}
+.sf-rail[open]>.sf-rail-h .ic{color:inherit}
+.sf-rail-all{display:flex;align-items:center;margin-block-start:auto;block-size:44px;padding-inline:12px;border-radius:var(--radius-sm);color:var(--color-text-gold);font-size:13px;font-weight:700}
+.sf-rail-all:hover{background:var(--color-brand-hover)}
 .sf-pane{display:none;position:absolute;inset-block:0;inset-inline-start:268px;inset-inline-end:0;padding:24px 32px;overflow:auto}
 .sf-rail[open]>.sf-pane{display:block}
-.sf-pane-own{display:inline-flex;align-items:center;block-size:34px;margin-block-end:12px;padding-inline:8px;border-radius:var(--radius-sm);font-size:13px;font-weight:700;color:var(--color-brand-default);text-decoration:underline;text-underline-offset:3px}
+.sf-pane-own{display:inline-flex;align-items:center;block-size:32px;margin-block-end:8px;border-radius:var(--radius-sm);font-size:13px;font-weight:700;color:var(--color-brand-default);text-decoration:underline;text-underline-offset:3px}
 .sf-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 32px;align-content:start}
 .sf-cols.one{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sf-col{min-inline-size:0}
@@ -95,27 +102,33 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
 .sf-col-l:hover{background:var(--color-bg-tint);color:var(--color-brand-default)}
 
 
-/* the header on the way down: it leaves 60px of itself, and comes back on the way up */
-.sf-hd{position:fixed;inset-block-start:0;inset-inline:0;z-index:45;background:var(--color-bg-base);transition:transform .18s ease}
+/* the header has its own place in the page, so the page begins where it ends whatever is in it; the offer above it scrolls away. On the
+   way down it leaves 60px of itself, and it comes back on the way up */
+.sf-hd{position:sticky;inset-block-start:0;z-index:45;background:var(--color-bg-base);transition:transform .18s ease}
 .sf-hd[data-lift]{transform:translateY(var(--sf-lift,-120px))}
-.sf-hd[data-small] .sf-offer{display:none}
 /* ---------- the drawer ---------- */
 .sf-drawer{overscroll-behavior:contain;position:fixed;inset-block:0;inset-inline-start:0;inline-size:min(88vw,360px);max-inline-size:none;max-block-size:none;block-size:100%;margin:0;padding:0;border:0;background:var(--color-bg-base);color:var(--color-text-primary);display:none;flex-direction:column;overflow:auto;z-index:60}
 .sf-drawer[open]{display:flex}
 .sf-drawer::backdrop{background:rgba(46,42,27,.5)}
 .sf-drawer-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-block-end:1px solid var(--color-border-subtle)}
 .sf-drawer-h .sf-logo img{inline-size:120px;block-size:20px}
-.sf-drawer-b{padding:0 16px 16px;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.sf-drawer-b{padding:0 16px 16px;overflow-y:auto;overscroll-behavior:contain} /* not a flex column: it presses open lists flat to make them fit, one over the other */
 .sf-drow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-block-size:48px;padding-inline:4px;border-block-end:1px solid var(--color-border-subtle);background:none;border-inline:0;border-block-start:0;font-size:14px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--color-text-primary);text-align:start;cursor:pointer;list-style:none}
-.sf-drow::-webkit-details-marker{display:none}
+.sf-dgroup{display:block;padding-inline:0}
+.sf-dgroup>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-block-size:48px;padding-inline:4px;cursor:pointer;list-style:none}
+.sf-dgroup>summary::-webkit-details-marker{display:none}
+.sf-dgroup>summary .ic{transition:rotate .18s ease}
+.sf-dgroup[open]>summary{color:var(--color-brand-default)}
+.sf-dgroup[open]>summary .ic{rotate:90deg}
+[dir=rtl] .sf-dgroup[open]>summary .ic{rotate:-90deg}
 .sf-drow .ic{inline-size:16px;block-size:16px;color:var(--color-text-secondary)}
 .sf-drow:hover{color:var(--color-brand-default)}
 .sf-turn{justify-content:flex-start;gap:10px;text-transform:none;font-weight:600;font-size:15px}
-.sf-dkids{display:none;padding-inline-start:12px}
-.sf-dgroup[open]>.sf-dkids{display:block}
-.sf-dkid{display:flex;align-items:center;min-block-size:44px;font-size:14px;color:var(--color-text-primary);text-transform:none;font-weight:500;border-block-end:1px solid var(--color-border-subtle)}
+.sf-dkids{padding-block-end:8px}
+.sf-dkid{display:flex;align-items:center;min-block-size:44px;padding-inline:16px 4px;font-size:15px;letter-spacing:0;color:var(--color-text-primary);text-transform:none;font-weight:500}
 .sf-dkid:hover{color:var(--color-brand-default)}
-.sf-dkid-own{font-weight:700;color:var(--color-brand-default)}
+.sf-dkid-own{text-decoration:underline;text-underline-offset:4px}
+.sf-dkid-h{font-weight:700;color:var(--color-brand-default)}
 
 /* ---------- the page ---------- */
 .sf-page{display:block;min-block-size:40vh;padding-block:32px 64px}
@@ -164,8 +177,8 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
   .sf-bar-in{min-block-size:56px;gap:4px;padding-block:6px}
   .sf-bar-in .sf-logo{position:absolute;inset-inline:0;margin-inline:auto;inline-size:max-content;inset-block-start:50%;translate:0 -50%}
   .sf-logo img{inline-size:120px;block-size:20px}
-  .sf-search{display:none}
-  .sf-hd[data-search] .sf-search{display:flex;position:absolute;inset-inline:0;inset-block-start:100%;margin:0;border-radius:0;border-inline:0;border-block-start:1px solid var(--color-border-subtle);padding:8px 16px;block-size:60px;z-index:35}
+  .sf-bar .sf-search{display:none}
+  .sf-hd[data-search] .sf-search{display:flex;position:absolute;inset-inline:0;inset-block-start:100%;margin:0;border-radius:0;border-inline:0;border-block-start:1px solid var(--color-border-subtle);padding:8px 16px 8px 4px;block-size:60px;z-index:35}
   .sf-acts{margin-inline-start:auto}
   .sf-bottom{display:block;position:fixed;inset-block-end:0;inset-inline:0;z-index:35;background:var(--color-bg-base);border-block-start:1px solid var(--color-border-subtle);padding-block-end:env(safe-area-inset-bottom)}
   .sf-page{padding-block:24px 32px}
@@ -177,9 +190,7 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
   .sf-soc{inline-size:44px;block-size:44px}
   .sf-copy{min-block-size:44px}
 }
-@media (min-width:768px){body{--sf-top:109px}}
 @media (min-width:1024px){
-  body{--sf-top:211px}
   .sf-bottom{display:none}
   .sf-mega-panel{max-block-size:calc(100vh - 120px);overflow:auto}
 }

@@ -1,7 +1,7 @@
 // The shell around every page: the offer bar, the header (its links row, the logo and the search, the row of lists with the mega), the
 // drawer, the page, the footer and the bottom bar. The look is the prototype's (build.py, storefront.css) in the system's own colours.
 // A part is a function that returns its HTML; nothing here writes a script, an onclick or a style into the page.
-import { esc } from './escape.js';
+import { esc, href } from './escape.js';
 import { headBits } from './head.js';
 import { assets } from './assets.js';
 import { I, socialIcon } from './icons.js';
@@ -12,7 +12,7 @@ const list = (v) => (Array.isArray(v) ? v.filter((x) => x && x.to) : []);
 const depthOf = (x) => Number(x.d || 0);
 /** Every line under `list[i]`, by depth: 1 a list, 2 a heading, 3 a link under it. */
 const under = (l, i) => { const d = depthOf(l[i]), out = []; for (let k = i + 1; k < l.length && depthOf(l[k]) > d; k += 1) out.push(l[k]); return out; };
-const link = (x, cls = '', extra = '') => `<a${cls ? ` class="${cls}"` : ''} href="${esc(x.to)}"${extra}>${esc(x.label)}</a>`;
+const link = (x, cls = '', extra = '') => `<a${cls ? ` class="${cls}"` : ''} href="${href(x.to)}"${extra}>${esc(x.label)}</a>`;
 const langOfHref = (to) => (/^\/ar(\/|$)/.test(String(to)) ? 'ar' : 'en');
 const isTurn = (x) => /^(English|العربية)$/.test(String(x.label));
 
@@ -61,7 +61,7 @@ function navRow(m, lang) {
       const at = nav.indexOf(r);
       return `<details class="sf-rail" name="sf-rail"${n === 0 ? ' open' : ''}><summary class="sf-rail-h">${esc(r.label)}${I.chev}</summary>${pane(nav, at)}</details>`;
     }).join('');
-    return `<li class="sf-has-mega"><details class="sf-mega" data-sf-mega><summary class="sf-nav-link">${esc(x.label)}${I.chevD}</summary><div class="sf-mega-panel" data-sf-panel><div class="sf-wrap"><p class="sf-mega-own">${link(x, 'sf-pane-own')}</p><div class="sf-mega-in"><div class="sf-rail-list">${rail}</div></div></div></div></details></li>`;
+    return `<li class="sf-has-mega"><details class="sf-mega" data-sf-mega><summary class="sf-nav-link">${esc(x.label)}${I.chevD}</summary><div class="sf-mega-panel" data-sf-panel><div class="sf-wrap"><div class="sf-mega-in"><div class="sf-rail-list">${rail}<a class="sf-rail-all" href="${href(x.to)}" aria-label="${esc(`${T(lang, 'View all', 'عرض الكل')}: ${x.label}`)}">${esc(T(lang, 'View all', 'عرض الكل'))}</a></div></div></div></div></details></li>`;
   }).join('');
   const home = `<a class="sf-nav-ic" href="${AR(lang) ? '/ar/' : '/'}" aria-label="${esc(T(lang, 'Home', 'الرئيسية'))}">${I.home}</a>`;
   return `<nav class="sf-nav" aria-label="${esc(T(lang, 'Shop', 'تسوق'))}"><div class="sf-wrap"><div class="sf-nav-in">
@@ -75,20 +75,19 @@ function header(m, lang, site, topBar) {
   const top = list(m.top), other = site.other || (AR(lang) ? '/' : '/ar/');
   const lead = top.slice(0, 2).map((x) => link(x, 'sf-util-link')).join('');
   const acct = top.slice(2).map((x) => link(x, 'sf-acct')).join('');
-  return `<header class="sf-hd">
-${topBar}
+  return `${topBar}<header class="sf-hd">
 <div class="sf-util"><div class="sf-wrap"><div class="sf-util-in">
 <nav class="sf-util-nav" aria-label="${esc(T(lang, 'Links', 'روابط'))}">${lead}${m.tagline ? `<span class="sf-util-tag">${esc(m.tagline)}</span>` : ''}</nav>
 <div class="sf-util-right">${acct}</div>
 </div></div></div>
 <div class="sf-bar"><div class="sf-wrap"><div class="sf-bar-in">
-<button class="sf-ico sf-burger" type="button" data-sf-open aria-label="${esc(T(lang, 'Menu', 'القايمة'))}" aria-haspopup="dialog">${I.menu}</button>
+<button class="sf-ico sf-burger" type="button" data-sf-open aria-label="${esc(T(lang, 'Menu', 'القائمة'))}" aria-haspopup="dialog">${I.menu}<span class="sf-burger-w">${esc(T(lang, 'Menu', 'القائمة'))}</span></button>
 ${logo(lang, site)}
 ${searchForm(lang)}
 <div class="sf-acts">
-<a class="sf-lang" href="${esc(other)}" hreflang="${langOfHref(other)}"><img src="${esc(assets.flag(lang))}" width="18" height="12" alt=""><span>${esc(AR(lang) ? 'العربية' : 'English')}</span>${I.chevD}</a>
+<a class="sf-lang" href="${href(other)}" hreflang="${langOfHref(other)}"><img src="${esc(assets.flag(lang))}" width="18" height="12" alt=""><span>${esc(AR(lang) ? 'العربية' : 'English')}</span>${I.chevD}</a>
 <a class="sf-tool" href="${AR(lang) ? '/ar/wishlist/' : '/wishlist/'}" aria-label="${esc(T(lang, 'Wishlist', 'المفضلة'))}">${I.heart}${count('wishlist')}</a>
-<button class="sf-ico sf-msearch" type="button" data-sf-find aria-label="${esc(T(lang, 'Products search', 'بحث في المنتجات'))}">${I.search}</button>
+<button class="sf-ico sf-msearch" type="button" data-sf-find aria-expanded="false" aria-label="${esc(T(lang, 'Products search', 'بحث في المنتجات'))}">${I.search}</button>
 <a class="sf-tool sf-cart" href="${AR(lang) ? '/ar/cart/' : '/cart/'}" aria-label="${esc(T(lang, 'Cart', 'عربة التسوق'))}">${I.bag}${count('cart')}</a>
 </div>
 </div></div></div>
@@ -99,21 +98,21 @@ ${navRow(m, lang)}
 function drawer(m, lang, site) {
   const nav = list(m.nav), other = site.other || (AR(lang) ? '/' : '/ar/');
   const rows = list(m.drawer).map((x) => {
-    if (isTurn(x)) return `<a class="sf-drow sf-turn" href="${esc(other)}" hreflang="${langOfHref(other)}">${I.globe}<span>${esc(x.label)}</span></a>`;
+    if (isTurn(x)) return `<a class="sf-drow sf-turn" href="${href(other)}" hreflang="${langOfHref(other)}">${I.globe}<span>${esc(x.label)}</span></a>`;
     const at = nav.findIndex((n) => depthOf(n) === 1 && n.to === x.to);
     if (at < 0) return link(x, 'sf-drow');
     const kids = under(nav, at).filter((k) => depthOf(k) >= 2);
-    return `<details class="sf-drow sf-dgroup"><summary>${esc(x.label)}${I.chev}</summary><div class="sf-dkids">${link(x, 'sf-dkid sf-dkid-own')}${kids.map((k) => link(k, 'sf-dkid')).join('')}</div></details>`;
+    return `<details class="sf-drow sf-dgroup"><summary>${esc(x.label)}${I.chev}</summary><div class="sf-dkids">${link(x, 'sf-dkid sf-dkid-own')}${kids.map((k, i) => link(k, depthOf(kids[i + 1] || {}) > depthOf(k) ? 'sf-dkid sf-dkid-h' : 'sf-dkid')).join('')}</div></details>`;
   }).join('');
-  return `<dialog class="sf-drawer" data-sf-drawer aria-label="${esc(T(lang, 'Menu', 'القايمة'))}">
+  return `<dialog class="sf-drawer" data-sf-drawer aria-label="${esc(T(lang, 'Menu', 'القائمة'))}">
 <div class="sf-drawer-h">${logo(lang, site)}<button class="sf-ico" type="button" data-sf-close aria-label="${esc(T(lang, 'Close', 'اقفل'))}">${I.close}</button></div>
 <div class="sf-drawer-b">${rows}</div>
 </dialog>`;
 }
 
 function footer(m, lang, site) {
-  const social = list(m.social).map((s) => `<a class="sf-soc" href="${esc(s.to)}" aria-label="${esc(s.label)}" rel="noopener">${socialIcon(s.label)}</a>`).join('');
-  const posts = list(m.posts).map((x) => `<a class="sf-post" href="${esc(x.to)}">${x.image ? `<img src="${esc(x.image)}" width="75" height="60" alt="" loading="lazy">` : ''}<span>${esc(x.label)}</span></a>`).join('');
+  const social = list(m.social).map((s) => `<a class="sf-soc" href="${href(s.to)}" aria-label="${esc(s.label)}" rel="noopener">${socialIcon(s.label)}</a>`).join('');
+  const posts = list(m.posts).map((x) => `<a class="sf-post" href="${href(x.to)}">${x.image ? `<img src="${esc(x.image)}" width="75" height="60" alt="" loading="lazy">` : ''}<span>${esc(x.label)}</span></a>`).join('');
   const cols = (Array.isArray(m.lists) ? m.lists : []).map((l) => `<nav class="sf-ft-col" aria-label="${esc(l.title)}"><h3 class="sf-ft-h">${esc(l.title)}</h3><ul class="sf-ft-links">${list(l.links).map((x) => `<li>${link(x)}</li>`).join('')}</ul></nav>`).join('');
   return `<footer class="sf-ft"><div class="sf-wrap"><div class="sf-ft-in">
 <div class="sf-ft-brand">${logo(lang, site)}<p class="sf-ft-tag">${esc(m.said || '')}</p><div class="sf-social">${social}</div></div>
@@ -124,8 +123,8 @@ ${cols}
 
 function bottomBar(m, lang) {
   const icon = { wishlist: I.heart, cart: I.bag, account: I.user, shop: I.store };
-  const kind = (to) => (String(to).includes('wishlist') ? 'wishlist' : String(to).includes('cart') ? 'cart' : '');
-  return `<nav class="sf-bottom" data-sf-bottom aria-label="${esc(T(lang, 'Quick links', 'روابط سريعة'))}"><ul>${list(m.bottom).map((x) => `<li><a href="${esc(x.to)}">${icon[kind(x.to)] || I.store}${kind(x.to) ? count(kind(x.to)) : ''}<span class="sf-bn-lbl">${esc(x.label)}</span></a></li>`).join('')}</ul></nav>`;
+  const kind = (to) => ['wishlist', 'cart', 'account', 'shop'].find((k) => new RegExp(`/(?:my-)?${k}/$`).test(String(to))) || '', counted = ['wishlist', 'cart'];
+  return `<nav class="sf-bottom" data-sf-bottom aria-label="${esc(T(lang, 'Quick links', 'روابط سريعة'))}"><ul>${list(m.bottom).map((x) => `<li><a href="${href(x.to)}">${icon[kind(x.to)] || I.store}${counted.includes(kind(x.to)) ? count(kind(x.to)) : ''}<span class="sf-bn-lbl">${esc(x.label)}</span></a></li>`).join('')}</ul></nav>`;
 }
 
 function mainOf(m, lang, p, kind) {

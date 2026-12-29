@@ -14,6 +14,7 @@ const tidy = (p) => String(p == null ? '/' : p).replace(/\\/g, '/').replace(/\/{
 const kept = new WeakMap();
 let one = null;
 const shared = () => (one || (one = new Map()));
+const MOST = 400; // pages and menus kept at a time: what a visitor types does not fill the memory
 const cacheOf = (env) => { let c = kept.get(env); if (!c) { c = new Map(); kept.set(env, c); } return c; };
 async function readCached(env, name, args) {
   // with no env.read the door is one for the whole file, so what it keeps is one too (a visit may bring an env of its own)
@@ -22,6 +23,7 @@ async function readCached(env, name, args) {
   if (at && Date.now() - at.t < FIVE_MIN) return at.v;
   try {
     const v = await read(env, name, args);
+    c.delete(key); if (c.size >= MOST) c.delete(c.keys().next().value); // the oldest goes
     c.set(key, { t: Date.now(), v });
     return v;
   } catch (e) {
@@ -55,20 +57,23 @@ function tablesFor(links) {
   const rows = Array.isArray(links && links.rows) ? links.rows : [];
   const had = built.get(rows);
   if (had) return had;
-  const names = new Map(), opens = new Set();
+  const names = new Map(), opens = new Set(), own = new Map();
   for (const r of rows) {
     if (!r || !r.path) continue;
     const k = tidy(r.path).toLowerCase();
     opens.add(k);
     if (r.name) names.set(k, r.name);
+    own.set(`${r.kind} ${r.lang} ${r.id}`, r.path);
   }
-  const out = { tables: tablesOf(rows, (links && links.redirects) || []), names, opens };
+  const out = { tables: tablesOf(rows, (links && links.redirects) || []), names, opens, own };
   built.set(rows, out);
   return out;
 }
 
 const langOfPath = (p) => (/^\/ar(\/|$)/.test(p) ? 'ar' : 'en');
-const sec = (s) => ({ 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', ...s });
+// no script runs in a page but the shop's own files: a word typed in the dashboard cannot become one
+const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
+const sec = (s) => ({ 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': POLICY, ...s });
 
 /** The page a kind that is not built yet still has: its own name, in its own language, closed to Google. */
 function waiting({ lang, path, name }) {
@@ -91,7 +96,7 @@ export default {
     }
     try {
       const links = await readCached(env, 'sf_links', {});
-      const { tables, names, opens } = tablesFor(links);
+      const { tables, names, opens, own } = tablesFor(links);
       const r = route(path, tables);
       if (r.redirect) return new Response(null, { status: r.code || 301, headers: sec({ location: r.redirect, 'cache-control': 'public, max-age=300, s-maxage=3600' }) });
       if (r.guest) return new Response(null, { status: 302, headers: sec({ location: r.guest || r.to, 'cache-control': 'no-store' }) });
@@ -99,14 +104,15 @@ export default {
       const menus = await readCached(env, 'sf_site', { lang: pageLang });
       const site = { ...menus, site: String(env.SITE) };
       if (r.kind === 'missing') return notFound({ env, site, lang: pageLang, path: url.pathname, head: request.method === 'HEAD' });
-      const key = tidy(url.pathname).toLowerCase();
+      // the page's own address, not the one that was typed: /my-account/orders/ is the page /my-account/ with something after it
+      const its = own.get(`${r.kind} ${pageLang} ${r.id}`) || url.pathname, key = tidy(its).toLowerCase();
       let data = null;
-      if (BUILT.includes(r.kind)) data = await readCached(env, 'sf_page', { path: r.kind === 'home' ? (pageLang === 'ar' ? '/ar/' : '/') : url.pathname });
-      if (BUILT.includes(r.kind) && !data) return notFound({ env, site, lang: pageLang, path: url.pathname, head: request.method === 'HEAD' });
+      if (BUILT.includes(r.kind)) data = await readCached(env, 'sf_page', { path: its });
+      if (BUILT.includes(r.kind) && !data && !r.rest) return notFound({ env, site, lang: pageLang, path: url.pathname, head: request.method === 'HEAD' });
       const base = data
         ? { title: data.title || '', description: data.description || '', heading: data.heading || data.title || '', html: data.html || '', image: data.image || null }
         : waiting({ lang: pageLang, path: url.pathname, name: names.get(key) });
-      const index = data ? data.index !== false : false;
+      const index = data && !r.rest ? data.index !== false : false;
       // the twin: a page that opens, or the language's home — never a link to a page that is not there
       const twin = data && data.other && opens.has(tidy(data.other).toLowerCase()) ? data.other : null;
       const home = pageLang === 'ar' ? '/ar/' : '/';

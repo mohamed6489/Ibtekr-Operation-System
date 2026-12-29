@@ -210,3 +210,23 @@ test('the colours are the system\'s own, written once by the tool', async () => 
   const own = new Set([...text('app/css/app.css').match(/:root\s*\{[\s\S]*?\}/)[0].matchAll(/#([0-9a-f]{3,8})\b/gi)].map((m) => six(m[1])).concat('ffffff', '000000')), used = new Set([...css.matchAll(/#([0-9a-f]{3,8})\b/gi)].map((m) => six(m[1])));
   assert.deepEqual([...used].filter((c) => !own.has(c)), []); assert.match(css, /--color-brand-default:\s*#005642/i); assert.match(css, /var\(--color-brand-default\)/);
 });
+
+test('what comes after a page\'s address is still that page: it opens, stays closed to Google, and is read once however many times it is asked', async () => {
+  const env = envOf(), real = env.read, asked = []; env.read = (name, args) => { if (name === 'sf_page') asked.push(args.path); return real.call(env, name, args); };
+  for (const p of ['/my-account/orders/', '/my-account/', '/my-account/edit-address/billing/', ...Array.from({ length: 30 }, (_, i) => `/my-account/view-order/${i}/`)]) { const r = await ask(p, env); assert.equal(r.status, 200, p); assert.match(metaOf(r.html, 'robots').join(), /noindex/, p); }
+  assert.deepEqual(asked, ['/my-account/'], 'what a visitor types is not a new read');
+});
+
+test('a page runs the shop\'s own files and nothing else, whatever is written in it', async () => {
+  for (const [p, env] of [['/', envOf()], ['/ar/cart/', envOf()], ['/nowhere/', envOf()], ['/about-us', envOf()], ['/', envOf({ fail: ['sf_links'] })]]) {
+    const rule = (await ask(p, env)).h.get('content-security-policy') ?? ''; for (const part of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'"]) assert.ok(rule.split(/;\s*/).includes(part), `${p}: ${part}`); assert.doesNotMatch(rule, /unsafe|\*/);
+  }
+});
+
+test('a line typed in the dashboard is an address, or it leads nowhere: no script, no other kind, no other host by the back door', async () => {
+  const line = (to) => ({ d: 0, label: 'typed', to }), menus = (to) => ({ top: [line(to)], member: [line(to)], nav: [line(to)], drawer: [line(to)], bottom: [line(to)], lists: [{ title: 'typed', links: [line(to)] }], posts: [{ ...line(to), image: old.menus.en.posts[0].image }], social: [{ d: 0, label: 'Facebook', to }] });
+  const led = async (to) => tags((await ask('/rustic/', envOf({ site: menus(to) }))).html, 'a').filter((x) => x.text === 'typed' || x.a['aria-label'] === 'Facebook').map((x) => x.a.href);
+  for (const to of ['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)', 'data:text/html,x', 'vbscript:x', '//evil.example/', '/\\evil.example/']) { const all = await led(to); assert.ok(all.length >= 8, `${all.length} lines`); assert.deepEqual([...new Set(all)], ['#'], JSON.stringify(to)); }
+  for (const to of ['/rustic/', '#top', 'https://www.facebook.com/ibtekr', 'tel:16000', 'mailto:shop@example.com']) assert.deepEqual([...new Set(await led(to))], [to]);
+  assert.deepEqual([[...new Set(await led(' /ar/a b/ '))], await led('')], [['/ar/a%20b/'], []], 'a space is a part of an address; a line with none is not drawn');
+});

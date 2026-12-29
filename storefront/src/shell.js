@@ -90,12 +90,8 @@
   });
   function openMega() { return megas.filter(function (m) { return m.open; })[0] || null; }
   function shutMega(m) { if (!m) return; m.open = false; var t = m.querySelector('summary'); if (t) t.focus(); }
-  doc.addEventListener('click', function (e) {
-    var m = openMega();
-    if (!m || e.target.closest('[data-sf-mega]')) return;
-    e.preventDefault();
-    shutMega(m);
-  }, true);
+  // a press beside it closes it, and is still a press: a visitor who asks for the cart goes to the cart
+  doc.addEventListener('click', function (e) { var m = openMega(); if (m && !e.target.closest('[data-sf-mega]')) m.open = false; }, true);
   doc.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var m = openMega();
@@ -104,35 +100,27 @@
 
   /* ---------- the search, on a phone ---------- */
   var find = doc.querySelector('[data-sf-find]'), hd = doc.querySelector('.sf-hd');
-  if (find && hd) find.addEventListener('click', function () {
-    hd.setAttribute('data-search', '');
+  function search(on) {
+    if (on) hd.setAttribute('data-search', ''); else hd.removeAttribute('data-search');
+    find.setAttribute('aria-expanded', on ? 'true' : 'false');
     var field = hd.querySelector('input[name=s]');
-    if (field) field.focus();
-  });
-
-  /* ---------- the page starts where the header ends ---------- */
-  if (hd) {
-    var fit = function () { doc.body.style.setProperty('--sf-top', hd.offsetHeight + 'px'); };
-    fit();
-    addEventListener('resize', fit);
-    addEventListener('load', fit);
+    if (on && field) field.focus(); else if (!on) find.focus();
+  }
+  if (find && hd) {
+    find.addEventListener('click', function () { search(!hd.hasAttribute('data-search')); });
+    hd.addEventListener('keydown', function (e) { if (e.key === 'Escape' && hd.hasAttribute('data-search')) search(false); });
   }
 
   /* ---------- the header leaves room going down, and comes back going up ---------- */
   if (hd) {
-    var last = scrollY, at = 0;
+    var last = scrollY;
     addEventListener('scroll', function () {
-      var y = scrollY, d = y - last;
+      var y = scrollY, d = y - last, room = hd.offsetHeight - 60;
       last = y;
-      if (y > 40) hd.setAttribute('data-small', ''); else hd.removeAttribute('data-small');
-      if (y > 200 && d > 4) {
-        var h = hd.offsetHeight;
-        if (h - 60 > 0) { hd.style.setProperty('--sf-lift', '-' + Math.round(h - 60) + 'px'); hd.setAttribute('data-lift', ''); }
-      } else if (d < -4 || y <= 200) {
-        hd.removeAttribute('data-lift');
-      }
-      at = y;
+      if (y > 200 && d > 4 && room > 0 && !openMega()) { hd.style.setProperty('--sf-lift', '-' + Math.round(room) + 'px'); hd.setAttribute('data-lift', ''); }
+      else if (d < -4 || y <= 200) hd.removeAttribute('data-lift');
     }, { passive: true });
-    void at;
+    // the keyboard comes to a line of it: the line is on the screen
+    hd.addEventListener('focusin', function () { hd.removeAttribute('data-lift'); });
   }
 })();

@@ -7,6 +7,7 @@
 // from the STAGING_WOO_* secrets). Exit 0 = all sections printed, 1 = at least one ERROR line, 2 = missing/bad env.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { compare } from './storefront/dokan/staging.mjs';
 
 export const SINCE = '2026-10-01T00:00:00';
 const SAMPLE = 3, PAGE = 20, BODY_MAX = 200, PREFIX_MAX = 80, TIMEOUT_MS = 30000;
@@ -447,6 +448,27 @@ export async function run({ env = process.env, fetch = globalThis.fetch, out = c
       return [{ orders: data.length, keys, words, wc_status_of_sent: statuses }];
     }],
   ];
+  // PROBE=golden (package storefront-0, output 6 — docs/superpowers/plans/2026-12-28-storefront-0.md): does Dokan pay on staging what
+  // the ledger's rule says? Every order with the rate written on its lines (wc/v3/orders) against the shares Dokan reports for it
+  // (wc-analytics/reports/orders). Counts by kind of case only (storefront/dokan/staging.mjs): no amount, number, maker or customer.
+  const eachPage = async (path) => {
+    const first = await getList(path + '&page=1'), pages = first.pages ?? 1, out = [...first.data], next = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2);
+    await Promise.all([0, 1].map(async () => { for (let n = next.shift(); n; n = next.shift()) out.push(...(await getList(path + '&page=' + n)).data); }));
+    return out;
+  };
+  let goldenOrders = [];
+  const goldenSteps = [
+    [['golden_orders'], async () => {
+      goldenOrders = await eachPage('wc/v3/orders?per_page=100&orderby=id&order=desc&_fields=id,parent_id,status,date_created_gmt,shipping_total,line_items,refunds,meta_data');
+      return [{ read: goldenOrders.length }];
+    }],
+    [['golden_compared', 'golden_same', 'golden_different'], async () => {
+      const statuses = [...new Set(goldenOrders.map((o) => String(o.status)))].map((x) => '&status_is[]=' + encodeURIComponent(x)).join('');
+      const results = await eachPage(`wc-analytics/reports/orders?per_page=100&orderby=date&order=desc&after=2020-01-01T00:00:00&before=2027-01-01T00:00:00${statuses}&_fields=order_id,vendor_earning,admin_commission`);
+      const { classes, different, ...head } = compare(goldenOrders, results);
+      return [{ ...head, results: results.length, with_maker_share: results.filter((r) => r?.vendor_earning != null).length }, classes, different];
+    }],
+  ];
   // PROBE=statement (Safwat 13 Dec — «لما بغير التاريخ بتجيب ارقام غلط»: every maker showed the same «رصيد Dokan» for a past
   // period): does Dokan's dokan/v1/vendor/reports/statement answer per vendor_id — for three stores, the row count, the
   // type counts, the opening row's balance, the last balance and the sums for one past day and a month, next to the store's
@@ -472,7 +494,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, out = c
     }],
   ];
   const mode = String(env.PROBE ?? '').trim();
-  const chosen = mode === 'products' ? productSteps : mode === 'commission' ? commissionSteps : mode === 'earning' ? earningSteps : mode === 'studio' ? studioSteps : mode === 'studio2' ? studio2Steps : mode === 'cart' ? cartSteps : mode === 'swatch' ? swatchSteps : mode === 'bosta' ? bostaSteps : mode === 'statement' ? statementSteps : steps;
+  const chosen = mode === 'products' ? productSteps : mode === 'commission' ? commissionSteps : mode === 'earning' ? earningSteps : mode === 'studio' ? studioSteps : mode === 'studio2' ? studio2Steps : mode === 'cart' ? cartSteps : mode === 'swatch' ? swatchSteps : mode === 'bosta' ? bostaSteps : mode === 'statement' ? statementSteps : mode === 'golden' ? goldenSteps : steps;
 
   const print = (section, obj) => out(section + ' ' + JSON.stringify(redact(obj)));
   let failed = false;

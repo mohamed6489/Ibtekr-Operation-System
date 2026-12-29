@@ -29,6 +29,9 @@ async function buildRoom(page) {
   await expect(page.locator('.v-budget #sbmin')).toBeVisible(); await page.locator('#spNext').click();
   await expect(page.locator('.v-result .board')).toBeVisible({ timeout: 10000 });
 }
+// Esc, then the page is loaded again: closing goes back over the popup's own steps (history.go), which ends a moment later — a reload or a
+// goto asked before that is aborted by it (net::ERR_ABORTED on GitHub, 28 Dec)
+const shutPopup = async (page) => { await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(() => (history.state && history.state.im) || 0)).toBe(0); };
 // a photo of a room, made in the page (w × h)
 const photoOf = async (page, w, h) => ({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: Buffer.from((await page.evaluate(([a, b]) => { const c = document.createElement('canvas'); c.width = a; c.height = b; const g = c.getContext('2d'); g.fillStyle = '#D9CBB3'; g.fillRect(0, 0, a, b); g.fillStyle = '#A9825A'; g.fillRect(0, b * 0.7, a, b * 0.3); return c.toDataURL('image/jpeg', 0.9); }, [w, h])).split(',')[1], 'base64') });
 
@@ -144,7 +147,7 @@ test('«جرّب القطعة في أوضتك»: the piece, the shopper\'s photo
   // the line between «قبل» and «بعد» follows the finger
   await page.locator('#spBa input').evaluate((e) => { e.value = 20; e.dispatchEvent(new Event('input', { bubbles: true })); }); expect(await page.locator('#spBa').evaluate((e) => e.style.getPropertyValue('--x'))).toBe('20%');
   await page.locator('[data-sp-add]').click(); await expect(page.locator('.v-added')).toContainText('قطعة واحدة اتضافت'); await expect(page.locator('#cartBtn')).toContainText('١');
-  await page.keyboard.press('Escape'); await page.reload(); await page.locator('[data-st-start="piece"]').first().click();
+  await shutPopup(page); await page.reload(); await page.locator('[data-st-start="piece"]').first().click();
   await page.locator('[data-sp-pid="170494"]').click(); await expect(page.locator('.v-photo .sp-photo img')).toBeVisible(); // the same tab: the photo is still here
   expect(['try', 'made', 'cart_piece', 'studio'].map((k) => counted(k).length)).toEqual([2, 1, 1, 0]);
 });
@@ -158,7 +161,7 @@ test('no photo at hand = a ready room; the week used up, the hour\'s limit and a
   expect(mock.imagine.shopCalls[0].room).toBe('living'); expect(mock.imagine.shopCalls[0].photo).toBeUndefined();
   await page.locator('#spMove').click(); await page.locator('[data-sp-scale="4"]').click(); await page.locator('#spNext').click();
   await expect(page.locator('.sp-side .callout')).toContainText('صور الأسبوع ده خلصت');
-  await page.keyboard.press('Escape'); await page.goto('/imagine.html'); await page.evaluate(() => { location.hash = 'imagine-piece'; });
+  await shutPopup(page); await page.goto('/imagine.html'); await page.evaluate(() => { location.hash = 'imagine-piece'; });
   await expect(page.locator('.sp')).toBeVisible();
 });
 

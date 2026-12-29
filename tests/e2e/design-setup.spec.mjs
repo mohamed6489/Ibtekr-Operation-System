@@ -143,6 +143,18 @@ test('«معاينة على الموقع»: the store’s page in both languages
 const card = (page, name) => P(page).locator('.da-t').filter({ has: page.locator('.da-t-h b', { hasText: name }) }), menu = async (page, at, label, item) => { await btn(at, 'إجراءات ' + label).click(); await page.getByRole('menuitem', { name: item, exact: true }).click(); };
 const tplRow = (name) => mock.design.setup.design_templates.find((t) => t.name_ar === name && !t.gone);
 
+test('«معاينة على الموقع»: the design page’s own editor arrives after its first word, and the product is still drawn', async ({ page }) => {
+  await page.route('**/js/studio.js', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.fallback(); }); // a slow network: js/frame.js there has answered the hello already
+  await open(page, 'products'); await btn(P(page).locator('tbody tr').filter({ hasText: 'المج السحري' }), 'معاينة').click(); const site = his(page, '.da-site');
+  await expect(site.locator('.go')).toBeVisible(); await site.locator('.go').evaluate((e) => e.click()); await expect(btn(site.frameLocator('.pop iframe'), 'عاين المج')).toBeVisible();
+});
+
+test('ops: a new product shows them the templates to choose from, and not a button for a template they may not save', async ({ page }) => {
+  await open(page, 'products', 'ops'); await btn(page, 'منتج للتصميم').first().click(); const m = M(page), next = btn(m, 'التالي');
+  await m.locator('#ap-q').fill('شنطة'); await m.locator('.da-r', { hasText: 'شنطة قماش' }).click(); await next.click(); await m.locator('#ps-w').fill('28'); await m.locator('#ps-h').fill('36'); await next.click();
+  await expect(m).toContainText('على مقاس الطباعة اللي كتبته'); await expect(m.locator('.da-tl').first()).toBeVisible(); await expect(m.locator('#tp-new')).toHaveCount(0);
+});
+
 test('«إضافة قالب» from a drawing: what is missing is asked for, it is built on the customer’s own page, and it is saved with its drawing, its words and its places', async ({ page }) => {
   test.setTimeout(60000); await open(page, 'ready'); await btn(page, 'إضافة قالب').first().click(); const m = page.locator('.modal').first(), next = m.locator('[data-next]'), his1 = his(page, '.da-hold'), tab = (k) => his1.locator(`[data-tab=${k}]`);
   await next.click(); await expect(m).toContainText('اختار منتج واحد على الأقل'); await expect(m).toContainText('ارفع الرسمة الأول'); await expect(m.locator('#pr-q')).toBeFocused();

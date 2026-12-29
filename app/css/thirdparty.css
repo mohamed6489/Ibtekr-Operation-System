@@ -33,3 +33,29 @@
 
 /* the shop's own head: the way back above the page's title */
 .thp-head .page-head { margin-bottom: var(--space-xs2); }
+
+/* «قارن»: the shop's image beside ours, each under its own name — the popup is the one place a name-only match is decided */
+.thp-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); margin-bottom: var(--space-sm); }
+@media (max-width: 767px) { .thp-compare { grid-template-columns: 1fr; } }
+.thp-compare figure { margin: 0; display: flex; flex-direction: column; gap: var(--space-xs2); }
+.thp-compare img { width: 100%; height: 180px; object-fit: contain; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm);
+  background: var(--color-bg-container); }
+.thp-compare .thp-none { display: flex; align-items: center; justify-content: center; height: 180px; border: 1px dashed var(--color-border-subtle);
+  border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: 12px; }
+.thp-compare figcaption { font-size: 14px; line-height: 20px; }
+.thp-compare figcaption small { display: block; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+
+/* a row's own marks beside its state: «اتشال من المتجر» و«الربط مرفوض» — said, not hidden */
+.thp-marks { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+
+/* «اربط بمنتج»: the picker — one row per product of ours, the chosen one marked */
+.thp-pick { display: flex; flex-direction: column; gap: var(--space-xs2); max-height: 260px; overflow-y: auto; margin-top: var(--space-xs2); }
+.thp-pick-row { display: flex; align-items: center; gap: var(--space-xs2); width: 100%; padding: var(--space-xs2) var(--space-sm); text-align: right;
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); background: var(--color-bg-container); cursor: pointer; }
+.thp-pick-row img { width: 36px; height: 36px; object-fit: cover; border-radius: var(--radius-sm); }
+.thp-pick-row b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+.thp-pick-row small { display: block; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.thp-pick-row.on { border-color: var(--color-primary); }
+
+/* the kit's search field inside the popup's column: its own 320px basis is a width in a row, never a height here (review T2-v3 — it stood 320px tall) */
+.thp-link-q .search-field { flex: none; width: 100%; min-width: 0; }

@@ -74,6 +74,7 @@ export async function open(page, opts = {}) {
     if (b.action === 'photo_remove' || b.action === 'photo_restore') return say(200, {});
     if (b.action === 'preview_start') return say(200, { url: FN + '/upload/' + design.id + '/preview.png', path: design.id + '/preview.png' });
     if (b.action === 'preview_done') return say(200, { path: b.path, w: 600, h: 263 });
+    if (b.action === 'ai_preview') return say(200, { image: 'data:image/png;base64,' + PX.toString('base64'), left: 2 });
     if (b.action === 'to_cart') return say(200, { url: STORE + '/product/mug/?ibtekr-design=' + 'k'.repeat(43) });
     return say(400, { error: 'unknown_action' });
   });

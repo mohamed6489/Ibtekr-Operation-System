@@ -90,6 +90,14 @@ test('«الطباعة»: a mug turns as our own mug in its photographs, or on a
   await go(); await m.getByRole('tab', { name: 'الطباعة' }).click(); await expect(m.locator('#ps-r')).toHaveValue('26'); await btn(m, 'الصورة الأصلية').click(); await expect(m.locator('#ps-r')).toHaveCount(0); await expect(cup).toHaveCount(1); await btn(m, 'احفظ').click(); await toast(page, '«المج السحري» اتحفظ'); p = last('design_product_save').p; expect(p).toMatchObject({ mug: true, draw: 'magic', turn: null }); expect(p.areas[0].pic ?? null).toBe(null);
 });
 
+test('«العميل بيشوفه إزاي؟»: the AI preview is picked for a product, says what it does, and stays with it', async ({ page }) => {
+  await open(page, 'products'); const go = () => P(page).locator('button.da-p', { hasText: 'المج السحري' }).click(), m = M(page), how = m.locator('.field', { hasText: 'العميل بيشوفه إزاي؟' }).last();
+  await go(); await m.getByRole('tab', { name: 'الطباعة' }).click(); await expect(how).toContainText('على المنتج وهو بيلف'); await expect(how).toContainText('من غير ذكاء اصطناعي');
+  await m.locator('#ps-ai').click(); await page.getByRole('option', { name: 'معاينة بالذكاء الاصطناعي' }).click(); await expect(how).toContainText('«شوفه بالذكاء الاصطناعي»'); await m.locator('#ps-ai').scrollIntoViewIfNeeded(); await keep(page, 'print-ai');
+  await btn(m, 'احفظ').click(); await toast(page, '«المج السحري» اتحفظ'); expect(last('design_product_save').p.ai).toBe(true);
+  await go(); await m.getByRole('tab', { name: 'الطباعة' }).click(); await expect(how).toContainText('«شوفه بالذكاء الاصطناعي»');
+});
+
 test('a shirt: a colour with a picture of its own and a second place to print; the page beside them wears it, and all of it is kept', async ({ page }) => {
   test.setTimeout(60000); await open(page, 'products'); await P(page).locator('button.da-p', { hasText: 'تيشيرت مطبوع' }).click(); const m = M(page), live = his(page, '.da-live'), RED = [170, 30, 40], GREY = [150, 150, 150], BLUE = [40, 60, 130], wears = async (c) => { const i = live.locator('.board .thing > img').first(); await expect(i).toHaveCount(1); return near(await i.evaluate(async (e) => { await e.decode(); const k = document.createElement('canvas'); k.width = k.height = 100; const g = k.getContext('2d'); g.drawImage(e, 0, 0, 100, 100); return [...g.getImageData(50, 88, 1, 1).data].slice(0, 3); }), c, 12); }; // our box draws his page smaller, so the picture itself is read
   await expect(m.locator('.da-cols li')).toHaveCount(6); await m.getByRole('tab', { name: 'الطباعة' }).click(); await m.locator('#ps-file').setInputFiles(file(GREY)); await expect(m.locator('.da-area img')).toHaveAttribute('src', /^data:/);
@@ -147,6 +155,14 @@ test('«معاينة على الموقع»: the design page’s own editor arriv
   await page.route('**/js/studio.js', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.fallback(); }); // a slow network: js/frame.js there has answered the hello already
   await open(page, 'products'); await btn(P(page).locator('tbody tr').filter({ hasText: 'المج السحري' }), 'معاينة').click(); const site = his(page, '.da-site');
   await expect(site.locator('.go')).toBeVisible(); await site.locator('.go').evaluate((e) => e.click()); await expect(btn(site.frameLocator('.pop iframe'), 'عاين المج')).toBeVisible();
+});
+
+test('«منتج للتصميم» opened before the store’s products arrived: the list fills by itself, with what was typed kept', async ({ page }) => {
+  await open(page, 'products'); await page.waitForFunction(() => window.IBProducts.state() === 'ready'); await page.evaluate(() => { const P = window.IBProducts; window.__p = [P.state, P.list]; P.state = () => 'loading'; P.list = () => []; });
+  await btn(page, 'منتج للتصميم').first().click(); const m = M(page); await expect(m).toContainText('بنحمّل منتجات الموقع'); await m.locator('#ap-q').fill('شنطة');
+  const say = (state) => page.evaluate((x) => { const P = window.IBProducts; if (x) P.state = () => x; else [P.state, P.list] = window.__p; document.dispatchEvent(new CustomEvent('ib:products', { detail: {} })); }, state);
+  await say('error'); await expect(m).toContainText('منتجات الموقع ماتحمّلتش'); await expect(btn(m, 'جرّب تاني')).toBeVisible();
+  await say(''); await expect(m.locator('.da-r').filter({ hasText: 'شنطة قماش' })).toBeVisible(); await expect(m.locator('#ap-q')).toHaveValue('شنطة');
 });
 
 test('no product is open: the page does not say it is running until one is', async ({ page }) => {

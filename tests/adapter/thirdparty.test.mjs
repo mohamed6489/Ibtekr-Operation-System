@@ -124,17 +124,21 @@ test('pushStatus(): the shop\'s own word goes to the server, and a status with n
   assert.deepEqual(rpcs(calls), [['tp_status_push', { p_store: 'amazon', p_order: 12, p_status: 'Unshipped' }]]);
 });
 
-test('orderRefs(): one read of the shop orders, cached, and urlOf answers per our order id', async () => {
-  const { T, calls } = load({ responses: { tp_orders: ok([{ order_id: 181668, external_id: '171-1', url: 'https://sellercentral.amazon.eg/orders/171-1', store_id: 1, tp_stores: { key: 'amazon' } }]) } });
+test('orderRef(id): one order\'s own row, its address kept — an order with none yet is asked again, and a refusal is never «no link»', async () => {
+  const { T, calls, responses } = load({ responses: { tp_orders: ok([{ order_id: 181668, url: 'https://sellercentral.amazon.eg/orders/171-1' }]) } });
+  const reads = () => opsOf(calls, 'tp_orders').filter((c) => c.op === 'select').length;
   assert.equal(T.urlOf(181668), '', 'nothing is known before the read');
-  const r = await T.orderRefs();
-  assert.equal(r.ok, true);
+  assert.deepEqual(plain(await T.orderRef(181668)), { ok: true, url: 'https://sellercentral.amazon.eg/orders/171-1' });
   assert.equal(T.urlOf('181668'), 'https://sellercentral.amazon.eg/orders/171-1');
-  await T.orderRefs();
-  assert.equal(opsOf(calls, 'tp_orders').filter((c) => c.op === 'select').length, 1, 'the second call is served from the cache');
-  await T.orderRefs(true);
-  assert.equal(opsOf(calls, 'tp_orders').filter((c) => c.op === 'select').length, 2, 'a fresh read asks again');
-  assert.ok(opsOf(calls, 'tp_orders').some((c) => c.op === 'not' && c.args[0] === 'order_id' && c.args[1] === 'is'));
+  assert.ok(opsOf(calls, 'tp_orders').some((c) => c.op === 'eq' && c.args[0] === 'order_id' && c.args[1] === 181668), 'its row, not the table');
+  assert.ok(opsOf(calls, 'tp_orders').some((c) => c.op === 'limit' && c.args[0] === 1));
+  await T.orderRef('181668'); assert.equal(reads(), 1, 'an address does not move: the second call is served here');
+  responses.tp_orders = ok([]);
+  assert.deepEqual(plain(await T.orderRef(5)), { ok: true, url: '' }); await T.orderRef(5);
+  assert.equal(reads(), 3, 'no address yet = asked again the next time');
+  responses.tp_orders = { data: null, error: { code: '42501', message: 'permission denied' } };
+  assert.equal((await T.orderRef(6)).ok, false);
+  assert.equal((await T.orderRef('')).reason, 'invalid'); assert.equal(reads(), 4, 'an empty id asks nobody');
 });
 
 test('a server that has not had 0329 yet says «لسه مااتفعّلش», and a missing client says «مش متصل» — never ok', async () => {

@@ -41,9 +41,10 @@ export function thirdpartyState(opts) {
 export function thirdpartyRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c;
   const T = mock.tp;
-  const rpc = /^\/rest\/v1\/rpc\/(tp_state|tp_store|tp_products_list|tp_rate_set|tp_product_link|tp_product_unlink|tp_price_set|tp_status_push)$/.exec(path);
+  const rpc = /^\/rest\/v1\/rpc\/(tp_state|tp_store|tp_products_list|tp_rate_set|tp_product_link|tp_product_unlink|tp_product_confirm|tp_product_link_ref|tp_product_unlink_ref|tp_product_variations|tp_price_set|tp_status_push)$/.exec(path);
   const tbl = /^\/rest\/v1\/(tp_rates|tp_orders)$/.exec(path);
-  if (!rpc && !tbl) return null;
+  const fnPull = method === 'POST' && path === '/functions/v1/thirdparty'; // T2 (0353): the server's pull of a shop's catalogue
+  if (!rpc && !tbl && !fnPull) return null;
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!T) return rpc ? refuse(404, 'PGRST202', 'Could not find the function public.' + rpc[1] + ' in the schema cache')
     : refuse(404, 'PGRST205', 'Could not find the table \'public.' + tbl[1] + '\' in the schema cache');
@@ -61,6 +62,33 @@ export function thirdpartyRoute(c) {
     orders: T.orders.filter((o) => o.store_id === id).length,
     faults: T.orders.filter((o) => o.store_id === id && o.fault != null).length,
   });
+  // T2 (0353): the function `thirdparty` — products_pull reads the shop (Jumia here) and writes the matching: one row matched by its SKU,
+  // one for review by its name, one the shop has and we do not («مش لاقيينه», no product of ours) — the shape of the real answer
+  if (fnPull) {
+    if (!(isAdmin(u) || manage)) return json(403, { error: 'forbidden' });
+    if (b.action !== 'products_pull') return json(400, { error: 'unknown_action' });
+    if (!KEYS.includes(b.store)) return json(400, { error: 'invalid', field: 'store' });
+    if (b.store !== 'jumia') return json(400, { error: 'not_supported', store: b.store });
+    const id = sid('jumia'); const at0 = now();
+    const rows = [
+      { channel_ref: 'v-9001', product_id: 9001, variation_id: null, channel_sku: 'IBT-9001', channel_name: 'كيس مخمل', method: 'sku', state: 'matched', channel_image: 'https://jumia.mock/9001.jpg' },
+      { channel_ref: 'v-9002', product_id: 9002, variation_id: null, channel_sku: 'JUM-9002', channel_name: 'ستاره كتان', method: 'name', state: 'review', channel_image: null },
+      { channel_ref: 'v-7777', product_id: null, variation_id: null, channel_sku: 'JUM-7777', channel_name: 'حاجة مش عندنا', method: 'none', state: 'unmatched', channel_image: 'https://jumia.mock/7777.jpg' },
+    ];
+    for (const r of rows) {
+      const have = T.products.find((p) => p.store_id === id && p.channel_ref === r.channel_ref);
+      // a row the member decided keeps its link over every pull (review T2-v2 H1) — only the shop's own columns are written
+      if (have && (have.confirmed_at != null || have.link_refused === true)) {
+        Object.assign(have, { channel_sku: r.channel_sku, channel_name: r.channel_name, channel_image: r.channel_image, seen_at: at0, updated_at: at0, gone: false });
+        continue;
+      }
+      if (have) Object.assign(have, r, { seen_at: at0, updated_at: at0, gone: false });
+      else T.products.push({ id: T.products.length + 1, store_id: id, asin: null, barcode: null, price: null, commission_pct: null, margin_pct: null, maker_price: null, price_at: null, price_by: null, created_at: at0, updated_at: at0, ...r });
+    }
+    T.stores.forEach((s) => { if (s.key === 'jumia') Object.assign(s, { state: 'connected', last_sync_at: at0, last_error: null }); });
+    T.writes.push({ fn: 'products_pull', args: copy(b) });
+    return json(200, { ok: true, store: 'jumia', shop: { id: 'shop-eg', name: 'Ibtekr EG', country: 'EG' }, read: 3, pages: 1, matched: 1, review: 1, unmatched: 1, stopped: 'done', next: null });
+  }
   const productName = (id) => { const p = (mock.products || []).find((x) => x.id === id); return p ? { sku: p.sku, name: p.name, image: p.image_url || null } : { sku: null, name: 'منتج ' + id, image: null }; };
 
   if (rpc) {
@@ -86,11 +114,15 @@ export function thirdpartyRoute(c) {
       const q = b.p_q == null ? null : String(b.p_q).toLowerCase();
       const lim = Math.min(Math.max(Number(b.p_limit) || 200, 1), 1000);
       const rows = T.products.filter((p) => p.store_id === id && (b.p_state == null || p.state === b.p_state))
-        .filter((p) => q == null || [p.channel_sku, productName(p.product_id).sku, productName(p.product_id).name].some((x) => x && String(x).toLowerCase().includes(q)))
-        .slice(0, lim).map((p) => { const pr = productName(p.product_id);
-          return { channel_sku: p.channel_sku, asin: p.asin, barcode: p.barcode, channel_name: p.channel_name, state: p.state, method: p.method,
-            product_id: p.product_id, product_sku: pr.sku, product_name: pr.name, product_image: pr.image, price: p.price,
-            margin_pct: comm ? p.margin_pct : null, at: p.updated_at }; });
+        // 0353: a row with no product of ours (the pull's «مش لاقيينه») is listed by the shop's own name, with the shop's row and image
+        .map((p) => ({ p, pr: p.product_id == null ? { sku: null, name: p.channel_name, image: null } : productName(p.product_id) }))
+        .filter(({ p, pr }) => q == null || [p.channel_sku, pr.sku, pr.name, p.channel_name].some((x) => x && String(x).toLowerCase().includes(q)))
+        .slice(0, lim).map(({ p, pr }) => ({ channel_sku: p.channel_sku, asin: p.asin, barcode: p.barcode, channel_name: p.channel_name, state: p.state, method: p.method,
+            product_id: p.product_id, variation_id: p.variation_id ?? null, channel_ref: p.channel_ref ?? null, channel_image: p.channel_image ?? null,
+            product_sku: pr.sku, product_name: pr.name, product_image: pr.image, price: p.price,
+            // the row's own marks, as 0353's tp_products_list answers them (review T2-v3: the mock left them out, so «الربط مرفوض» never showed)
+            seen_at: p.seen_at ?? null, gone: !!p.gone, link_refused: !!p.link_refused, confirmed_at: p.confirmed_at ?? null,
+            margin_pct: comm ? p.margin_pct : null, at: p.updated_at }));
       return json(200, rows);
     }
     if (!manage) return refuse(403, '42501', 'forbidden');
@@ -118,10 +150,41 @@ export function thirdpartyRoute(c) {
     if (fn === 'tp_product_unlink') {
       if (!KEYS.includes(b.p_store)) return refuse(400, '22023', 'invalid: store');
       const id = sid(b.p_store); const pid = Number(b.p_product);
-      const n = T.products.filter((p) => p.store_id === id && p.product_id === pid).length;
+      const n = T.products.filter((p) => p.store_id === id && p.product_id === pid && p.channel_ref == null).length;
       if (!n) return refuse(404, 'P0002', 'not found');
-      T.products = T.products.filter((p) => !(p.store_id === id && p.product_id === pid));
+      T.products = T.products.filter((p) => !(p.store_id === id && p.product_id === pid && p.channel_ref == null));
       T.writes.push({ fn, args: copy(b) }); return json(200, { removed: n });
+    }
+    // v2 (review T2-v1): the admin's three decisions on a row the pull wrote — by the row's own ref
+    if (fn === 'tp_product_confirm' || fn === 'tp_product_link_ref' || fn === 'tp_product_unlink_ref') {
+      if (!manage) return refuse(403, '42501', 'forbidden');
+      if (!KEYS.includes(b.p_store)) return refuse(400, '22023', 'invalid: store');
+      const id = sid(b.p_store); const ref = String(b.p_ref || '');
+      const row = T.products.find((p) => p.store_id === id && p.channel_ref === ref);
+      if (!row) return refuse(400, '22023', 'invalid: ref');
+      if (fn === 'tp_product_confirm') {
+        if (!row.product_id) return refuse(400, '22023', 'invalid: ref');
+        Object.assign(row, { state: 'matched', method: 'manual', confirmed_at: now(), link_refused: false });
+        T.writes.push({ fn, args: copy(b) }); return json(200, { product_id: row.product_id, state: row.state, method: row.method });
+      }
+      if (fn === 'tp_product_link_ref') {
+        const pid = Number(b.p_product);
+        if (!pid || !(mock.products || []).some((p) => p.id === pid)) return refuse(400, '22023', 'invalid: product');
+        Object.assign(row, { product_id: pid, variation_id: b.p_variation || null, state: 'matched', method: 'manual', confirmed_at: now(), link_refused: false, gone: false });
+        T.writes.push({ fn, args: copy(b) }); return json(200, { product_id: pid, variation_id: row.variation_id, state: 'matched', method: 'manual' });
+      }
+      Object.assign(row, { product_id: null, variation_id: null, method: 'none', state: 'unmatched', link_refused: true, confirmed_at: null });
+      T.writes.push({ fn, args: copy(b) }); return json(200, { ref, state: 'unmatched', refused: true });
+    }
+    if (fn === 'tp_product_variations') {
+      if (!manage) return refuse(403, '42501', 'forbidden');
+      const pid = Number(b.p_product);
+      if (!pid) return refuse(400, '22023', 'invalid: product');
+      const rows = (mock.products || []).filter((p) => p.type === 'variation' && Number((p.raw || {}).parent_id) === pid
+        && p.status !== 'trash' && !p.trashed_at && p.lang !== 'ar')
+        .map((p) => ({ id: p.id, sku: p.sku, name: p.name, attrs: p.attrs || null, price: p.price, regular_price: p.regular_price || null, stock_status: p.stock_status || null, image_url: p.image_url || null }));
+      T.writes.push({ fn, args: copy(b) });
+      return json(200, rows);
     }
     if (fn === 'tp_price_set') {
       if (!comm) return refuse(403, '42501', 'forbidden'); // the price is computed from the commission (review H1-5)
@@ -146,7 +209,7 @@ export function thirdpartyRoute(c) {
 
   // ---- the two reads the adapter makes with the shop's key joined in (tp_stores!inner(key))
   const t = tbl[1];
-  if (!view) return json(200, []);
+  if (t === 'tp_orders' ? hasPerm(u, 'orders.view') === 'N' : !view) return json(200, []); // 0329: tp_orders_select asks orders.view
   if (t === 'tp_rates' && !comm) return json(200, []); // the rates' own RLS: thirdparty.view and sensitive.commission = F
   const want = (url.searchParams.get('select') || '*').split(',').map((s) => s.trim()).filter(Boolean);
   const plain = want.filter((s) => s !== 'tp_stores!inner(key)');
@@ -158,9 +221,8 @@ export function thirdpartyRoute(c) {
   const filters = [...url.searchParams].filter(([k]) => !NOT_FILTERS.has(k));
   const one = ([k, v]) => {
     if (k === 'tp_stores.key') { const want0 = v.startsWith('eq.') ? v.slice(3) : null; return (r) => want0 != null && keyOf(r) === want0; }
-    if (k === 'order_id') { if (v === 'not.is') return () => true; return null; }
     if (v === 'is.null') return (r) => r[k] == null;
-    if (v === 'not.is') return (r) => r[k] != null;
+    if (v === 'not.is.null') return (r) => r[k] != null;
     if (v.startsWith('eq.')) return (r) => r[k] != null && String(r[k]) === v.slice(3);
     if (/^in\.\(.*\)$/.test(v)) { const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); return (r) => set.includes(String(r[k])); }
     if (v.startsWith('gte.')) { const T0 = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) >= T0; }
@@ -171,6 +233,6 @@ export function thirdpartyRoute(c) {
   const keys = (url.searchParams.get('order') || '').split(',').filter(Boolean).map((k) => { const [col, dir] = k.split('.'); return [col, dir === 'desc' ? -1 : 1]; });
   const cmp = (x, y) => { for (const [col, d] of keys) { if (x[col] < y[col]) return -d; if (x[col] > y[col]) return d; } return 0; };
   const lim = Math.min(Number(url.searchParams.get('limit')) || 1000, 5000);
-  const rows = T[t].filter((r) => (t === 'tp_orders' ? r.order_id != null : true)).filter((r) => fns.every((f) => f(r))).sort(cmp).slice(0, lim).map(pick);
+  const rows = (t === 'tp_orders' ? T.orders : T.rates).filter((r) => fns.every((f) => f(r))).sort(cmp).slice(0, lim).map(pick);
   return json(200, rows);
 }

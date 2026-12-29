@@ -15,9 +15,10 @@
   const L = () => window.IBSellerLines;
   const SAY = () => window.IBSellerSay;
   const SL = () => window.IBSellerLine;
-  const RUN_KEYS = ['welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
+  const RUN_KEYS = ['freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
+  const WORD_KEYS = ['greetings', 'offers', 'occasions', 'states']; // one place for every word (review §2-1)
   const SCRIPT = '<script src="https://operation-system.ibtekr.club/smart-seller.js" defer></script>';
-  const st = { tab: 'run', raw: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
+  const st = { tab: 'run', raw: null, at: null, draft: null, may: false, loading: false, err: '', busy: '', lines: null, linesErr: '', lf: 'review', q: '', shown: 50,
     voiceStats: null, voiceAsked: false, voice: null, voiceLines: null, voiceKey: '', wordsBusy: '' };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const R = () => { if (window.IBPages.current === 'seller') window.IBPages.render('seller'); };
@@ -26,14 +27,27 @@
     if (st.loading || !L()) return; st.loading = true; st.err = ''; R();
     const x = await L().settings(); st.loading = false;
     if (!x.ok) { st.err = x.message; st.raw = null; R(); return; }
-    st.raw = x.data || {}; st.may = x.canEdit; st.draft = clone(SAY().clean(st.raw)); R();
+    st.raw = x.data || {}; st.at = x.at || null; st.may = x.canEdit; st.draft = clone(editOf(st.raw)); R();
     // the files' counts are asked for only when they matter (an editor, the paid voice on) — never a function call with every visit
     if (!st.voiceAsked && st.may && SAY().clean(st.raw).azure === true) { st.voiceAsked = true; voiceStats(); }
   }
-  const saved = () => SAY().clean(st.raw || {});
+  // the page edits the row, not what the store gets: clean() leaves out a greeting, an offer or an occasion switched off (the store says
+  // nothing of them), so a draft made from it dropped them from the screen after a save — and the next save deleted them. The editor
+  // keeps every item with its switch; the states and the rest are clean()'s (every state is there, on or off).
+  function editOf(raw) {
+    const c = SAY().clean(raw || {}); const s = raw && typeof raw === 'object' ? raw : {};
+    const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x); const str = (v) => (typeof v === 'string' ? v : '');
+    const day = (v) => (/^(\d{4}-)?\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+    if (Array.isArray(s.greetings)) c.greetings = s.greetings.filter(obj).map((g) => ({ ar: str(g.ar), en: str(g.en), on: g.on !== false })).slice(0, SAY().GREETINGS_MAX);
+    const offers = Array.isArray(s.offers) ? s.offers : obj(s.offer) ? [s.offer] : null;
+    if (offers) c.offers = offers.filter(obj).map((x) => ({ ar: str(x.ar), en: str(x.en), from: day(x.from), to: day(x.to || x.until), on: x.on !== false })).slice(0, SAY().OFFERS_MAX);
+    if (Array.isArray(s.occasions)) c.occasions = s.occasions.filter(obj).map((x) => ({ name: str(x.name), from: day(x.from || x.day), to: day(x.to || x.from || x.day), ar: str(x.ar), en: str(x.en), on: x.on !== false })).slice(0, 20);
+    return c;
+  }
+  const saved = () => editOf(st.raw || {});
   const pick = (o, keys) => keys.reduce((a, k) => { a[k] = o[k]; return a; }, {});
   const dirtyOf = (keys) => !!st.draft && JSON.stringify(pick(st.draft, keys)) !== JSON.stringify(pick(saved(), keys));
-  const dirty = () => dirtyOf(RUN_KEYS) || dirtyOf(['states']);
+  const dirty = () => dirtyOf(RUN_KEYS) || dirtyOf(['states']) || dirtyOf(['greetings', 'offers', 'occasions']);
 
   // what is written: only what differs from the defaults (a default improved in the code reaches every page that kept it)
   function slimStates(states) {
@@ -51,26 +65,64 @@
     const row = clone(st.raw || {}); const d = st.draft;
     for (const k of keys) {
       if (k === 'states') row.states = slimStates(d.states);
-      else if (k === 'welcome') { const W = SAY().WELCOME; const w = {}; if (d.welcome.ar && d.welcome.ar !== W.ar) w.ar = d.welcome.ar; if (d.welcome.en && d.welcome.en !== W.en) w.en = d.welcome.en; if (Object.keys(w).length) row.welcome = w; else delete row.welcome; }
+      else if (k === 'greetings') row.greetings = (d.greetings || []).filter((g) => g && g.ar).map((g) => (g.on === false ? { ar: g.ar, en: g.en || '', on: false } : { ar: g.ar, en: g.en || '' }));
+      else if (k === 'offers') row.offers = (d.offers || []).filter((o) => o && o.ar).map((o) => ({ ar: o.ar, en: o.en || '', from: o.from || '', to: o.to || '', ...(o.on === false ? { on: false } : {}) }));
+      else if (k === 'occasions') row.occasions = (d.occasions || []).filter((o) => o && o.ar && o.from).map((o) => ({ name: o.name || '', from: o.from, to: o.to || '', ar: o.ar, en: o.en || '', ...(o.on === false ? { on: false } : {}) }));
       else row[k] = d[k];
     }
     return row;
   }
-  async function write(row, said) {
+  // `keys`: what this save changed — the row goes whole (the function writes the row whole), but only these keys take the server's answer
+  async function write(row, said, keys) {
     st.busy = 'save'; R();
-    const x = await L().settingsSet(row); st.busy = '';
-    if (!x.ok) { K.toast(x.message, 'error'); R(); return false; }
-    const draft = st.draft; st.raw = x.data || {}; const fresh = clone(SAY().clean(st.raw));
-    // keep what is still being typed on the other tab: only the keys written take the server's answer
-    st.draft = draft ? Object.assign(draft, pick(fresh, Object.keys(row).concat('on'))) : fresh;
+    const x = await L().settingsSet(row, st.at); st.busy = '';
+    if (!x.ok) {
+      K.toast(x.message, 'error'); R();
+      if (x.reason === 'stale') { st.raw = null; st.draft = null; setTimeout(load, 0); } // somebody else saved first: read the row again
+      return false;
+    }
+    const draft = st.draft; st.raw = x.data || {}; st.at = x.at || st.at; const fresh = clone(editOf(st.raw));
+    // keep what is still being typed: only the keys this save changed take the server's answer (the row carries every key, so
+    // Object.keys(row) would put the saved words back over a greeting still being typed — the switch on «التشغيل» did that)
+    st.draft = draft ? Object.assign(draft, pick(fresh, keys)) : fresh;
     K.toast(said, 'success'); R();
     if (!st.voiceAsked && st.may && fresh.azure === true) { st.voiceAsked = true; voiceStats(); } // the paid voice just turned on: its counts once
     return true;
   }
-  const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.');
-  const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.');
+  // the words tab's save (Safwat 28 Dec — §5b): the lines whose Arabic changed (or that have no English yet) go to the model once, and
+  // the whole row is written once with both languages. A line whose translation did not come back keeps its Arabic and loses its English —
+  // an old English never sits on a new Arabic — and the message says so.
+  async function saveWords() {
+    const d = st.draft, sv = saved();
+    const items = []; const slots = [];
+    const ask = (id, now, was) => {
+      const ar = String(now.ar || '').trim(); if (!ar) return;
+      const old = String((was && was.ar) || '').trim();
+      if (!String(now.en || '').trim() || ar !== old) { items.push({ id, ar }); slots.push({ id, now, was }); }
+    };
+    (d.greetings || []).forEach((g, i) => ask('g' + i, g, (sv.greetings || [])[i]));
+    (d.offers || []).forEach((o, i) => ask('o' + i, o, (sv.offers || [])[i]));
+    (d.occasions || []).forEach((o, i) => ask('c' + i, o, (sv.occasions || [])[i]));
+    SAY().ORDER.forEach((k) => ask('s' + k, d.states[k], sv.states[k]));
+    let got = new Map(), failed = false;
+    if (items.length) {
+      st.busy = 'save'; R();
+      const x = await L().words(items); st.busy = '';
+      if (!x.ok) { failed = true; K.toast(x.message || 'الترجمة ماتمتش — العربي هيتحفظ لوحده', 'error'); } else (x.items || []).forEach((it) => got.set(String(it.id), it.en));
+    }
+    for (const sl of slots) {
+      const en = got.get(sl.id);
+      if (en) sl.now.en = en;
+      else if (String(sl.now.ar || '').trim() !== String((sl.was && sl.was.ar) || '').trim()) sl.now.en = '';
+    }
+    const ok = await write(rowWith(WORD_KEYS), failed || (items.length && got.size < items.length)
+      ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.', WORD_KEYS);
+    return ok;
+  }
+  const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.', RUN_KEYS);
+  const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.', ['states']);
   const turn = (v) => {
-    const go = () => { const row = clone(st.raw || {}); row.on = v; write(row, v ? 'البائع الذكي اشتغل على صفحات المنتجات.' : 'البائع الذكي اتقفل — مش هيبان على الموقع.'); };
+    const go = () => { const row = clone(st.raw || {}); row.on = v; write(row, v ? 'البائع الذكي اشتغل على صفحات المنتجات.' : 'البائع الذكي اتقفل — مش هيبان على الموقع.', ['on']); };
     if (!v) { go(); return; }
     K.confirm({ title: 'تشغّل البائع الذكي على الموقع؟', text: 'الأيقونة هتبان على صفحات المنتجات للزوار (في الصفحات اللي فيها سطر السكريبت) — ومفيش حاجة بتفتح أو بتتكلم لوحدها.', okLabel: 'شغّله', onOk: go });
   };
@@ -247,16 +299,6 @@
       U.InlineNote({ children: 'من غير ذكاء اصطناعي ولا فلوس مع أي زيارة: الكلام مكتوب هنا، والصوت من متصفح الزائر بعد ما يدوس بس. وكل اللي بيتعرف عن الزائر (السلة · بعد الطلب · عيد الميلاد) على جهازه هو بس.' })],
       [Button({ size: 'sm', icon: 'link', label: 'انسخ السطر', attrs: { 'data-sel-copy': '' }, onClick: copy })], { th: false, cols: false });
     onCard.setAttribute('data-set-instant', '');
-    const welcome = K.Section('الترحيب', [
-      area('sel-w-ar', 'بالعربي', d.welcome.ar, (v) => { d.welcome.ar = v; }, { help: 'أول كلام بيسمعه الزائر في أول زيارة — والضمان هنا بس، مش في كلام كل منتج.' }),
-      area('sel-w-en', 'بالإنجليزي', d.welcome.en, (v) => { d.welcome.en = v; }, { dir: 'ltr' })],
-      [Button({ size: 'sm', icon: 'play', label: 'اسمع الترحيب', attrs: { 'data-sel-hear': '' }, onClick: () => speak(d.welcome.ar, 'ar') })], { th: false, cols: false });
-    const offer = K.Section('العرض', [
-      area('sel-o-ar', 'بالعربي', d.offer.ar, (v) => { d.offer.ar = v; }, { help: 'اختياري — بيتقال مع الترحيب وللزائر الراجع مرة في اليوم، ومن غير وعد خصم مش موجود.' }),
-      area('sel-o-en', 'بالإنجليزي', d.offer.en, (v) => { d.offer.en = v; }, { dir: 'ltr' }),
-      st.may ? U.DateField({ id: 'sel-o-until', label: 'لحد يوم (اختياري)', value: d.offer.until || '', today: new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()),
-        help: 'آخر يوم الزائر بيسمع «آخر يوم:» قبل العرض — وبعده العرض مابيتقالش.', onChange: (v) => { d.offer.until = v || ''; R(); } })
-        : h('div', { class: 'sel-ro' }, h('div', { class: 't-small sub' }, 'لحد يوم'), words(d.offer.until))], null, { th: false, cols: false });
     const more = K.Section('الشحن المجاني وتخيّل', [two(
       text('sel-ship', 'حد الشحن المجاني (ج.م)', d.freeShip || '', (v) => { d.freeShip = Math.max(0, Math.min(1e6, Math.round(Number(String(v).replace(/[^\d.]/g, '')) || 0))); }, { inputmode: 'numeric', dir: 'ltr', help: 'لما الزائر عنده سلة أقل منه بيسمع «فاضلك … وشحنك ببلاش». صفر = الحالة دي مابتتقالش.' }),
       text('sel-imagine', 'لينك «تخيّل»', d.imagine, (v) => { d.imagine = String(v).trim(); }, { dir: 'ltr', maxlength: 300, help: 'زرار «جرّب تخيّل» للزائر اللي لفّ على منتجات كتير — لينك يبدأ بـ https://. فاضي = من غير زرار.' }))], null, { th: false, cols: false });
@@ -291,7 +333,7 @@
         st.voice && !st.voice.busy && (st.voice.gen || st.voice.err) ? h('div', { class: 't-small help', 'data-sel-voice-run': st.voice.err || 'done' }, st.voice.err ? (VOICE_ERR[st.voice.err] || st.voice.err) : ('خلص: ' + st.voice.gen + ' صوت جديد · ' + st.voice.skipped + ' كان موجود')) : null),
       st.may && d.azure && AZ.ready && !AZ.paused ? Button({ size: 'sm', type: 'text', label: st.voice && st.voice.busy ? 'بنولّد…' : 'ولّد أصوات السطور', disabled: !!(st.voice && st.voice.busy), attrs: { 'data-sel-voice-gen': '' }, onClick: voiceRun }) : null],
       null, { th: false, cols: false });
-    return [onCard, welcome, offer, more, voice, st.may ? saveBar(RUN_KEYS, saveRun) : null];
+    return [onCard, more, voice, st.may ? saveBar(RUN_KEYS, saveRun) : null];
   }
 
   // ------------------------------------------------------------------ «حالات الزائر»
@@ -312,21 +354,68 @@
   };
   function statesTab() {
     const D = SAY().STATES, d = st.draft.states;
-    const intro = U.InlineNote({ children: 'البائع بيقول حاجة واحدة بس في الزيارة — أول حالة شغّالة بالترتيب ده — ومش بيكرر نفس الحالة قبل مدتها. [الاسم] بيتشال لو مش معروف (عمره ما بيتخمّن)، و{المبلغ} بيتحط لوحده.' });
+    const intro = U.InlineNote({ children: 'هنا التوقيت بس: كل حالة إمتى تتقال وتاني بعد قد إيه — والكلام نفسه في تاب «الكلام».', action: st.may ? Button({ size: 'sm', label: 'روح للكلام', attrs: { 'data-sel-to-words': '' }, onClick: () => go('words') }) : null });
     const cards = SAY().ORDER.map((k, i) => {
       const s = d[k], def = D[k];
-      const body = [K.Switch({ id: 'sel-st-' + k, label: 'بتتقال', checked: s.on !== false, disabled: !st.may, help: HOW[k], onChange: (v) => { s.on = v; R(); } })];
-      if (def.ar) body.push(two(area('sel-st-' + k + '-ar', 'بالعربي', s.ar, (v) => { s.ar = v; }), area('sel-st-' + k + '-en', 'بالإنجليزي', s.en, (v) => { s.en = v; }, { dir: 'ltr' })));
+      const body = [K.Switch({ id: 'sel-st-' + k, label: 'بتتقال', checked: s.on !== false, disabled: !st.may, help: HOW[k], onChange: (v) => { s.on = v; R(); } }),
+        // the two states whose words live elsewhere: the greeting itself and the occasions (review §1 tail — no empty card)
+        h('div', { class: 't-small sub', 'data-sel-st-words': k }, def.ar ? (s.ar || def.ar).slice(0, 90) : 'كلامه في «الكلام» — ' + (k === 'first' ? 'الترحيب' : 'المناسبات'))];
       const nums = [];
       if (def.gap != null) nums.push(U.Select({ id: 'sel-st-' + k + '-gap', label: 'تتقال تاني', search: false, disabled: !st.may, value: String(GAPS.reduce((a, b) => (Math.abs(b[0] - s.gap) < Math.abs(a[0] - s.gap) ? b : a))[0]),
         options: GAPS.map(([v, l]) => ({ value: String(v), label: l })), onChange: (v) => { s.gap = Number(v); R(); } }));
       if (def.days != null) nums.push(text('sel-st-' + k + '-days', k === 'birthday' ? 'كام يوم قبله وبعده' : 'لحد كام يوم', s.days, (v) => { s.days = Math.max(1, Math.min(60, Math.round(Number(v)) || def.days)); }, { inputmode: 'numeric', dir: 'ltr' }));
       if (def.views != null) nums.push(text('sel-st-' + k + '-views', 'من كام قطعة', s.views, (v) => { s.views = Math.max(2, Math.min(50, Math.round(Number(v)) || def.views)); }, { inputmode: 'numeric', dir: 'ltr' }));
-      body.push(...nums); // one under the other: a list and a number field side by side differ in height on a tablet's touch sizes
+      body.push(...nums);
       const sec = K.Section(def.name, body, null, { th: false, cols: false, sub: (i + 1) + ' من ' + SAY().ORDER.length });
       sec.setAttribute('data-sel-state', k); return sec;
     });
     return [intro].concat(cards, st.may ? saveBar(['states'], saveStates) : null);
+  }
+
+  // ------------------------------------------------------------------ «الكلام» — one place for every word the seller says (review §2-1)
+  // The English is never typed here: it is translated at save time (Safwat 28 Dec — §5b), and what the page shows is the English that
+  // was saved. A line whose Arabic changed loses its English until the save brings a new one — an old English never sits on a new Arabic.
+  const sayEn = (w) => (w && w.en ? h('div', { class: 't-small sub', dir: 'ltr', 'data-sel-en': '' }, w.en) : null);
+  function wordsTab() {
+    const d = st.draft;
+    const head = U.InlineNote({ children: 'كل كلمة البائع بيقولها في مكان واحد. الإنجليزي بيتترجم لوحده وقت الحفظ — مش بتكتبه، ومابيتقالش إنجليزي قديم على كلام عربي جديد.' });
+    // ---- the greetings, in the order they are said (§5a)
+    const gl = d.greetings || [];
+    const greetRows = gl.map((g, i) => h('div', { class: 'sel-word', 'data-sel-greet': String(i) },
+      K.Switch({ id: 'sel-g-on-' + i, label: 'بتتقال', checked: g.on !== false, disabled: !st.may, onChange: (v) => { g.on = v; R(); } }),
+      area('sel-g-ar-' + i, 'الترحيب ' + (i + 1), g.ar, (v) => { g.ar = v; syncBar(); }, { help: i === 0 ? 'أول كلام بيسمعه الزائر — والضمان هنا بس، مش في كلام كل منتج.' : undefined }),
+      sayEn(g),
+      st.may ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'امسح', disabled: gl.length <= 1, attrs: { 'data-sel-greet-del': String(i) }, onClick: () => { d.greetings.splice(i, 1); R(); } }) : null));
+    const greetCard = K.Section('الترحيب', [U.InlineNote({ children: 'رسالة واحدة في الزيارة، بالترتيب: الأولى، وبعدها التانية في الزيارة اللي بعدها — ولما يخلصوا بيقول «زائر راجع».' })]
+      .concat(greetRows, st.may ? [Button({ size: 'sm', icon: 'plus', label: 'ضيف ترحيب', disabled: gl.length >= SAY().GREETINGS_MAX, attrs: { 'data-sel-greet-add': '' }, onClick: () => { d.greetings = gl.concat([{ ar: '', en: '', on: true }]); R(); } })] : []), null, { th: false, cols: false });
+    greetCard.setAttribute('data-sel-words-card', 'greetings');
+    // ---- the offers, each with its own days (§1-4)
+    const ol = d.offers || [];
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+    const offerRows = ol.map((o, i) => h('div', { class: 'sel-word', 'data-sel-offer': String(i) },
+      K.Switch({ id: 'sel-of-on-' + i, label: 'شغّال', checked: o.on !== false, disabled: !st.may, onChange: (v) => { o.on = v; R(); } }),
+      area('sel-of-ar-' + i, 'العرض ' + (i + 1), o.ar, (v) => { o.ar = v; syncBar(); }),
+      sayEn(o),
+      st.may ? two(U.DateField({ id: 'sel-of-from-' + i, label: 'من يوم (اختياري)', value: o.from || '', today, onChange: (v) => { o.from = v || ''; syncBar(); } }),
+        U.DateField({ id: 'sel-of-to-' + i, label: 'لحد يوم (اختياري)', value: o.to || '', today, help: 'آخر يوم الزائر بيسمع «آخر يوم:» — وبعده العرض مابيتقالش.', onChange: (v) => { o.to = v || ''; syncBar(); } })) : null,
+      st.may ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'امسح', attrs: { 'data-sel-offer-del': String(i) }, onClick: () => { d.offers.splice(i, 1); R(); } }) : null));
+    const offerCard = K.Section('العروض', [U.InlineNote({ children: 'كل عرض بتاريخه — البائع بيقول العرض اللي النهارده في يومه، ومع الترحيب أو الزائر الراجع مرة في اليوم. ومن غير وعد خصم مش موجود.' })]
+      .concat(offerRows, st.may ? [Button({ size: 'sm', icon: 'plus', label: 'ضيف عرض', disabled: ol.length >= SAY().OFFERS_MAX, attrs: { 'data-sel-offer-add': '' }, onClick: () => { d.offers = ol.concat([{ ar: '', en: '', from: '', to: '', on: true }]); R(); } })] : []), null, { th: false, cols: false });
+    offerCard.setAttribute('data-sel-words-card', 'offers');
+    // ---- the states' own words (the timing stays in «حالات الزائر»)
+    const D = SAY().STATES;
+    const stateCards = SAY().ORDER.filter((k) => D[k].ar).map((k) => {
+      const w = d.states[k];
+      const body = [area('sel-wd-' + k + '-ar', 'بالعربي', w.ar, (v) => { w.ar = v; syncBar(); }, { help: k === 'ship' ? '«{المبلغ}» بيتحط مكانه الفرق لحد الشحن المجاني — وهو الوحيد اللي فيه متغير.' : (k === 'order' || k === 'birthday' || k === 'returning' ? '«[الاسم]» بيتشال لو الزائر مش معروف — عمره ما بيتخمّن.' : undefined) }),
+        sayEn(w)];
+      if (k === 'ship') body.push(h('div', { class: 'acts-inline start' }, K.Tag('info', '{المبلغ}'), h('span', { class: 't-small help' }, 'بيتحسب وقت العرض من سلة الزائر — مش رقم تكتبه.')));
+      const sec = K.Section(D[k].name, body, null, { th: false, cols: false, sub: (w.on === false ? 'مقفولة' : 'شغّالة') + ' · التوقيت في «حالات الزائر»' });
+      sec.setAttribute('data-sel-words-card', 'state-' + k); return sec;
+    });
+    // the states' cards are data: their names and how many there are grow with the shop, so the map keeps one line for them
+    // (review S1-v2 E3, red line 7 — the same as seller-admin's products grid)
+    const stateGrid = stateCards.length ? h('div', { class: 'sel-states', 'data-teach-skip': '' }, ...stateCards) : null;
+    return [head, greetCard, offerCard, occSection(), stateGrid].filter(Boolean).concat(st.may ? saveBar(WORD_KEYS, saveWords) : []);
   }
 
   // ------------------------------------------------------------------ «المناسبات»
@@ -335,42 +424,61 @@
   const FIXED = [{ name: 'رأس السنة', from: '01-01', to: '01-01', ar: 'كل سنة وانت طيب — سنة حلوة عليك وعلى بيتك.', en: 'Happy New Year — a lovely year to you and your home.' },
     { name: 'عيد الحب', from: '02-14', to: '02-14', ar: 'هدية بإيد مصرية تفرّح اللي بتحبه.', en: 'A handmade gift for someone you love.' },
     { name: 'عيد الأم', from: '03-14', to: '03-21', ar: 'عيد الأم قرّب — هدية بإيدين مصرية تفرّحها.', en: "Mother's Day is near — a handmade gift to make her smile." }];
-  const writeOcc = (list, said) => { const row = clone(st.raw || {}); row.occasions = list; st.draft.occasions = clone(list); return write(row, said); };
+  const plusDays = (iso, n) => { const d2 = new Date(iso + 'T00:00:00Z'); d2.setUTCDate(d2.getUTCDate() + n); return d2.toISOString().slice(0, 10); };
+  // one occasion: its name, its switch, its day(s) and its words. Two rows never share a day (§1-6): the picker's entry is locked with
+  // its reason and the form refuses a day another row already has — «عدّلها من ⋮» rather than a second row saying the same thing twice.
+  // The form works on the tab's draft like the rest of «الكلام» (the fixed ones, ⋮ اقفلها / حذف): it is written with the words' «حفظ»,
+  // with its English from the translation then — a form that wrote on its own dropped the draft's other occasions and its unsaved words.
   function occForm(i) {
-    const list = clone(saved().occasions); const o = i == null ? { name: '', from: '', to: '', ar: '', en: '' } : list[i];
+    const list = clone(st.draft.occasions || []); const o = i == null ? { name: '', from: '', to: '', ar: '', en: '', on: true } : list[i];
     const yearly = !/^\d{4}-/.test(o.from || ''); const iso = (x, y) => (!x ? '' : /^\d{4}-/.test(x) ? x : y + '-' + x);
-    const y = new Date().getFullYear();
-    K.form({ title: i == null ? 'مناسبة جديدة' : 'تعديل المناسبة', values: { name: o.name, kind: yearly ? 'yearly' : 'once', from: iso(o.from, y), to: iso(o.to || o.from, y), ar: o.ar, en: o.en || '' },
+    const y = new Date().getFullYear(); const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+    const others = list.filter((_, k) => k !== i).map((x) => x.from);
+    K.form({ title: i == null ? 'مناسبة جديدة' : 'تعديل المناسبة', values: { name: o.name, on: o.on !== false, kind: yearly ? 'yearly' : 'once', onDate: '', from: iso(o.from, y), to: iso(o.to || o.from, y), ar: o.ar, en: o.en || '', touched: false },
       fields: (f, errs, set) => [
-        K.field.text('name', 'اسم المناسبة', f, errs, set, { maxlength: 60, help: 'للفريق بس — مابيتقالش للزائر.' }),
+        // the three the form refuses without carry the kit's «*» (S1-v3 review: unmarked, the member — and the teacher — met them only as errors)
+        K.field.text('name', 'اسم المناسبة', f, errs, set, { required: true, maxlength: 60, help: 'للفريق بس — مابيتقالش للزائر.' }),
+        K.Switch({ id: 'sel-occ-on', label: 'المناسبة شغّالة', checked: f.on !== false, onChange: (v) => set('on', v) }),
         K.field.select('kind', 'بتتكرر', [{ value: 'yearly', label: 'كل سنة في نفس اليوم' }, { value: 'once', label: 'السنة دي بس (زي رمضان والعيد)' }], f, errs, set),
-        K.two(K.field.date('from', 'من يوم', f, errs, set), K.field.date('to', 'لحد يوم', f, errs, set)),
-        K.field.area('ar', 'الكلام بالعربي', f, errs, set, { maxlength: 300, rows: 2 }),
-        K.field.area('en', 'الكلام بالإنجليزي (اختياري)', f, errs, set, { maxlength: 300, rows: 2 })],
+        // a general occasion with one day: the day fills the two ends by itself (±3 days) until the member touches them (review §1-8)
+        K.field.date('onDate', 'يوم المناسبة (يملّي البداية والنهاية)', f, errs, set, { help: 'اختياري — لو اخترته بيتملّوا لوحدهم ±3 أيام، وتقدر تعدّلهم بعدها.', onChange: (v) => occDayFill(f, set, v) }),
+        K.two(K.field.date('from', 'من يوم', f, errs, set, { required: true, onChange: (v) => { set('touched', true, true); set('from', v, true); } }),
+          K.field.date('to', 'لحد يوم', f, errs, set, { onChange: (v) => { set('touched', true, true); set('to', v, true); } })),
+        K.field.area('ar', 'الكلام بالعربي', f, errs, set, { required: true, maxlength: 300, rows: 2, help: 'الإنجليزي بيتترجم لوحده وقت الحفظ.' })],
       validate: (f) => {
         const e = K.req(f, ['name', 'from', 'ar'], { from: 'اختار أول يوم' });
-        if (f.to && f.from && f.to < f.from && f.kind === 'once') e.to = 'آخر يوم قبل أول يوم';
-        if (/[<>]/.test((f.name || '') + (f.ar || '') + (f.en || ''))) e.ar = 'من غير < >';
-        return e;
+        const day = f.kind === 'yearly' && f.from ? f.from.slice(5) : f.from;
+        if (day && others.includes(day)) e.from = 'المناسبة دي موجودة تحت — عدّلها من ⋮';
+        if (/[<>]/.test((f.name || '') + (f.ar || ''))) e.ar = 'من غير < >';
+        return e; // no error for «آخر يوم قبل أول يوم»: a range the member set is theirs, and the day fills it by itself
       },
       submit: (f) => {
-        const md = (x) => (x ? x.slice(5) : ''); const one = { name: f.name.trim(), from: f.kind === 'yearly' ? md(f.from) : f.from, to: f.to ? (f.kind === 'yearly' ? md(f.to) : f.to) : '', ar: f.ar.trim(), en: (f.en || '').trim() };
+        const md = (x) => (x ? x.slice(5) : ''); const one = { name: f.name.trim(), on: f.on !== false, from: f.kind === 'yearly' ? md(f.from) : f.from, to: f.to ? (f.kind === 'yearly' ? md(f.to) : f.to) : '', ar: f.ar.trim(), en: (f.en || '').trim() };
         if (i == null) { if (list.length >= 20) { K.toast('20 مناسبة بالكتير', 'error'); return false; } list.push(one); } else list[i] = one;
-        writeOcc(list, i == null ? 'المناسبة اتضافت' : 'المناسبة اتعدّلت');
+        st.draft.occasions = list; R(); K.toast((i == null ? 'المناسبة اتضافت' : 'المناسبة اتعدّلت') + ' — لسه ماتحفظتش', 'success');
       } });
   }
-  function occasionsTab() {
-    const list = saved().occasions;
+  // the day field fills the two ends: ±3 days around it, as long as the member has not typed them himself
+  function occDayFill(f, set, v) {
+    if (!v) return;
+    if (!f.touched) { set('from', plusDays(v, -3)); set('to', plusDays(v, 3)); }
+    set('onDate', v, true); // one draw for the three: without it the two ends were filled in the form's state but stayed empty on the screen
+  }
+  function occSection() {
+    const list = st.draft.occasions || [];
     const rows = list.map((o, i) => [h('b', null, o.name || '—'), dayText(o.from), o.to && o.to !== o.from ? dayText(o.to) : '—', /^\d{4}-/.test(o.from) ? 'السنة دي بس' : 'كل سنة',
       h('span', { class: 't-small' }, o.ar),
-      st.may ? K.RowMenu([{ label: 'تعديل', icon: 'edit', run: () => occForm(i) },
-        { label: 'حذف', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + o.name + '»؟', okLabel: 'احذف', okType: 'danger', onOk: () => writeOcc(list.filter((_, j) => j !== i), 'المناسبة اتحذفت') }) }]) : '']);
-    const addFixed = () => { const have = new Set(list.map((o) => o.from)); const add = FIXED.filter((o) => !have.has(o.from)); writeOcc(list.concat(add).slice(0, 20), add.length ? 'اتضاف ' + add.length + ' مناسبة' : 'موجودين قبل كده'); };
+      st.may ? K.RowMenu([{ label: o.on === false ? 'شغّلها' : 'اقفلها', run: () => { o.on = o.on === false; R(); } },
+        { label: 'تعديل', icon: 'edit', run: () => occForm(i) },
+        { label: 'حذف', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + o.name + '»؟', okLabel: 'احذف', okType: 'danger', onOk: () => { st.draft.occasions.splice(i, 1); R(); } }) }]) : (o.on === false ? K.Tag('neutral', 'مقفولة') : '')]);
+    const have = new Set(list.map((o) => o.from));
+    const addFixed = () => { const add = FIXED.filter((o) => !have.has(o.from)); st.draft.occasions = list.concat(add).slice(0, 20); R(); K.toast(add.length ? 'اتضاف ' + add.length + ' مناسبة — لسه ماتحفظوش' : 'المناسبات دي موجودة تحت — عدّلها من ⋮', add.length ? 'success' : 'info'); };
     const acts = st.may ? [Button({ size: 'sm', label: 'ضيف المناسبات الثابتة', attrs: { 'data-sel-occ-fixed': '' }, disabled: !!st.busy, onClick: addFixed }),
       Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'مناسبة جديدة', attrs: { 'data-sel-occ-add': '' }, disabled: !!st.busy || list.length >= 20, onClick: () => occForm(null) })] : null;
     const body = list.length ? U.Table({ cls: 'dt', caption: 'المناسبات', headers: ['المناسبة', 'من', 'لحد', 'بتتكرر', 'الكلام', ''], rows })
       : K.Empty('لسه مفيش مناسبات', 'رمضان والعيد بيتغيّروا كل سنة — ضيفهم بتاريخ السنة دي. والثابتة (رأس السنة · عيد الحب · عيد الأم) بضغطة.');
-    return [K.TableSection({ title: 'المناسبات', sub: 'أيام بكلام مخصوص — في أيامها البائع بيقول كلامها (مرة في اليوم بالكتير)', actions: acts, body, th: false })];
+    const sec = K.TableSection({ title: 'المناسبات', sub: 'أيام بكلام مخصوص — في أيامها البائع بيقول كلامها (مرة في اليوم بالكتير)', actions: acts, body, th: false });
+    sec.setAttribute('data-sel-words-card', 'occasions'); return sec;
   }
 
   // ------------------------------------------------------------------ «كلام المنتجات»
@@ -497,23 +605,24 @@
   }
 
   // ------------------------------------------------------------------ the page
-  const TABS = [['run', 'التشغيل والترحيب'], ['states', 'حالات الزائر'], ['occasions', 'المناسبات'], ['lines', 'كلام المنتجات'], ['issues', 'مشاكل الكتالوج']];
+  const TABS = [['run', 'التشغيل'], ['words', 'الكلام'], ['states', 'حالات الزائر'], ['lines', 'كلام المنتجات'], ['issues', 'مشاكل الكتالوج']];
   const leave = (go) => { if (!dirty()) { go(); return; } K.confirm({ title: 'فيه تغييرات لسه ماتحفظتش', text: 'لو خرجت دلوقتي التغييرات دي هتروح.', cancelLabel: 'ارجع', okLabel: 'اخرج من غير حفظ', okType: 'danger', onOk: () => { st.draft = clone(saved()); go(); } }); };
   function go(id) { st.tab = id; try { history.replaceState(null, '', '#seller-' + id); } catch (e) { /* sandboxed */ } R(); }
   function view() {
-    const head = K.PageHead('البائع الذكي', 'الأيقونة اللي بتشرح كل منتج للزائر على الموقع: الترحيب، وحالات الزائر، والمناسبات، وكلام كل منتج');
+    const head = K.PageHead('البائع الذكي', 'الأيقونة اللي بتشرح كل منتج للزائر على الموقع: الكلام اللي بيقوله، وإمتى يقوله، وكلام كل منتج');
     if (!st.raw && !st.loading && !st.err) setTimeout(load);
     if (st.err) return [head, U.InlineNote({ kind: 'error', children: st.err, action: Button({ size: 'sm', label: 'جرّب تاني', onClick: load }) })];
     if (!st.draft) return [head, K.Empty('بنحمّل…', '')];
     const tabs = K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label })), active: st.tab, label: 'أقسام البائع الذكي', onChange: (id) => { if (id !== st.tab) leave(() => go(id)); } });
     const off = !saved().on && st.tab !== 'run' ? U.InlineNote({ kind: 'warning', children: 'البائع مقفول على الموقع دلوقتي — بيتشغّل من «التشغيل والترحيب».' }) : null;
     const ro = !st.may ? U.InlineNote({ kind: 'info', children: 'بتشوف الصفحة بس — التعديل لنفس ناس «تخيّل» (الأدمن بيحددهم).' }) : null;
-    const body = st.tab === 'states' ? statesTab() : st.tab === 'occasions' ? occasionsTab() : st.tab === 'lines' ? linesTab() : st.tab === 'issues' ? issuesTab() : runTab();
+    const body = st.tab === 'words' ? wordsTab() : st.tab === 'states' ? statesTab() : st.tab === 'lines' ? linesTab() : st.tab === 'issues' ? issuesTab() : runTab();
     return [head, tabs, off, ro, h('div', { class: 'panel sel-panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + st.tab }, ...body.filter(Boolean))].filter(Boolean);
   }
   function route(hs) {
     if (hs === 'seller') { st.tab = 'run'; return true; }
-    const m = /^seller-(run|states|occasions|lines|issues)$/.exec(hs); if (!m) return false; st.tab = m[1]; return true;
+    const m = /^seller-(run|words|states|occasions|lines|issues)$/.exec(hs); if (!m) return false;
+    st.tab = m[1] === 'occasions' ? 'words' : m[1]; return true; // the old address of the occasions opens the words (§2-1)
   }
   let who = null;
   document.addEventListener('ib:directory', () => {

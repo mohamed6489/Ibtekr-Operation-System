@@ -10,6 +10,8 @@ const NOW = Date.parse('2026-12-26T10:00:00Z'), H = 3600e3, D = 24 * H;
 const cfg = (x = {}) => S.clean({ on: true, ...x });
 const run = (ctx, c, mem, sess = {}) => S.choose({ lang: 'ar', ...ctx }, c, mem, sess, NOW);
 const fresh = () => { const m = S.memOf(null); S.visit(m, NOW); return m; };
+// the visitor already heard every greeting of the code's default (one): the states after it are what these tests are about
+const greeted = (m) => { m.greeted = 1; m.welcomed = NOW - 10 * D; return m; };
 
 test('seller-say: the two copies are the same letter for letter', () => {
   assert.equal(readFileSync('app/js/pages/seller-say.js', 'utf8'), readFileSync('supabase/functions/_shared/seller-say.js', 'utf8'));
@@ -26,7 +28,7 @@ test('seller-say: off says nothing; the first visit = the welcome once, then not
 });
 
 test('seller-say: the order of decision 4 — after an order beats a cart beats a returning visitor', () => {
-  const m = fresh(); m.visits = 3; m.welcomed = NOW - 10 * D;
+  const m = greeted(fresh()); m.visits = 3;
   assert.equal(run({}, cfg(), m).state, 'returning');
   assert.equal(run({ cart: { count: 2, total: 900 } }, cfg(), m).state, 'cart');
   m.order = NOW - D; assert.equal(run({ cart: { count: 2, total: 900 } }, cfg(), m).state, 'order');
@@ -34,13 +36,13 @@ test('seller-say: the order of decision 4 — after an order beats a cart beats 
 });
 
 test('seller-say: a checkout left — only when no order came after it', () => {
-  const m = fresh(); m.welcomed = 1; m.checkout = NOW - H;
+  const m = greeted(fresh()); m.checkout = NOW - H;
   assert.equal(run({}, cfg(), m).state, 'checkout');
   m.order = NOW - 30 * 60e3; assert.equal(run({}, cfg(), m).state, 'order');
 });
 
 test('seller-say: the free shipping gap in Arabic digits; the name never guessed', () => {
-  const m = fresh(); m.welcomed = 1;
+  const m = greeted(fresh());
   const p = run({ cart: { count: 1, total: 1500 } }, cfg({ freeShip: 2000, states: { cart: { on: false } } }), m);
   assert.equal(p.state, 'ship'); assert.equal(p.line, 'فاضلك ٥٠٠ جنيه وشحنك يبقى ببلاش.');
   m.visits = 2;
@@ -50,7 +52,7 @@ test('seller-say: the free shipping gap in Arabic digits; the name never guessed
 });
 
 test('seller-say: the price dropped, back in stock, back to the same piece on another visit', () => {
-  const m = fresh(); m.welcomed = 1;
+  const m = greeted(fresh());
   const was = { p: 3000, s: 'out', v: NOW - 2 * D };
   assert.equal(run({ price: 2500, stock: 'out', was }, cfg(), m).state, 'drop');
   assert.equal(run({ price: 3000, stock: 'in', was }, cfg(), m).state, 'back');
@@ -59,7 +61,7 @@ test('seller-say: the price dropped, back in stock, back to the same piece on an
 });
 
 test('seller-say: every state waits its pause; the × silences everything for 90 days', () => {
-  const m = fresh(); m.welcomed = 1; m.visits = 2;
+  const m = greeted(fresh()); m.visits = 2;
   m.said.returning = NOW - 10 * H; assert.equal(run({}, cfg(), m), null); // 168 hours
   m.said.returning = NOW - 200 * H; assert.equal(run({}, cfg(), m).state, 'returning');
   S.silence(m, NOW); assert.equal(run({}, cfg(), m), null); assert.equal(S.silenced(m, NOW + 89 * D), true); assert.equal(S.silenced(m, NOW + 91 * D), false);
@@ -73,7 +75,7 @@ test('seller-say: the birthday\'s week (over the year\'s turn), occasions yearly
   assert.equal(S.occasionOf(S.clean({ occasions: occ }).occasions, '2027-01-01').ar, 'سنة سعيدة');
   assert.equal(S.occasionOf(S.clean({ occasions: occ }).occasions, '2027-02-20').ar, 'رمضان كريم');
   assert.equal(S.occasionOf(S.clean({ occasions: occ }).occasions, '2027-04-01'), null);
-  const m = fresh(); m.welcomed = 1; m.bday = '12-27';
+  const m = greeted(fresh()); m.bday = '12-27';
   assert.equal(run({}, cfg(), m).state, 'birthday');
 });
 
@@ -85,11 +87,11 @@ test('seller-say: the offer goes with the welcome, its last day says so, an ende
 });
 
 test('seller-say: many pieces → «تخيّل» only when its link is set; clean drops the unsafe', () => {
-  const m = fresh(); m.welcomed = 1;
+  const m = greeted(fresh());
   assert.equal(run({ views: 6 }, cfg(), m), null);
   assert.equal(run({ views: 6 }, cfg({ imagine: 'https://ibtekr.club/imagine/' }), m).state, 'many');
   const c = S.clean({ on: true, imagine: 'javascript:alert(1)', welcome: { ar: '<b>هاي</b>' }, freeShip: -5, rate: 9 });
-  assert.equal(c.imagine, ''); assert.equal(c.welcome.ar, 'bهاي/b'); assert.equal(c.freeShip, 0); assert.equal(c.rate, 1.5);
+  assert.equal(c.imagine, ''); assert.equal(c.greetings[0].ar, 'bهاي/b'); assert.equal(c.freeShip, 0); assert.equal(c.rate, 1.5);
 });
 
 test('seller-say: the memory — a visit after half an hour, the pieces kept to 60, the made/ready line', () => {

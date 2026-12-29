@@ -5,8 +5,28 @@ import { imagineCanEdit } from './imagine-mock.mjs';
 // mock.seller: { rows: Map id → row, off (as before 0310: no such table / function), calls }.
 // 0311 (task 3): the row «seller» read with seller_settings and written whole with seller_settings_set — mock.seller.cfg (the saved row).
 export function sellerState(opts = {}) { return { rows: new Map((opts.sellerLines || []).map((r) => [Number(r.product_id), r])), off: opts.sellerOff === true, calls: [], cfg: opts.sellerCfg || null }; }
-const KEYS = ['on', 'welcome', 'offer', 'states', 'occasions', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
+// 0326 (S1-v2): the row holds the words as lists — greetings and offers, each with its own days — and `sections` says which tab a save
+// wrote; `welcome` / `offer` are the older shape and stay readable, so a spec may seed either
+const KEYS = ['on', 'greetings', 'offers', 'states', 'occasions', 'sections', 'welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
 const BAD = (s) => typeof s !== 'string' || !s.trim() || s.trim().length > 600 || /[<>]/.test(s);
+// the function's own checks (0326 seller_settings_set), as the server answers them — a row it would refuse is refused here too (review 29 Dec:
+// the mock took an offer with no dates while the function refused it, so no spec could see it). Kept beside the SQL: the two change together
+const typ = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+const DAY = /^((\d{4}-)?\d{2}-\d{2})?$/;
+function settingsBad(p) {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k); const is = (k, t) => !has(p, k) || typ(p[k]) === t;
+  if (!['on', 'voice', 'azure'].every((k) => is(k, 'boolean')) || !['welcome', 'offer', 'states', 'sections'].every((k) => is(k, 'object'))
+    || !['greetings', 'offers', 'occasions'].every((k) => is(k, 'array')) || !['freeShip', 'rate', 'pitch'].every((k) => is(k, 'number'))
+    || (p.greetings || []).length > 6 || (p.offers || []).length > 12 || (p.occasions || []).length > 20
+    || (has(p, 'azureVoice') && !(typeof p.azureVoice === 'string' && /^ar-[A-Z]{2}-[A-Za-z]{2,20}Neural$/.test(p.azureVoice)))
+    || (has(p, 'imagine') && !(typeof p.imagine === 'string' && (p.imagine === '' || /^https:\/\/[^\s"]+$/.test(p.imagine))))) return 'shape';
+  for (const k of Object.keys(p.sections || {})) if (!['greetings', 'offers', 'occasions', 'states'].includes(k) || typ(p.sections[k]) !== 'object' || typeof p.sections[k].on !== 'boolean') return 'sections.' + k;
+  for (const [i, g] of (p.greetings || []).entries()) if (typ(g) !== 'object' || typeof g.ar !== 'string' || (g.on !== undefined && typeof g.on !== 'boolean')) return 'greetings[' + i + ']';
+  for (const [i, o] of (p.offers || []).entries()) if (typ(o) !== 'object' || typeof o.ar !== 'string' || !DAY.test(String(o.from ?? '')) || !DAY.test(String(o.to ?? ''))) return 'offers[' + i + ']';
+  for (const k of Object.keys(p.states || {})) { const s = p.states[k]; if (typ(s) !== 'object') return 'states.' + k;
+    if (['gap', 'days', 'views'].some((f) => has(s, f) && !Number.isInteger(s[f]))) return 'states.' + k + '.number'; }
+  return null;
+}
 export function sellerRoute(c) {
   const { method, path, url, u, hasPerm, isAdmin, json, mock } = c; const S = mock.seller; if (!S) return null;
   if (method === 'GET' && path === '/rest/v1/product_seller_lines') {
@@ -29,7 +49,10 @@ export function sellerRoute(c) {
     if (!edits) return json(403, { code: '42501', message: 'forbidden' });
     const p = b.p; const t = JSON.stringify(p || null);
     if (!p || typeof p !== 'object' || Array.isArray(p) || t.length > 30000 || /[<>]/.test(t) || Object.keys(p).some((k) => !KEYS.includes(k))
-      || (p.imagine && !/^https:\/\/\S+$/.test(p.imagine))) return json(400, { code: '22023', message: 'invalid: input' });
+      ) return json(400, { code: '22023', message: 'invalid: input' });
+    const bad = settingsBad(p); if (bad) return json(400, { code: '22023', message: 'invalid: ' + bad });
+    // a stale save: the page read an older row — someone else saved first, and nothing is written (40001 IBSTL, as 0326 raises it)
+    if (b.p_at != null && S.cfgAt != null && String(b.p_at) !== String(S.cfgAt)) return json(400, { code: '40001', message: 'IBSTL' });
     S.cfg = p; S.cfgAt = new Date().toISOString(); mock.imagine.seller = Object.assign({}, mock.imagine.seller || {}, { on: p.on === true, cfg: p });
     return json(200, answer());
   }

@@ -277,9 +277,49 @@
   const waAddBox = () => { const m = top(); return m && /إضافة رقم واتساب/.test(txtOf(m.querySelector('.modal-h h2'))) ? m : null; };
 
   const TOURS = {
+    // «البائع الذكي» (seller-words-0326-review §4-1/4-2 — 28 Dec): three tours, because the words live in one tab, an occasion opens its
+    // own popup and an offer is a row in the offers' list. What is a thing to read is LOOK; only the buttons are pressed.
+    'seller.words': { title: 'إزاي أعدّل كلام البائع', done: 'كده خلصت — كل كلمة البائع بيقولها في مكان واحد، والإنجليزي بيتترجم لوحده وقت الحفظ.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      LOOK('الترحيب: رسالة واحدة في الزيارة، بالترتيب — الأولى، وبعدها التانية في الزيارة اللي بعدها، ولما يخلصوا «زائر راجع».', () => one('[data-sel-words-card="greetings"]')),
+      LOOK('العروض: كل عرض بتاريخه، والبائع بيقول اللي النهارده في يومه.', () => one('[data-sel-words-card="offers"]')),
+      LOOK('المناسبات: أيام بكلام مخصوص — كل سنة في نفس اليوم أو السنة دي بس.', () => one('[data-sel-words-card="occasions"]')),
+      LOOK('كلام الحالات: كل حالة بكلامها العربي، وتحتها الإنجليزي اللي هيتقال — مش بتكتبه، بيتترجم وقت الحفظ.', () => one('[data-sel-words-card^="state-"]')),
+      S('اضغط «ضيف ترحيب» لو عايز ترحيب تاني.', () => one('[data-sel-greet-add]'), { only: 'button' }),
+      // «ضيف ترحيب» adds its box on the tab itself (no popup — S1-v3 review): the member writes in it
+      TYPE('اكتب الترحيب الجديد بالعربي في خانته — والإنجليزي بيتترجم لوحده وقت الحفظ.', () => { const l = [...document.querySelectorAll('#pg-seller [data-sel-greet] textarea')]; return l[l.length - 1] || null; },
+        { hint: 'اكتب وبعدين اخرج من الخانة — أو «التالي»' }),
+      S('اضغط «حفظ» تحت التاب.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
+    'seller.occasion': { title: 'إزاي أضيف مناسبة', done: 'المناسبة اتحفظت مع الكلام — وبتتقال في يومها لوحدها.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      S('اضغط «مناسبة جديدة» في كارت المناسبات.', () => one('[data-sel-occ-add]'), { only: 'button' }),
+      // a new occasion's popup is empty: field by field (`only: 'button'` is for a popup that opens filled — S1-v3 review)
+      FORM('الاسم للفريق بس · «بتتكرر» كل سنة أو السنة دي بس · يوم المناسبة بيملّي البداية والنهاية ±3 أيام لوحده · والكلام بالعربي.'),
+      LOOK('المناسبة اللي ليها يوم موجود بالفعل بتتقفل بسببها — عدّلها من ⋮ بدل ما تتضاف تاني.', () => one('[data-sel-words-card="occasions"]')),
+      // the form edits the tab's draft (S1-v3 review): the occasion is written with the words' «حفظ», its English translated then
+      S('اضغط «حفظ» تحت التاب — المناسبة بتتحفظ مع الكلام، والإنجليزي بيتترجم ساعتها.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
+    'seller.offer': { title: 'إزاي أضيف عرض', done: 'العرض بقى بتاريخه — بيبدأ وينتهي لوحده، ومابيتقالش بعد آخر يوم.', steps: [
+      NAV('seller', 'البائع الذكي'), TAB('الكلام'),
+      S('اضغط «ضيف عرض» في كارت العروض.', () => one('[data-sel-offer-add]'), { only: 'button' }),
+      LOOK('لكل عرض «من يوم» و«لحد يوم» — وفي آخر يوم بيسمعه الزائر مع «آخر يوم:».', () => one('[data-sel-words-card="offers"]')),
+      S('اضغط «حفظ» تحت التاب.', () => one('[data-sel-save-btn]'), { only: 'button' })] },
     // المنتجات
     'add.product': { done: 'كده خلصت — المنتجات اترفعت على الموقع مسودة: راجعها في «سجل المنتجات» وانشرها لما تكون جاهزة.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
       FORM('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات (Simple · Variable)، واضغط «ابدأ».', { only: 'button', primary: () => inTop('[data-flow-start]') })].concat(STUDIO) },
+    // B2 (28 Dec): the bundle — pieces that already live on the site, sold together at one offer price; the walk is its own five steps
+    'add.bundle': { title: 'إزاي أضيف طقم (عرض مجمّع)', done: 'كده خلصت ✓ — الطقم اتحفظ مسودة في «الشغل المحفوظ»؛ النشر على الموقع لسه مقفول لحد ما يتجرّب هناك.', steps: [
+      NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
+      S('اختار «طقم (عرض مجمّع)» — مش Simple ولا Variable: الطقم نوعه Bundle.', btn('طقم (عرض مجمّع)'), { prefer: 'below' }),
+      FORM('واضغط «ابدأ» — هتفتح شاشة الطقم بخمس خطوات.', { only: 'button', primary: () => inTop('[data-flow-start]') }),
+      // the pieces are picked, not typed (teacher.md: a row picked = a search step before it): the search, «ضيف» on a result, then «التالي»
+      TYPE('«القطع»: دوّر على المنتج بالاسم أو الـ SKU في الخانة دي.', () => one('[data-bundle-q]'), { skip: () => flowStep() > 1, hint: 'اكتب — النتايج بتظهر تحت الخانة' }),
+      S('اضغط «ضيف» جنب المنتج — ودوّر تاني و«ضيف» للقطعة التانية: الطقم قطعتين على الأقل، وكمية كل قطعة بتتعدّل في الجدول.', () => one('[data-bundle-found] li button'),
+        { skip: () => flowStep() > 1, lost: 'مفيش منتج ظهر لسه — اكتب اسم المنتج أو الـ SKU في خانة البحث.' }),
+      S('لما الطقم يبقى فيه قطعتين اضغط «التالي: البيانات».', () => one('[data-bundle-next-pieces]'), { skip: () => flowStep() > 1, lost: 'الطقم محتاج قطعتين على الأقل — ضيف التانية الأول.' }),
+      FORM('«البيانات»: اسم الطقم ووصفه بالقسمين، والقسم.', { box: () => (flowStep() === 2 ? one('[data-bundle-card]') : null), fields: '#bndlCat', done: () => flowStep() > 2, skip: () => flowStep() > 2 }),
+      FORM('«السعر»: الخصم بالنسبة — الخصم بيطلع من نصيب ابتكر بس وسعر المبتكر ما بيتغيّرش، والسقف بيتحسب من القطع نفسها.', { box: () => (flowStep() === 3 ? one('[data-bundle-card]') : null), fields: '[data-bundle-pct]', done: () => flowStep() > 3, skip: () => flowStep() > 3 }),
+      FORM('«الصور»: صورة واحدة للطقم.', { box: () => (flowStep() === 4 ? one('[data-bundle-card]') : null), done: () => flowStep() > 4, skip: () => flowStep() > 4 }),
+      FORM('«الحفظ»: راجع «ملخص الطقم» واضغط «حفظ كمسودة» — «انشر على الموقع» لسه مقفول.', { box: () => (flowStep() === 5 ? one('[data-bundle-card]') : null), primary: () => one('[data-bundle-save]'), done: () => flowStep() > 5 })] },
     'edit.product': { done: 'اتحفظ على الموقع ✓', steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), prodSearch, rowMenu('اضغط «⋮» على المنتج اللي ظهر.'), S('اختار «تعديل».', item('تعديل')),
       S('صفحة المنتج اتفتحت — عدّل اللي محتاجه في التابات (البيانات · الأوصاف · الأسعار · الصور · SEO)، وبعدين اضغط «احفظ على الموقع».', () => one('[data-psave]'),
         { wait: () => !one('#pg-products .unsaved') && !/بنحفظ/.test(txtOf(one('[data-psave]'))), waitText: 'بنحفظ على الموقع…', hint: 'عدّل الأول وبعدين الحفظ — أنا مش هضغط حاجة بدالك' })] },
@@ -403,12 +443,17 @@
       FORM('اكتب الاسم بالعربي وبالإنجليزي، وبعدها «أضف» — القسم بيتعمل في اللغتين مترابط.', { box: () => (one('[data-blog-cat-form]') ? one('[data-blog-cat-form]').closest('.modal, .dlg, dialog') : null), fields: '[data-blog-cat-form] input', primary: () => one('[data-blog-cat-save]'), hint: 'الاسم الإنجليزي لو فاضي بياخد العربي' })] },
     // 0325 review #11: تركيب جسر المدونة على الموقع — مشواره على شاشة «الربط بالمنصات» (خطوات الملف نفسه في «إزاي…»)
     // the site's data the bridge needs — nothing on the page tests the bridge itself (blog-publish «ping» has no button yet): its first draft does
-    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', done: 'بيانات الموقع جاهزة ✓ — فاضل ملف ibtekr-blog-bridge.php في wp-content/mu-plugins على الموقع، وأول مسودة من تاب «بلوج» بتأكدلك إنه شغّال.', steps: INTEG.concat([
+    'blog.bridge': { title: 'إزاي تركّب جسر المدونة على الموقع', done: 'السطر بيقولك حالة الجسر ✓ — لو «الجسر مش مركّب»، ركّب الإضافة من لوحة ووردبريس واضغط «اختبر» تاني.', steps: INTEG.concat([
       S('اختار تاب «الموقع والبيانات».', () => one('[data-itabs] [role="tab"]', 'الموقع والبيانات'), { prefer: 'below' }),
       S('افتح كارت الموقع.', () => one('[data-integ-open="woo"]'), { hint: 'كارت WooCommerce — أول كارت في التاب' }),
       LOOK('«مستخدم WordPress» لازم يكون محرر أو أعلى، و«باسورد التطبيق» اللي جنبه متسجّل.', () => one('#w-wp_user')),
       LOOK('و«السماح بالكتابة على الموقع» مفتوح.', () => one('#w-push')),
-      LOOK('غيّرت حاجة؟ «اختبار الاتصال» وبعدها «احفظ المفاتيح». ده بيتأكد من مفاتيح الموقع، مش من الجسر نفسه.', () => one('[data-woo-test]'))]) },
+      LOOK('غيّرت حاجة؟ «اختبار الاتصال» وبعدها «احفظ المفاتيح» — ده بيتأكد من مفاتيح الموقع، مش من الجسر نفسه.', () => one('[data-woo-test]')),
+      // OA-002: the bridge's own answer — the blog tab's «اختبر» (blog-publish 'ping', read-only), and the publish that waits on it
+      NAV('marketing', 'التسويق'), TAB('إنشاء'),
+      S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين')),
+      S('في «الميديا» اختار تاب «بلوج».', atCamp(1, () => all('[role="tab"]').find((el) => /^بلوج/.test((el.textContent || '').trim()))), { hint: 'التابات: فيديو · بوستات · كاروسيل · بلوج', lost: 'مش لاقي تاب «بلوج» — الكامبين ممكن تكون مفتوحة على نوع تاني.' }),
+      S('في «جسر المدونة» اضغط «اختبر» — بيقولك شغّال ولا مش مركّب وسببه، والنشر بيقف لحد ما يبقى شغّال.', atCamp(1, '[data-blog-bridge-test]'), { hint: 'السطر بيقرا حالته من الموقع نفسه — مش من مفاتيح الإعدادات' })]) },
     'edit.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «افتح» على الكامبين اللي عايز تعدّلها.', () => one('main table tbody button', 'افتح'), { any: 'main table tbody button' })].concat(CAMPAIGN) },
     'delete.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «⋮» على الكامبين.', () => one('main button[aria-label="إجراءات"]'), { any: 'main button[aria-label="إجراءات"]' }),
       S('اختار «احذف الكامبين».', item('احذف الكامبين')), FORM('أكّد الحذف — الكامبين بتتشال من «آخر الشغل».')] },
@@ -926,6 +971,9 @@
     if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
     // a product by its photo (23 Dec) — «ادوّر بالصورة» · «أعرف المنتج من صورته»; never «صورة المنتج» that is to change or to make
     if (/(ادور|دور|ابحث|بحث|البحث|اعرف|الاقي|لاقي|اجيب|اطلع|القي).*((^|\s)(ب|من|لل|ل)?(ال)?صور(ه|ته|تها)(\s|$))/.test(t) && !/(ولد|توليد|كامبين|بوست|اضيف|ضيف|اغير|غير|اعدل|عدل|ارفع|جهز|اجهز)/.test(t)) return 'photo.find';
+    // «طقم» (B2, 28 Dec): pieces that already live on the site sold together at one offer price — before «ضيف منتج» reaches the studio's
+    // own add, and before «عرض» reaches anything else
+    if (/(^|\s)(ال)?طقم(\s|$)|عرض مجم(ع|ّع)/.test(t) && /(اضيف|ضيف|اضف|اعمل|جديد|ابني|ازاي|اعمله)/.test(t)) return 'add.bundle';
     if (/فلتر(ه)? (ال)?سريع|فلاتر (ال)?سريعه|quick filter/.test(t)) return DEL_WORD.test(t) || EDIT_W.test(t) ? 'ord.quick.edit' : 'ord.quick';
     if (/ارشيف|ارشف|archive/.test(t)) return /(اطلع|طلع|اخرج|خرج|ارجع|رجع|unarchive)/.test(t) ? 'ord.unarchive' : 'ord.archive';
     if (/حال(ه|ات) (ال)?متابعه/.test(t)) return 'maker.label';

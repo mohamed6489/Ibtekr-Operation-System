@@ -37,3 +37,12 @@ test('a kept line is said while its data still matches; changed data = the line 
   assert.equal(S.pick({ ar: 'يدوي' }, f, 'ar').text, 'يدوي', 'a line with no fingerprint (written by hand) is always said');
   assert.equal(S.pick({ ar: 'عربي بس' }, f, 'en').from, 'auto', 'no English line = the English one from the data');
 });
+
+test('seller-line: a shop name that comes with an entity is decoded — the brand too, not only the name (S0 review, 28 Dec)', () => {
+  const f = S.factsOf({ name: 'كيس WOOD &amp; ROPE', attrs: { material: ['&#8217;cotton&amp;'], colors: ['أبيض &amp; أسود'] }, brand: ['WOOD &amp; ROPE'] });
+  assert.equal(f.name, 'كيس WOOD & ROPE');
+  assert.deepEqual(f.brand, ['WOOD & ROPE']);
+  assert.deepEqual(f.material, ['’cotton&']);
+  assert.deepEqual(f.colors, ['أبيض & أسود']);
+  assert.ok(!JSON.stringify(f).includes('&amp;'));
+});

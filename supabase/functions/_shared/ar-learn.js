@@ -50,15 +50,22 @@ export const WHY = Object.freeze({
 /** the words that mean a price, a discount or money back — an inquiry (the system reads the number), never a fixed reply. The short ones are
  *  whole words: «حجم» · «جميل» · «الجمهورية» hold «جم», «نتمنى» holds «تمن», and cashmere is no cash. «LE» counts with a number, a masked one
  *  or none (a gate that saves a reply on its own fails closed), and not in «le 3nwany» only — Arabic in Latin letters, where 3 is a letter */
-const MONEY = /(جنيه|جنية|(?<![ء-ي])ج\.?\s?م(?![ء-ي])|egp|£|(?<![a-z])pounds?(?![a-z])|(?<![a-z])l\.?\s?e(?![a-z])(?!\.?\s*\d[a-z]{2,})|خصم|خصوم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|[أا]سعار|(?<![ء-ي])[وفبل]?(?:ال)?تمن(?![يى])|كاش(?!مير)|فيزا|محفظة|انستاباي|تحويل)/i;
+const MONEY = /(جنيه|جنية|(?<![ء-ي])ج\.?\s?م(?![ء-ي])|egp|£|(?<![a-z])pounds?(?![a-z])|(?<![a-z])l\.?\s?e(?![a-z])(?!\.?\s*\d[a-z]{2,})|خصم|خصوم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|[أا]سعار|(?<![ء-ي])[وفبل]?(?:ال)?تمن(?![يى])|كاش(?!مير)|فيزا|محفظة|انستاباي|تحويل|مجان|ببلاش|(?<![a-z])free(?![a-z]))/i;
 /** «بكم» asks for a price in a question; in an answer it is «أهلاً بكم» */
 const MONEY_ASK = /بكام|بكم/;
-/** a number that is a price or a percent with no word beside it: «50 ج» · «بـ 50» · «3k» · «3 آلاف» · «10%» */
-const MONEY_IN = /\d\s*(?:ج(?![ء-ي])|[%٪]|في الم[يئ][هة]|k(?:l\.?e)?(?![a-z])|[أا]لف|[آا]لاف|تلاف)|[%٪]\s*\d|(?<![ء-ي])[وف]?بـ*\s*\d/i;
+/** a number that is a price or a percent with no word beside it: «50 ج» · «بـ 50» · «3k» · «3 آلاف» · «10%» — and «LE» after a number, whatever follows it */
+const MONEY_IN = /\d\s*(?:ج(?![ء-ي])|[%٪]|في الم[يئ][هة]|k(?:l\.?e)?(?![a-z])|l\.?\s?e(?![a-z])|[أا]لف|[آا]لاف|تلاف)|[%٪]\s*\d|(?<![ء-ي])[وف]?بـ*\s*\d/i;
+/** the same price in words: «بخمسين» · «بميتين وخمسين» · «بتلتمية» («بمية دافية» is warm water, so a hundred alone is not here) */
+const MONEY_SAID = /(?<![ء-ي])[وف]?ب(?:عشرين|تلاتين|ثلاثين|[أا]ربعين|خمسين|ستين|سبعين|تمانين|ثمانين|تسعين|ميتين|مئتين|[أا]لف(?:ين)?|مي[ةه] و|(?:تلت|ربع|خمس|ست|سبع|تمن|تسع)\s?م[يا]ي?[ةه](?![ء-ي]))/;
+/** the one number a reply saved on its own may hold: a length of time («3 أيام» · «من 3 لـ 5 أيام» · «24-48 ساعة»). Every other number goes to a
+ *  person, whatever its script, its currency or its unit — a list of what is allowed, not of what a price looks like */
+const TIME_N = /(\d{1,2})(?:\s*(?:-|–|لـ?|[إا]لى|[إا]لي|[أا]و|to)\s*(\d{1,2}))?\s*(?:يوم(?!\s+ال)|[أا]يام|ساع[ةه]|ساعات|دقيق[ةه]|دقايق|دقائق|[أا]سبوع|[أا]سابيع|شهر|شهور|days?|hours?|minutes?|weeks?|months?)(?![ء-يa-z])/gi;
 /** Arabic-Indic (٠-٩) and Persian (۰-۹) digits as ASCII — every number rule below reads one script (security review 28 Dec) */
 export const asciiDigits = (t) => str(t).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
 /** a price in a text, any digit script, any currency form — the question and the answer both. The question arrives masked: ••• is a number */
-export const moneyIn = (t) => { const a = asciiDigits(t).replace(/•+/g, '0'); return MONEY.test(a) || MONEY_IN.test(a); };
+export const moneyIn = (t) => { const a = asciiDigits(t).replace(/•+/g, '0'); return MONEY.test(a) || MONEY_IN.test(a) || MONEY_SAID.test(a); };
+/** a number that is not a length of time, in any script (\p{N}). «50 يوم الخميس» and «50 لـ 3 أيام» are not one */
+export const numberIn = (t) => /\p{N}/u.test(asciiDigits(t).replace(TIME_N, (m, a, b) => (b && Number(a) > Number(b) ? m : ' ')));
 /** the words that make a question a complaint or a return — never a fixed reply (the matcher's own upset() is asked too) */
 const HURT = /(مكسور|مكسره|تالف|تالفه|بايظ|بايظه|مش شغال|عيب|مخبوط|مبهدل|وصل(?:ت|ني|لي)? (?:غلط|مختلف)|ناقص(?:ه)? قطعه|شكوى|هشتكي|مش راضي|زعلان|اتأخرتوا|محدش رد)/i;
 /** the fillers a keyword never is (the engine's own list, 0222/ar-engine.js) */
@@ -88,7 +95,6 @@ export function maskLite(text) {
   return asciiDigits(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]{3,}[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 }
-const digitRun = (t) => Math.max(0, ...(asciiDigits(t).match(/\d+/g) || []).map((x) => x.length));
 /** one line of the review file: whitespace and newlines one space, the bidi / zero-width marks out, and no markdown control
  *  character or «» delimiter left — a customer's question can never forge a heading, a list item or a «الإجابة الصح» line (review 28 Dec) */
 export function mdLine(t) {
@@ -253,8 +259,7 @@ export function proposeOf(kase, items, dict) {
   else {
     // anything the mask would hide (review fix — the gate and the mask one rule), and a bare domain the mask does not catch
     const flat = asciiDigits(text).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
-    // three digits in a row are a phone, an order or a price said without its currency («بـ 3500»)
-    if (digitRun(text) >= 3 || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
+    if (numberIn(text) || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
       || /\b[a-z0-9-]+\.(com|net|org|club|eg|io|co|me|store|shop|info|link|ly|app)\b/i.test(text)) why.push('specific');
     if (text.length < LEARN.answerMin) why.push('short');
   }

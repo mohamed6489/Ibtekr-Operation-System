@@ -1732,6 +1732,11 @@
       U.Table({ cls: 'dt', headers: head, rows }),
       price.unknown ? U.InlineNote({ kind: 'warning', children: 'نسب ابتكر في قطعة مش ظاهرة ليك — الأرقام مش محسوبة، ومالهاش تخمين.' }) : null);
   }
+  // «السعر» is the admin's alone (Safwat 28 Dec — the brief B2 §2.5): any other member walks past the step with its reason, sees no ceiling, no
+  // discount and no share of Ibtekr's, and saves the draft as usual. This is the screen's side: a draft is what a member writes, so the
+  // site's own write (B3) asks for the admin's role again on the server.
+  const bndlAdmin = () => { const D = window.IBDirectory; const m = D && D.me && D.me(); return !!m && m.role_id === 'admin'; };
+  const BNDL_WAIT = 'الخصم بيحطه الأدمن';
   // the rail: what the bundle is, in one column, updated on every change (the products page's own editRail, same idea)
   function bundleRail() {
     const R0 = BR(); const b = bndl(); const pieces = bundlePieces();
@@ -1744,12 +1749,12 @@
       fact('القطع', String(pieces.length)),
       fact('أوردرات فرعية', String(R0 ? R0.subCount(pieces, null) : '—')),
       // an empty bundle has no numbers yet: «—», never «0%» / «0 ج.م» (review B2-v1, L2 — the rule answers 0 for no pieces)
-      fact('سقف الخصم', !pieces.length ? '—' : cap.unknown ? 'مش ظاهر' : (cap.cap == null ? '—' : capPct(cap.cap))),
-      fact('الخصم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.discount)),
-      fact('سعر الطقم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.price)),
-      fact('نصيب ابتكر', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.ibtekrAfter)),
+      ...(bndlAdmin() ? [fact('سقف الخصم', !pieces.length ? '—' : cap.unknown ? 'مش ظاهر' : (cap.cap == null ? '—' : capPct(cap.cap))),
+        fact('الخصم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.discount)),
+        fact('سعر الطقم', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.price)),
+        fact('نصيب ابتكر', !pieces.length ? '—' : price.unknown ? 'مش ظاهر' : money(price.ibtekrAfter))] : []),
       fact('المتاح', !pieces.length ? '—' : stock == null ? (pieces.some((p) => p.demand) ? 'بالطلب' : 'مش معروف') : K.n0(stock)),
-      h('p', { class: 't-small sub' }, 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر ما بيتغيّرش.'));
+      h('p', { class: 't-small sub' }, bndlAdmin() ? 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر ما بيتغيّرش.' : BNDL_WAIT + '، والسعر بيظهر بعده.'));
   }
   function bundleCard(title, sub, body, acts) { return Card(title, sub, h('div', { class: 'bndl-body', 'data-bundle-card': '' }, body), acts); }
   // step 1 — the pieces: search the site's products, add one with how many the bundle holds, take one out
@@ -1837,6 +1842,9 @@
     const b = bndl(); const pieces = bundlePieces(); const R0 = BR();
     const cap = R0 ? R0.capOf(pieces, 0) : { cap: null, unknown: true };
     const price = R0 ? R0.priceOf(pieces, b.discountPct) : { overCap: null, unknown: true };
+    if (!bndlAdmin()) return [bundleCard('سعر الطقم', 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر زي ما هو.',
+      [h('div', { 'data-bundle-locked': '' }, U.InlineNote({ children: BNDL_WAIT + ' — كمّل باقي الخطوات واحفظ المسودة، والأدمن يكمّل السعر منها.' }))],
+      [Button({ type: 'primary', label: 'التالي: الصور', attrs: { 'data-bundle-next-price': '' }, onClick: () => go(hashFor(4)) })])];
     return [
       bundleCard('سعر الطقم', 'الخصم بيطلع من نصيب ابتكر بس — سعر المبتكر زي ما هو، والطقم مايبيعش بخسارة.',
         [h('div', { class: 'grid2' },
@@ -1866,17 +1874,20 @@
     const b = bndl(); const pieces = bundlePieces(); const R0 = BR();
     const cust = R0 ? R0.customerOf(pieces, b.discountPct) : { price: null, customerSaving: null, unknown: true };
     const fact = (k, v) => h('div', { class: 'bndl-fact' }, h('small', null, k), h('b', null, v));
-    const missing = [!b.nameAr && 'الاسم بالعربي', !b.nameEn && 'الاسم بالإنجليزي', pieces.length < 2 && 'قطعتين على الأقل', !b.categoryId && 'القسم'].filter(Boolean);
+    // a discount past the ceiling stops the admin's save — he is the one who can put it right; another member's draft is saved as it is
+    const admin = bndlAdmin(); const over = admin && !!(R0 && R0.priceOf(pieces, b.discountPct).overCap);
+    const missing = [!b.nameAr && 'الاسم بالعربي', !b.nameEn && 'الاسم بالإنجليزي', pieces.length < 2 && 'قطعتين على الأقل', !b.categoryId && 'القسم',
+      !(Number(b.discountPct) > 0) && (admin ? 'الخصم' : 'الخصم (الأدمن)')].filter(Boolean); // an offer without its discount is not one yet
     return [
       bundleCard('ملخص الطقم', 'ده اللي هيتحفظ في «الشغل المحفوظ» كمسودة — النشر على الموقع لسه مقفول.',
         [h('div', { class: 'bndl-facts' },
           fact('الاسم', b.nameAr || b.nameEn || '—'), fact('القطع', String(pieces.length)),
-          fact('سعر الطقم', cust.unknown ? 'مش ظاهر' : money(cust.price)),
-          fact('العميل بيوفّر', cust.unknown ? 'مش ظاهر' : money(cust.customerSaving))),
+          ...(admin ? [fact('سعر الطقم', cust.unknown ? 'مش ظاهر' : money(cust.price)),
+            fact('العميل بيوفّر', cust.unknown ? 'مش ظاهر' : money(cust.customerSaving))] : [fact('السعر', BNDL_WAIT)])),
           missing.length ? U.InlineNote({ kind: 'warning', children: 'ناقص: ' + missing.join(' · ') }) : null,
-          R0 && R0.priceOf(pieces, b.discountPct).overCap ? U.InlineNote({ kind: 'warning', children: overCapText(R0.capOf(pieces, 0)) }) : null,
-          bundleFacts(pieces, b.discountPct)],
-        [Button({ type: 'primary', label: 'حفظ كمسودة', disabled: !!(R0 && R0.priceOf(pieces, b.discountPct).overCap), attrs: { 'data-bundle-save': '' }, onClick: () => saveSheet(false) }),
+          over ? U.InlineNote({ kind: 'warning', children: overCapText(R0.capOf(pieces, 0)) }) : null,
+          admin ? bundleFacts(pieces, b.discountPct) : null],
+        [Button({ type: 'primary', label: 'حفظ كمسودة', disabled: over, attrs: { 'data-bundle-save': '' }, onClick: () => saveSheet(false) }),
           h('div', { class: 'bndl-pub' }, Button({ type: 'default', label: 'انشر على الموقع', disabled: true, attrs: { title: 'مستني تجربة الطقم على الموقع', 'aria-disabled': 'true', 'data-bundle-publish': '' } }),
             h('span', { class: 't-small sub' }, 'مستني تجربة الطقم على الموقع'))]),
     ];

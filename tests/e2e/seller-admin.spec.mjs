@@ -11,7 +11,7 @@ test.beforeEach(async () => { test.skip(LIVE, 'the mocked Supabase only'); pageE
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 async function openSeller(page, email = ADMIN, opts = {}, hash = 'seller', more) {
   page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page, opts); if (more) more(mock);
+  mock = await installSupabaseMock(page, opts); if (more) await more(mock);
   await page.goto('/'); await page.fill('#lg-id', email); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
   await page.evaluate((x) => { location.hash = x; }, hash);
@@ -165,6 +165,153 @@ test('the paid voice: «مش مربوط» with the switch locked, no key field h
   await expect(pg(page).locator('[data-sel-azure-link]')).toBeVisible();
   await expect(pg(page).locator('[data-sel-voice-gen]')).toHaveCount(0);
   await expect(pg(page).locator('[data-sel-voice]')).toContainText('شغّل الصوت المدفوع الأول');
+  expect(mock.seller.voice.calls).toEqual([]); // the mock answers the function now, so «no call» is said here
+});
+
+// Safwat 29 Dec («دوست ولد اصوات السطور واداني failed»): the key was linked and the switch was on the screen, but not saved — the server
+// refused the run as voice_off (409), and the page threw the reason away. The run works on what is SAVED, and a refusal says why.
+const AZ_KEY = JSON.stringify({ key: 'a'.repeat(32), region: 'swedencentral' });
+const VLINES = [9001, 9002, 9003].map((id) => ({ product_id: id, ar: 'قطعة شغل إيد رقم ' + id, en: 'Handmade piece ' + id, source: 'manual', basis: null }));
+const openVoice = (page, cfg, more, email = ADMIN, hash = 'seller') => openSeller(page, email, { vault: { azure: AZ_KEY }, sellerCfg: cfg, sellerLines: VLINES.map((x) => ({ ...x })) }, hash, more);
+const genBtn = (page) => pg(page).locator('[data-sel-voice-gen]');
+const runLine = (page) => pg(page).locator('[data-sel-voice-run]');
+const gens = () => mock.seller.voice.calls.filter((c) => c.action === 'gen');
+// a server that answers with something of its own (status, body), or that is not reached at all (no status) — over the mock's own route
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+async function down(page, url, status, body) {
+  const seen = [];
+  await page.route(url, (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); seen.push(r.request().url()); return status ? r.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }) : r.abort(); });
+  return seen;
+}
+
+test('the paid voice, opened on its own address: «مربوط» at once, and «ولّد أصوات السطور» waits for «حفظ» — the switch, then the voice', async ({ page }) => {
+  await openVoice(page, { on: true });
+  // the page reads the one link itself: nobody has opened the settings in this visit
+  await expect(pg(page).locator('[data-sel-azure]')).toHaveAttribute('data-sel-azure', 'مربوط');
+  expect(mock.st.calls.filter((c) => c.fn === 'settings-admin').map((c) => c.action)).toEqual(['status']);
+  await pg(page).locator('#sel-azure').click();
+  await expect(genBtn(page)).toBeDisabled(); // on the screen only: the server would answer «voice_off»
+  await expect(pg(page).locator('[data-sel-voice]')).toContainText('حفظ');
+  await expect(pg(page).locator('[data-sel-voice]')).not.toContainText('بنقرا الحالة');
+  expect(mock.seller.voice.calls).toEqual([]);
+  await pg(page).locator('[data-sel-save-btn]').click();
+  await expect(pg(page).locator('[data-sel-voice]')).toContainText('في صوت لـ 0 سطر');
+  await expect(genBtn(page)).toBeEnabled(); await expect(pg(page).locator('[data-sel-voice-save]')).toHaveCount(0);
+  await genBtn(page).click();
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'done');
+  await expect(runLine(page)).toContainText('6'); await expect(page.locator('.toast.show.success')).toContainText('اتعمل 6 صوت');
+  await expect(pg(page).locator('[data-sel-voice]')).toContainText('في صوت لـ 6 سطر');
+  // another voice picked, not saved: the run would still be made with the old one
+  await pg(page).locator('#sel-azure-voice').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'شاكر' }).first().click();
+  await expect(genBtn(page)).toBeDisabled(); await expect(pg(page).locator('[data-sel-voice-save]')).toContainText('حفظ');
+  expect(gens()).toHaveLength(1);
+});
+
+test('a refused run says the server\'s own reason and what to do — never «failed»', async ({ page }) => {
+  await openVoice(page, { on: true, azure: true });
+  await expect(genBtn(page)).toBeEnabled();
+  const press = async (code, said, not) => {
+    await genBtn(page).click();
+    await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', code);
+    for (const w of said) { await expect(runLine(page)).toContainText(w); await expect(page.locator('.toast.show.error')).toContainText(w); }
+    await expect(runLine(page)).not.toContainText(not || 'failed'); await expect(runLine(page)).not.toContainText('failed');
+  };
+  // the owner's own case: the saved row has the paid voice off (here somebody turned it off after the page was opened)
+  mock.seller.cfg = { on: true }; await press('voice_off', ['التشغيل', 'حفظ']); mock.seller.cfg = { on: true, azure: true };
+  for (const [stop, said, not] of [
+    [{ error: 'busy' }, ['دوس تاني', 'هيكمّل من مكانه'], 'حد تاني'], // the caller's own limit, nobody else's
+    [{ error: 'azure', code: 'rate' }, ['Azure', 'دقيقة'], 'راجع المفتاح'], // a full minute is not a wrong key
+    [{ error: 'azure', code: 'unauthorized' }, ['راجع المفتاح', 'الربط بالمنصات']],
+    [{ error: 'azure', code: 'not_found' }, ['راجع المنطقة', 'الربط بالمنصات']],
+    [{ error: 'azure', code: 'timeout' }, ['Azure ماردّش'], 'راجع المفتاح'],
+    [{ error: 'cap' }, ['سقف الحروف'], 'مصادر الذكاء'], // no field for it there
+    [{ error: 'storage' }, ['ماعرفناش نحفظه']],
+  ]) { mock.seller.voice.stop = { after: 0, ...stop }; await press(stop.error, said, not); }
+  mock.seller.voice.stop = null; expect(mock.seller.voice.files.size).toBe(0);
+  delete mock.st.vault.azure; await press('not_linked', ['الربط بالمنصات']); mock.st.vault.azure = AZ_KEY;
+  // an answer that is not ours (the gateway's), then no answer at all
+  const FN = '**/functions/v1/seller-voice';
+  await down(page, FN, 546, { code: 'WORKER_LIMIT', message: 'x' }); await press('failed', ['السيرفر']); await page.unroute(FN);
+  await down(page, FN); await press('network', ['تعذّر الاتصال']); await page.unroute(FN);
+});
+
+test('a run that stops midway counts what it made, and the next press goes on from there', async ({ page }) => {
+  await openVoice(page, { on: true, azure: true }, (m) => { m.seller.voice.stop = { after: 4, error: 'busy' }; });
+  await genBtn(page).click();
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'busy');
+  await expect(runLine(page)).toContainText('اتعمل 4 صوت'); await expect(pg(page).locator('[data-sel-voice]')).toContainText('في صوت لـ 4 سطر');
+  mock.seller.voice.stop = null; await genBtn(page).click();
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'done'); await expect(runLine(page)).toContainText('2 صوت جديد');
+  expect(mock.seller.voice.files.size).toBe(6);
+  // nothing left: said as it is, not as a run that made nothing
+  await genBtn(page).click(); await expect(page.locator('.toast.show')).toContainText('كلها ليها صوت');
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'same');
+});
+
+test('no line saved yet: the run points to «كلام المنتجات», not a green «اتعمل 0»', async ({ page }) => {
+  await openVoice(page, { on: true, azure: true }, (m) => m.seller.rows.clear());
+  await genBtn(page).click();
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'empty');
+  await expect(runLine(page)).toContainText('كلام المنتجات'); await expect(page.locator('.toast.show')).toContainText('كلام المنتجات');
+  await expect(page.locator('.toast.show.success')).toHaveCount(0);
+});
+
+test('a line\'s own audio: «الصوت مقفول» with nothing to press while the paid voice is off; on, its button says the reason or makes the file', async ({ page }) => {
+  await openVoice(page, { on: true }, null, ADMIN, 'seller-lines');
+  const chip = (id, lang) => pg(page).locator('[data-sel-voice-b^="' + id + ':' + lang + ':"]');
+  await expect(chip(9001, 'ar')).toHaveAttribute('data-sel-voice-b', '9001:ar:off');
+  await expect(chip(9001, 'ar')).toContainText('الصوت مقفول'); await expect(pg(page).locator('[data-sel-voice-one]')).toHaveCount(0);
+  expect(mock.seller.voice.calls).toEqual([]);
+  // on (saved on «التشغيل»)
+  await pg(page).locator('[role="tab"]', { hasText: 'التشغيل' }).first().click();
+  await expect(pg(page).locator('#sel-azure')).toBeEnabled(); await pg(page).locator('#sel-azure').click(); await pg(page).locator('[data-sel-save-btn]').click();
+  await expect(genBtn(page)).toBeEnabled();
+  const lines = async () => { await pg(page).locator('[role="tab"]', { hasText: 'كلام المنتجات' }).first().click(); };
+  await lines(); await expect(chip(9001, 'ar')).toHaveAttribute('data-sel-voice-b', '9001:ar:none');
+  mock.seller.voice.stop = { after: 0, error: 'azure', code: 'unauthorized' };
+  await pg(page).locator('[data-sel-voice-one="9001:ar"]').click(); await expect(page.locator('.toast.show.error')).toContainText('راجع المفتاح');
+  // the connection lost midway: the chip goes back to what it had (it stayed «بنولّد…» with nothing to press)
+  mock.seller.voice.stop = null; const FN = '**/functions/v1/seller-voice'; await down(page, FN);
+  await pg(page).locator('[data-sel-voice-one="9001:ar"]').click(); await expect(page.locator('.toast.show.error')).toContainText('تعذّر الاتصال');
+  await expect(chip(9001, 'ar')).toHaveAttribute('data-sel-voice-b', '9001:ar:none'); await page.unroute(FN);
+  await pg(page).locator('[data-sel-voice-one="9001:ar"]').click();
+  await expect(chip(9001, 'ar')).toHaveAttribute('data-sel-voice-b', '9001:ar:ok'); await expect(pg(page).locator('[data-sel-voice-play="9001:ar"]')).toBeVisible();
+  // the whole run from «التشغيل», then back: the lines show what is there now — and a voice changed and saved makes the Arabic ones «قديم»
+  await pg(page).locator('[role="tab"]', { hasText: 'التشغيل' }).first().click(); await genBtn(page).click(); await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'done');
+  await lines(); await expect(chip(9002, 'en')).toHaveAttribute('data-sel-voice-b', '9002:en:ok');
+  await pg(page).locator('[role="tab"]', { hasText: 'التشغيل' }).first().click();
+  await pg(page).locator('#sel-azure-voice').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'شاكر' }).first().click();
+  await pg(page).locator('[data-sel-save-btn]').click(); await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('كل حاجة محفوظة');
+  await lines(); await expect(chip(9001, 'ar')).toHaveAttribute('data-sel-voice-b', '9001:ar:stale'); await expect(chip(9001, 'en')).toHaveAttribute('data-sel-voice-b', '9001:en:ok');
+});
+
+test('the link\'s state is only what was read: a read that failed (the link, or its pause), a paused card — and the settings page\'s own state stands over it', async ({ page }) => {
+  const box = pg(page).locator('[data-sel-azure]'); const LINK = '**/functions/v1/settings-admin'; const ROW = '**/rest/v1/settings?*';
+  const locked = async (state) => { await expect(box).toHaveAttribute('data-sel-azure', state); await expect(pg(page).locator('#sel-azure')).toBeDisabled(); await expect(genBtn(page)).toHaveCount(0); };
+  const again = async () => { await page.evaluate(() => { location.hash = 'seller-words'; }); await expect(pg(page).locator('[data-sel-words-card="greetings"]')).toBeVisible(); await page.evaluate(() => { location.hash = 'seller'; }); };
+  // neither answers: «الحالة مش ظاهرة», never «مش مربوط» — asked for once, not again with every redraw
+  let asked = null;
+  await openVoice(page, { on: true, azure: true }, async (m) => {
+    m.settings = m.settings.filter((x) => x.section !== 'integrations').concat([{ section: 'integrations', data: { paused: { azure: '2099-01-01T00:00:00Z' } }, updated_at: null, updated_by: null }]);
+    asked = await down(page, LINK, 500, { error: 'failed' }); await down(page, ROW, 500, { message: 'x' });
+  });
+  await locked('الحالة مش ظاهرة'); await pg(page).locator('#sel-rate').click(); await page.keyboard.press('Escape'); expect(asked).toHaveLength(1);
+  // the link answers and its pause does not: still not known (a paused card would read «مربوط»)
+  await page.unroute(LINK); await again(); await expect.poll(() => mock.st.calls.filter((c) => c.fn === 'settings-admin').length).toBe(1); await locked('الحالة مش ظاهرة');
+  // both answer: the card is paused
+  await page.unroute(ROW); await again(); await locked('موقوف مؤقتًا');
+  // lifted from its card («افتح الربط» › «كمّل»): the settings page's state is the one shown here, not this page's older read
+  await pg(page).locator('[data-sel-azure-link]').click(); await page.locator('#pg-settings [data-integ-resume="azure"]').click();
+  await expect(page.locator('#pg-settings [data-integ-pause="azure"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'seller'; }); await expect(box).toHaveAttribute('data-sel-azure', 'مربوط');
+  await expect(pg(page).locator('#sel-azure')).toBeEnabled(); await expect(genBtn(page)).toBeEnabled();
+});
+
+test('an editor of «تخيّل» who is not the admin is told the link is the admin\'s — not «مش مربوط» of a key he cannot see', async ({ page }) => {
+  await openVoice(page, { on: true, azure: true }, (m) => { m.imagine.editors = { ops: ['manager', 'employee'] }; }, OPS);
+  await expect(pg(page).locator('[data-sel-azure]')).toHaveAttribute('data-sel-azure', 'عند الأدمن');
+  await expect(pg(page).locator('#sel-azure')).toBeDisabled(); await expect(pg(page).locator('[data-sel-azure-link]')).toHaveCount(0); // the settings open for the admin only
+  expect(mock.st.calls.filter((c) => c.fn === 'settings-admin')).toEqual([]);
 });
 
 test('the translation down: the Arabic is saved, the English stays empty, and the page says when it comes', async ({ page }) => {

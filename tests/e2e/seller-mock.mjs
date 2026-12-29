@@ -4,7 +4,9 @@ import { imagineCanEdit } from './imagine-mock.mjs';
 // kept from an instinct / auto one unless p_over, a product not in the mirror named back, a bad row refuses the call).
 // mock.seller: { rows: Map id → row, off (as before 0310: no such table / function), calls }.
 // 0311 (task 3): the row «seller» read with seller_settings and written whole with seller_settings_set — mock.seller.cfg (the saved row).
-export function sellerState(opts = {}) { return { rows: new Map((opts.sellerLines || []).map((r) => [Number(r.product_id), r])), off: opts.sellerOff === true, calls: [], cfg: opts.sellerCfg || null }; }
+// 0316: the function seller-voice (sellerVoice below) — mock.seller.voice: { calls, files (Map 'id:lang' → the words and the voice it was
+// made of), used, cap, stop }. `stop` = { after, error, code? }: that many files are made, then the run stops with the server's own reason.
+export function sellerState(opts = {}) { return { rows: new Map((opts.sellerLines || []).map((r) => [Number(r.product_id), r])), off: opts.sellerOff === true, calls: [], cfg: opts.sellerCfg || null, voice: { calls: [], files: new Map(), used: 0, cap: 200000, stop: null } }; }
 // 0326 (S1-v2): the row holds the words as lists — greetings and offers, each with its own days — and `sections` says which tab a save
 // wrote; `welcome` / `offer` are the older shape and stay readable, so a spec may seed either
 const KEYS = ['on', 'greetings', 'offers', 'states', 'occasions', 'sections', 'welcome', 'offer', 'freeShip', 'imagine', 'voice', 'rate', 'pitch', 'azure', 'azureVoice'];
@@ -27,8 +29,42 @@ function settingsBad(p) {
     if (['gap', 'days', 'views'].some((f) => has(s, f) && !Number.isInteger(s[f]))) return 'states.' + k + '.number'; }
   return null;
 }
+// supabase/functions/seller-voice as it answers the page (no Azure behind it): the same refusals in the same order — an editor only, the
+// paid voice as it is SAVED (never the page's draft), the card's key, the month's characters — and a run that stops midway answers 409 with
+// what it made before its reason. A file is its words + its voice: either one changed = «stale», made again
+function sellerVoice(c) {
+  const { u, hasPerm, isAdmin, json, mock } = c; const S = mock.seller, V = S.voice; const b = c.body() || {}; V.calls.push(b);
+  if (!['stats', 'state', 'gen'].includes(b.action)) return json(400, { error: 'action' });
+  const edits = !!u && imagineCanEdit(mock.imagine, u, isAdmin);
+  if (b.action === 'gen' ? !edits : !(edits || (u && hasPerm(u, 'products.view') !== 'N'))) return json(403, { error: 'forbidden' });
+  const cfg = S.cfg || {}; const on = cfg.azure === true; const voiceOf = (lang) => (lang === 'en' ? 'en-US-AriaNeural' : cfg.azureVoice || 'ar-EG-SalmaNeural');
+  const stateOf = (id, lang, text) => { const had = V.files.get(id + ':' + lang); return !text || !had ? 'none' : had === voiceOf(lang) + '|' + text ? 'ok' : 'stale'; };
+  if (b.action === 'stats') return json(200, { done: V.files.size, chars_used: V.used, cap: V.cap, last_at: null, voice: on });
+  if (b.action === 'state') return json(200, { voice: on, rows: (b.rows || []).slice(0, 100).map((r) => { const state = on ? stateOf(r.id, r.lang, r.text) : 'off'; return { id: r.id, lang: r.lang, state, ...(state === 'ok' ? { url: 'https://voice.test/' + r.lang + '/' + r.id + '.mp3' } : {}) }; }) });
+  const pausedTo = Date.parse((((mock.settings.find((x) => x.section === 'integrations') || {}).data || {}).paused || {}).azure || '');
+  if (!on) return json(409, { error: 'voice_off' });
+  if (!mock.st.vault.azure || pausedTo > Date.now()) return json(409, { error: 'not_linked' }); // a paused card's key is gone from the function's env
+  if (V.cap === 0) return json(409, { error: 'cap', used: 0, cap: 0 });
+  const limit = Math.min(20, Math.max(1, Number(b.limit) || 20)); let after = Number(b.after) || 0; let more = false; const tasks = []; const only = Array.isArray(b.only) && b.only.length > 0;
+  if (only) b.only.forEach((o) => { const r = S.rows.get(Number(o.id)); tasks.push([Number(o.id), o.lang, (r && r[o.lang]) || '']); });
+  else {
+    const list = [...S.rows.values()].filter((r) => Number(r.product_id) > after).sort((x, y) => Number(x.product_id) - Number(y.product_id)).slice(0, 200);
+    if (list.length) after = Number(list[list.length - 1].product_id); more = list.length === 200;
+    list.forEach((r) => ['ar', 'en'].forEach((lang) => tasks.push([Number(r.product_id), lang, r[lang] || ''])));
+  }
+  const n = { generated: 0, skipped: 0, failed: 0, chars: 0 }; let stop = null;
+  for (const [id, lang, text] of tasks) {
+    if (!text || stateOf(id, lang, text) === 'ok') { n.skipped += 1; continue; }
+    if (n.generated >= limit) { more = true; if (!only) after = id - 1; break; }
+    if (V.stop && V.stop.after <= 0) { const { after: _a, ...why } = V.stop; stop = why; if (!['busy', 'cap'].includes(why.error)) n.failed += 1; break; }
+    if (V.used + text.length > V.cap) { stop = { error: 'cap', used: V.used, cap: V.cap }; break; }
+    V.files.set(id + ':' + lang, voiceOf(lang) + '|' + text); V.used += text.length; n.generated += 1; n.chars += text.length; if (V.stop) V.stop.after -= 1;
+  }
+  return json(stop ? 409 : 200, { ...n, used: V.used, cap: V.cap, after, more: more && !stop, ...(stop || {}) });
+}
 export function sellerRoute(c) {
   const { method, path, url, u, hasPerm, isAdmin, json, mock } = c; const S = mock.seller; if (!S) return null;
+  if (method === 'POST' && path === '/functions/v1/seller-voice') return sellerVoice(c);
   if (method === 'GET' && path === '/rest/v1/product_seller_lines') {
     if (S.off) return json(404, { code: 'PGRST205', message: 'Could not find the table public.product_seller_lines in the schema cache' });
     if (!u || !(imagineCanEdit(mock.imagine, u, isAdmin) || hasPerm(u, 'products.view') !== 'N')) return json(200, []);

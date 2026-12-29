@@ -47,13 +47,17 @@ export const WHY = Object.freeze({
   keyword_gap: 'الرد موجود والكلمة ناقصة',
   assistant: 'مساعد من غير بيانات',
 });
-/** the answers' own words that mean a price, a discount or money back — an inquiry (the system reads the number), never a fixed reply */
-const MONEY = /(جنيه|ج\.?\s?م|جنية|egp|\bl\.?\s?e\b\.?|\bpounds?\b|£|خصم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|بكام|بكم|تمن|كاش|فيزا|محفظة|فودافون كاش|انستاباي|تحويل)/i;
-/** a number with a currency or a percent (after it or before it) — read on ASCII digits (asciiDigits first: ٣٥٠٠ and ۳۵۰۰ are 3500) */
-const MONEY_IN = /\d+(?:[.,]\d+)?\s*(?:جنيه|جنية|ج\.?\s?م|%|٪|في الم[يئ][هة]|egp|l\.?\s?e\b|pounds?\b|£)|(?:egp|\bl\.?\s?e\.?|£|جنيه)\s*\d/i;
+/** the words that mean a price, a discount or money back — an inquiry (the system reads the number), never a fixed reply. The short ones are
+ *  whole words: «حجم» · «جميل» · «الجمهورية» hold «جم», «نتمنى» holds «تمن», and cashmere is no cash */
+const MONEY = /(جنيه|جنية|(?<![ء-ي])ج\.?\s?م(?![ء-ي])|egp|\bpounds?\b|£|خصم|خصوم|تخفيض|عربون|مقدم|استرداد|فلوس|مبلغ|سعر|[أا]سعار|(?<![ء-ي])[وفبل]?(?:ال)?تمن(?![يى])|كاش(?!مير)|فيزا|محفظة|انستاباي|تحويل)/i;
+/** «بكم» asks for a price in a question; in an answer it is «أهلاً بكم» */
+const MONEY_ASK = /بكام|بكم/;
+/** a number with a currency or a percent (after it or before it) — read on ASCII digits (asciiDigits first: ٣٥٠٠ and ۳۵۰۰ are 3500).
+ *  «LE» counts beside a number only, and not in «le 3nwany» (Arabic in Latin letters, where 3 is a letter) */
+const MONEY_IN = /\d+(?:[.,]\d+)?\s*(?:جنيه|جنية|ج\.?\s?م|%|٪|في الم[يئ][هة]|egp|l\.?\s?e\b|pounds?\b|£)|(?:egp|\bl\.?\s?e\.?|£|جنيه)\s*\d+(?![\da-z])/i;
 /** Arabic-Indic (٠-٩) and Persian (۰-۹) digits as ASCII — every number rule below reads one script (security review 28 Dec) */
 export const asciiDigits = (t) => str(t).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
-/** a price in a text, any digit script, any currency form — the question's words or the answer's own */
+/** a price in a text, any digit script, any currency form — the question and the answer both */
 export const moneyIn = (t) => { const a = asciiDigits(t); return MONEY.test(a) || MONEY_IN.test(a); };
 /** the words that make a question a complaint or a return — never a fixed reply (the matcher's own upset() is asked too) */
 const HURT = /(مكسور|مكسره|تالف|تالفه|بايظ|بايظه|مش شغال|عيب|مخبوط|مبهدل|وصل(?:ت|ني|لي)? (?:غلط|مختلف)|ناقص(?:ه)? قطعه|شكوى|هشتكي|مش راضي|زعلان|اتأخرتوا|محدش رد)/i;
@@ -249,7 +253,8 @@ export function proposeOf(kase, items, dict) {
   else {
     // anything the mask would hide (review fix — the gate and the mask one rule), and a bare domain the mask does not catch
     const flat = asciiDigits(text).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
-    if (digitRun(text) >= 5 || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
+    // three digits in a row are a phone, an order or a price said without its currency («بـ 3500»)
+    if (digitRun(text) >= 3 || /@/.test(text) || /https?:\/\/|www\./i.test(text) || maskLite(text) !== flat.slice(0, 1000)
       || /\b[a-z0-9-]+\.(com|net|org|club|eg|io|co|me|store|shop|info|link|ly|app)\b/i.test(text)) why.push('specific');
     if (text.length < LEARN.answerMin) why.push('short');
   }
@@ -257,7 +262,7 @@ export function proposeOf(kase, items, dict) {
   // disagreement is read over every answer, the unknown person's too (review fix — an unknown answer never makes a case surer)
   if (new Set(answers.map((a) => M.norm(str(a.text)).replace(/\s+/g, ' ').trim()).filter(Boolean)).size > 1) why.push('answers_differ');
   if (Number(k.seen) < 2) why.push('one_time');
-  if (moneyIn(k.question) || (text && moneyIn(text))) why.push('money');
+  if (moneyIn(k.question) || MONEY_ASK.test(str(k.question)) || (text && moneyIn(text))) why.push('money');
   if ((typeof M.upset === 'function' && M.upset(M.norm(str(k.question)))) || HURT.test(str(k.question))) why.push('complaint');
   const keys = keysOf(str(k.question), dict);
   if (!keys.length) why.push('no_keys');

@@ -1,0 +1,42 @@
+User-agent: GPTBot
+Allow: /
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+User-agent: *
+Disallow: /*?filter_
+Disallow: /*&filter_
+Disallow: /*query_type_
+Disallow: /*add-to-cart=
+
+Sitemap: https://ibtekr.club/sitemap_index.xml

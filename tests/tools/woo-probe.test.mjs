@@ -427,3 +427,38 @@ test('PROBE=swatch (17 Nov): the brand term routes, REST taxonomies, term argume
   assert.ok(!out.join('\n').includes('secret.png'), 'no meta value printed');
   assert.ok(calls.every((m) => m === 'GET' || m === 'OPTIONS'));
 });
+
+// storefront-0, output 6: the ledger's rule against what Dokan reports for every staging order — counts only, the log is public.
+const rated = (total, rate, more = {}) => ({ id: 1, name: 'Secret Lamp', quantity: more.qty ?? 1, total: String(total), meta_data: [
+  { key: '_dokan_commission_source', value: more.source ?? 'vendor' }, { key: '_dokan_commission_type', value: more.type ?? 'fixed' }, { key: '_dokan_commission_rate', value: String(rate) }, { key: '_dokan_additional_fee', value: String(more.fee ?? '') },
+  ...(more.coupon ? [{ key: '_dokan_coupon_info', value: { green10: more.coupon } }] : [])] });
+const fromUs = (discount) => ({ discount, coupon_commissions_type: 'from_admin' });
+const golden = [
+  { id: 900, parent_id: 0, status: 'completed', date_created_gmt: '2026-10-02T09:00:00', shipping_total: '95', refunds: [], line_items: [rated(719, 40)], meta_data: [] },
+  { id: 901, parent_id: 0, status: 'completed', date_created_gmt: '2026-10-03T09:00:00', shipping_total: '0', refunds: [], line_items: [rated(1069, 40)], meta_data: [{ key: 'has_sub_order', value: '1' }] }, // Dokan split it: 902 and 903
+  { id: 902, parent_id: 901, status: 'completed', date_created_gmt: '2026-10-03T09:00:00', shipping_total: '0', refunds: [], line_items: [rated(647, 40, { coupon: fromUs(72) })], meta_data: [] },
+  { id: 903, parent_id: 901, status: 'cancelled', date_created_gmt: '2026-10-03T09:00:00', shipping_total: '0', refunds: [], line_items: [rated(350, 30, { source: 'global' })], meta_data: [] },
+];
+
+test('PROBE=golden: every order the rule and Dokan agree on is counted, a difference is described without an amount; GET only, nothing named', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push(init.method);
+    const u = new URL(url); const path = u.pathname.slice(u.pathname.indexOf('/wp-json/') + 9), page = Number(u.searchParams.get('page'));
+    const paged = (rows) => { const r = json(rows.slice((page - 1) * 2, page * 2), { total: rows.length }); r.headers.set('x-wp-totalpages', String(Math.ceil(rows.length / 2))); return r; };
+    if (path === 'wc/v3/orders') { assert.ok(!/billing|shipping,|customer/.test(u.searchParams.get('_fields'))); return paged(golden); }
+    if (path === 'wc-analytics/reports/orders') { assert.deepEqual(u.searchParams.getAll('status_is[]').sort(), ['cancelled', 'completed']); return paged([{ order_id: 900, vendor_earning: '431', admin_commission: '383' }, { order_id: 902, vendor_earning: '431' }, { order_id: 903, vendor_earning: '180' }]); }
+    return json({ code: 'rest_no_route' }, { status: 404 });
+  };
+  const out = [];
+  const code = await run({ env: { ...ENV, PROBE: 'golden' }, fetch, out: (s) => out.push(s), err: () => {} });
+  const by = Object.fromEntries(out.map((l) => [l.slice(0, l.indexOf(' ')), JSON.parse(l.slice(l.indexOf(' ') + 1))]));
+  assert.equal(code, 0);
+  assert.deepEqual(by.golden_orders, { read: 4 });
+  assert.deepEqual(by.golden_compared, { orders: 4, split: 1, no_lines: 0, no_result: 0, compared: 3, same: 2, results: 3, with_maker_share: 3 });
+  assert.deepEqual(by.golden_same, { 'vendor · fixed · shipping': [1, 1], 'vendor · fixed · coupon · part of an order': [1, 1], 'global · fixed · part of an order': [0, 1] });
+  assert.deepEqual(by.golden_different, { 'global · fixed · part of an order | 2026-10 | cancelled | less for the maker, 20% of the order': 1 }); // 245 by the rule, 180 there
+  const text = out.join('\n');
+  for (const s of ['Secret Lamp', '719', '431', '350', '900', '902', 'green10']) assert.ok(!text.includes(s), s);
+  assert.ok(calls.every((m) => m === 'GET'));
+});

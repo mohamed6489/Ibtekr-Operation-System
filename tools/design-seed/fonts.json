@@ -1,0 +1,80 @@
+[
+ {
+  "id": "cairo",
+  "name": "Cairo",
+  "ar": "القاهرة",
+  "en": "Cairo",
+  "family": "Cairo",
+  "weight": 700,
+  "file": "design-lib/fonts/cairo-5.3.1.woff2",
+  "licence": "design/fonts/cairo-OFL.txt",
+  "position": 0,
+  "active": true,
+  "def": false
+ },
+ {
+  "id": "lalezar",
+  "name": "Lalezar",
+  "ar": "لاله زار",
+  "en": "Lalezar",
+  "family": "Lalezar",
+  "weight": 400,
+  "file": "design-lib/fonts/lalezar-400.woff2",
+  "licence": "design/fonts/lalezar-OFL.txt",
+  "position": 1,
+  "active": true,
+  "def": false
+ },
+ {
+  "id": "aref-ruqaa",
+  "name": "Aref Ruqaa",
+  "ar": "عارف رقعة",
+  "en": "Aref Ruqaa",
+  "family": "Aref Ruqaa",
+  "weight": 700,
+  "file": "design-lib/fonts/aref-ruqaa-700.woff2",
+  "licence": "design/fonts/arefruqaa-OFL.txt",
+  "position": 2,
+  "active": true,
+  "def": true
+ },
+ {
+  "id": "amiri",
+  "name": "Amiri",
+  "ar": "أميري",
+  "en": "Amiri",
+  "family": "Amiri",
+  "weight": 700,
+  "file": "design-lib/fonts/amiri-700.woff2",
+  "licence": "design/fonts/amiri-OFL.txt",
+  "position": 3,
+  "active": true,
+  "def": false
+ },
+ {
+  "id": "reem-kufi",
+  "name": "Reem Kufi",
+  "ar": "ريم كوفي",
+  "en": "Reem Kufi",
+  "family": "Reem Kufi",
+  "weight": 600,
+  "file": "design-lib/fonts/reem-kufi-600.woff2",
+  "licence": "design/fonts/reemkufi-OFL.txt",
+  "position": 4,
+  "active": true,
+  "def": false
+ },
+ {
+  "id": "marhey",
+  "name": "Marhey",
+  "ar": "مرحي",
+  "en": "Marhey",
+  "family": "Marhey",
+  "weight": 600,
+  "file": "design-lib/fonts/marhey-600.woff2",
+  "licence": "design/fonts/marhey-OFL.txt",
+  "position": 5,
+  "active": true,
+  "def": false
+ }
+]

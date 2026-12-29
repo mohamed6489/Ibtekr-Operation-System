@@ -12,7 +12,7 @@
 // his moves; mock.portal.dokan = 'down' for a Dokan that does not answer) and the line status (decision 11) on mock.orderItems.
 import { cairoAt } from './cairo.mjs';
 import { isConfirmed } from '../../supabase/functions/_shared/delay.js';
-import { ordersFrom, ledgerView, lineStatusOk, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
+import { DEPOSIT_CONFIRM, DESIGN_SEEN, DONE_STATUSES, canPrint, canUndo, ordersFrom, ledgerView, lineStatusOk, makerDesigns, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 
 export function portalState() {
   return { calls: [], mails: [], resets: [], resend: true, nextTicket: 9000, requests: [], nextReq: 1, mp: {}, statement: [], dokan: 'ok' };
@@ -145,6 +145,24 @@ export function portalRoute(c) {
     const orderOf = new Map(P.statement.filter((r) => r.ref != null).map((r) => [Number(r.ref), String(r.order || r.ref)]));
     const view = ledgerView({ statement: P.statement, moves, cashOf: new Map(), orderOf, from: b.from, to: b.to });
     return json(200, { result: 'ok', from: b.from, to: b.to, dokan: 'ok', complete: true, opening: view.opening, rows: view.rows });
+  }
+  // P8: the maker's designs — his own lines', approved and the deposit in (makerDesigns holds the rule); the print file signed, link only
+  if (action === 'designs') {
+    const items = mock.orderItems.filter((i) => i.vendor_id === me.vendor && !i.removed && !i.dropped_at);
+    const ids = new Set(items.map((i) => i.id));
+    const rows = (mock.designs || []).filter((d) => ids.has(d.order_item_id));
+    const out = makerDesigns({ designs: rows, items, orders: mock.orders });
+    const SIGN = 'https://fsynculhaupcktzkfkdd.supabase.co/storage/v1/object/sign/design-print/';
+    return json(200, { result: 'ok', rows: out.map((r) => { const o = { ...r, url: r.print ? SIGN + r.print + '?token=pt' : null }; delete o.print; return o; }) });
+  }
+  if (action === 'design_printed') {
+    const d = (mock.designs || []).find((x) => String(x.id) === String(b.id)); if (!d) return fail(404, 'not_found');
+    const it = mock.orderItems.find((i) => i.id === d.order_item_id && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');
+    const ord = mock.orders.find((o) => o.id === it.order_id);
+    if (!ord || ord.deleted_at || ord.archived_at || DONE_STATUSES.includes(String(ord.status || ''))) return fail(409, 'closed');
+    const undo = b.undo === true;
+    if (undo ? !canUndo(d, ord) : !canPrint(d, ord)) return fail(409, 'not_ready', { reason: !DESIGN_SEEN.includes(String(d.status || '')) ? 'design' : String(ord.confirm || '') !== DEPOSIT_CONFIRM ? 'deposit' : 'file' });
+    d.status = undo ? 'approved' : 'printed'; return json(200, { ok: true, id: d.id, status: d.status });
   }
   if (action === 'line_status') {
     const it = mock.orderItems.find((i) => i.id === Number(b.id) && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');

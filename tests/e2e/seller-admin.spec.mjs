@@ -32,7 +32,7 @@ test('the menu: «البائع الذكي» right under «تخيّل»', async (
 
 test('on / off: turning it on asks first and writes on: true; the first greeting changed is written alone, its English with it', async ({ page }) => {
   await openSeller(page);
-  await expect(pg(page).locator('[data-sel-script]')).toContainText('smart-seller.js');
+  await expect(pg(page).locator('[data-sel-script]')).toHaveText('<script src="https://operation-system.ibtekr.club/smart-seller.js" data-no-minify="1" defer></' + 'script>');
   await pg(page).locator('label[for="sel-on"], #sel-on').first().click();
   await page.getByRole('button', { name: 'شغّله' }).click();
   await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);

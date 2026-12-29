@@ -1018,7 +1018,7 @@
     const all = s.batches(); const isBundle = (b) => String(b.type || '').toLowerCase() === 'bundle';
     const B = all.filter((b) => !isBundle(b)); const nB = all.filter(isBundle).length;
     const bundlesLine = nB ? h('p', { class: 't-small bndl-saved-line', 'data-bundle-saved': String(nB) },
-      h('span', null, K.n0(nB) + (nB === 1 ? ' عرض مجمّع محفوظ' : ' عروض مجمعة محفوظة') + ' — مكانها في صفحتها'),
+      h('span', null, (nB === 1 ? 'عرض مجمّع واحد محفوظ' : nB === 2 ? 'عرضين مجمعين محفوظين' : K.n0(nB) + (nB <= 10 ? ' عروض مجمعة محفوظة' : ' عرض مجمّع محفوظ')) + ' في صفحة العروض'),
       Button({ type: 'text', size: 'sm', label: 'افتح «العروض المجمعة»', attrs: { 'data-bundle-saved-link': '' }, onClick: () => { try { location.hash = 'bundles'; } catch (e) { /* sandbox */ } } })) : null;
     // the three flows (2026-11-14-studio-flows.md): their batches (state.flow = 2) open in products-flow.js
     const isFlow = (b) => Number(b.flow != null ? b.flow : b.state && b.state.flow) === 2;

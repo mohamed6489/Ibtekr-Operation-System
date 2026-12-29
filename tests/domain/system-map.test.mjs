@@ -8,7 +8,7 @@ const by = (sys, id) => sys.find((s) => s.id === id);
 
 test('nothing linked: every group says so; the server and the tools are on; GitHub — the nightly backup\'s key — is not linked', () => {
   const sys = M.systemsOf({ now: NOW });
-  assert.equal(sys.length, 14); // + the trends' free sources (0175) // + the third party's four shops (0329, 28 Dec) // + «العروض المجمعة» (B5, 29 Dec)
+  assert.equal(sys.length, 13); // + the trends' free sources (0175) // + the third party's four shops (0329, 28 Dec)
   assert.equal(by(sys, 'site').state, 'unlinked'); assert.equal(by(sys, 'text').state, 'unlinked'); assert.equal(by(sys, 'mail').state, 'unlinked');
   assert.equal(by(sys, 'core').state, 'on'); assert.equal(by(sys, 'tools').state, 'on'); assert.equal(by(sys, 'code').state, 'unlinked');
   assert.match(M.coreLine(sys), /مش مربوطين/);

@@ -97,7 +97,6 @@
   let PRE = null; // startWith's choices, taken by the next start (the #products-flow-new route)
   function start(pre) {
     if (!pre && PRE) { pre = PRE; PRE = null; }
-    S.backTo = null; // B5: the chooser is «المنتجات › إضافة»'s way in, never the bundles page's
     if (!ST() || !ST().can()) { K.toast('مش مسموحلك تضيف منتجات — اطلب صلاحية «إضافة منتجات»', 'error'); return; }
     let kase = pre && CASES[pre.kase] ? pre.kase : 'sheet'; let type = pre && pre.type === 'Variable' ? 'Variable' : 'Simple'; let m = null;
     const typeNow = () => (kase === 'bundle' ? 'Bundle' : type); // B2: the bundle's own type, kept in studio_batches.type (0352)
@@ -1632,7 +1631,7 @@
     return named('القسم — ' + r.n, h('div', { class: 'fl-sh-sel fl-sh-cat', 'data-sh': 'cat:' + r.n }, U.Select({ id: 'fl-sh-cat-' + r.n, label: '', options, value: now != null ? String(now) : x.catEn ? '__cur' : '', placeholder: 'اختار القسم',
       onChange: (v) => { if (v === '__cur') return; x.catEn = v ? pathOfId(v) : ''; touch(); R(); } })));
   }
-  async function saveSheet(quiet) { const r = await touch(true); if (!quiet) K.toast(r && r.ok === false ? (r.message || 'ماتحفظش — جرّب تاني') : 'اتحفظت كمسودة — تكمّلها في أي وقت من «الشغل المحفوظ»', r && r.ok === false ? 'error' : 'success'); return !(r && r.ok === false); }
+  async function saveSheet(quiet) { const r = await touch(true); if (!quiet) K.toast(r && r.ok === false ? (r.message || 'ماتحفظش — جرّب تاني') : 'اتحفظت كمسودة — تكمّلها في أي وقت من «' + (st().case === 'bundle' ? 'العروض المجمعة' : 'الشغل المحفوظ') + '»', r && r.ok === false ? 'error' : 'success'); return !(r && r.ok === false); }
   function stepSheet() {
     const L = blankRowsOf(); const s = st();
     const shareBtn = Button({ size: 'sm', icon: 'share', label: 'مشاركة', attrs: { 'data-flow-share': '' }, onClick: () => shareSheet() });
@@ -1697,7 +1696,8 @@
   ['ib:products', 'ib:vendors', 'ib:settings'].forEach((ev) => document.addEventListener(ev, () => { findIxCache = null; }));
   // a piece read from the product's record: the name as the page writes it (the record has nameAr / nameEn, never `name`), and the stock
   // from the hub (IBProducts.stockFor — the site's own quantity is the mirror's, not what we can actually ship)
-  const pieceOfRec = (id, qty) => { const R = BR(); const rec = recOf(id); if (!R || !rec) return null;
+  const offSite = (rec) => !rec || rec.wooStatus === 'trash'; // the record stays in the mirror while the product is in the site's trash
+  const pieceOfRec = (id, qty) => { const R = BR(); const rec = recOf(id); if (!R || offSite(rec)) return null;
     const cp = window.IBProducts && window.IBProducts.commissionParams ? window.IBProducts.commissionParams(rec) : null;
     const P = window.IBProducts;
     // a piece made to order (stockFor's «بالطلب»: no pieces anywhere and the site does not say «نفد») does not limit the bundle — its stock
@@ -1710,12 +1710,12 @@
   /** the bundle's pieces, read from the products' own records now (a product deleted on the site leaves the bundle, never a stale row).
       B5: it takes the bundle it reads — the bundles page reads a saved batch with the same function the steps draw with (brief §2). */
   function bundlePieces(b) { const B = b && typeof b === 'object' ? b : bndl(); return (Array.isArray(B.pieces) ? B.pieces : []).map((x) => pieceOfRec(x.productId, x.qty)).filter(Boolean); }
-  /** B5: one saved bundle as the page shows it — its pieces read now, the pieces whose product left the site (by id), and the ones
-      that ran out (a warning tag by their name, never a hidden row). The page and the flow read this one function. */
+  /** B5: one saved bundle as the page shows it — its pieces read now, the pieces whose product left the site (by its name when the mirror
+      still has it, else by its number), and the ones that ran out: a warning tag each, never a hidden row. */
   function readBundle(b) {
     const B = b && typeof b === 'object' ? b : {}; const rows = Array.isArray(B.pieces) ? B.pieces : [];
     const pieces = []; const gone = [];
-    rows.forEach((x) => { const p = x ? pieceOfRec(x.productId, x.qty) : null; if (p) pieces.push(p); else if (x) gone.push({ productId: x.productId, qty: Math.max(1, Math.floor(Number(x.qty) || 1)) }); });
+    rows.forEach((x) => { const p = x ? pieceOfRec(x.productId, x.qty) : null; if (p) pieces.push(p); else if (x) { const rec = recOf(x.productId); gone.push({ productId: x.productId, name: rec ? rec.nameAr || rec.nameEn || rec.sku || '' : '' }); } });
     const out = pieces.filter((p) => !p.demand && p.stock != null && Number(p.stock) <= 0).map((p) => p.name);
     return { pieces, gone, out };
   }
@@ -1766,6 +1766,9 @@
   // for the fifth step and for the page, exported below). «الخصم» is the admin's: another member's row says so.
   const MISSING_WORDS = { nameAr: 'الاسم بالعربي', nameEn: 'الاسم بالإنجليزي', pieces: 'قطعتين على الأقل', category: 'القسم', discount: 'الخصم' };
   const missingWords = (keys, admin) => (keys || []).map((k) => (MISSING_WORDS[k] || k) + (k === 'discount' && !admin ? ' (الأدمن)' : ''));
+  // a category deleted on the site since it was picked is no category: the rule gets the bundle without it (once the site's list is here)
+  const bundleMissing = (b, pieces) => { const R0 = BR(); if (!R0 || !R0.missingOf) return []; const L = cats();
+    return R0.missingOf(L.length && b.categoryId && !L.some((c) => c.id === Number(b.categoryId)) ? Object.assign({}, b, { categoryId: null }) : b, pieces); };
   // the rail: what the bundle is, in one column, updated on every change (the products page's own editRail, same idea)
   function bundleRail() {
     const R0 = BR(); const b = bndl(); const pieces = bundlePieces();
@@ -1825,7 +1828,7 @@
           h('div', { class: 'bndl-found-box', 'data-bundle-found': '' }, ...foundNodes()),
           b.pieces.length ? U.Table({ cls: 'dt bndl-pieces', headers: ['القطعة', 'الكمية', ''], rows: b.pieces.map((x, i) => {
             const rec = recOf(x.productId);
-            return [rec ? (rec.nameAr || rec.nameEn || rec.sku || ('#' + x.productId)) : '#' + x.productId + ' (مش موجود)', // the record has no `name`
+            return [(rec ? rec.nameAr || rec.nameEn || rec.sku || '#' + x.productId : '#' + x.productId) + (offSite(rec) ? ' (اتشالت من الموقع)' : ''), // the record has no `name`
               h('input', { class: 'input bndl-qty', type: 'number', min: '1', step: '1', value: String(x.qty || 1), 'aria-label': 'كمية القطعة ' + (i + 1), 'data-bundle-qty': String(i),
                 onChange: (e) => { bndl().pieces[i].qty = Math.max(1, Math.floor(Number(e.target.value) || 1)); clearTimeout(saveT); saveT = setTimeout(() => saveSheet(true), 500); refreshMoney(); } }),
               Button({ size: 'sm', type: 'text', label: 'شيل', onClick: () => drop(i) })];
@@ -1862,11 +1865,12 @@
           h('div', { class: 'bndl-cat' },
             window.IBCatField ? window.IBCatField({ id: 'bndlCat', label: 'القسم', single: true, ids: b.categoryId ? [Number(b.categoryId)] : [], cats: bundleBranch(),
               onPick: (ids) => bundleSet({ categoryId: ids.length ? Number(ids[0]) : null }), onClear: () => bundleSet({ categoryId: null }) }) : null,
-            // B5: a bundle's category lives under «العروض المجمعة» only — and a new one is made from here, under that main category
-            Button({ type: 'text', size: 'sm', label: 'قسم جديد', attrs: { 'data-bundle-newcat': '' }, onClick: () => {
+            // B5: a bundle's category lives under «العروض المجمعة» only — a new one is made from here, under that main category, and it is
+            // this bundle's (no main category yet = no button: it would make a main category of its own)
+            bundleRoot() ? Button({ type: 'text', size: 'sm', icon: 'plus', label: 'قسم جديد', attrs: { 'data-bundle-newcat': '' }, onClick: () => {
               const P = window.IBPages.all().products; const root = bundleRoot();
-              if (P && P.api && P.api.newCat) P.api.newCat(root ? root.id : null);
-            } })),
+              if (root && P && P.api && P.api.newCat) P.api.newCat(root.id, { after: (r) => bundleSet({ categoryId: r.id }) });
+            } }) : null),
           bundleRoot() ? h('p', { class: 't-small help', style: 'margin:0' }, 'الأقسام اللي بتختار منها هي اللي تحت «العروض المجمعة» بس.')
             : h('p', { class: 't-small help', style: 'margin:0' }, 'لسه مفيش قسم «العروض المجمعة» على الموقع — اعمله من «العروض المجمعة › الأقسام».')],
         [(() => { const A = window.IBAI; const can = A && A.can && A.can(); if (!can || !can.studio) return null;
@@ -1914,9 +1918,9 @@
     // a discount past the ceiling stops the admin's save — he is the one who can put it right; another member's draft is saved as it is
     const admin = bndlAdmin(); const over = admin && !!(R0 && R0.priceOf(pieces, b.discountPct).overCap);
     // B5: the list is the rule's (IBBundleRules.missingOf, the same in supabase/functions/_shared) — the page and this step read it
-    const missing = missingWords(R0 && R0.missingOf ? R0.missingOf(b, pieces) : [], admin); // an offer without its discount is not one yet
+    const missing = missingWords(bundleMissing(b, pieces), admin); // an offer without its discount is not one yet
     return [
-      bundleCard('ملخص الطقم', 'ده اللي هيتحفظ في «الشغل المحفوظ» كمسودة — النشر على الموقع لسه مقفول.',
+      bundleCard('ملخص الطقم', 'ده اللي هيتحفظ كمسودة في «العروض المجمعة» — النشر على الموقع لسه مقفول.',
         [h('div', { class: 'bndl-facts' },
           fact('الاسم', b.nameAr || b.nameEn || '—'), fact('القطع', String(pieces.length)),
           ...(admin ? [fact('سعر الطقم', cust.unknown ? 'مش ظاهر' : money(cust.price)),
@@ -1929,20 +1933,30 @@
             h('span', { class: 't-small sub' }, 'مستني تجربة الطقم على الموقع'))]),
     ];
   }
-  // B5: «+ عرض مجمّع جديد» on the bundles page — the bundle's own step 1 straight away (never the «دفعة منتجات جديدة» popup), the
-  // batch saved as «Bundle», and «اخرج» brings the member back to the page. The same five screens the studio's bundle case has.
+  // B5: «+ عرض مجمّع جديد» on the bundles page — the bundle's own step 1 straight away (never the «دفعة منتجات جديدة» popup), the batch
+  // saved as «Bundle» under the name a bundle without one has. One press = one batch: a second press while it is being made is not another.
+  let starting = false;
   async function startBundle() {
     if (!ST() || !ST().can()) { K.toast('مش مسموحلك تضيف عروض مجمعة — اطلب صلاحية «إضافة منتجات»', 'error'); return; }
-    const s0 = blank('bundle', 'Bundle');
-    const r = await ST().create({ title: CASES.bundle + ' — Bundle · ' + new Date().toISOString().slice(0, 10), type: 'Bundle', state: s0, step: 1 });
+    if (starting) return; starting = true;
+    const s0 = blank('bundle', 'Bundle'); let r = { ok: false, reason: 'network' };
+    try { r = await ST().create({ title: 'طقم من غير اسم — ' + CASES.bundle, type: 'Bundle', state: s0, step: 1 }); } finally { starting = false; }
     if (!r.ok) { K.toast('مقدرناش نعمل الطقم — ' + why(r.reason), 'error'); return; }
-    S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s0 }; S.step = 1; S.sel.clear(); S.results = null; S.backTo = 'bundles';
-    const hs = hashFor(1); try { location.hash = hs; } catch (e) { go(hs); }
+    S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s0 }; S.step = 1; S.sel.clear(); S.results = null;
+    toHash(hashFor(1));
   }
-  // B5: «كمّل» / «تعديل» on a saved bundle — its own step, and the way out is the page it was opened from
-  function openBundle(id, step) { S.backTo = 'bundles'; const hs = 'products-flow-' + id + '-' + Math.max(1, Math.min(5, Number(step) || 1)); try { location.hash = hs; } catch (e) { go(hs); } }
-  // B5: leaving the flow — back to «العروض المجمعة» when the bundle came from there, else to the add tab as before
-  const leave = () => { const to = S.backTo; S.backTo = null; if (to === 'bundles') { try { location.hash = 'bundles'; } catch (e) { go('products-add'); } return; } go('products-add'); };
+  const toHash = (hs) => { try { location.hash = hs; } catch (e) { go(hs); } };
+  // «كمّل» / «تعديل» on a saved bundle — its own step
+  function openBundle(id, step) { toHash('products-flow-' + id + '-' + Math.max(1, Math.min(5, Number(step) || 1))); }
+  // a bundle nobody wrote anything in
+  const bundleBlank = (b) => !(b.pieces || []).length && !['nameAr', 'nameEn', 'descAr', 'descEn'].some((k) => String(b[k] || '').trim()) && !b.categoryId && !b.main && !(Number(b.discountPct) > 0);
+  // «اخرج»: a bundle's one home is «العروض المجمعة», whichever way it was opened (brief §1); every other batch goes back to the add tab as
+  // before. A bundle left with nothing in it is not kept — a press on «عرض مجمّع جديد» and out again leaves no empty row on the page.
+  function leave() {
+    if (st().case !== 'bundle') { touch(true); go('products-add'); return; }
+    if (bundleBlank(bndl()) && ST().archive) ST().archive(S.id); else touch(true);
+    toHash('bundles');
+  }
 
   function bundleSteps() { const body = S.step === 1 ? bundleStep1() : S.step === 2 ? bundleStep2() : S.step === 3 ? bundleStep3() : S.step === 4 ? bundleStep4() : bundleStep5();
     return [h('div', { class: 'bndl-wrap', 'data-bundle-wrap': '' }, h('div', { class: 'bndl-main' }, ...body), bundleRail())]; }
@@ -1957,8 +1971,8 @@
     const s = st(); const photos = s.case === 'photos';
     const body = S.step === 1 ? step1() : S.step === 2 ? step2() : photos ? (S.step === 3 ? stepPhotos() : stepSheet()) : S.step === 3 ? step3() : S.step === 4 ? step4() : S.step === 5 ? step5() : step6();
     const title = s.case === 'bundle' ? bundleTitle('طقم جديد') : (s.brandName || s.vendorName || 'دفعة جديدة') + ' — ' + CASES[s.case] + ' · ' + s.type;
-    const top = h('div', { class: 'page-head row' }, h('div', { class: 'title-block' }, h('small', { class: 't-small help' }, 'المنتجات › إضافة › استوديو المنتجات'), h('h1', { class: 't-h3' }, title)),
-      h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => { touch(true); leave(); } })));
+    const top = h('div', { class: 'page-head row' }, h('div', { class: 'title-block' }, h('small', { class: 't-small help' }, s.case === 'bundle' ? 'العروض المجمعة' : 'المنتجات › إضافة › استوديو المنتجات'), h('h1', { class: 't-h3' }, title)),
+      h('div', { class: 'actions' }, Button({ type: 'text', label: 'اخرج', onClick: () => leave() })));
     // B2: the bundle has its own five screens and its own rail — no sheet, no maker step
     if (s.case === 'bundle') return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...bundleSteps())];
     return [h('div', { class: 'wiz-col wiz-studio fl', 'data-wiz-col': 'flow', 'data-flow-case': s.case }, top, Stepper(), ...body.filter(Boolean))];
@@ -2057,5 +2071,5 @@
 
   window.IBFlowView = { route, view, start, startWith: (pre) => { PRE = pre || null; location.hash = '#products-flow-new'; }, state: S, CASES, stepsOf, chat,
     // B5 — the bundles page reads the bundle's own functions, never a second copy of them (brief §2)
-    bundlePieces, readBundle, pieceOfRec, bndlAdmin, BNDL_WAIT, MISSING_WORDS, missingWords, startBundle, openBundle, bundleRoot, bundleBranch };
+    readBundle, bundleMissing, missingWords, bndlAdmin, startBundle, openBundle };
 })();

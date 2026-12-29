@@ -364,6 +364,9 @@ textarea.fl-in{display:block;width:100%}
 .bndl-qty{width:80px}
 .bndl-photo{display:flex;align-items:center;gap:12px}
 .bndl-thumb{width:96px;height:96px}
+/* B5: the category field with «قسم جديد» beside it */
+.bndl-cat{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.bndl-cat>.field{flex:1 1 220px;min-width:0}
 .bndl-pub{display:flex;align-items:center;gap:10px} /* beside «حفظ كمسودة» in the card's head: one line (R1), no margin of its own */
 @media (max-width:1024px){.bndl-wrap{grid-template-columns:minmax(0,1fr)}.bndl-rail{position:static;order:-1}}
 

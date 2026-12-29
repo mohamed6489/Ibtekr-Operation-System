@@ -6,6 +6,7 @@ paths:
   - "tests/fixtures/urls-2026-12-out.txt"
   - "tests/fixtures/ledger/**"
   - "supabase/functions/_shared/route.js"
+  - "supabase/functions/_shared/search-words.js"
   - "supabase/functions/_shared/shipping.js"
   - "storefront/**"
   - "tests/storefront/**"

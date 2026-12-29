@@ -238,7 +238,7 @@ const apiIsLow = (deps: Deps) => lowOf(deps, MG_API_STATE);
 const accLow = (deps: Deps, low: boolean) => lowSet(deps, MG_ACC_STATE, low);
 const accIsLow = (deps: Deps) => lowOf(deps, MG_ACC_STATE);
 // Cloudflare's free share of the day (2026-12-23-imagine.md decision 37): used up = «cloudflare_state», true for its own UTC day only — the share
-// comes back at 00:00 UTC by itself — and gone sooner with a picture it makes. imagine_public (0431) reads the same row by its updated_at
+// comes back at 00:00 UTC by itself — and gone sooner with a picture it makes. imagine_public (0432) reads the same row by its updated_at
 const CF_STATE = 'cloudflare_state'; const utcDay = (at: unknown) => String(at).slice(0, 10);
 const cfLow = (deps: Deps, low: boolean) => lowSet(deps, CF_STATE, low);
 const cfIsLow = (deps: Deps) => lowOf(deps, CF_STATE, true);

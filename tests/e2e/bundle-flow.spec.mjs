@@ -93,6 +93,15 @@ test('three makers’ pieces: the numbers, the ceiling that refuses, and the sav
   expect(batch.state.bundle.nameAr).toBe('طقم البامبو');
   expect(batch.state.bundle.discountPct).toBe(12);
   expect(JSON.stringify(batch.state.bundle)).not.toMatch(/"(price|sale|total)"\s*:\s*\d/); // a bundle's money is never saved in the batch
+
+  // …and it is found again by its own name, at its own step («الشغل المحفوظ» — Safwat 29 Dec: «أشوف الحاجات اللي ضفتها منين»)
+  await expect(page.locator('#pg-products .page-head h1')).toHaveText('طقم البامبو — طقم (عرض مجمّع)');
+  await page.getByRole('button', { name: 'اخرج' }).click();
+  const row = page.locator('#pg-products .panel tr', { hasText: 'طقم البامبو' });
+  await expect(row).toContainText('طقم البامبو — طقم (عرض مجمّع)');
+  await expect(row).toContainText('الخطوة 5 · الحفظ');
+  await row.getByRole('button', { name: 'كمّل' }).click();
+  await expect(page.locator('.fl-card:has([data-bundle-card]) h2')).toContainText('ملخص الطقم');
   expect(mock.unhandled).toEqual([]);
 });
 

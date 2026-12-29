@@ -8,8 +8,8 @@
   'use strict';
   const BUCKET = 'studio';
   // flow: the studio's three flows (docs/superpowers/plans/2026-11-14-studio-flows.md) keep state.flow = 2 — the saved-work list
-  // opens those batches in the new page (a JSON path, read only)
-  const COLS = 'id, title, brand_id, vendor_id, type, step, status, result, updated_at, archived_at, flow:state->flow';
+  // opens those batches in the new page (a JSON path, read only); kase = which of its cases, for the names of its steps
+  const COLS = 'id, title, brand_id, vendor_id, type, step, status, result, updated_at, archived_at, flow:state->flow, kase:state->>case';
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:studio', { detail: detail || {} })));

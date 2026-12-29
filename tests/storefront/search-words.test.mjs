@@ -1,18 +1,23 @@
-// The customer's words (storefront-4 / S3): the rules of the shop's own review in words, one test each — the reading, the prefixes, the
-// two-letter words, the groups as data, the word nobody uses, the one-letter slip, and the index built once. The 100 words against the
-// shop's 3,000 names are tests/storefront/search-names.test.mjs (the acceptance test); this file holds the rules themselves.
+// The customer's words (storefront-4 / S3): the rules of the shop's own review in words, one test each — the reading,
+// the prefixes, the two-letter words, the groups as data, the word nobody uses, the one-letter slip, and the index
+// built once. The 100 words against the shop's 3,000 names are tests/storefront/search-names.test.mjs (the acceptance
+// test); this file holds the rules themselves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const G = {}; G.globalThis = G;
+const G = {};
+G.globalThis = G;
 runInNewContext(readFileSync(new URL('../../storefront/lib/search-words.js', import.meta.url), 'utf8'), G);
 const S = G.IBSearchWords;
 const J = (v) => JSON.parse(JSON.stringify(v));
 const FILE = JSON.parse(readFileSync(new URL('../fixtures/search-2026-12.json', import.meta.url), 'utf8'));
 const GROUPS = FILE.groups.map((g) => ({ words: Object.keys(g.words) }));
-const shop = (names, groups = GROUPS) => { const ix = S.indexOf(names.map((name, id) => ({ id, name })), groups); return (q) => J(Array.from(S.find(ix, q), (p) => p.id)).sort((a, b) => a - b); };
+const shop = (names, groups = GROUPS) => {
+  const ix = S.indexOf(names.map((name, id) => ({ id, name })), groups);
+  return (q) => J(Array.from(S.find(ix, q), (p) => p.id)).sort((a, b) => a - b);
+};
 
 test('the page and the server search with the same file, byte for byte', () => {
   const a = readFileSync(new URL('../../storefront/lib/search-words.js', import.meta.url), 'utf8');
@@ -29,11 +34,11 @@ test('the words fold to one shape: hamza, ta marbuta, alef maqsura, the marks, t
   assert.equal(S.norm('طقم ٣كوب'), 'طقم 3كوب'); // an Arabic-Indic digit is a digit
 });
 
-test('a whole word only: «كوب» never finds «كوبون», and the shop\'s prefixes are the same word', () => {
+test("a whole word only: «كوب» never finds «كوبون», and the shop's prefixes are the same word", () => {
   const f = shop(['كوب زجاج', 'كوبون خصم', 'الكوب الكبير', 'بالكوب', 'للبيت']);
   assert.deepEqual(f('كوب'), [0, 2, 3]);
   assert.deepEqual(f('كوبون'), [1]);
-  assert.deepEqual(f('الكوب'), [0, 2, 3], 'the customer\'s own word may carry «ال» too');
+  assert.deepEqual(f('الكوب'), [0, 2, 3], "the customer's own word may carry «ال» too");
   assert.deepEqual(f('للبيت'), [4]);
 });
 
@@ -46,15 +51,20 @@ test('two letters is a word: «رف» and «مج» work — and stay whole', () 
 test('the synonym groups are data: any word of a group finds the whole group', () => {
   const groups = [{ words: ['مكرمية', 'مكرامي', 'macrame'] }];
   const f = shop(['مكرمية حائط', 'macrame wall', 'كرسي'], groups);
-  assert.deepEqual(f('مكرمية'), [0, 1]); assert.deepEqual(f('مكرامي'), [0, 1]); assert.deepEqual(f('macrame'), [0, 1]);
-  const none = shop(['مكرمية حائط'], []); assert.deepEqual(none('مكرمية'), [0], 'no groups: the word alone');
+  assert.deepEqual(f('مكرمية'), [0, 1]);
+  assert.deepEqual(f('مكرامي'), [0, 1]);
+  assert.deepEqual(f('macrame'), [0, 1]);
+  const none = shop(['مكرمية حائط'], []);
+  assert.deepEqual(none('مكرمية'), [0], 'no groups: the word alone');
 });
 
 test('a word nobody uses finds nothing — never a look-alike', () => {
   const f = shop(['وسادة قطن', 'سجادة صوف', 'أباجورة خشب']);
   assert.deepEqual(f('فاظة'), [], 'the old site answered a cushion and a mirror for this');
   assert.deepEqual(f('سادة'), [], '«سادة» is one letter from «وسادة» and from «سجادة»: it is neither');
-  assert.deepEqual(f(''), []); assert.deepEqual(f('   '), []); assert.deepEqual(f(null), []);
+  assert.deepEqual(f(''), []);
+  assert.deepEqual(f('   '), []);
+  assert.deepEqual(f(null), []);
 });
 
 test('one letter of typo is forgiven, and only after the plain match found nothing', () => {
@@ -75,11 +85,25 @@ test('the fixture: 20 groups and 100 words, each a word the file can look up', (
   }
 });
 
-test('the names are read once: the index holds every product\'s words, and a search reads no name', () => {
+test("the names are read once: the index holds every product's words, and a search reads no name", () => {
   const names = ['مكرمية/كروشيه - بيج (قطعتين)،كبير', 'Macramé Wall Décor', '2مكرمية معلقة', 'وسادة سـادة', 'طقم ٣كوب'];
   const ix = S.indexOf(names.map((name, id) => ({ id, name })), GROUPS);
   const f = (q) => J(Array.from(S.find(ix, q), (p) => p.id)).sort((a, b) => a - b);
-  assert.deepEqual(['كروشيه', 'بيج', 'قطعتين', 'كبير', 'مكرمية', 'decor', 'سادة', 'مج', '3'].map(f), [[0], [0], [0], [0], [0, 1, 2], [1], [3], [4], [4]]);
+  assert.deepEqual(['كروشيه', 'بيج', 'قطعتين', 'كبير', 'مكرمية', 'decor', 'سادة', 'مج', '3'].map(f), [
+    [0],
+    [0],
+    [0],
+    [0],
+    [0, 1, 2],
+    [1],
+    [3],
+    [4],
+    [4],
+  ]);
   assert.equal(ix.tokens.length, names.length);
-  assert.equal(typeof ix.byWord.get, 'function', 'a word → its products, built once (the vm\'s own Map: check the method, not the realm)');
+  assert.equal(
+    typeof ix.byWord.get,
+    'function',
+    "a word → its products, built once (the vm's own Map: check the method, not the realm)",
+  );
 });

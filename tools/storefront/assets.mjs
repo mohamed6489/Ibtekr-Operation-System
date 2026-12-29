@@ -1,8 +1,9 @@
-// The shell's files, named by their content: storefront/src → storefront/public/_sf/<name>.<hash>.<ext>, and manifest.json with the names
-// the page asks for. The colours are the system's own: the tokens are read from `:root` of app/css/app.css, not written here.
-// Run again with nothing changed → nothing new is written (the test of that is in the package's request).
+// The shell's files, named by their content: storefront/src → storefront/public/_sf/<name>.<hash>.<ext>, and
+// manifest.json with the names the page asks for. The colours are the system's own: the tokens are read from `:root`
+// of app/css/app.css, not written here. Run again with nothing changed → nothing new is written (the test of that is
+// in the package's request).
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,12 +29,19 @@ export function build() {
     return file;
   };
   const fonts = {};
-  for (const f of readdirSync(src + 'fonts').filter((f) => f.endsWith('.woff2')).sort()) fonts[f] = put(f, readFileSync(src + 'fonts/' + f));
+  for (const f of readdirSync(src + 'fonts').filter((f) => f.endsWith('.woff2')).sort()) {
+    fonts[f] = put(f, readFileSync(src + 'fonts/' + f));
+  }
   const css = readFileSync(src + 'storefront.css', 'utf8')
     .replace('__TOKENS__', tokens())
     .replace('__FONT_AR__', fonts['cairo-arabic.woff2']).replace('__FONT_LAT__', fonts['cairo-latin-basic.woff2']);
-  const files = { 'storefront.css': put('storefront.css', Buffer.from(css)), 'shell.js': put('shell.js', readFileSync(src + 'shell.js')) };
-  for (const f of readdirSync(src + 'img').filter((f) => /\.(svg|webp|png)$/.test(f)).sort()) files[f] = put(f, readFileSync(src + 'img/' + f));
+  const files = {
+    'storefront.css': put('storefront.css', Buffer.from(css)),
+    'shell.js': put('shell.js', readFileSync(src + 'shell.js')),
+  };
+  for (const f of readdirSync(src + 'img').filter((f) => /\.(svg|webp|png)$/.test(f)).sort()) {
+    files[f] = put(f, readFileSync(src + 'img/' + f));
+  }
   const manifest = JSON.stringify(files, null, 1) + '\n';
   const was = existsSync(out + 'manifest.json') ? readFileSync(out + 'manifest.json', 'utf8') : '';
   if (was !== manifest) writeFileSync(out + 'manifest.json', manifest);

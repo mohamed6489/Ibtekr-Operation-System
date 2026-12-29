@@ -39,6 +39,7 @@
   // ---- the design page, as a popup of the store over this page
   // going back to the product keeps the design as it is; it starts again only after it went to the cart
   // the design page speaks first on «ibtekr-design-ready», after our hello (js/frame.js there); every word goes to its address alone
+  // it says so again once its own editor (js/studio.js there) has arrived: what it shows is sent each time, or it would stay empty
   let popLang = '', ready = false, hi = 0; const say = (m) => { const f = pop && pop.querySelector('iframe'); if (f && f.contentWindow) f.contentWindow.postMessage(m, d.origin); };
   const tell = () => { popLang = lang; const l = d.en === false ? 'ar' : lang; say({ type: 'ibtekr-design-studio', mode: 'try', lang: l, config: d.page[l] }); };
   const shut = () => { if (pop && !pop.inert) { pop.inert = true; pop.classList.add('away'); $('[data-a="start"]').focus(); } }, drop = () => { if (pop) { pop.remove(); pop = null; } };
@@ -57,7 +58,7 @@
   addEventListener('message', (e) => {
     const m = e.data; if (!m) return; if (e.source === parent && e.origin === location.origin && m.k === 'ib-site') { const same = d && d.p.id === m.p.id; d = m; if (m.lang) lang = m.lang; if (!same) { at = 0; tab = 0; qty = 1; cart = []; drop(); } draw(); if (!same) scrollTo(0, 0); else if (pop && !pop.inert && popLang !== lang) { words(); tell(); } return; }
     const f = pop && pop.querySelector('iframe'); if (!f || e.source !== f.contentWindow || e.origin !== d.origin) return;
-    if (m.type === 'ibtekr-design-ready') { if (!ready) { ready = true; tell(); } } else if (m.type === 'ibtekr-design-close') shut(); else if (m.type === 'ibtekr-design-cart') { cart.push({ no: 'D-' + (1001 + no++), price: d.p.price, n: qty }); drop(); draw(); side(); }
+    if (m.type === 'ibtekr-design-ready') { ready = true; tell(); } else if (m.type === 'ibtekr-design-close') shut(); else if (m.type === 'ibtekr-design-cart') { cart.push({ no: 'D-' + (1001 + no++), price: d.p.price, n: qty }); drop(); draw(); side(); }
   });
   if (parent !== window) parent.postMessage({ k: 'ib-site-ready' }, location.origin);
 })();

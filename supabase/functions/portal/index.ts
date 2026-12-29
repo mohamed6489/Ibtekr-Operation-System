@@ -382,11 +382,12 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
     }
     details.pics = paths;
   }
-  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now() }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
+  const sending = kind === 'withdraw' && deps.env.WOO_PUSH_ENABLED?.trim() === '1'; // in flight from the insert on: no cancel while Dokan may make it
+  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now(), ...(sending ? { reply: PORTAL_WITHDRAW_SENDING } : {}) }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
   if (rpcCode(error) === '23505') return json(400, { error: 'pending', field: 'amount' }); // 0287: one pending withdrawal, even two calls at once
   if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
-  const made = kind === 'withdraw' ? await withdrawOnDokan(deps, who, data) : null;
+  const made = sending ? await withdrawOnDokan(deps, who, data) : null;
   return json(200, { ok: true, request: requestView(made ?? data) });
 }
 
@@ -395,19 +396,25 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
 // portal shows its state from Dokan. The portal request is closed «done» with the Dokan request's number. Anything that stops it (the
 // push off, no store, no bank, Dokan refusing or not answering) leaves the portal request pending for the team, as before.
 export const PORTAL_WITHDRAW_NOTE = 'طلب سحب من بوابة المبتكر';
+export const PORTAL_WITHDRAW_SENDING = 'بيتبعت لـ «حسابات المبتكرين»…';
 export const PORTAL_WITHDRAW_UNSURE = 'اتبعت لـ Dokan ومااتأكدش — راجع «حسابات المبتكرين» قبل أي طلب سحب تاني';
 export const PORTAL_WITHDRAW_REPLY = 'اتعمل طلب سحب في «حسابات المبتكرين» — مستني موافقة الحسابات';
 async function withdrawOnDokan(deps: Deps, who: Who, req: Json): Promise<Json | null> {
   const entry = { kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'portal:' + String(req.id), action: 'withdraw_create' }; // woo_sync_log.kind: webhook | sync | push | manual | cron
   try {
-    if (deps.env.WOO_PUSH_ENABLED?.trim() !== '1') { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return null; }
+    // a definite «not made on Dokan»: the marker goes, the request stays pending for the team as before
+    const clear = async (detail: Json) => {
+      await logSync(deps.db, { ...entry, result: 'skipped', detail });
+      const { data: back } = await deps.db.from('portal_requests').update({ reply: null }).eq('id', req.id).eq('status', 'pending').select('id, kind, details, summary, status, reply, created_at, decided_at');
+      return Array.isArray(back) && back.length ? back[0] : null;
+    };
     const { data: v } = await deps.db.from('vendors').select('id, woo_vendor_id').eq('id', who.vendor).maybeSingle();
     const store = isObj(v) ? wooId(v.woo_vendor_id) : null;
-    if (store === null) { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: 'no_store' } }); return null; }
+    if (store === null) return await clear({ reason: 'no_store' });
     const amount = Number(isObj(req.details) ? req.details.amount : NaN);
-    if (!(amount > 0)) return null;
+    if (!(amount > 0)) return await clear({ reason: 'no_amount' });
     const r = await dokanWithdraw({ db: deps.db, woo: wooApi(deps.env, deps.fetch ?? fetch), vendorId: who.vendor, store, amount, note: PORTAL_WITHDRAW_NOTE, now: deps.now() });
-    if (!r.ok) { await logSync(deps.db, { ...entry, result: 'skipped', detail: { reason: r.reason, ...(r.code ? { code: r.code } : {}), ...(r.hint ? { hint: r.hint } : {}) } }); return null; }
+    if (!r.ok) return await clear({ reason: r.reason, ...(r.code ? { code: r.code } : {}), ...(r.hint ? { hint: r.hint } : {}) });
     const details = { ...(isObj(req.details) ? req.details : {}), wd: r.row.id };
     const { data: done } = await deps.db.from('portal_requests').update({ status: 'done', reply: PORTAL_WITHDRAW_REPLY, decided_at: deps.now(), details })
       .eq('id', req.id).eq('status', 'pending').select('id, kind, details, summary, status, reply, created_at, decided_at');
@@ -423,15 +430,17 @@ async function withdrawOnDokan(deps: Deps, who: Who, req: Json): Promise<Json | 
     console.error('portal withdraw: ' + errText(e));
     try { await logSync(deps.db, { ...entry, result: 'error', detail: { error: (e as { status?: number })?.status ? 'woo ' + (e as { status?: number }).status : 'error' } }); } catch { /* never blocks */ }
     // an unknown outcome (Dokan did not answer, or the mirror failed): the request may stand on Dokan — the row says so to the team
-    try { await deps.db.from('portal_requests').update({ reply: PORTAL_WITHDRAW_UNSURE }).eq('id', req.id).eq('status', 'pending'); } catch { /* never blocks */ }
+    try { await deps.db.from('portal_requests').update({ reply: PORTAL_WITHDRAW_UNSURE }).eq('id', req.id); } catch { /* never blocks */ }
     return null;
   }
 }
 async function requestCancel(deps: Deps, who: Who, args: Json) {
   const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
   // a withdrawal whose Dokan request may stand (Dokan did not answer) is the team's to settle: cancelling it would let a second one through
-  const { data: cur } = await deps.db.from('portal_requests').select('id, reply').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
-  if (isObj(cur) && cur.reply === PORTAL_WITHDRAW_UNSURE) return json(409, { error: 'checking' });
+  // (the marker is set at the insert and only a definite outcome clears it, so a read before the update cannot miss a request in flight)
+  const { data: cur, error: curErr } = await deps.db.from('portal_requests').select('id, reply').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
+  if (curErr) return json(503, { error: 'try_again' });
+  if (isObj(cur) && (cur.reply === PORTAL_WITHDRAW_UNSURE || cur.reply === PORTAL_WITHDRAW_SENDING)) return json(409, { error: 'checking' });
   // his own and still pending, in one conditional update (a decision in the same second wins)
   const { data, error } = await deps.db.from('portal_requests').update({ status: 'cancelled', cancelled_at: deps.now() })
     .eq('id', id).eq('vendor_id', who.vendor).eq('status', 'pending').select('id');

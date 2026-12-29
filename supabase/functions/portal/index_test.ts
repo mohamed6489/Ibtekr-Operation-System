@@ -323,7 +323,7 @@ Deno.test('v2 withdraw on Dokan: no bank on the store, or the push off → nothi
     const { deps, db } = setupV2(); const posts: any[] = [];
     const env: any = { ...deps.env }; if (push) env.WOO_PUSH_ENABLED = push;
     const r = await call({ ...deps, env, fetch: dokanWd(bank, posts) as any }, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
-    assertEquals([r.res.status, r.body.request.status], [200, 'pending']);
+    assertEquals([r.res.status, r.body.request.status, r.body.request.reply ?? null], [200, 'pending', null], 'no marker left: the team settles it as before');
     assertEquals(posts.length, 0);
     assertEquals(db.rows('dokan_withdrawals').filter((x: any) => x.vendor_id === V1 && x.status === 'pending').length, 0);
   }

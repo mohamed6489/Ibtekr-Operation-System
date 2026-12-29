@@ -122,7 +122,7 @@ Deno.test('design: it opens with its id and its token together, never with one o
   assertEquals(first, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
     area: null, areas: [], group: null, version: 0, doc: null, photos: {},
     product: { name: 'Magic mug', price: 250, image: 'https://shop.test/wp-content/uploads/mug.webp', url: 'https://shop.test/product/magic-mug/' } });
-  assertEquals(Object.keys((await page({ action: 'config', product: EN, lang: 'en' })).body).sort(), ['areas', 'fonts', 'limits', 'occasions', 'product', 'rules', 'shape', 'templates', 'turnstile']);
+  assertEquals(Object.keys((await page({ action: 'config', product: EN, lang: 'en' })).body).sort(), ['ai', 'areas', 'fonts', 'limits', 'occasions', 'product', 'rules', 'shape', 'templates', 'turnstile']);
   const ar = (await page({ action: 'load', id: b.id, token: b.token })).body.product;
   assertEquals([ar.name, ar.image, ar.url], ['المج السحري', 'https://shop.test/wp-content/uploads/mug.webp', 'https://shop.test/ar/product/magic-mug/']);
   const gone = { status: 404, body: { error: 'design' }, cors: PAGE };

@@ -61,3 +61,8 @@ test('the boxes beside a question are kept with the design, each with its own li
   const a = { id: 'x', w: 210, h: 210 }, doc = cleanDoc({ v: 3, active: 'v1', variants: [{ id: 'v1', areas: [{ id: 'x', objs: [] }], order: ['x'], opts: { cover: 'سارة', who: 'f', from: 'ب'.repeat(40), 'from:z': '40', other: 'x' } }] }, { areas: [a], fonts: ['cairo'], assets: [], pages });
   assert.deepEqual(doc.variants[0].opts, { cover: 'سارة', who: 'f', from: 'ب'.repeat(20), 'from:z': '40' });
 });
+
+test('a line sits by its own font: higher or lower by what the font’s baseline is, and a font of the usual one stays where it was', () => {
+  const p = pageOf(choc, 'lid'), at = (more) => layPage(p, A, by({ open: 'منى', lid: 'a' }, more)).objs.find((o) => o.k === 'text'), was = at();
+  assert.equal(at({ sit: () => 0.36 }).y, was.y); assert.ok(Math.abs(at({ sit: () => 0.2 }).y - (was.y - 0.16 * was.z)) < 0.02); assert.ok(Math.abs(at({ sit: () => 0.49 }).y - (was.y + 0.13 * was.z)) < 0.02);
+});

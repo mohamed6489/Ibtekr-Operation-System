@@ -46,6 +46,8 @@ export const COUPONS = {
   hundred: { kind: 'cart', amount: 100 },
   wallsum: { kind: 'cart', amount: 100, groups: ['wall'] },
   sumleast: { kind: 'cart', amount: 250, least: 1000 },
+  sumnosale: { kind: 'cart', amount: 100, no_sale: true },
+  sumnotrugs: { kind: 'cart', amount: 100, not_groups: ['rug'] },
 };
 
 const CARTS = [

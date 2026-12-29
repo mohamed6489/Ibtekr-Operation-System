@@ -11,7 +11,7 @@ const FILE = JSON.parse(text);
 const sum = (numbers) => numbers.reduce((total, one) => total + one, 0);
 
 test('every question was asked and answered, and the tool writes this very file', () => {
-  assert.equal(FILE.cases.length, 403);
+  assert.equal(FILE.cases.length, 429);
   assert.deepEqual([FILE.groups, FILE.products, FILE.coupons], JSON.parse(JSON.stringify([GROUPS, PRODUCTS, COUPONS])));
   const answers = FILE.cases.map(({ lines, off, refused, total }) => ({ lines, off, refused, total }));
   const asked = FILE.cases.map(({ cart, coupons }) => ({ cart, coupons }));

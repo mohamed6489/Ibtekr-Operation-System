@@ -822,16 +822,19 @@ export async function movedProducts(ctx, page) {
 // بترتيبها، وdefault_attributes بالـslug، وhas_addons، وcatalog_visibility، وsold_individually، وإصدار المنتج.
 const metaOf = (p) => new Map((isObj(p) && Array.isArray(p.meta_data) ? p.meta_data : []).filter(isObj).map((m) => [m.key, m.value]));
 const metaStr = (meta, key) => { const v = meta.get(key); return typeof v === 'string' && v.trim() !== '' ? v.trim() : null; };
+// الاسم بييجي من ووكومرس متكوّد للـHTML («WOOD &amp; ROPE»): المرآة بتشيله بحروفه، والصفحة بتكوّده مرة وهي بتكتبه. مرة واحدة من غير لفّة تانية.
+const SIGNS = { amp: '&', '#38': '&', quot: '"', '#34': '"', apos: "'", '#39': "'", '#8211': '–', ndash: '–', '#8217': '’', rsquo: '’', '#215': '×', times: '×', nbsp: ' ', '#160': ' ' };
+export const lettersOf = (v) => str(v).replace(/&(#?[a-z0-9]{2,6});/gi, (whole, code) => SIGNS[code.toLowerCase().replace(/^#0+/, '#')] ?? whole);
 const attrRowsOf = (p) => (Array.isArray(p.attributes) ? p.attributes : []).filter(isObj).map((a) => ({
-  slug: str(a.slug) || null, name: str(a.name) || null,
-  values: (Array.isArray(a.options) ? a.options : []).map((o) => str(o)).filter(Boolean), variation: a.variation === true }));
+  slug: str(a.slug) || null, name: lettersOf(a.name) || null,
+  values: (Array.isArray(a.options) ? a.options : []).map((o) => lettersOf(o)).filter(Boolean), variation: a.variation === true }));
 const slugById = (p) => new Map((Array.isArray(p.attributes) ? p.attributes : []).filter(isObj).map((a) => [wooId(a.id), str(a.slug)]).filter(([, slug]) => slug));
 const defaultAttrsOf = (p) => {
   const byId = slugById(p);
   const out = {};
   for (const a of (Array.isArray(p.default_attributes) ? p.default_attributes : []).filter(isObj)) {
     const k = byId.get(wooId(a.id)) || str(a.slug) || str(a.name); // بالـslug من الخصايص، وبالاسم لو خصيصة مش معروفة
-    if (k && typeof a.option === 'string' && a.option.trim() !== '') out[k] = a.option.trim();
+    if (k && typeof a.option === 'string' && a.option.trim() !== '') out[k] = lettersOf(a.option).trim();
   }
   return out;
 };
@@ -848,7 +851,7 @@ const variationRow = (v, productId) => {
   const opts = {};
   for (const a of (Array.isArray(v.attributes) ? v.attributes : []).filter(isObj)) {
     const k = str(a.slug) || str(a.name);
-    if (k && typeof a.option === 'string' && a.option.trim() !== '') opts[k] = a.option.trim();
+    if (k && typeof a.option === 'string' && a.option.trim() !== '') opts[k] = lettersOf(a.option).trim();
   }
   return { variation_id: id, product_id: productId, sku: orNull(v.sku), regular_price: num(v.regular_price), sale_price: num(v.sale_price),
     price: num(v.price), manage_stock: boolOrNull(v.manage_stock), stock_quantity: intOrNull(v.stock_quantity), stock_status: orNull(v.stock_status),
@@ -875,7 +878,7 @@ export function mirrorRowsOf(ctx, list, only = null) {
       seo_title: metaStr(meta, 'rank_math_title'),
       seo_description: metaStr(meta, 'rank_math_description'),
       chosen_categories: chosenOf(meta),
-      tags: (Array.isArray(p.tags) ? p.tags : []).filter(isObj).map((t) => str(t.name).trim()).filter(Boolean),
+      tags: (Array.isArray(p.tags) ? p.tags : []).filter(isObj).map((t) => lettersOf(t.name).trim()).filter(Boolean),
       shipping_class: orNull(p.shipping_class),
       attributes: attrRowsOf(p),
       default_attributes: defaultAttrsOf(p),

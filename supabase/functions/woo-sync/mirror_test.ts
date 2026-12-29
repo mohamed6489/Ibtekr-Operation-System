@@ -111,6 +111,15 @@ Deno.test('the words of the site, once a day: a brand has one number in both lan
   s.site.terms.pa_color = [{ id: 23, name: 'Beige', slug: 'beige-2', lang: 'en' }]; s.later(DAY); const day = await s.did(s.pull); assertEquals(words().filter((w: string) => w.startsWith('pa_color')), ['pa_color 23 en beige-2 -']); assertEquals(day.mirror.filter((w: string) => w.startsWith('upsert sf_terms')), ['upsert sf_terms 1'], 'the one that changed');
 });
 
+Deno.test('a name is kept by its letters, not by its code: the word, the value of a product, its first choice and its variation are one name', async () => {
+  const coded = 'WOOD &amp; ROPE', plain = 'WOOD & ROPE', attributes = [{ id: 12, name: 'Color &amp; look', slug: 'pa_color', options: [coded, 'Grey &#8211; 2'], variation: true }];
+  const s = shop({ products: [product(10, { type: 'variable', attributes, default_attributes: [{ id: 12, name: 'Color', option: coded }], tags: [{ id: 1, name: 'boho &amp; rustic', slug: 'x' }] })], vars: { 10: [variation(1000, 10, { attributes: [{ id: 12, name: 'Color', slug: 'pa_color', option: coded }] })] },
+    attributes: [{ id: 12, name: 'Color', slug: 'pa_color' }], terms: { pa_color: [{ id: 23, name: coded, slug: 'wood-rope', lang: 'en' }], product_brand: [{ id: 5, name: 'A &amp;quot; B', slug: 'a-b', parent: 0 }] } }); await s.pull();
+  const row = s.db.row('sf_products', 10, 'product_id'); assertEquals([row.attributes[0].name, row.attributes[0].values, row.default_attributes, row.tags], ['Color & look', [plain, 'Grey – 2'], { pa_color: plain }, ['boho & rustic']]);
+  assertEquals([s.db.row('sf_variations', 1000, 'variation_id').options, s.db.rows('sf_terms').filter((t: Row) => t.lang === 'en').map((t: Row) => t.name).sort()], [{ pa_color: plain }, ['A &quot; B', plain]], 'read once: a code written as text stays as it was written');
+  s.later(DAY); assertEquals((await s.did(s.pull)).mirror.filter((w: string) => w.includes('sf_terms')), [], 'and it is not a change every day');
+});
+
 const held = (p: Row, more: Row = {}): Row => ({ id: p.id, name: p.name, lang: p.lang, type: p.type, status: 'publish', woo_modified_at: p.date_modified_gmt ? `${p.date_modified_gmt}+00:00` : null, photos: [], attrs: {}, ...more });
 const pulled = ['products', 'products_ar', 'products_trash'].map((key) => ({ key, value: { cursor: '2026-12-28T08:00:00Z', done: true } }));
 const runs = async (s: ReturnType<typeof shop>, n: number, after?: (r: Row) => void) => { for (let i = 0; i < n; i += 1) { const at = s.spent(), r = await s.did(s.pull); after?.({ ...r, took: (s.spent() - at) / 1000 }); s.later(15 * 60 * 1000); } };

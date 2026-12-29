@@ -189,7 +189,7 @@ import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
-import { VENDOR_SYNC_COLUMNS, applyPushResult, mirrorGone, mirrorPayloads, mirrorVariationsOfProduct, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
+import { VENDOR_SYNC_COLUMNS, lettersOf, applyPushResult, mirrorGone, mirrorPayloads, mirrorVariationsOfProduct, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -580,7 +580,7 @@ async function mirrorTermsDaily(run: Run, deadline: number): Promise<Json> {
         const got: Json[] = [];
         const read = ctx.woo.eachPage(path, { per_page: 100, lang }, async (page: Json[]) => {
           for (const t of page.filter(isObj)) {
-            const id = wooId(t.id); const name = sfStr(t.name).trim(); const slug = sfStr(t.slug);
+            const id = wooId(t.id); const name = lettersOf(t.name).trim(); const slug = sfStr(t.slug);
             if (id === null || !name || !slug) continue;
             got.push({ taxonomy, term_id: id, lang, name, slug, parent_id: wooId(t.parent),
               twin_id: wooId(isObj(t.translations) ? t.translations[lang === 'ar' ? 'en' : 'ar'] : null), updated_at: now });

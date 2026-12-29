@@ -1733,8 +1733,8 @@
       price.unknown ? U.InlineNote({ kind: 'warning', children: 'نسب ابتكر في قطعة مش ظاهرة ليك — الأرقام مش محسوبة، ومالهاش تخمين.' }) : null);
   }
   // «السعر» is the admin's alone (Safwat 28 Dec — the brief B2 §2.5): any other member walks past the step with its reason, sees no ceiling, no
-  // discount and no share of Ibtekr's, and saves the draft as usual. This is the screen's side: a draft is what a member writes, so the
-  // site's own write (B3) asks for the admin's role again on the server.
+  // discount and no share of Ibtekr's, and saves the draft as usual. This is the screen's side; the database keeps the discount the admin
+  // set whoever saves the draft (0354), and the site's own write (B3) asks for the admin's role again.
   const bndlAdmin = () => { const D = window.IBDirectory; const m = D && D.me && D.me(); return !!m && m.role_id === 'admin'; };
   const BNDL_WAIT = 'الخصم بيحطه الأدمن';
   // the rail: what the bundle is, in one column, updated on every change (the products page's own editRail, same idea)

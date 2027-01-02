@@ -282,7 +282,7 @@
     'seller.words': { title: 'إزاي أعدّل كلام البائع', done: 'كده خلصت — كل كلمة البائع بيقولها في مكان واحد، والإنجليزي بيتترجم لوحده وقت الحفظ.', steps: [
       NAV('seller', 'البائع الذكي'), TAB('الكلام'),
       LOOK('شريط الأنواع الخمسة فوق: ترحيب · مناسبات · عروض · كل منتج · حالات العميل — كل نوع برقمه وعدد رسايله، والضغطة بتوديك لكارته.', () => one('[data-sel-types]')),
-      LOOK('ترحيب: رسالة واحدة في الزيارة، بالترتيب — الأولى، وبعدها التانية في الزيارة اللي بعدها، ولما يخلصوا «زائر راجع».', () => one('[data-sel-words-card="greetings"]')),
+      LOOK('ترحيب: رسالة واحدة في الزيارة، بالترتيب — الأولى، وبعدها التانية في الزيارة اللي بعدها، ولما يخلصوا «زائر راجع». وعشان تعدّل رسالة أو تقفلها أو تحذفها دوس ⋮ جنبها.', () => one('[data-sel-words-card="greetings"]')),
       LOOK('المناسبات: أيام بكلام مخصوص — كل سنة في نفس اليوم أو السنة دي بس.', () => one('[data-sel-words-card="occasions"]')),
       LOOK('عروض: كل عرض بتاريخه، والبائع بيقول اللي النهارده في يومه.', () => one('[data-sel-words-card="offers"]')),
       LOOK('كل منتج: كلامه بيتكتب مع المنتج نفسه — الزرار هنا بيوديك على تاب «كلام المنتجات».', () => one('[data-sel-words-card="products"]')),
@@ -958,7 +958,7 @@
   // («اعمل تقرير مخصص» is not «اطلع تقرير»)
   const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
   // «البائع الذكي» (S2): the store's seller and what he says — never how he is turned on, his voice or his line in the store
-  const SELLER_Q = /(^|\s)(ال|لل|ل|ب)?با[ئي]ع(\s|$)|seller/; const SELLER_W = /كلام|رساله|رسايل|ترحيب|مناسب|(^|\s)(ال)?(عرض|عروض)(\s|$)|يقول/;
+  const SELLER_Q = /(^|\s)(ال|لل|ل|ب)?با[ئي]ع(\s|$)|seller/; const SELLER_W = /كلام|رساله|رسايل|ترحيب|مناسب(ه|ات|تين)|(^|\s)(ال)?(عرض|عروض)(\s|$)|يقول/;
   function newSaid(t) {
     // the hub's count (22 Dec — 2026-12-22-count-add-piece.md): its cancel, and a piece found in it — before anything else says «قطعة»
     // «تخيّل»: the buttons on the products' pages, the customers' own pictures and their number, the page on / off, a new design — before
@@ -974,8 +974,10 @@
     if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
     // a product by its photo (23 Dec) — «ادوّر بالصورة» · «أعرف المنتج من صورته»; never «صورة المنتج» that is to change or to make
     if (/(ادور|دور|ابحث|بحث|البحث|اعرف|الاقي|لاقي|اجيب|اطلع|القي).*((^|\s)(ب|من|لل|ل)?(ال)?صور(ه|ته|تها)(\s|$))/.test(t) && !/(ولد|توليد|كامبين|بوست|اضيف|ضيف|اغير|غير|اعدل|عدل|ارفع|جهز|اجهز)/.test(t)) return 'photo.find';
-    // «البائع الذكي» (S2): the store's seller — an occasion, an offer, else his words; before «عرض» / «رساله» reach anything else
-    if (SELLER_Q.test(t)) { if (/مناسب/.test(t)) return 'seller.occasion'; if (/(^|\s)(ال)?(عرض|عروض)(\s|$)/.test(t)) return 'seller.offer'; if (SELLER_W.test(t)) return 'seller.words'; }
+    // «البائع الذكي» (S2): the store's seller — a new occasion, a new offer, else his words: the tab where a message that is already there is
+    // edited, switched off or deleted from its ⋮; before «عرض» / «رساله» reach anything else
+    if (SELLER_Q.test(t)) { const there = EDIT_W.test(t) || DEL_WORD.test(t) || /(اوقف|وقف|اقفل|قفل)/.test(t);
+      if (!there && /مناسب(ه|ات|تين)/.test(t)) return 'seller.occasion'; if (!there && /(^|\s)(ال)?(عرض|عروض)(\s|$)/.test(t)) return 'seller.offer'; if (SELLER_W.test(t)) return 'seller.words'; }
     // «طقم» (B2, 28 Dec): pieces that already live on the site sold together at one offer price — before «ضيف منتج» reaches the studio's
     // own add, and before «عرض» reaches anything else
     if (/(^|\s)(ال)?طقم(\s|$)|عرض مجم(ع|ّع)/.test(t) && /(اضيف|ضيف|اضف|اعمل|جديد|ابني|ازاي|اعمله)/.test(t)) return 'add.bundle';

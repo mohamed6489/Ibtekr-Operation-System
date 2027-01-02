@@ -74,6 +74,7 @@
   }
   // `keys`: what this save changed — the row goes whole (the function writes the row whole), but only these keys take the server's answer
   async function write(row, said, keys) {
+    const sent = Object.fromEntries(keys.map((k) => [k, JSON.stringify((st.draft || {})[k])]));
     st.busy = 'save'; R();
     const x = await L().settingsSet(row, st.at); st.busy = '';
     if (!x.ok) {
@@ -84,7 +85,8 @@
     const draft = st.draft; st.raw = x.data || {}; st.at = x.at || st.at; const fresh = clone(editOf(st.raw));
     // keep what is still being typed: only the keys this save changed take the server's answer (the row carries every key, so
     // Object.keys(row) would put the saved words back over a greeting still being typed — the switch on «التشغيل» did that)
-    st.draft = draft ? Object.assign(draft, pick(fresh, keys)) : fresh;
+    // — and one changed again while the answer was on its way stays as it is now: a change of its own, still to be saved
+    st.draft = draft ? Object.assign(draft, pick(fresh, keys.filter((k) => JSON.stringify(draft[k]) === sent[k]))) : fresh;
     if (keys.includes('azureVoice')) voiceForget(); // another voice makes every Arabic file «قديم»
     K.toast(said, 'success'); R();
     if (!st.voiceAsked && st.may && fresh.azure === true) { st.voiceAsked = true; voiceStats(); } // the paid voice just turned on: its counts once
@@ -94,27 +96,25 @@
   // the whole row is written once with both languages. A line whose translation did not come back keeps its Arabic and loses its English —
   // an old English never sits on a new Arabic — and the message says so.
   async function saveWords() {
-    const d = st.draft, sv = saved();
-    const items = []; const slots = []; const ar_ = (w) => String((w && w.ar) || '').trim();
+    const sv = saved(); const ar_ = (w) => String((w && w.ar) || '').trim();
     // an English belongs to the Arabic it was made from, wherever that line sits now: a message moved up, or one above it deleted, is not
     // translated again — and keeps its English on a day the translation is down (S2: the lines have an order the member changes). The
-    // fixed occasions come with theirs written in the code
-    const known = new Map([...FIXED, ...(sv.greetings || []), ...(sv.offers || []), ...(sv.occasions || []), ...SAY().ORDER.map((k) => sv.states[k])].filter((w) => ar_(w) && String(w.en || '').trim()).map((w) => [ar_(w), w.en]));
-    const ask = (id, now) => { const ar = ar_(now); if (!ar) return; if (known.has(ar)) now.en = known.get(ar); else { items.push({ id, ar }); slots.push({ id, now }); } };
-    (d.greetings || []).forEach((g, i) => ask('g' + i, g));
-    (d.offers || []).forEach((o, i) => ask('o' + i, o));
-    (d.occasions || []).forEach((o, i) => ask('c' + i, o));
-    SAY().ORDER.forEach((k) => ask('s' + k, d.states[k]));
-    let got = new Map(), failed = false;
-    if (items.length) {
-      st.busy = 'save'; R();
+    // fixed occasions and the states' own words come with theirs written in the code
+    const known = new Map([...FIXED, ...SAY().ORDER.map((k) => SAY().STATES[k]), ...(sv.greetings || []), ...(sv.offers || []), ...(sv.occasions || []), ...SAY().ORDER.map((k) => sv.states[k])].filter((w) => ar_(w) && String(w.en || '').trim()).map((w) => [ar_(w), w.en]));
+    // the draft's lines as they are now: the member may edit, move or delete one while the model answers, so they are read again after it
+    const lines = () => { const d = st.draft || {}; const of = (list, p) => (list || []).map((w, i) => ({ id: p + i, w }));
+      return [...of(d.greetings, 'g'), ...of(d.offers, 'o'), ...of(d.occasions, 'c'), ...SAY().ORDER.map((k) => ({ id: 's' + k, w: (d.states || {})[k] }))].filter((x) => ar_(x.w)); };
+    const asked = new Set(); let failed = false;
+    const fresh = () => lines().map((x) => ({ id: x.id, ar: ar_(x.w) })).filter((x) => !known.has(x.ar) && !asked.has(x.ar));
+    for (let items = fresh(); items.length && !failed; items = fresh()) {
+      items.forEach((x) => asked.add(x.ar)); st.busy = 'save'; R();
       const x = await L().words(items); st.busy = '';
-      if (!x.ok) { failed = true; K.toast(x.message || 'الترجمة ماتمتش — العربي هيتحفظ لوحده', 'error'); } else (x.items || []).forEach((it) => got.set(String(it.id), it.en));
+      if (!x.ok) { failed = true; K.toast(x.message || 'الترجمة ماتمتش — العربي هيتحفظ لوحده', 'error'); }
+      else { const en = new Map((x.items || []).map((it) => [String(it.id), it.en])); items.forEach((y) => { if (en.get(y.id)) known.set(y.ar, en.get(y.id)); }); }
     }
-    for (const sl of slots) sl.now.en = got.get(sl.id) || '';
-    const ok = await write(rowWith(WORD_KEYS), failed || (items.length && got.size < items.length)
-      ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.', WORD_KEYS);
-    return ok;
+    if (!st.draft) return false; // left without saving meanwhile
+    let bare = 0; for (const { w } of lines()) { w.en = known.get(ar_(w)) || ''; if (!w.en) bare += 1; }
+    return write(rowWith(WORD_KEYS), failed || bare ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.', WORD_KEYS);
   }
   const saveRun = () => write(rowWith(RUN_KEYS), 'اتحفظ — البائع هيقول الكلام الجديد على الموقع.', RUN_KEYS);
   const saveStates = () => write(rowWith(['states']), 'حالات الزائر اتحفظت.', ['states']);
@@ -455,11 +455,12 @@
         if (kind === 'offers' && f.from && f.to && f.to < f.from) e.to = 'آخر يوم قبل أول يوم — العرض مش هيتقال'; return e; },
       // into the tab's draft only. The switch stays as it is, and the English stays with the Arabic it was made from
       submit: (f) => {
-        const ar = String(f.ar || '').trim(); const en = ar === String(cur.ar || '').trim() ? cur.en || '' : '';
-        if (state) Object.assign(st.draft.states[i], { ar, en });
+        const now = state ? null : clone(st.draft[kind] || []); const was = state ? st.draft.states[i] : isNew ? cur : now[i] || cur; // as they are now: a save may have ended under the popup
+        const ar = String(f.ar || '').trim(); const en = ar === String(was.ar || '').trim() ? was.en || '' : '';
+        if (state) Object.assign(was, { ar, en });
         else {
-          if (!isNew) list.splice(i, 1);
-          list.splice(Number(f.order) - 1, 0, { ar, en, on: cur.on !== false, ...(kind === 'offers' ? { from: f.from || '', to: f.to || '' } : {}) }); st.draft[kind] = list;
+          if (!isNew) now.splice(i, 1);
+          now.splice(Number(f.order) - 1, 0, { ar, en, on: was.on !== false, ...(kind === 'offers' ? { from: f.from || '', to: f.to || '' } : {}) }); st.draft[kind] = now;
         }
         R(); K.toast((isNew ? 'الرسالة اتضافت' : 'الرسالة اتعدّلت') + ' — لسه ماتحفظتش', 'success');
       } });

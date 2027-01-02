@@ -74,7 +74,7 @@
   const arNum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',').replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]).replace(/,/g, '٬');
   function fill(line, vars, lang) {
     const v = isObj(vars) ? vars : {}; const name = text(v.name, 30); let s = String(line || '');
-    if (name) s = s.replace(/\[(الاسم|name)\]/g, name);
+    if (name) s = s.replace(/\[(الاسم|name)\]/g, () => name); // as he wrote it: «$» in a name is not a pattern
     else s = s.replace(/\s*(?:يا|,)\s*\[(?:الاسم|name)\]/g, '').replace(/\[(?:الاسم|name)\]\s*/g, '');
     const amount = Number(v.amount);
     if (Number.isFinite(amount)) s = s.replace(/\{(المبلغ|amount)\}/g, lang === 'en' ? String(Math.round(amount)) : arNum(amount));

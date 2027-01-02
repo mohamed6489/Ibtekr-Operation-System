@@ -55,6 +55,7 @@ test('S2 — an offer\'s blanks are filled like any line\'s: the name when it is
   assert.equal(run({ name: 'منى' }, c, fresh()).offer, 'خصم ١٠٪ ليك يا منى!');
   assert.equal(run({}, c, fresh()).offer, 'خصم ١٠٪ ليك!');
   assert.equal(run({ lang: 'en' }, c, fresh()).offer, '10% off for you!');
+  assert.equal(run({ name: 'A$&B' }, c, fresh()).offer, 'خصم ١٠٪ ليك يا A$&B!'); // as he wrote it
 });
 
 test('S2 — a state with words of its own and no English yet says its Arabic: the code\'s English goes with the code\'s Arabic only', () => {

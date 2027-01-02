@@ -30,8 +30,7 @@
 @media (pointer:coarse){.pt-pic{width:64px;height:64px}}
 
 /* The look of 2 Jan 2027 (docs/superpowers/plans/2027-01-02-look.md) is the system's: a green main button and 600 words. The makers' portal
-   loads the same app.css and nothing in it changes before Safwat is asked (decision 4), so these lines keep what its makers see today.
-   His yes = delete this block, and give «.modal.bp-modal .btn-primary» (portal-v2.css) the brand's green. */
+   loads the same app.css and keeps its own look: asked on 2 January, Safwat said «سيبها زي ما هي» (decision 4). These lines are that look. */
 body,td,.t-body,.t-small,.tab{font-weight:400}
 .btn{font-weight:500}
 .t-th,th{font-weight:600}

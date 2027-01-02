@@ -3,7 +3,7 @@
 --   * mkt_plan_put writes only for marketing.create F, and the new row starts «فكرة» with a planCode-shaped code;
 --   * the server's checks: a region outside woo_states and an http source are refused;
 --   * «اعتمد» is marketing.publish F's — a member without it is refused, the admin's goes through;
---   * an approved plan whose money / products / days change goes back to «مسودة»;
+--   * an approved plan whose money / products / days change goes back to «مسودة», and on any change by a member who may not approve;
 --   * `seen` that is not the row's updated_at → stale; the assistant's write after a member's own edit → edited;
 --   * mkt_plan_attach links one campaign and never replaces it with another, except one that was archived;
 --   * an edit sends only what changed; a plan made by hand is never the assistant's; a deleted member leaves the plan as it was.
@@ -110,6 +110,18 @@ begin
   select id, updated_at into v_id, v_seen from public.mkt_plans where name = 'كامبين المكرمية';
   r := public.mkt_plan_status(v_id, 'approved', v_seen);
   if r ->> 'ok' <> 'true' or r ->> 'status' <> 'approved' then raise exception 'case the admin approves failed (%)', r; end if;
+
+  -- who may approve fixes a word and the approval stands; a member who may not: the same save changes nothing, a new word is a draft again
+  r := public.mkt_plan_put(jsonb_build_object('id', v_id, 'idea', 'لوحة مكرمية كبيرة للصالون'));
+  if r ->> 'status' <> 'approved' or (r ->> 'back_to_draft') <> 'false' then raise exception 'case the approver''s own word keeps the approval failed (%)', r; end if;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000400a01","role":"authenticated"}', true);
+  r := public.mkt_plan_put(jsonb_build_object('id', v_id, 'idea', 'لوحة مكرمية كبيرة للصالون', 'name', 'كامبين المكرمية'));
+  if r ->> 'status' <> 'approved' then raise exception 'case a save that changed nothing keeps the approval failed (%)', r; end if;
+  r := public.mkt_plan_put(jsonb_build_object('id', v_id, 'idea', 'فكرة تانية خالص بعد الاعتماد'));
+  if r ->> 'status' <> 'draft' or (r ->> 'back_to_draft') <> 'true' then raise exception 'case new words by a member who may not approve go back to draft failed (%)', r; end if;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000400a02","role":"authenticated"}', true);
+  r := public.mkt_plan_status(v_id, 'approved', null);
+  if r ->> 'status' <> 'approved' then raise exception 'case the admin approves the new words failed (%)', r; end if;
 
   -- an approved plan that changes its money goes back to a draft
   select updated_at into v_seen from public.mkt_plans where id = v_id;

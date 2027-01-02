@@ -36,7 +36,8 @@ const font = (file = 'marhey-600-arabic.woff2') => readFileSync(new URL('../../a
 
 test('نظرة عامة: the period’s numbers with what each is out of, what waits now opens its place, and a read that failed is asked for once', async ({ page }) => {
   const S = mock.design.setup, cush = row(9203); S.design_areas.filter((a) => a.design_product_id === cush.id).forEach((a) => { a.w_mm = null; });
-  Object.assign(S.design_occasions[0], { starts_on: cairoDay(20), ends_on: cairoDay(40) }); const season = S.design_occasions[0].name_ar;
+  // one season ahead, whatever the day: the library's own dates are real ones («رمضان والعيد» from 20 January 2027)
+  S.design_occasions.forEach((o, i) => Object.assign(o, i ? { starts_on: null, ends_on: null } : { starts_on: cairoDay(20), ends_on: cairoDay(40) })); const season = S.design_occasions[0].name_ar;
   await open(page); const k = (t) => P(page).locator('.cards .card').filter({ hasText: t });
   await expect(k('تصميمات اتعملت')).toContainText('96'); await expect(k('تصميمات اتعملت')).toContainText('من 240 فتحوا الصفحة');
   await expect(k('بقت أوردر')).toContainText('25% من التصميمات'); await expect(k('المبيعات')).toContainText('10,240'); await expect(k('المبيعات')).toContainText('الأوردر في المتوسط 465 ج.م'); await expect(k('احتاجت تعديل')).toContainText('13% من الأوردرات');

@@ -96,6 +96,11 @@
     'delete.sub': { title: 'إزاي أمسح من أوردر فرعي', steps: [
       S('«⋮» على الأوردر › «تعديل» › «الأوردرات الفرعية» › «مسح المنتج».', IMG('delete.sub', 1)),
       S('آخر منتج في الأوردر الفرعي = «مسح الأوردر الفرعي» (مهملات الموقع). الأوردر الأصلي على الموقع بيفضل بإجماليه لو فيه أكتر من مبتكر.')] },
+    // «الخطط والأفكار» (AM-001 — docs/superpowers/plans/2026-12-29-marketing-assistants.md)
+    'plans.new': { title: 'إزاي أعمل خطة أو فكرة تسويق', steps: [
+      S('افتح «التسويق» › تاب «الخطة الإعلانية» › «الخطط والأفكار»، واضغط «خطة جديدة».', IMG('plans.new', 1)),
+      S('املا الاسم والنوع والفكرة، وزوّد اللي معاك: الهدف والميزانية والأيام والمناطق والمصدر بلينكه. اختار «خطة (مسودة)» أو «فكرة لسه» واضغط «احفظ».', IMG('plans.new', 2)),
+      S('افتح الخطة من القايمة: «اعتمد» لصاحب صلاحية النشر، وبعدها «افتح كامبين من الخطة» بيفتحلك كامبين متملّية منها. الصرف والنشر بإيدك من الكامبين.', IMG('plans.new', 3))] },
     'add.design': { title: 'إزاي أعمل تصميم جديد', steps: [
       S('التصميم = كامبين: افتح «التسويق» › تاب «إنشاء» واضغط «ابدأ كامبين».', IMG('add.design', 1)),
       S('أربع خطوات: التفاصيل (الفكرة والمنتجات والمنصات) · البناء (الصور والفيديو بالـ AI أو «ارفع صورة») · المراجعة · النشر والتحميل.', IMG('add.design', 2))] },
@@ -256,6 +261,7 @@
     if (/بلوج|مدونه|blog/.test(t) && /جسر|bridge|تركيب|تركب|install|بلجن|اضافه/.test(t)) return 'blog.bridge';
     if (/بلوج|مدونه|مقال|blog|article/.test(t) && /قسم|اقسام|category/.test(t)) return 'blog.cats';
     if (/بلوج|مدونه|مقال|blog|article/.test(t) && /اكتب|انشر|ضيف|اعمل|انشئ|add|write/.test(p)) return 'blog.write';
+    if (/\s(اضيف|ضيف|اعمل|اكتب|انشئ|اسجل)\s(ال)?(خطه|فكره)\s/.test(p)) return 'plans.new'; // «خطة كامبين» is a plan, before the campaign itself
     if (el === 'design' && (!vb || vb === 'add')) return 'add.design';
     if (el === 'customer' && /دمج/.test(t)) return 'delete.customer'; // a customer is merged, not deleted
     if (el && vb && GUIDES[vb + '.' + el]) return vb + '.' + el;
@@ -284,7 +290,7 @@
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']], ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker']],
     ['الأرقام المالية', ['add.money', 'edit.money', 'delete.money']], ['الأقسام', ['add.category', 'edit.category', 'delete.category']],
     ['الموظفين', ['add.member', 'edit.member', 'delete.member']], ['الأوردرات', ['add.order', 'edit.order', 'delete.order']],
-    ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']], ['التصميم', ['add.design', 'edit.design', 'delete.design']], ['البلوج', ['blog.write', 'blog.cats', 'blog.bridge']],
+    ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']], ['التصميم', ['add.design', 'edit.design', 'delete.design']], ['الخطط والأفكار', ['plans.new']], ['البلوج', ['blog.write', 'blog.cats', 'blog.bridge']],
     ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']],
     ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']],
     ['الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']], ['الأدوار والصلاحيات', ['add.role', 'edit.role', 'delete.role']], ['التنبيهات', ['add.alert', 'edit.alert', 'delete.alert']],

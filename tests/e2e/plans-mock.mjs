@@ -50,7 +50,7 @@ export function planRpc(H, name, b, { u, can, today, states }) {
   if (p.agent && row.agent_at !== row.updated_at) return no('edited', { updated_at: row.updated_at });
   if (p.seen && p.seen !== row.updated_at) return no('stale', { updated_at: row.updated_at });
   if (from && to && to < from) return no('invalid:days');
-  const back = row.status === 'approved' && ['budget', 'products', 'from_day', 'to_day'].some((k) => has(k) && !same(p[k], row[k]));
+  const back = row.status === 'approved' && Object.keys(v).some((k) => !same(v[k], row[k]) && (!can.publish || ['budget', 'products', 'from_day', 'to_day'].includes(k)));
   set(row, { ...v, ...signed(), status: back || (row.status === 'idea' && status === 'draft') ? 'draft' : row.status }); if (p.agent) row.agent_at = row.updated_at;
   return { ok: true, id: row.id, code: row.code, status: row.status, updated_at: row.updated_at, back_to_draft: back };
 }

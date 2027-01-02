@@ -28,6 +28,8 @@ test.afterEach(() => { if (LIVE) return; expect(errors).toEqual([]); expect(mock
 
 const pg = (page) => page.locator('#pg-marketing'); const rows = (page) => page.locator('.plans-tbl tbody tr'); const modal = (page) => page.locator('.modal[role=dialog]');
 const chip = (page, st) => page.locator('[data-plans-status] [data-status="' + st + '"]'); const planOf = (n) => mock.mkt.plans.find((x) => x.id === PLAN_ID(n));
+// the system's own search: closed in the table's head until «بحث» opens it
+const search = async (page) => { await page.locator('#pg-marketing [data-tq-btn]').click(); await expect(page.locator('#plans-q')).toBeFocused(); };
 const puts = () => mock.mkt.calls.filter((c) => c.rpc === 'mkt_plan_put').map((c) => c.p);
 async function open(page, email = ADMIN, perms = null) {
   if (perms) mock.profiles.find((x) => x.email === email).custom_perms = perms;
@@ -45,7 +47,7 @@ test('the list: names not codes, a word typed letter by letter, the statuses wit
   await expect(rows(page).nth(1)).toContainText('سارة أحمد'); // written by a member: her name
   await expect(chip(page, 'all')).toHaveText('الكل (3)'); await expect(chip(page, 'dropped')).toHaveText('اتشالت (1)');
   // typed key by key: the box keeps the focus and every letter, and «احمد» finds «أحمد»
-  await page.locator('#plans-q').click(); await page.keyboard.type('احمد', { delay: 40 });
+  await search(page); await page.keyboard.type('احمد', { delay: 40 });
   await expect(page.locator('#plans-q')).toHaveValue('احمد'); await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText('فكرة معرض أحمد');
   await page.locator('#plans-q').fill('مفيش كده'); await expect(pg(page)).toContainText('مفيش خطة بالاختيار ده');
   await page.locator('#plans-q').fill(''); await chip(page, 'dropped').click(); await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText('خطة قديمة');
@@ -79,11 +81,11 @@ test('a plan by hand: what is missing is said by its field, it is saved as a dra
   // the approved one: 500 → 900
   await detail(page, 3); await page.locator('[data-plan-edit]').click(); await expect(m).toContainText('تعديل «مقال الشتا»');
   await m.locator('#budget').fill('900'); await m.getByRole('button', { name: 'احفظ التعديل' }).click();
-  await expect(page.locator('.toast')).toContainText('رجعت مسودة'); expect(planOf(3)).toMatchObject({ status: 'draft', budget: 900, goal: 'وعي بخدمة', from_day: '2027-01-02' });
+  await expect(page.locator('.toast.show')).toContainText('رجعت مسودة'); expect(planOf(3)).toMatchObject({ status: 'draft', budget: 900, goal: 'وعي بخدمة', from_day: '2027-01-02' });
   // a teammate saved it while this form was open: nothing is written, the form and what was typed stay
   await detail(page, 3); await page.locator('[data-plan-edit]').click(); planOf(3).updated_at = new Date(Date.now() + 5000).toISOString(); planOf(3).idea = 'كلام زميل';
   await m.locator('#idea').fill('كلامي أنا'); await m.getByRole('button', { name: 'احفظ التعديل' }).click();
-  await expect(page.locator('.toast').last()).toContainText('حد تاني عدّل الخطة'); await expect(m.locator('#idea')).toHaveValue('كلامي أنا'); expect(planOf(3).idea).toBe('كلام زميل');
+  await expect(page.locator('.toast.show')).toContainText('حد تاني عدّل الخطة'); await expect(m.locator('#idea')).toHaveValue('كلامي أنا'); expect(planOf(3).idea).toBe('كلام زميل');
 });
 
 test('the details and the moves — «اعتمد» for who may publish, and a member who only looks has no button that writes', async ({ page }) => {
@@ -127,7 +129,7 @@ test('a campaign opened from a plan and left unsaved leaves nothing behind: the 
 test('a teammate\'s change shows by itself and costs one read; a campaign\'s own saves cost none', async ({ page }) => {
   await open(page); await expect(rows(page)).toHaveCount(3); const at = reads;
   await page.evaluate(() => { for (let i = 0; i < 10; i += 1) document.dispatchEvent(new CustomEvent('ib:marketing')); }); await page.waitForTimeout(1800); expect(reads).toBe(at);
-  planOf(2).name = 'معرض تراثنا — اسم زميل'; await page.locator('#plans-q').fill('معرض'); await page.locator('#plans-q').focus();
+  planOf(2).name = 'معرض تراثنا — اسم زميل'; await search(page); await page.locator('#plans-q').fill('معرض'); await expect(page.locator('#plans-q')).toBeFocused();
   await page.evaluate(() => { for (let i = 0; i < 5; i += 1) document.dispatchEvent(new CustomEvent('ib:mkt-plans')); });
   await expect(rows(page).filter({ hasText: 'اسم زميل' })).toHaveCount(1); expect(reads).toBe(at + 1); await expect(page.locator('#plans-q')).toBeFocused();
 });

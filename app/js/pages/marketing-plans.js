@@ -141,6 +141,7 @@
     const pick = (id, label, key, list, f, set, required) => U().FieldShell({ id, label, required }, h('div', { class: 'chips', role: 'radiogroup', 'aria-label': label, ['data-' + id]: '' },
       list.map(([v, l]) => chip(l, (f[key] || '') === v, () => set(key, v, true), { 'data-v': v }))));
     K().form({ title: isNew ? 'خطة أو فكرة جديدة' : 'تعديل «' + x.name + '»', wide: true, submitLabel: isNew ? 'احفظ' : 'احفظ التعديل', values, validate,
+      note: x && x.status === 'approved' ? U().InlineNote({ kind: 'warning', children: D().can().publish ? 'الخطة معتمدة. لو غيّرت الميزانية أو الأيام هترجع مسودة وتتعتمد تاني.' : 'الخطة معتمدة. أي تعديل منك هيرجّعها مسودة لحد ما تتعتمد تاني.' }) : null,
       fields: (f, e, set, draw) => {
         const L = f.sources; const srcRow = (s, i) => h('div', { class: 'plans-src', 'data-plan-src': String(i) },
           h('div', { class: 'input' }, h('input', { id: 'plan-src-t' + i, placeholder: 'العنوان: ترند، معرض، منافس', maxlength: '120', value: s.title, 'aria-label': 'عنوان المصدر ' + (i + 1), onInput: (ev) => { s.title = ev.target.value; } })),
@@ -163,7 +164,7 @@
         (async () => {
           const r = await D().save(inputOf(f, { id: x && x.id, seen: x && x.updatedAt })); m.busy = false;
           if (!r.ok) { K().toast(r.reason === 'stale' ? 'حد تاني عدّل الخطة دي وانت بتكتب — انسخ كلامك واقفل وافتحها تاني' : r.message, 'error'); if (r.reason === 'stale') D().load(); return; }
-          m.close(); K().toast(r.backToDraft ? 'اتحفظت — ورجعت مسودة عشان الميزانية أو التواريخ اتغيرت بعد الاعتماد' : 'اتحفظت', 'success'); redraw();
+          m.close(); K().toast(r.backToDraft ? 'اتحفظت، ورجعت مسودة لحد ما تتعتمد تاني' : 'اتحفظت', 'success'); redraw();
         })();
         return false;
       } });
@@ -188,7 +189,7 @@
       x.idea ? h('p', { class: 't-body plans-text' }, x.idea) : null,
       x.why ? h('p', { class: 't-small plans-text' }, h('b', null, 'ليه دلوقتي: '), x.why) : null,
       h('div', { class: 'kvg' }, list),
-      x.sources.length ? h('div', { class: 'stack' }, head('المصادر'), h('ul', { class: 'plans-list' }, x.sources.map((s) => h('li', null, /^https:\/\//.test(s.url || '') ? h('a', { class: 'link', href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title || s.url) : s.title)))) : null,
+      x.sources.length ? h('div', { class: 'stack' }, head('المصادر'), h('ul', { class: 'plans-list' }, x.sources.map((s) => h('li', null, /^https:\/\//.test(s.url || '') ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title || s.url) : s.title)))) : null,
       x.steps.length ? h('div', { class: 'stack' }, head('الخطوات'), h('ol', { class: 'plans-list' }, x.steps.map((s) => h('li', null, String((s && s.title) || ''), s && s.agent ? h('small', { class: 'help' }, ' — ' + agentName(s.agent)) : null)))) : null].filter(Boolean),
     footer: [move('dropped', 'شيلها', 'text'), move('draft', x.status === 'idea' ? 'خليها مسودة' : 'رجّعها مسودة'),
       C.create && x.status !== 'dropped' ? Button({ icon: 'edit', label: 'تعديل', attrs: { 'data-plan-edit': '' }, onClick: () => { m.close(); openForm(x); } }) : null,

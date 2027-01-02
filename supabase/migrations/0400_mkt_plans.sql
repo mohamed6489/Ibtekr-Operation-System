@@ -100,7 +100,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
   v_id uuid;
-  v_row public.mkt_plans;
+  v_row public.mkt_plans; v_new public.mkt_plans;
   v_name text; v_kind text; v_idea text; v_why text; v_goal text;
   v_budget numeric; v_from date; v_to date; v_aud text;
   v_regions text[]; v_sources jsonb; v_products bigint[]; v_pieces jsonb; v_expect jsonb; v_steps jsonb;
@@ -225,35 +225,39 @@ begin
     return jsonb_build_object('ok', false, 'error', 'invalid:days');
   end if;
 
-  -- an approved plan that changes its money, its products or its days goes back to a draft (the approval was for the old numbers)
-  if v_row.status = 'approved' and (
-       (p ? 'budget' and coalesce(v_budget, -1) is distinct from coalesce(v_row.budget, -1))
-       or (p ? 'products' and coalesce(v_products, '{}') is distinct from coalesce(v_row.products, '{}'))
-       or (p ? 'from_day' and v_from is distinct from v_row.from_day)
-       or (p ? 'to_day' and v_to is distinct from v_row.to_day)) then
-    v_back := true; v_status := 'draft';
-  elsif not (v_row.status = 'idea' and v_status = 'draft') then -- an idea written out becomes a draft in the same write
-    v_status := v_row.status;
-  end if;
-
   -- a key the caller did not send is left as it is (a write from the assistant may name only what changed)
-  update public.mkt_plans set
-    kind = case when p ? 'kind' then v_kind else v_row.kind end, status = v_status, name = coalesce(v_name, v_row.name),
-    idea = case when p ? 'idea' then v_idea else v_row.idea end,
-    why = case when p ? 'why' then v_why else v_row.why end,
-    goal = case when p ? 'goal' then v_goal else v_row.goal end,
-    sources = case when p ? 'sources' then coalesce(v_sources, '[]'::jsonb) else v_row.sources end,
-    products = case when p ? 'products' then coalesce(v_products, '{}') else v_row.products end,
-    budget = case when p ? 'budget' then v_budget else v_row.budget end,
-    audience = case when p ? 'audience' then v_aud else v_row.audience end,
-    regions = case when p ? 'regions' then coalesce(v_regions, '{}') else v_row.regions end,
-    from_day = case when p ? 'from_day' then v_from else v_row.from_day end,
-    to_day = case when p ? 'to_day' then v_to else v_row.to_day end,
-    pieces = case when p ? 'pieces' then v_pieces else v_row.pieces end,
-    expect = case when p ? 'expect' then v_expect else v_row.expect end,
-    steps = case when p ? 'steps' then v_steps else v_row.steps end,
-    agent_id = coalesce(v_agent, v_row.agent_id),
-    agent_at = case when v_agent is null then v_row.agent_at else now() end
+  v_new := v_row;
+  v_new.name := coalesce(v_name, v_row.name);
+  if p ? 'kind' then v_new.kind := v_kind; end if;
+  if p ? 'idea' then v_new.idea := v_idea; end if;
+  if p ? 'why' then v_new.why := v_why; end if;
+  if p ? 'goal' then v_new.goal := v_goal; end if;
+  if p ? 'sources' then v_new.sources := coalesce(v_sources, '[]'::jsonb); end if;
+  if p ? 'products' then v_new.products := coalesce(v_products, '{}'); end if;
+  if p ? 'budget' then v_new.budget := v_budget; end if;
+  if p ? 'audience' then v_new.audience := v_aud; end if;
+  if p ? 'regions' then v_new.regions := coalesce(v_regions, '{}'); end if;
+  if p ? 'from_day' then v_new.from_day := v_from; end if;
+  if p ? 'to_day' then v_new.to_day := v_to; end if;
+  if p ? 'pieces' then v_new.pieces := v_pieces; end if;
+  if p ? 'expect' then v_new.expect := v_expect; end if;
+  if p ? 'steps' then v_new.steps := v_steps; end if;
+
+  -- an approved plan goes back to a draft when its money, its products or its days change (the approval was for the old numbers), and on
+  -- any change at all by a member who may not approve: an approval never stands over words its approver has not seen
+  if v_row.status = 'approved' and v_new is distinct from v_row and (
+       (v_new.budget, v_new.products, v_new.from_day, v_new.to_day) is distinct from (v_row.budget, v_row.products, v_row.from_day, v_row.to_day)
+       or coalesce((select public.has_perm('marketing.publish')), '') <> 'F') then
+    v_back := true; v_new.status := 'draft';
+  elsif v_row.status = 'idea' and v_status = 'draft' then -- an idea written out becomes a draft in the same write
+    v_new.status := 'draft';
+  end if;
+  if v_agent is not null then v_new.agent_id := v_agent; v_new.agent_at := now(); end if;
+
+  update public.mkt_plans set kind = v_new.kind, status = v_new.status, name = v_new.name, idea = v_new.idea, why = v_new.why, goal = v_new.goal,
+    sources = v_new.sources, products = v_new.products, budget = v_new.budget, audience = v_new.audience, regions = v_new.regions,
+    from_day = v_new.from_day, to_day = v_new.to_day, pieces = v_new.pieces, expect = v_new.expect, steps = v_new.steps,
+    agent_id = v_new.agent_id, agent_at = v_new.agent_at
   where id = v_id
   returning * into v_row;
 

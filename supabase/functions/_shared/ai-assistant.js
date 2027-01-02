@@ -516,9 +516,9 @@ export function returnsData(p, dq) {
   const x = isObj(p) ? p : {};
   const list = (v) => (Array.isArray(v) ? v : []);
   const day = (v) => (v ? String(v).slice(0, 10) : null);
-  // Claude 2 Jan (v4 #7): the reason and the note are words the team typed by hand — a phone, an e-mail or a link in one of them is
+  // Claude 2 Jan (v4 #7): the reason and the note are words the team typed by hand — a phone, an e-mail, a link or an address in one of them is
   // masked before the model reads it, the same way a customer's own words are
-  const word = (v, n) => (v == null ? '' : maskLite(str(v)).slice(0, n));
+  const word = (v, n) => { const raw = v == null ? '' : str(v); return !raw ? '' : hasAddress(raw) ? '[عنوان]' : maskLite(raw).slice(0, n); };
   const reasons = (v) => list(v).map((r) => ({ reason: word(r && r.reason, 120), count: Number(r && r.count) || 0, orders: Number(r && r.orders) || 0, kind: r && r.kind ? str(r.kind, 20) : undefined })).filter((r) => r.reason);
   const one = (v) => (isObj(v) && str(v.reason, 120) ? { label: str(v.label, 40), reason: word(v.reason, 120), note: word(v.note, 200) || null, date: day(v.date) } : null);
   if (x.found != null || isObj(x.order)) { // one order (the period answer carries no order)

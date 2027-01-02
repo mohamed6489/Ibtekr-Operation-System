@@ -717,7 +717,7 @@ async function brains(deps: Deps, uid: string, jwt: string) {
 /** A read that came back as data — not `{ failed }`, `{ forbidden }` or `{ error }`. */
 const META_KEYS = new Set(['period', 'vendor', 'status', 'q', 'from', 'to', 'note', 'didYouMean', 'found']);
 export const gotData = (r: Json): boolean => {
-  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.found === false) return false;
+  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.skipped || r.found === false) return false;
   // a composite read (the summary, a maker) is data only when one of its parts came back — not when every part was refused
   const parts = Object.entries(r).filter(([k]) => !META_KEYS.has(k)).map(([, v]) => v);
   const objs = parts.filter((v) => v && typeof v === 'object' && !Array.isArray(v));
@@ -793,9 +793,10 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     const aboutBuyers = /عملاء|عميل|مشتر|شيت|عربون|customers?|buyers?|deposits?/i.test(req.question);
     for (const kind of seesOf(row).filter((k: string) => may(k) && !ON_DEMAND.includes(k))) { // v3 #4: the review / one order / the plan are read on request, not on every message
       if (kind === 'buyers' && !aboutBuyers) continue;
+      if (kind === 'returns' && !aboutReturns(req.question)) continue; // not read, so not marked as given either
       if (sharing) give(kind);
       const dq = dataQuery({ kind, from: kind === 'buyers' ? '2000-01-01' : from, to: today, limit: 20, ...(kind === 'buyers' ? buyersAsk(req.question) : {}) }, { today });
-      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question, true); } catch { parts[kind] = { failed: true }; } }
+      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question); } catch { parts[kind] = { failed: true }; } }
     }
     dataText = dataBlock(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, forModel(k, v)]))); readOk = Object.values(parts).some(gotData);
   }
@@ -1023,7 +1024,7 @@ const FORBIDDEN = { forbidden: true };
 // Every read that goes to a model passes here — the message's own block, the second read, and the header's get_data.
 const forModel = (kind: string, v: Json): Json => (kind === 'buyers' ? buyersModel(v) : v);
 
-async function readData(member: Db, uid: string, dq: DQ, today: string, question = '', auto = false): Promise<Json> { // auto: read by the chat itself before the answer, not asked for by the assistant
+async function readData(member: Db, uid: string, dq: DQ, today: string, question = ''): Promise<Json> {
   const rows = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : (Array.isArray(data) ? data : []); };
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
@@ -1038,7 +1039,6 @@ async function readData(member: Db, uid: string, dq: DQ, today: string, question
   // order's own (its number in q, the way order_pnl takes it). One call with the member's client (orders.view decides), and when the chat
   // reads by itself only for a question about a return or a cancellation; a read the assistant asked for is always done («ليه بيكنسلوا؟»).
   const returns = async () => {
-    if (auto && !aboutReturns(question)) return { skipped: 'the question is not about a return or a cancellation — nothing was read' };
     const q = String(dq.q || '').trim(); const id = Number(q.replace(/[^0-9]/g, ''));
     const order = /[0-9]/.test(q) && Number.isSafeInteger(id) && id > 0 ? id : null;
     const d = await obj(member.rpc('returns_reasons', { p_from: dq.from, p_to: dq.to, p_order: order }));

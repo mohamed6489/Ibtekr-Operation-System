@@ -122,3 +122,13 @@ test('v4 #7: the reason and the note are the team\'s own words — a phone in on
   assert.equal(all.includes('test@example.com'), false, 'no e-mail in a line\'s note');
   assert.match(d.cancel.reason, /العميل مش بيرد/, 'the words stay, the number goes');
 });
+
+test('an address in a reason or a note never reaches the model, and the kind asks for approval', async () => {
+  const at = 'العنوان: 12 شارع التحرير، الدور 3 شقة 5، الدقي';
+  const d = returnsData({ found: true, recorded: true, order: { id: 7, number: 'IB-7', status: 'ملغي' }, cancel: { label: 'سبب الإلغاء', reason: at, note: at, date: '2026-12-02' } }, {});
+  assert.equal(JSON.stringify(d).includes('التحرير'), false);
+  assert.equal(d.cancel.reason, '[عنوان]'); assert.equal(d.cancel.note, '[عنوان]');
+  assert.equal(returnsData({ cancel: { byReason: [{ reason: 'العميل مش بيرد / مش متاح', count: 1 }] } }, {}).cancel.byReason[0].reason, 'العميل مش بيرد / مش متاح', 'the list reasons stay as they are');
+  const page = (await import('node:fs')).readFileSync(new URL('../../app/js/pages/brain-share.js', import.meta.url), 'utf8');
+  assert.match(page, /const SENSITIVE = \[[^\]]*'returns'/);
+});

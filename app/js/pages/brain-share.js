@@ -45,7 +45,7 @@
   // Safwat 15 Dec («اي بيانات حساسة … متشوفهاش الا لما السيستم يسال علي موافقتي زي الحسابات»): the money, the team and the customers
   // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16).
   // `messages` (AM-006, Claude 2 Jan) is the customers' own words: an outside AI gets it only after «وافق» for that question too.
-  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'buyers', 'messages', 'files', 'pnl', 'order_pnl', 'review', 'plan']; // summary carries the expenses and the sales
+  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'buyers', 'messages', 'files', 'pnl', 'order_pnl', 'review', 'plan', 'returns']; // returns: reasons typed by hand about a customer's order · summary carries the expenses and the sales
   const split = (list) => { const c = clean(list); return { ask: c.filter((k) => SENSITIVE.includes(k)), auto: c.filter((k) => !SENSITIVE.includes(k)) }; };
   const YES = tx('وافق', 'Allow'); const NO = tx('لأ', 'No');
   /** The approval as the chat's choices (IBChatAsk.card): «المساعد محتاج يشوف: … — توافق؟» · «وافق» · «لأ». */

@@ -1333,6 +1333,7 @@ Deno.test('agent (26 Dec, cause 1 — security review): the buyer\'s ads numbers
 });
 
 Deno.test('gotData (security review 26 Dec): a maker not found, a failed or refused read, or a summary with every part refused is no data', () => {
+  assertFalse(gotData({ skipped: 'nothing was read' })); // a read that was not done backs no figure
   assertFalse(gotData({ failed: true })); assertFalse(gotData({ forbidden: true })); assertFalse(gotData({ error: 'x' }));
   assertFalse(gotData({ found: false, q: 'فلان', note: 'مفيش مبتكر بالاسم ده', didYouMean: [] }));
   assertFalse(gotData({ period: { from: 'a', to: 'b' }, orders: { forbidden: true }, sales: { forbidden: true } }));
@@ -1496,4 +1497,19 @@ Deno.test('assistant AM-010 v4: the reasons and the live counts are read when th
   const d = ask('orders', 'إيه اللي في المخزن؟');
   await call(d.deps, ASSIST('إيه اللي في المخزن؟'), 'jwt-view');
   assertEquals(CALLS, [], 'a warehouse question reads no live counts');
+});
+
+Deno.test('AM-010: the assistant\'s own chat with an outside AI — the reasons are neither read nor marked as given for another question', async () => {
+  const CALLS: string[] = [];
+  const memberRpc = { ai_agent_can: ({ p_agent }: any) => p_agent === 'stock', ticket_roles: () => [], ticket_people: () => [],
+    returns_reasons: () => { CALLS.push('returns'); return { totals: { cancel: 1 }, cancel: { count: 1, withoutReason: 0, byReason: [{ reason: 'أوردر مكرر', count: 1, orders: 1 }] } }; } };
+  const run = async (question: string) => {
+    const s = setup({ seed: { ai_agents: [{ id: 'stock', name: 'التشغيل الذكي', enabled: true, builtin: true, instructions: '', sees: ['returns'] }] }, memberRpc, replies: [msg({ text: 'تمام', need: { research: [], data: [] } })] });
+    const r = await call(s.deps, { action: 'agent', agent: 'stock', question, provider: 'claude', share: ['returns'] }, 'jwt-add');
+    assertEquals(r.res.status, 200, JSON.stringify(r.body)); return r.body;
+  };
+  assertEquals((await run('إيه اللي في المخزن؟')).shared, []);
+  assertEquals(CALLS, []);
+  assertEquals((await run('إيه أكتر سبب مرتجع؟')).shared, ['returns']);
+  assertEquals(CALLS, ['returns']);
 });

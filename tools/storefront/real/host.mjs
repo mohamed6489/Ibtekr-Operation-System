@@ -1,5 +1,6 @@
 // The Supabase of this machine: the doors the shop knocks on, behind one address — the database's (rest.mjs), the
 // storage's (storage.mjs), the functions' (functions.mjs) — and the world outside, which is written down and answered.
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 /** The keys a request can carry. They open this machine's shop and nothing else. */
@@ -8,6 +9,7 @@ export const KEYS = {
   server: 'real-server-key',
   read: 'real-read-key',
   door: 'real-door-secret',
+  sync: 'real-sync-secret', // the database's own, in the Vault of knock.sql
   pepper: 'cmVhbC1wZXBwZXItb2YtdGhpcy1tYWNoaW5lLW9ubHk=',
 };
 
@@ -27,9 +29,26 @@ export function who(authorization) {
   return sub ? { role: 'authenticated', claims: { role: 'authenticated', sub, aal: 'aal2' } } : null;
 }
 
+const eventsIn = (body) => JSON.parse(body).data?.length ?? 0;
+/** How each service says yes, by the start of its address: a reader that takes any answer for a yes is found out. */
+const YES = [
+  [/^https:\/\/graph\.facebook\.com\/[^?]*\/events\b/, (body) => ({
+    events_received: eventsIn(body),
+    messages: [],
+    fbtrace_id: 'real',
+  })],
+  [/^https:\/\/graph\.facebook\.com\/[^?]*\/messages\b/, () => ({
+    messaging_product: 'whatsapp',
+    messages: [{ id: `wamid.${randomUUID()}` }],
+  })],
+  [/^https:\/\/business-api\.tiktok\.com\//, () => ({ code: 0, message: 'OK', request_id: randomUUID(), data: {} })],
+  [/^https:\/\/api\.resend\.com\/emails\b/, () => ({ id: randomUUID() })],
+];
+
 /**
- * The world outside: Cloudflare's human check by its own rules (a token is good once, for its own action and host), and
- * a plain yes for everybody else. `asked` is everything that would have left the machine.
+ * The world outside: Cloudflare's human check by its own rules (a token is good once, for its own action and host), the
+ * platforms and the mail with their own yes, and a plain one for everybody else. `asked` is everything that would have
+ * left the machine.
  */
 export function outsideOf(site) {
   const asked = [];
@@ -38,9 +57,9 @@ export function outsideOf(site) {
     asked,
     answer(url, method, body) {
       asked.push({ url, method, body });
-      if (!url.startsWith(CLOUDFLARE)) return { ok: true };
+      if (!url.startsWith(CLOUDFLARE)) return YES.find(([address]) => address.test(url))?.[1](body) ?? { ok: true };
       const token = new URLSearchParams(body).get('response') || '';
-      const [, action] = /^human:(\w+):/.exec(token) ?? [];
+      const [, action] = /^human\.(\w+)\./.exec(token) ?? [];
       const good = Boolean(action) && !spent.has(token);
       spent.add(token);
       if (!good) return { success: false, 'error-codes': ['timeout-or-duplicate'] };

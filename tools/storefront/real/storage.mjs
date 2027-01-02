@@ -58,12 +58,24 @@ const linkWays = (links, give, put) => ({
   'GET sign': (path, { url }) => (links.opens(url, 'down', path) ? give(path) : closed()),
 });
 
-/** What only the server may ask: a link for an upload, a link for a download, the bytes, and a deletion. */
+/** What only the server may ask: a link for an upload, one or many for a download, the bytes, and a deletion. */
 const serverWays = (files, links, give) => ({
   'POST upload/sign': (path) =>
     json(200, { url: `/object/upload/sign/${path}?token=${links.give('up', path, TWO_HOURS)}` }),
-  'POST sign': (path, { body }) =>
-    json(200, { signedURL: `/object/sign/${path}?token=${links.give('down', path, JSON.parse(body).expiresIn)}` }),
+  // one path, or a list of them inside a bucket: a file that is not there has no link
+  'POST sign': (path, { body }) => {
+    const { paths, expiresIn } = JSON.parse(body);
+    const linkOf = (one) => `/object/sign/${one}?token=${links.give('down', one, expiresIn)}`;
+    if (!paths) return json(200, { signedURL: linkOf(path) });
+    return json(
+      200,
+      paths.map((name) =>
+        files.has(`${path}/${name}`)
+          ? { path: name, error: null, signedURL: linkOf(`${path}/${name}`) }
+          : { path: name, error: 'Either the object does not exist or you do not have access to it', signedURL: null }
+      ),
+    );
+  },
   'GET ': (path) => give(path),
   'GET authenticated': (path) => give(path),
   'DELETE ': (path, { body }) => {

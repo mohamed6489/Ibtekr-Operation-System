@@ -57,6 +57,8 @@ test('R2 · a page says what the database says: price, list, filter, search, Ara
   const who = visitor(shop);
   const main = async (path) => (await who.open(path)).main;
   assert.match(await main('/product/lamp/'), /\b450 EGP/);
+  const shelf = await main('/shop/');
+  assert.ok(shelf.includes('Lamp') && shelf.includes('Stool'), 'the shop page does not show the products');
   const decor = await main('/product-category/decor/');
   const missing = ['Lamp', 'Macrame', 'Vase', 'Rug'].filter((name) => !decor.includes(name));
   assert.deepEqual(missing, [], 'a category shows its own products and its children’s');

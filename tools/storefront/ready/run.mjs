@@ -21,9 +21,13 @@ const READERS = [
   ['R6 the names in the style sheets', styleNames],
   ['R7 what every sign-in downloads', light],
 ];
+const MAIN = 'origin/main'; // what is running today; --live names another branch or commit
 const MOST = 25; // lines of one reader on the screen: the first ones already say what to do; --all prints every one
 
 const valueOf = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+
+const isKnown = (root, name) =>
+  spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`]).status === 0;
 
 function codeRules(root, base) {
   const child = spawnSync(process.execPath, [`${root}/tools/storefront/check.mjs`, '--base', base], {
@@ -42,12 +46,19 @@ function show({ title, rows }, most) {
 function main(args) {
   const base = valueOf(args, '--base');
   if (!base) {
-    process.stdout.write('ready.mjs --base <the commit the package was cut from> [--all]\n');
+    process.stdout.write('ready.mjs --base <the commit the package was cut from> [--live <origin/main>] [--all]\n');
     process.exitCode = 2;
     return;
   }
   const root = valueOf(args, '--root') ?? ROOT;
-  const tree = treeOf(root, base);
+  const live = valueOf(args, '--live') ?? MAIN;
+  const missing = [base, live].find((name) => !isKnown(root, name));
+  if (missing) {
+    process.stdout.write(`${missing} is not in this repository: git fetch origin main, or name another commit\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const tree = treeOf(root, base, live);
   const parts = [
     codeRules(root, base),
     ...READERS.map(([title, read]) => {

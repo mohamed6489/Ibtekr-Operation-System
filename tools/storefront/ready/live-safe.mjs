@@ -1,5 +1,6 @@
 // The system is live: a merge puts its screens up at once, and its functions are deployed by anyone, days before the
-// migrations of this package are applied. So what exists already has to work with them and without them.
+// migrations of this package are applied. So what exists already has to work with them and without them. What exists is
+// what main has (tree.live): a file the shop itself added, and nobody runs yet, is not asked about here.
 import { lineAt } from './tree.mjs';
 
 const LIVE = /^(app\/(js|index\.html)|supabase\/functions\/)/;
@@ -18,11 +19,14 @@ function namesOut(text) {
   return new Set([...names, ...lists].filter(Boolean));
 }
 
+/** The files this package changes that run today. */
+const livesOf = (tree, kind) => tree.changed.filter((path) => kind.test(path) && tree.live.before(path) !== null);
+
 /** A file others import keeps every name it gives. */
 function exportsKept(tree, report) {
-  for (const path of tree.changed.filter((one) => SHARED.test(one))) {
+  for (const path of livesOf(tree, SHARED)) {
     const now = namesOut(tree.now(path));
-    const lost = [...namesOut(tree.before(path))].filter((name) => !now.has(name));
+    const lost = [...namesOut(tree.live.before(path))].filter((name) => !now.has(name));
     if (lost.length) report(path, 1, `no longer gives ${lost.join(' · ')}: other functions import them`);
   }
 }
@@ -49,7 +53,8 @@ function asksOf(text) {
 
 /** What the migrations of main say about each table or view: every word of its making and of each change to it. */
 function schemaOf(tree) {
-  const text = tree.held.filter((one) => /^supabase\/migrations\/.*\.sql$/.test(one)).map(tree.before).join('\n');
+  const text = tree.live.held.filter((one) => /^supabase\/migrations\/.*\.sql$/.test(one)).map(tree.live.before)
+    .join('\n');
   const of = new Map();
   const ABOUT =
     /(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+if\s+exists)?(?:\s+only)?|create(?:\s+or\s+replace)?\s+view)\s+(?:public\.)?([a-z_]\w*)([\s\S]*?);/gi;
@@ -69,8 +74,9 @@ function asksWhatIsThere(tree, report) {
     const columns = table && schema.columns(table);
     return columns ? columns.has(name) : schema.has(name);
   };
-  for (const path of tree.changed.filter((one) => LIVE.test(one) && !TEST.test(one))) {
+  for (const path of livesOf(tree, LIVE).filter((one) => !TEST.test(one))) {
     const text = tree.now(path);
+    // a question the base asked already is not this package's
     const old = new Set(asksOf(tree.before(path)).map(([name, table]) => `${table}.${name}`));
     const said = new Set();
     for (const [name, table, at] of asksOf(text)) {

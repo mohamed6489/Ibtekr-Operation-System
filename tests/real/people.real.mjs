@@ -67,7 +67,7 @@ test('R10 · tracking: the number with its phone, and one answer for every wrong
 
 /** How many tokens of this action Cloudflare was asked about. */
 const checked = (action) => {
-  const token = encodeURIComponent(`human:${action}:`);
+  const token = `human.${action}.`;
   return shop.outside.filter(({ url, body }) => url.includes('siteverify') && body.includes(token)).length;
 };
 

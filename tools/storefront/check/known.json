@@ -209,6 +209,9 @@
   "F2": 3,
   "F8": 1
  },
+ "tools/storefront/real/knock.sql": {
+  "G15": 4
+ },
  "tools/storefront/real/storage.sql": {
   "G15": 4
  },

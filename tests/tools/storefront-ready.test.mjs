@@ -90,12 +90,37 @@ await db.rpc('mine_now');\n`,
 function put(dir, files) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
+    if (text === null) rmSync(join(dir, path));
+    else writeFileSync(join(dir, path), text);
   }
 }
 
-/** What the gate says of a package put over the base. */
-function gateOver(files) {
+// the shop's own first version, on top of what runs today: a package of the next round may change all of it
+const SHOP = {
+  'supabase/functions/_shared/store-sign.js': 'export const askOf = () => 1;\nexport const sign = () => 2;\n',
+  'supabase/functions/_shared/human.js': `${BASE['supabase/functions/_shared/human.js']}export const answerOk = 3;\n`,
+  'supabase/functions/store-cart/index.ts': "await db.rpc('sf_cart');\n",
+  'tools/storefront/whole.mjs': 'export const whole = 1;\n',
+  'tests/storefront/whole.test.mjs': 'the stand-in\n',
+  'tests/storefront/cart.test.mjs': "const wrong = 'line';\n",
+  'tests/old.test.mjs': 'line one\nthe line the shop wrote\n',
+  'tests/real/buys.real.mjs': 'the order is written\n',
+  'app/index.html': `<script src="js/pages/store-look.js"></script>\n${BASE['app/index.html']}`,
+};
+const NEXT = {
+  'supabase/migrations/0004_cart.sql':
+    "create function public.cart_sum() returns text language sql as $$ select 'sum' $$;",
+  'supabase/functions/_shared/store-sign.js': '/** The name of a caller. */\nexport const sign = () => 2;\n',
+  'supabase/functions/_shared/human.js': BASE['supabase/functions/_shared/human.js'],
+  'supabase/functions/store-cart/index.ts': "await db.rpc('cart_sum');\n",
+  'tools/storefront/whole.mjs': null,
+  'tests/storefront/whole.test.mjs': null,
+  'tests/storefront/cart.test.mjs': "const right = 'line';\n",
+  'tests/old.test.mjs': 'line one\nthe line a package wrote\n',
+};
+
+/** What the gate says of a package put over the base, and over the shop's first version when it is given. */
+function gateOver(files, shop = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sf-ready-'));
   const git = (...args) =>
     execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
@@ -107,11 +132,15 @@ function gateOver(files) {
     git('init', '-q');
     git('add', '-A');
     git('commit', '-q', '-m', 'base');
+    const live = git('rev-parse', 'HEAD').trim();
+    put(dir, shop);
+    git('add', '-A');
+    git('commit', '-q', '--allow-empty', '-m', 'the shop, and not live');
     const base = git('rev-parse', 'HEAD').trim();
     put(dir, files);
     const said = spawnSync(
       process.execPath,
-      [join(ROOT, 'tools/storefront/ready.mjs'), '--root', dir, '--base', base],
+      [join(ROOT, 'tools/storefront/ready.mjs'), '--root', dir, '--base', base, '--live', live],
       { encoding: 'utf8' },
     );
     return { code: said.status, text: said.stdout };
@@ -159,4 +188,38 @@ test('the same package written properly passes', () => {
   const { code, text } = gateOver(CLEAN);
   assert.equal(code, 0, text);
   assert.match(text, /READY: now the browser tests/);
+});
+
+test('the first version of the shop is not live: its names, its stand-in and its wrong tests may go', () => {
+  const { code, text } = gateOver(NEXT, SHOP);
+  assert.equal(code, 0, text);
+});
+
+test('what runs today is still guarded when the shop stands on it, and so are the tests the shop is judged by', () => {
+  const { code, text } = gateOver({
+    'supabase/functions/_shared/human.js': 'export const TEST_KEY = 1;\n',
+    'supabase/functions/sync/index.ts': `${BASE['supabase/functions/sync/index.ts']}await db.rpc('sf_cart');\n`,
+    'tests/old.test.mjs': 'the line the shop wrote\n',
+    'tests/real/buys.real.mjs': null,
+    'app/index.html': `<script src="js/pages/store-more.js"></script>\n${SHOP['app/index.html']}`,
+    'app/js/pages/store-main.js': "window.IBPages.register('shop', {});\n",
+  }, SHOP);
+  assert.equal(code, 1);
+  for (
+    const words of [
+      'no longer gives ok: other functions import them',
+      'asks the live database for sf_cart(), and no migration on main makes it',
+      '1 lines of an old test are gone: line one',
+      'tests/real/buys.real.mjs:1 a test of the system was taken out',
+      'js/pages/store-more.js is loaded at every sign-in',
+      'js/pages/store-look.js is loaded at every sign-in',
+    ]
+  ) assert.ok(text.includes(words), `the gate did not say: ${words}\n${text}`);
+});
+
+test('a repository without the live branch is told how to get it', () => {
+  const args = [join(ROOT, 'tools/storefront/ready.mjs'), '--base', 'HEAD', '--live', 'nobody/main'];
+  const said = spawnSync(process.execPath, args, { encoding: 'utf8' });
+  assert.equal(said.status, 2);
+  assert.match(said.stdout, /nobody\/main is not in this repository: git fetch origin main/);
 });

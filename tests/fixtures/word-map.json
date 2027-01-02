@@ -1,0 +1,2094 @@
+[
+  {
+    "key": "home",
+    "pages": {
+      "en": "/",
+      "ar": "/ar/"
+    },
+    "word": {
+      "en": [
+        "handmade egypt",
+        "handmade in egypt",
+        "handmade marketplace egypt",
+        "ibtekr"
+      ],
+      "ar": [
+        "هاند ميد مصر",
+        "هاند ميد",
+        "هاندميد مصر",
+        "ابتكر كلوب"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "handmade egypt",
+      "هاند ميد مصر"
+    ],
+    "title": {
+      "en": "Handmade in Egypt: Macrame, Decor & Gifts - Ibtekr club",
+      "ar": "هاند ميد مصر: مكرمية وديكور وهدايا - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade in Egypt: macrame, rugs, lighting and furniture",
+      "ar": "هاند ميد مصر: مكرمية وسجاد وإضاءة وأثاث للبيت"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "العنوان العربي النهارده اسم المتجر بس، والـ h1 بيتكتب قبل النقل"
+  },
+  {
+    "key": "products",
+    "pages": {
+      "en": "/shop/",
+      "ar": "/ar/shop/"
+    },
+    "word": {
+      "en": [
+        "handmade products",
+        "handmade products egypt",
+        "buy handmade online egypt"
+      ],
+      "ar": [
+        "منتجات هاند ميد",
+        "منتجات يدوية",
+        "منتجات هاند ميد مصرية"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "منتجات هاند ميد"
+    ],
+    "title": {
+      "en": "Handmade Products from Egyptian Makers - Ibtekr club",
+      "ar": "منتجات هاند ميد من مبتكرين مصريين - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "All handmade products",
+      "ar": "كل المنتجات الهاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "العنوان العربي النهارده مابيقولش بيتباع إيه"
+  },
+  {
+    "key": "macrame-wall",
+    "pages": {
+      "en": "/product-category/decor/wall-hanger/",
+      "ar": "/ar/product-category/decor-ar/wall-hanger-ar/"
+    },
+    "word": {
+      "en": [
+        "macrame wall hanging",
+        "macrame wall hanging egypt",
+        "wall macrame",
+        "macrame wall decor"
+      ],
+      "ar": [
+        "مكرمية حائط",
+        "معلقة حائط مكرمية",
+        "ديكورات حائط مكرمية"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "macrame wall hanging egypt",
+      "مكرمية حائط"
+    ],
+    "title": {
+      "en": "Macrame Wall Hangings Egypt | Handmade Boho Decor - Ibtekr",
+      "ar": "مكرمية حائط هاند ميد | كبيرة وصغيرة وريش مكرمية - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Macrame wall hangings",
+      "ar": "مكرمية حائط"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "صاحبة الكلمة لوحدها. نسخة الأكثر مبيعًا 142 من 372 و418، فمش نسخة طبق الأصل"
+  },
+  {
+    "key": "macrame",
+    "pages": {
+      "en": "/macrame-categorey/",
+      "ar": "/ar/macrame-categorey/"
+    },
+    "word": {
+      "en": [
+        "macrame",
+        "what is macrame",
+        "handmade macrame"
+      ],
+      "ar": [
+        "مكرمية",
+        "يعني إيه مكرمية",
+        "ماكرامي",
+        "ماكراميه",
+        "مكرميات"
+      ]
+    },
+    "title": {
+      "en": "What Is Macrame? All Our Handmade Macrame Pieces - Ibtekr club",
+      "ar": "يعني إيه مكرمية؟ وكل أنواعها هاند ميد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "What is macrame?",
+      "ar": "يعني إيه مكرمية؟"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "صفحة تعريف بتودّي لكل الأنواع، والحيطة فيها لينك بس. العنوان بيفضل بغلطة حروفه"
+  },
+  {
+    "key": "home-decor",
+    "pages": {
+      "en": "/product-category/decor/",
+      "ar": "/ar/product-category/decor-ar/"
+    },
+    "word": {
+      "en": [
+        "home decor egypt",
+        "home decor",
+        "handmade home decor"
+      ],
+      "ar": [
+        "ديكورات منزلية",
+        "ديكور بيت",
+        "ديكور هاند ميد"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "home decor egypt",
+      "ديكورات منزلية",
+      "ديكور بيت"
+    ],
+    "title": {
+      "en": "Home Decor Egypt | Handmade Mirrors & Wall Art - Ibtekr club",
+      "ar": "ديكورات منزلية هاند ميد | ديكور بيت بالإيد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade home decor",
+      "ar": "ديكورات منزلية هاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "الكلمتين العربي المعتمدين مش في أي عنوان النهارده"
+  },
+  {
+    "key": "furniture",
+    "pages": {
+      "en": "/product-category/furniture/",
+      "ar": "/ar/product-category/furniture-ar/"
+    },
+    "word": {
+      "en": [
+        "handmade furniture",
+        "handmade furniture egypt",
+        "egyptian furniture"
+      ],
+      "ar": [
+        "أثاث هاند ميد",
+        "أثاث هاند ميد مصري",
+        "أثاث خشب مصري"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "أثاث خشب مصري"
+    ],
+    "title": {
+      "en": "Handmade Furniture in Egypt | Tables, Chairs & Outdoor - Ibtekr",
+      "ar": "أثاث هاند ميد مصري | ترابيزات وكراسي - ابتكر كلوب"
+    },
+    "later": {
+      "title": {
+        "ar": "أثاث خشب مصري هاند ميد | ترابيزات وكراسي - ابتكر كلوب"
+      },
+      "confirm": "عضو يراجع إن الخشب هو الخامة الأساسية في القسم"
+    },
+    "h1": {
+      "en": "Handmade furniture",
+      "ar": "أثاث هاند ميد مصري"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "«خشب» مستنية تأكيد: البامبو والمعدن كتير هنا"
+  },
+  {
+    "key": "chairs",
+    "pages": {
+      "en": "/product-category/furniture/chair/",
+      "ar": "/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/"
+    },
+    "word": {
+      "en": [
+        "handmade chairs",
+        "chairs egypt",
+        "bar chairs",
+        "dining chairs"
+      ],
+      "ar": [
+        "كراسي هاند ميد",
+        "كراسي خشب",
+        "كراسي بار",
+        "كراسي سفرة"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "كراسي خشب"
+    ],
+    "title": {
+      "en": "Handmade Chairs Egypt | Rocking, Bar & Dining Chairs - Ibtekr",
+      "ar": "كراسي هاند ميد | هزازة وبار وسفرة وكراسي خارجية - ابتكر"
+    },
+    "later": {
+      "title": {
+        "ar": "كراسي خشب هاند ميد | هزاز وبار وسفرة - ابتكر كلوب"
+      },
+      "confirm": "عضو يراجع إن الخشب هو الخامة الأساسية في القسم"
+    },
+    "h1": {
+      "en": "Handmade chairs",
+      "ar": "كراسي هاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "العنوان الآمن هو بتاع النهارده. 99 في نسخة الأكثر مبيعًا من 335"
+  },
+  {
+    "key": "rugs",
+    "pages": {
+      "en": "/product-category/textiles/rugs/",
+      "ar": "/ar/product-category/textiles/rugs/"
+    },
+    "word": {
+      "en": [
+        "handmade rugs",
+        "handmade rugs egypt",
+        "tufted rugs",
+        "wool rug"
+      ],
+      "ar": [
+        "سجاد يدوي",
+        "سجاد هاند ميد",
+        "سجاد تفت",
+        "سجاد خوص",
+        "سجادة صوف"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "سجاد يدوي"
+    ],
+    "title": {
+      "en": "Handmade Rugs Egypt | Kilim, Tufted & Modern Rugs - Ibtekr",
+      "ar": "سجاد يدوي هاند ميد | كليم وتفت وخوص - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade rugs",
+      "ar": "سجاد يدوي هاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "«سجاد يدوي» مش في أي عنوان النهارده"
+  },
+  {
+    "key": "bags",
+    "pages": {
+      "en": "/product-category/fashion/bags/",
+      "ar": "/ar/product-category/fashion-ar/bags-ar/"
+    },
+    "word": {
+      "en": [
+        "handmade bags",
+        "handmade bags egypt",
+        "macrame bag",
+        "tote bag"
+      ],
+      "ar": [
+        "شنط هاند ميد",
+        "شنطة هاند ميد",
+        "شنطة كروس",
+        "شنطة مكرمية"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "شنط هاند ميد"
+    ],
+    "title": {
+      "en": "Handmade Bags Egypt | Macrame, Crochet & Totes - Ibtekr club",
+      "ar": "شنط هاند ميد | مكرمية وكروشيه وكروس وتوت باج - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade bags",
+      "ar": "شنط هاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "العنوان النهارده بيبدأ بالجلد، و15 منتج بس اسمهم جلد في كل لغة"
+  },
+  {
+    "key": "lighting",
+    "pages": {
+      "en": "/product-category/lighting/",
+      "ar": "/ar/product-category/lighting-ar/"
+    },
+    "word": {
+      "en": [
+        "handmade lighting",
+        "decor lighting",
+        "handmade lighting egypt"
+      ],
+      "ar": [
+        "إضاءة ديكور",
+        "إضاءة هاند ميد",
+        "إضاءة منزلية"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "إضاءة ديكور"
+    ],
+    "title": {
+      "en": "Handmade Lighting Egypt | Bamboo, Macrame & Wood - Ibtekr club",
+      "ar": "إضاءة ديكور هاند ميد | نجف وأباجورات وأبليك - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade lighting",
+      "ar": "إضاءة ديكور هاند ميد"
+    },
+    "twins": [],
+    "wave": "first-ten",
+    "why": "/lighting/ صفحة مكتوبة مش نسخة: بتاخد لينك واحد للقسم"
+  },
+  {
+    "key": "ramadan",
+    "pages": {
+      "en": "/ramadan/",
+      "ar": "/ar/%d8%b1%d9%85%d8%b6%d8%a7%d9%86/"
+    },
+    "word": {
+      "en": [
+        "ramadan decorations",
+        "ramadan decor egypt",
+        "ramadan home decor"
+      ],
+      "ar": [
+        "زينة رمضان",
+        "ديكور رمضان",
+        "زينة وديكور رمضان"
+      ]
+    },
+    "title": {
+      "en": "Handmade Ramadan Decorations Egypt - Ibtekr club",
+      "ar": "زينة وديكور رمضان هاند ميد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade Ramadan decorations",
+      "ar": "زينة وديكور رمضان هاند ميد"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "من غير سنة، ونفس اللينك كل سنة. «فوانيس» مش في العنوان: العنوان مايعتمدش على المخزون"
+  },
+  {
+    "key": "islamic-decor",
+    "pages": {
+      "en": "/product-category/decor/accessories/islamic-accessories/",
+      "ar": "/ar/product-category/decor-ar/accessories-ar/islamic/"
+    },
+    "word": {
+      "en": [
+        "islamic decor",
+        "quran stand"
+      ],
+      "ar": [
+        "ديكور إسلامي",
+        "كرسي مصحف"
+      ]
+    },
+    "title": {
+      "en": "Handmade Islamic Decor Egypt | Quran Stands - Ibtekr",
+      "ar": "ديكور إسلامي هاند ميد | كرسي مصحف ومجسم الكعبة - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Islamic",
+      "ar": "إسلامى"
+    },
+    "twins": [
+      "/product-category/best-seller/decor-summer/accessories-summer/islamic-summer/",
+      "/ar/product-category/best-seller/decor-summer/accessories-summer/islamic-summer/"
+    ],
+    "wave": "twins",
+    "why": "طول السنة، ورمضان ليه صفحته: فاتشالت «رمضان» من العنوانين"
+  },
+  {
+    "key": "kilim",
+    "pages": {
+      "en": "/product-category/textiles/rugs/kilim-rug/",
+      "ar": "/ar/product-category/textiles/rugs/%d8%b3%d8%ac%d8%a7%d8%af-%d9%83%d9%84%d9%8a%d9%85/"
+    },
+    "word": {
+      "en": [
+        "kilim rug",
+        "egyptian kilim",
+        "handmade kilim"
+      ],
+      "ar": [
+        "سجاد كليم",
+        "كليم يدوي",
+        "كليم مصري"
+      ]
+    },
+    "title": {
+      "en": "Handmade Kilim Rugs Egypt | Modern Egyptian Kilim - Ibtekr",
+      "ar": "سجاد كليم يدوي مصري | كليم مودرن ونقوش وخطوط - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Kilim Rug",
+      "ar": "سجاد كليم"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "أربع أقسام تحتها، والرابع سجاد مطبوع (21): سؤال للمبتكرين، المطبوع كليم أصلًا؟"
+  },
+  {
+    "key": "curtains",
+    "pages": {
+      "en": "/product-category/textiles/curtains/",
+      "ar": "/ar/product-category/textiles/curtains-ar/"
+    },
+    "word": {
+      "en": [
+        "macrame curtain",
+        "macrame curtains",
+        "door curtain",
+        "curtain tiebacks"
+      ],
+      "ar": [
+        "ستائر مكرمية",
+        "ستارة مكرمية",
+        "ستاير",
+        "أربطة ستائر"
+      ]
+    },
+    "title": {
+      "en": "Macrame Curtains | Handmade Door & Window Curtains - Ibtekr",
+      "ar": "ستائر مكرمية هاند ميد | ستائر نوافذ وأبواب - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Curtains",
+      "ar": "ستائر"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "نسخة الأكثر مبيعًا 26 من 114"
+  },
+  {
+    "key": "chandeliers",
+    "pages": {
+      "en": "/product-category/lighting/chandeliers/",
+      "ar": "/ar/product-category/lighting-ar/chandeliers-ar/"
+    },
+    "word": {
+      "en": [
+        "handmade chandelier",
+        "chandelier egypt"
+      ],
+      "ar": [
+        "نجف هاند ميد",
+        "نجف",
+        "نجفة خشب"
+      ]
+    },
+    "title": {
+      "en": "Handmade Chandeliers Egypt | Macrame & Wood - Ibtekr",
+      "ar": "نجف هاند ميد | نجفة مكرمية وخشب وفايبر جلاس - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "CHANDELIERS",
+      "ar": "النجف"
+    },
+    "twins": [
+      "/product-category/best-seller/lighting-summer/chalinders-summer/"
+    ],
+    "wave": "twins",
+    "why": "97 و97 في الإنجليزي بس. العربي 103 من 160"
+  },
+  {
+    "key": "bamboo-chandelier",
+    "pages": {
+      "en": "/product-category/lighting/chandeliers/bambo-chandellers/",
+      "ar": "/ar/product-category/lighting-ar/chandeliers-ar/bambo-chandellers/"
+    },
+    "word": {
+      "en": [
+        "bamboo chandelier",
+        "bamboo ceiling light"
+      ],
+      "ar": [
+        "نجفة بامبو",
+        "نجف بامبو"
+      ]
+    },
+    "title": {
+      "en": "Bamboo Chandelier Egypt | Handmade Ceiling Lights - Ibtekr",
+      "ar": "نجف بامبو هاند ميد | نجفة بامبو مودرن للسقف - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Bambo Chandellers",
+      "ar": "نجف بامبو"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "ليها صفحتها وعنوانها"
+  },
+  {
+    "key": "macrame-chandelier",
+    "pages": {
+      "en": "/product-category/lighting/chandeliers/macrame-chandellers/",
+      "ar": "/ar/product-category/lighting-ar/chandeliers-ar/macrame-chandellers/"
+    },
+    "word": {
+      "en": [
+        "macrame chandelier",
+        "boho ceiling light"
+      ],
+      "ar": [
+        "نجفة مكرمية",
+        "نجف مكرمية"
+      ]
+    },
+    "title": {
+      "en": "Macrame Chandelier | Handmade Boho Ceiling Light - Ibtekr",
+      "ar": "نجفة مكرمية هاند ميد | إضاءة بوهو للسقف - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Macrame Chandellers",
+      "ar": "نجف مكرمية"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "48 منتج في العربي و4 في الإنجليزي: المنتجات الناقصة تدخل القسم الأول"
+  },
+  {
+    "key": "floor-lamps",
+    "pages": {
+      "en": "/product-category/lighting/freestanding/",
+      "ar": "/ar/product-category/lighting-ar/freestanding-ar/"
+    },
+    "word": {
+      "en": [
+        "floor lamp",
+        "handmade floor lamp"
+      ],
+      "ar": [
+        "أباجورة ستاند",
+        "أباجورة أرضية"
+      ]
+    },
+    "title": {
+      "en": "Handmade Floor Lamps Egypt | Bamboo & Wood - Ibtekr",
+      "ar": "اباجورة ستاند هاند ميد | أباجورة أرضية بامبو وخشب - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "FREESTANDING",
+      "ar": "أباجورة أستاند"
+    },
+    "twins": [
+      "/product-category/best-seller/lighting-summer/free-standing-summer/"
+    ],
+    "wave": "twins",
+    "why": "47 و47 في الإنجليزي بس"
+  },
+  {
+    "key": "table-lamps",
+    "pages": {
+      "en": "/product-category/lighting/lampshade/",
+      "ar": "/ar/product-category/lighting-ar/lampshade-ar/"
+    },
+    "word": {
+      "en": [
+        "table lamp",
+        "desk lamp"
+      ],
+      "ar": [
+        "أباجورة مكتب",
+        "أباجورة كومودينو"
+      ]
+    },
+    "title": {
+      "en": "Handmade Table Lamps | Bamboo & Macrame Desk Lamps - Ibtekr",
+      "ar": "اباجورة مكتب هاند ميد | بامبو ومكرمية - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "LAMPSHADE",
+      "ar": "أباجورة مكتب"
+    },
+    "twins": [
+      "/product-category/best-seller/lighting-summer/lampshade-summer/"
+    ],
+    "wave": "twins",
+    "why": "15 و15 في الإنجليزي بس"
+  },
+  {
+    "key": "wall-lamps",
+    "pages": {
+      "en": "/product-category/lighting/wall-mounted/",
+      "ar": "/ar/product-category/lighting-ar/wall-mounted-ar/"
+    },
+    "word": {
+      "en": [
+        "wall lamp",
+        "wall sconce"
+      ],
+      "ar": [
+        "أبليك",
+        "إضاءة حائط"
+      ]
+    },
+    "title": {
+      "en": "Handmade Wall Lamps Egypt | Fiberglass & Bamboo Sconces - Ibtekr",
+      "ar": "إضاءة حائط هاند ميد | أبليك فايبر جلاس وبامبو - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Wall Lamp",
+      "ar": "إضاءة حائط"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "ليها صفحتها وعنوانها"
+  },
+  {
+    "key": "mirrors",
+    "pages": {
+      "en": "/product-category/decor/mirror/",
+      "ar": "/ar/product-category/decor-ar/mirror-ar/"
+    },
+    "word": {
+      "en": [
+        "wall mirror",
+        "decorative mirror"
+      ],
+      "ar": [
+        "مراية حائط",
+        "مرايات ديكور",
+        "مراية ديكور"
+      ]
+    },
+    "title": {
+      "en": "Decorative Wall Mirrors Egypt | Handmade Wood Frames - Ibtekr",
+      "ar": "مرايات ديكور هاند ميد | مرايا حائط بإطار خشب - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "MIRROR",
+      "ar": "المرايا"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "مالهاش نسخة"
+  },
+  {
+    "key": "outdoor",
+    "pages": {
+      "en": "/product-category/furniture/out-door-futniture/",
+      "ar": "/ar/product-category/furniture-ar/out-door-futniture/"
+    },
+    "word": {
+      "en": [
+        "outdoor furniture",
+        "garden furniture",
+        "balcony furniture"
+      ],
+      "ar": [
+        "أثاث خارجي",
+        "أثاث بلكونة",
+        "أثاث حدائق"
+      ]
+    },
+    "title": {
+      "en": "Outdoor Furniture Egypt | Garden & Balcony Sets - Ibtekr",
+      "ar": "أثاث خارجي للحدائق والبلكونة | أطقم ومراجيح - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Outdoor",
+      "ar": "اثاث خارجى"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "نسخة الأكثر مبيعًا 155 من 163: 95% بالعدد، والقياس بالأرقام يقرر"
+  },
+  {
+    "key": "swings",
+    "pages": {
+      "en": "/product-category/furniture/out-door-futniture/swing/",
+      "ar": "/ar/product-category/furniture-ar/out-door-futniture/swing-ar/"
+    },
+    "word": {
+      "en": [
+        "swing chair",
+        "hanging chair",
+        "macrame swing"
+      ],
+      "ar": [
+        "مرجيحة",
+        "أرجوحة",
+        "مرجيحة بلكونة"
+      ]
+    },
+    "title": {
+      "en": "Hanging Swing Chairs | Macrame & Balcony Swings - Ibtekr",
+      "ar": "مرجيحة هاند ميد | أرجوحة معلقة ومكرمية للبلكونة - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "SWING",
+      "ar": "ارجوحة"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "الهاموك ليه صفحته الصغيرة"
+  },
+  {
+    "key": "wall-shelves",
+    "pages": {
+      "en": "/product-category/decor/shelves/",
+      "ar": "/ar/product-category/decor-ar/shelves-ar/"
+    },
+    "word": {
+      "en": [
+        "wall shelves",
+        "macrame shelf"
+      ],
+      "ar": [
+        "رفوف حائط",
+        "رف مكرمية",
+        "أرفف ديكور"
+      ]
+    },
+    "title": {
+      "en": "Macrame Wall Shelves | Handmade Boho Shelves - Ibtekr",
+      "ar": "رفوف حائط هاند ميد | رف مكرمية وأرفف ديكور - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "SHELVES",
+      "ar": "الأرفف"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "الرفوف اللي بتقف على الأرض ليها صف لوحدها"
+  },
+  {
+    "key": "plant-hangers",
+    "pages": {
+      "en": "/product-category/decor/plant-hanger/",
+      "ar": "/ar/product-category/decor-ar/plant-hanger-ar/"
+    },
+    "word": {
+      "en": [
+        "macrame plant hanger",
+        "plant hanger",
+        "plant stand"
+      ],
+      "ar": [
+        "حامل زرع",
+        "علاقة زرع",
+        "معلقة نباتات"
+      ]
+    },
+    "title": {
+      "en": "Macrame Plant Hangers Egypt | Handmade Plant Stands - Ibtekr",
+      "ar": "حامل زرع مكرمية هاند ميد | علاقة واستاند نباتات - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "PLANT HANGER",
+      "ar": "حامل النباتات"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "مالهاش نسخة"
+  },
+  {
+    "key": "macrame-leaves",
+    "pages": {
+      "en": "/product-category/decor/wall-hanger/wall-leaves/",
+      "ar": "/ar/product-category/decor-ar/wall-hanger-ar/%d8%b1%d9%8a%d8%b4-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/"
+    },
+    "word": {
+      "en": [
+        "macrame feather",
+        "macrame leaves"
+      ],
+      "ar": [
+        "ريش مكرمية",
+        "أوراق شجر مكرمية"
+      ]
+    },
+    "title": {
+      "en": "Macrame Leaves & Feathers | Handmade Boho Wall Decor - Ibtekr",
+      "ar": "ريش مكرمية هاند ميد | أوراق شجر وديكور حائط بوهو - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "wall leaves",
+      "ar": "ريش مكرمية"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "مالهاش نسخة"
+  },
+  {
+    "key": "wall-sets",
+    "pages": {
+      "en": "/product-category/decor/wall-set/",
+      "ar": "/ar/product-category/decor-ar/wall-set/"
+    },
+    "word": {
+      "en": [
+        "boho wall decor set",
+        "wall decor set"
+      ],
+      "ar": [
+        "مجموعات ديكور حائط",
+        "طقم ديكور حائط"
+      ]
+    },
+    "title": {
+      "en": "Boho Wall Decor Sets | Handmade Macrame Sets - Ibtekr",
+      "ar": "مجموعات ديكور حائط بوهو هاند ميد | أطقم مكرمية - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Wall Set",
+      "ar": "مجموعات الحائط"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "57 و65 من 70"
+  },
+  {
+    "key": "wall-art",
+    "pages": {
+      "en": "/product-category/decor/tableau/",
+      "ar": "/ar/product-category/decor-ar/tableau/"
+    },
+    "word": {
+      "en": [
+        "handmade wall art",
+        "quran wall art",
+        "papyrus art"
+      ],
+      "ar": [
+        "تابلوهات",
+        "تابلوهات حائط",
+        "لوحات قرآنية"
+      ]
+    },
+    "title": {
+      "en": "Handmade Wall Art Egypt | Quran Frames & Macrame Art - Ibtekr",
+      "ar": "تابلوهات حائط هاند ميد | لوحات قرآنية وإطارات مكرمية - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Tableau",
+      "ar": "تابلوه"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "/string-art/ بتفضل زي النهارده: مفيش منتج بالاسم ده، وعضو بيقرر فيها إيه"
+  },
+  {
+    "key": "airpods-cases",
+    "pages": {
+      "en": "/product-category/fashion/covers/air-pods-cover/",
+      "ar": "/ar/product-category/fashion-ar/covers/earpods-cover/"
+    },
+    "word": {
+      "en": [
+        "airpods case",
+        "handmade airpods case"
+      ],
+      "ar": [
+        "جراب ايربودز",
+        "جراب سماعة"
+      ]
+    },
+    "title": {
+      "en": "Handmade AirPods Cases | Unique Designs - Ibtekr",
+      "ar": "جراب ايربودز هاند ميد | تصميمات مميزة - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Air pods cover",
+      "ar": "جرابات اير بودز"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "66 من 78 في نسخة الأكثر مبيعًا"
+  },
+  {
+    "key": "glasses-cases",
+    "pages": {
+      "en": "/product-category/fashion/covers/glasses-cover/",
+      "ar": "/ar/product-category/fashion-ar/covers/glasses-cover/"
+    },
+    "word": {
+      "en": [
+        "glasses case",
+        "sunglasses case"
+      ],
+      "ar": [
+        "جراب نظارة",
+        "جراب نظارة شمس"
+      ]
+    },
+    "title": {
+      "en": "Handmade Glasses Cases | Unique Designs - Ibtekr",
+      "ar": "جراب نظارة هاند ميد | تصميمات مميزة - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Glasses cover",
+      "ar": "جرابات نظارة"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "57 من 77 في نسخة الأكثر مبيعًا"
+  },
+  {
+    "key": "kids-toys",
+    "pages": {
+      "en": "/product-category/kids/",
+      "ar": "/ar/product-category/kids/"
+    },
+    "word": {
+      "en": [
+        "crochet toys",
+        "amigurumi",
+        "handmade toys"
+      ],
+      "ar": [
+        "ألعاب كروشيه",
+        "عرايس كروشيه",
+        "دباديب كروشيه"
+      ]
+    },
+    "title": {
+      "en": "Handmade Crochet Toys for Kids | Amigurumi Dolls - Ibtekr",
+      "ar": "ألعاب كروشيه هاند ميد للأطفال | عرايس ودباديب - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Kids",
+      "ar": "مستلزمات الاطفال"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "صاحبة اللعب والعرايس لوحدها. مجموعة الكروشيه بتلينك عليها"
+  },
+  {
+    "key": "coasters",
+    "pages": {
+      "en": "/product-category/kitchen-ware/coasters/",
+      "ar": "/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/coasters/"
+    },
+    "word": {
+      "en": [
+        "handmade coasters",
+        "macrame coaster"
+      ],
+      "ar": [
+        "كوسترات",
+        "كوستر مكرمية"
+      ]
+    },
+    "title": {
+      "en": "Handmade Coasters | Macrame, Decoupage & Crochet - Ibtekr",
+      "ar": "كوسترات هاند ميد | مكرمية وديكوباج وكروشيه - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "coasters",
+      "ar": "كوسترات"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "30 من 51 في نسخة الأكثر مبيعًا"
+  },
+  {
+    "key": "rocking-chairs",
+    "pages": {
+      "en": "/product-category/furniture/chair/rocking-chairs/",
+      "ar": "/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/hammock-chairs/"
+    },
+    "word": {
+      "en": [
+        "rocking chair",
+        "rocking chairs egypt"
+      ],
+      "ar": [
+        "كرسي هزاز",
+        "كراسي هزازة"
+      ]
+    },
+    "title": {
+      "en": "Rocking Chairs Egypt | Handmade Rocking Chair Sets - Ibtekr",
+      "ar": "كرسي هزاز هاند ميد | كراسي هزازة وأطقم - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "rocking chairs",
+      "ar": "كراسى هزازة"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "ليها صفحتها، والكراسي بتلينك عليها"
+  },
+  {
+    "key": "coffee-tables",
+    "pages": {
+      "en": "/product-category/furniture/tables/coffe-tables/",
+      "ar": "/ar/product-category/furniture-ar/tables/coffe-tables/"
+    },
+    "word": {
+      "en": [
+        "coffee table",
+        "center table"
+      ],
+      "ar": [
+        "ترابيزة قهوة",
+        "ترابيزة وسط"
+      ]
+    },
+    "title": {
+      "en": "Handmade Coffee Tables Egypt | Living Room Tables - Ibtekr",
+      "ar": "ترابيزة قهوة هاند ميد | ترابيزة وسط للأنتريه - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "coffe tables",
+      "ar": "ترابيزة قهوة"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "ليها صفحتها وعنوانها"
+  },
+  {
+    "key": "side-tables",
+    "pages": {
+      "en": "/product-category/furniture/tables/side-tables/",
+      "ar": "/ar/product-category/furniture-ar/tables/side-tables/"
+    },
+    "word": {
+      "en": [
+        "side table",
+        "tree stump table"
+      ],
+      "ar": [
+        "ترابيزة جانبية",
+        "ترابيزة جذع شجر"
+      ]
+    },
+    "title": {
+      "en": "Wooden Side Tables | Handmade Tree Stump Tables - Ibtekr",
+      "ar": "ترابيزة جانبية هاند ميد | خشب طبيعي وجذع شجر - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "side tables",
+      "ar": "ترابيزة جانبية"
+    },
+    "twins": [],
+    "wave": "move",
+    "why": "ليها صفحتها وعنوانها"
+  },
+  {
+    "key": "mugs",
+    "pages": {
+      "en": "/product-category/kitchen-ware/mugs/",
+      "ar": "/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/%d9%85%d8%ac%d8%a7%d8%aa/"
+    },
+    "word": {
+      "en": [
+        "handmade mug",
+        "ceramic mug",
+        "wooden cup"
+      ],
+      "ar": [
+        "مجات",
+        "مج خزف",
+        "أكواب خشب"
+      ]
+    },
+    "title": {
+      "en": "Handmade Mugs & Cups | Ceramic & Wooden Cups - Ibtekr",
+      "ar": "مجات وأكواب هاند ميد | مج خزف وأكواب خشب - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Mugs",
+      "ar": "مجات"
+    },
+    "twins": [
+      "/product-category/best-seller/kitchenware-bestseller/mugs-bestseller/",
+      "/ar/product-category/best-seller/kitchenware-bestseller/mugs-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "17 و17 في اللغتين"
+  },
+  {
+    "key": "room-dividers",
+    "pages": {
+      "en": "/product-category/furniture/room-divider/",
+      "ar": "/ar/product-category/furniture-ar/%d8%a8%d8%a7%d8%b1%d8%a7%d9%81%d8%a7%d9%86/"
+    },
+    "word": {
+      "en": [
+        "room divider",
+        "folding screen",
+        "room divider egypt"
+      ],
+      "ar": [
+        "بارافان",
+        "فاصل غرف"
+      ]
+    },
+    "title": {
+      "en": "Room Dividers Egypt | Handmade Folding Screens - Ibtekr",
+      "ar": "بارافان هاند ميد | فاصل غرف 3 و4 ضلف - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "Room Divider",
+      "ar": "بارافان"
+    },
+    "twins": [
+      "/product-category/best-seller/furniture-summer/room-divider-bestseller/",
+      "/ar/product-category/best-seller/furniture-summer-ar/room-divider-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "20 و20 في اللغتين"
+  },
+  {
+    "key": "table-runners",
+    "pages": {
+      "en": "/product-category/textiles/table-runners/",
+      "ar": "/ar/product-category/textiles/table-runners/"
+    },
+    "word": {
+      "en": [
+        "table runner",
+        "tablecloth"
+      ],
+      "ar": [
+        "مفارش طاولة",
+        "مفرش سفرة",
+        "رنر سفرة"
+      ]
+    },
+    "title": {
+      "en": "Handmade Table Runners & Tablecloths Egypt - Ibtekr",
+      "ar": "مفارش طاولة وسفرة هاند ميد | مفرش مكرمية - ابتكر"
+    },
+    "later": null,
+    "h1": {
+      "en": "table runners",
+      "ar": "مفارش طاولة"
+    },
+    "twins": [
+      "/product-category/best-seller/textiles-summer/table-runners-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "23 و23 في الإنجليزي بس، والعربي 23 من 24"
+  },
+  {
+    "key": "sofas",
+    "pages": {
+      "en": "/product-category/furniture/sofas/",
+      "ar": "/ar/product-category/furniture-ar/sofas/"
+    },
+    "word": {
+      "en": [
+        "handmade sofa",
+        "sofas egypt"
+      ],
+      "ar": [
+        "كنب",
+        "كنبة",
+        "أريكة"
+      ]
+    },
+    "title": {
+      "en": "Handmade Sofas Egypt | Living Room Seating - Ibtekr club",
+      "ar": "كنب هاند ميد | كنبة وأريكة للمعيشة - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade sofas",
+      "ar": "كنب هاند ميد"
+    },
+    "twins": [
+      "/product-category/best-seller/furniture-summer/sofas-summer/",
+      "/ar/product-category/best-seller/furniture-summer-ar/sofas-summer/"
+    ],
+    "wave": "twins",
+    "why": "44 و44 في اللغتين"
+  },
+  {
+    "key": "bedroom",
+    "pages": {
+      "en": "/product-category/furniture/bed-room/",
+      "ar": "/ar/product-category/furniture-ar/bed-room/"
+    },
+    "word": {
+      "en": [
+        "bedroom furniture",
+        "wardrobe"
+      ],
+      "ar": [
+        "غرفة نوم",
+        "أوضة نوم",
+        "دولاب",
+        "كومودينو"
+      ]
+    },
+    "title": {
+      "en": "Handmade Bedroom Furniture Egypt | Beds & Wardrobes - Ibtekr club",
+      "ar": "غرفة نوم هاند ميد | سراير ودواليب وكومودينو - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade bedroom furniture",
+      "ar": "غرفة نوم هاند ميد"
+    },
+    "twins": [
+      "/product-category/best-seller/furniture-summer/sets-furniture-summer/bedroom-bestseller/",
+      "/ar/product-category/best-seller/furniture-summer-ar/sets-summer/bedroom-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "86 و86 في اللغتين"
+  },
+  {
+    "key": "beds",
+    "pages": {
+      "en": "/product-category/furniture/bed-room/beds/",
+      "ar": "/ar/product-category/furniture-ar/bed-room/beds/"
+    },
+    "word": {
+      "en": [
+        "handmade bed",
+        "kids bed"
+      ],
+      "ar": [
+        "سرير",
+        "سراير",
+        "سرير أطفال"
+      ]
+    },
+    "title": {
+      "en": "Handmade Beds Egypt | Standard & Kids Beds - Ibtekr club",
+      "ar": "سراير هاند ميد | كبيرة وأطفال - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade beds",
+      "ar": "سراير هاند ميد"
+    },
+    "twins": [
+      "/product-category/best-seller/furniture-summer/beds-bestseller/",
+      "/ar/product-category/best-seller/furniture-summer-ar/bed-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "39 و39 في اللغتين"
+  },
+  {
+    "key": "serving",
+    "pages": {
+      "en": "/product-category/kitchen-ware/serveware/",
+      "ar": "/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/serveware-ar/"
+    },
+    "word": {
+      "en": [
+        "serving tray",
+        "serving trays"
+      ],
+      "ar": [
+        "صواني تقديم",
+        "صينية تقديم",
+        "أطباق تقديم"
+      ]
+    },
+    "title": {
+      "en": "Handmade Serving Trays & Plates - Ibtekr club",
+      "ar": "صواني وأطباق تقديم هاند ميد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Serving trays and plates",
+      "ar": "صواني وأطباق تقديم"
+    },
+    "twins": [
+      "/product-category/best-seller/kitchenware-bestseller/servewear-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "76 و76 في الإنجليزي بس، والعربي 76 من 77"
+  },
+  {
+    "key": "abayas",
+    "pages": {
+      "en": "/product-category/fashion/clothes/abayas/",
+      "ar": "/ar/product-category/fashion-ar/clothes-ar/abayas/"
+    },
+    "word": {
+      "en": [
+        "handmade abaya",
+        "abaya egypt"
+      ],
+      "ar": [
+        "عبايات",
+        "عباية"
+      ]
+    },
+    "title": {
+      "en": "Handmade Abayas Egypt - Ibtekr club",
+      "ar": "عبايات هاند ميد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade abayas",
+      "ar": "عبايات هاند ميد"
+    },
+    "twins": [
+      "/product-category/best-seller/fashion-summer/clothes-summer/abaya-bestseller/"
+    ],
+    "wave": "twins",
+    "why": "22 و22 في الإنجليزي بس، والعربي 22 من 24. العنوان كلمة واحدة النهارده"
+  },
+  {
+    "key": "bamboo",
+    "pages": {
+      "en": "/material/bamboo/",
+      "ar": "/ar/material/%d8%a8%d8%a7%d9%85%d8%a8%d9%88/"
+    },
+    "word": {
+      "en": [
+        "bamboo furniture",
+        "bamboo products"
+      ],
+      "ar": [
+        "بامبو",
+        "منتجات بامبو",
+        "خيزران"
+      ]
+    },
+    "title": {
+      "en": "Bamboo Furniture & Lighting | Handmade in Egypt - Ibtekr club",
+      "ar": "بامبو هاند ميد | أثاث وإضاءة وديكور - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Bamboo",
+      "ar": "بامبو"
+    },
+    "twins": [],
+    "merge": [
+      "/material/pampo/"
+    ],
+    "wave": "materials",
+    "why": "قايمتين إنجليزي لخامة واحدة: 315 و285"
+  },
+  {
+    "key": "ceramic",
+    "pages": {
+      "en": "/material/ceramic/",
+      "ar": "/ar/material/%d8%b3%d9%8a%d8%b1%d8%a7%d9%85%d9%8a%d9%83/"
+    },
+    "word": {
+      "en": [
+        "handmade ceramics",
+        "pottery",
+        "khazaf"
+      ],
+      "ar": [
+        "سيراميك",
+        "خزف",
+        "فخار"
+      ]
+    },
+    "title": {
+      "en": "Handmade Ceramics Egypt - Ibtekr club",
+      "ar": "سيراميك وخزف هاند ميد - ابتكر كلوب"
+    },
+    "later": {
+      "title": {
+        "en": "Handmade Pottery & Ceramics Egypt - Ibtekr club",
+        "ar": "فخار وخزف وسيراميك هاند ميد - ابتكر كلوب"
+      },
+      "confirm": "المبتكر يأكد إن القطع فخار فعلًا"
+    },
+    "h1": {
+      "en": "Ceramics",
+      "ar": "سيراميك وخزف"
+    },
+    "twins": [],
+    "merge": [
+      "/material/ceramics/",
+      "/material/khazaf/",
+      "/ar/material/%d8%ae%d8%b0%d9%81/"
+    ],
+    "wave": "materials",
+    "why": "تلات قوايم إنجليزي (11 و7 و5) واتنين عربي (16 و5)، والتانية مكتوبة «خذف»"
+  },
+  {
+    "key": "fiber-wood",
+    "pages": {
+      "en": "/material/fiber-wood/",
+      "ar": "/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-ar/"
+    },
+    "word": {
+      "en": [
+        "fiber and wood",
+        "fiber wood"
+      ],
+      "ar": [
+        "ألياف وخشب",
+        "الألياف والخشب"
+      ]
+    },
+    "title": {
+      "en": "Fiber & Wood Handmade Products - Ibtekr club",
+      "ar": "منتجات هاند ميد من الألياف والخشب - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Fiber and wood",
+      "ar": "ألياف وخشب"
+    },
+    "twins": [],
+    "merge": [
+      "/material/fiber-and-wood/",
+      "/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8/",
+      "/ar/material/%d8%a7%d9%84%d8%a3%d9%84%d9%8a%d8%a7%d9%81-%d9%88%d8%a7%d9%84%d8%ae%d8%b4%d8%a8-2/"
+    ],
+    "wave": "materials",
+    "why": "383 و55 في الإنجليزي، و441 و56 و55 في العربي بنفس الاسم"
+  },
+  {
+    "key": "fiberglass",
+    "pages": {
+      "en": "/material/fiberglass/",
+      "ar": "/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1%d8%ac%d9%84%d8%a7%d8%b3/"
+    },
+    "word": {
+      "en": [
+        "fiberglass",
+        "fiberglass products"
+      ],
+      "ar": [
+        "فايبر جلاس",
+        "منتجات فايبر جلاس"
+      ]
+    },
+    "title": {
+      "en": "Fiberglass Handmade Products - Ibtekr club",
+      "ar": "منتجات هاند ميد من الفايبر جلاس - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Fiberglass",
+      "ar": "فايبر جلاس"
+    },
+    "twins": [],
+    "merge": [
+      "/ar/material/%d9%81%d8%a7%d9%8a%d8%a8%d8%b1-%d8%ac%d9%84%d8%a7%d8%b3/"
+    ],
+    "wave": "materials",
+    "why": "الاسم مكتوب بطريقتين في العربي: 26 و22"
+  },
+  {
+    "key": "tables",
+    "pages": {
+      "en": "/product-category/furniture/tables/",
+      "ar": "/ar/product-category/furniture-ar/tables/"
+    },
+    "word": {
+      "en": [
+        "handmade tables",
+        "tables egypt"
+      ],
+      "ar": [
+        "ترابيزات",
+        "ترابيزة هاند ميد",
+        "طاولات"
+      ]
+    },
+    "title": {
+      "en": "Handmade Tables Egypt | Coffee & Side Tables - Ibtekr club",
+      "ar": "ترابيزات هاند ميد | قهوة وجانبية - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade tables",
+      "ar": "ترابيزات هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "«تسريحات» مش في العنوان: قسمها العربي فيه 0 منتج"
+  },
+  {
+    "key": "kitchen",
+    "pages": {
+      "en": "/product-category/kitchen-ware/",
+      "ar": "/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/"
+    },
+    "word": {
+      "en": [
+        "handmade kitchenware",
+        "kitchen accessories"
+      ],
+      "ar": [
+        "أدوات مطبخ خشب",
+        "أدوات مطبخ",
+        "أدوات سفرة"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "أدوات مطبخ خشب"
+    ],
+    "title": {
+      "en": "Handmade Kitchenware Egypt | Coasters, Mugs & Cookware - Ibtekr",
+      "ar": "أدوات مطبخ هاند ميد | كوسترات ومجات - ابتكر كلوب"
+    },
+    "later": {
+      "title": {
+        "ar": "أدوات مطبخ خشب هاند ميد | كوسترات ومجات - ابتكر كلوب"
+      },
+      "confirm": "عضو يراجع إن الخشب هو الخامة الأساسية في القسم"
+    },
+    "h1": {
+      "en": "Handmade kitchenware",
+      "ar": "أدوات مطبخ هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "أول واحدة بعد العشرة. «خشب» مستنية تأكيد: القسم فيه خزف ومكرمية كمان. و«صواني تقديم» بتاعة قسمها، فاتشالت من العنوانين"
+  },
+  {
+    "key": "cushions",
+    "pages": {
+      "en": "/product-category/textiles/cushions/",
+      "ar": "/ar/product-category/textiles/cushions-ar/"
+    },
+    "word": {
+      "en": [
+        "cushion cover",
+        "decorative cushions"
+      ],
+      "ar": [
+        "مخدات ديكور",
+        "خداديات",
+        "كوشن",
+        "أغطية وسائد"
+      ]
+    },
+    "title": {
+      "en": "Decorative Cushion Covers | Embroidered & Macrame - Ibtekr",
+      "ar": "مخدات ديكور هاند ميد | خداديات تطريز وصوف - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Decorative cushion covers",
+      "ar": "مخدات ديكور هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "135 من 137 و139 في نسخة الأكثر مبيعًا: القياس بالأرقام يقرر. /cushions/ صفحة مكتوبة مش نسخة"
+  },
+  {
+    "key": "shelving-units",
+    "pages": {
+      "en": "/product-category/furniture/living-room/furniture-shelves/",
+      "ar": "/ar/product-category/furniture-ar/living-room/furniture-shelves/"
+    },
+    "word": {
+      "en": [
+        "shelving unit",
+        "standing shelves"
+      ],
+      "ar": [
+        "وحدة رفوف",
+        "وحدات رفوف"
+      ]
+    },
+    "title": {
+      "en": "Handmade Shelving Units Egypt - Ibtekr club",
+      "ar": "وحدات رفوف هاند ميد للمعيشة - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Shelving units",
+      "ar": "وحدات رفوف للمعيشة"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "طلب تاني غير رف الحيطة، وكان واخد نفس الاسم «Shelves»"
+  },
+  {
+    "key": "boho",
+    "pages": {
+      "en": "/style/bohemian/",
+      "ar": "/ar/style/%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%89/"
+    },
+    "word": {
+      "en": [
+        "boho decor",
+        "bohemian home decor",
+        "boho style"
+      ],
+      "ar": [
+        "ديكور بوهو",
+        "بوهو",
+        "ستايل بوهو"
+      ]
+    },
+    "title": {
+      "en": "Boho Decor Egypt | Handmade Bohemian Pieces - Ibtekr club",
+      "ar": "ديكور بوهو هاند ميد | مكرمية وإضاءة ومفروشات - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Boho",
+      "ar": "بوهو"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "/boho/ صفحة مكتوبة مش نسخة: عنوانها بيفضل وبتاخد لينك واحد للقايمة"
+  },
+  {
+    "key": "wood",
+    "pages": {
+      "en": "/material/wood/",
+      "ar": "/ar/material/%d8%ae%d8%b4%d8%a8/"
+    },
+    "word": {
+      "en": [
+        "wooden products",
+        "handmade wooden products"
+      ],
+      "ar": [
+        "منتجات خشب",
+        "منتجات خشب هاند ميد"
+      ]
+    },
+    "title": {
+      "en": "Handmade Wooden Products Egypt - Ibtekr club",
+      "ar": "منتجات خشب هاند ميد - ابتكر كلوب"
+    },
+    "later": {
+      "title": {
+        "ar": "منتجات خشب طبيعي هاند ميد - ابتكر كلوب"
+      },
+      "confirm": "المبتكرين يأكدوا إن الخشب طبيعي"
+    },
+    "h1": {
+      "en": "Wood",
+      "ar": "خشب"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "«أثاث خشب» بتاعة الأثاث"
+  },
+  {
+    "key": "leather",
+    "pages": {
+      "en": "/material/leather/",
+      "ar": "/ar/material/%d8%ac%d9%84%d8%af/"
+    },
+    "word": {
+      "en": [
+        "handmade leather",
+        "leather products egypt",
+        "handmade leather bag"
+      ],
+      "ar": [
+        "جلد هاند ميد",
+        "منتجات جلد",
+        "شنط جلد"
+      ]
+    },
+    "title": {
+      "en": "Handmade Leather Products Egypt - Ibtekr club",
+      "ar": "منتجات جلد هاند ميد - ابتكر كلوب"
+    },
+    "later": {
+      "title": {
+        "ar": "منتجات جلد طبيعي هاند ميد | شنط جلد - ابتكر كلوب"
+      },
+      "confirm": "المبتكرين يكتبوا إن الجلد طبيعي"
+    },
+    "h1": {
+      "en": "Leather",
+      "ar": "جلد هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "14 منتج. الشنط بتلينك عليها"
+  },
+  {
+    "key": "storage",
+    "pages": {
+      "en": "/product-category/furniture/storage/",
+      "ar": "/ar/product-category/furniture-ar/storage/"
+    },
+    "word": {
+      "en": [
+        "storage basket",
+        "storage unit"
+      ],
+      "ar": [
+        "وحدات تخزين",
+        "سلال تخزين",
+        "سلة تخزين"
+      ]
+    },
+    "title": {
+      "en": "Handmade Storage Egypt | Baskets & Cabinets - Ibtekr club",
+      "ar": "وحدات تخزين هاند ميد | سلال وخزائن - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade storage",
+      "ar": "وحدات تخزين هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "النسخة فيها أكتر من الأساسية (135 و143 قدام 75 و78): المنتجات الناقصة تدخل الأساسية الأول"
+  },
+  {
+    "key": "dream-catcher",
+    "pages": {
+      "en": "/product-category/decor/wall-hanger/dream-catcher/",
+      "ar": "/ar/product-category/decor-ar/wall-hanger-ar/%d8%af%d8%b1%d9%8a%d9%85-%d9%83%d8%a7%d8%aa%d8%b4%d9%80%d8%b1/"
+    },
+    "word": {
+      "en": [
+        "dream catcher",
+        "boho dream catcher"
+      ],
+      "ar": [
+        "دريم كاتشر",
+        "صائد الأحلام"
+      ]
+    },
+    "title": {
+      "en": "Handmade Dream Catchers Egypt | Boho Bedroom Decor - Ibtekr",
+      "ar": "دريم كاتشر هاند ميد | صائد الأحلام للأوضة - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Dream catchers",
+      "ar": "دريم كاتشر (صائد الأحلام)"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "«صائد الأحلام» مش في أي عنوان ولا اسم النهارده"
+  },
+  {
+    "key": "poufs",
+    "pages": {
+      "en": "/product-category/furniture/chair/pouf/",
+      "ar": "/ar/product-category/furniture-ar/%d9%83%d8%b1%d8%b3%d9%89/pouf/"
+    },
+    "word": {
+      "en": [
+        "handmade pouf",
+        "pouf egypt"
+      ],
+      "ar": [
+        "بوف",
+        "باف",
+        "بفات"
+      ]
+    },
+    "title": {
+      "en": "Handmade Poufs Egypt - Ibtekr club",
+      "ar": "بوف هاند ميد - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade poufs",
+      "ar": "بوف هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "تلات كتابات للاسم: المنتجات بتقول «بوف» والقسم «بفات» والنسخة «باف»"
+  },
+  {
+    "key": "personalized",
+    "pages": {
+      "en": "/product-category/personalization/",
+      "ar": "/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/"
+    },
+    "word": {
+      "en": [
+        "personalized gifts",
+        "custom photo gift"
+      ],
+      "ar": [
+        "هدية بالاسم",
+        "هدية بصورتك",
+        "منتجات بالتخصيص"
+      ]
+    },
+    "title": {
+      "en": "Personalized Handmade Gifts | Name & Photo - Ibtekr club",
+      "ar": "منتجات بالتخصيص | هدية بالاسم أو بصورتك - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Personalized handmade pieces",
+      "ar": "منتجات بالتخصيص"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "/personalization/ و/personalize/ بيشرحوا الخدمة، وكل واحدة بتلينك هنا"
+  },
+  {
+    "key": "gifts",
+    "new": true,
+    "pages": {
+      "en": "/collection/handmade-gifts/",
+      "ar": "/ar/collection/%d9%87%d8%af%d8%a7%d9%8a%d8%a7-%d9%87%d8%a7%d9%86%d8%af-%d9%85%d9%8a%d8%af/"
+    },
+    "word": {
+      "en": [
+        "handmade gifts",
+        "handmade gifts egypt"
+      ],
+      "ar": [
+        "هدايا هاند ميد",
+        "هدية هاند ميد"
+      ]
+    },
+    "approved": true,
+    "approvedWords": [
+      "هدايا هاند ميد"
+    ],
+    "title": {
+      "en": "Handmade Gifts from Egyptian Makers - Ibtekr club",
+      "ar": "هدايا هاند ميد من مبتكرين مصريين - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade gifts",
+      "ar": "هدايا هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "مفيش صفحة تشتري منها هدية النهارده، فيه مقالين بس في كل لغة. منتجاتها بالإيد"
+  },
+  {
+    "key": "crochet",
+    "new": true,
+    "pages": {
+      "en": "/collection/crochet/",
+      "ar": "/ar/collection/%d9%83%d8%b1%d9%88%d8%b4%d9%8a%d9%87/"
+    },
+    "word": {
+      "en": [
+        "crochet bag",
+        "handmade crochet"
+      ],
+      "ar": [
+        "كروشيه",
+        "شنطة كروشيه",
+        "كوستر كروشيه"
+      ]
+    },
+    "title": {
+      "en": "Handmade Crochet Egypt | Bags & Coasters - Ibtekr club",
+      "ar": "كروشيه هاند ميد | شنط وكوسترات - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade crochet",
+      "ar": "كروشيه هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "الشنط والكوسترات بس. اللعب والعرايس بتاعة قسم الأطفال، ولينك واحد ليه"
+  },
+  {
+    "key": "vases",
+    "new": true,
+    "pages": {
+      "en": "/collection/vases/",
+      "ar": "/ar/collection/%d9%81%d8%a7%d8%b2%d8%a7%d8%aa/"
+    },
+    "word": {
+      "en": [
+        "handmade vase",
+        "vases egypt"
+      ],
+      "ar": [
+        "فازات",
+        "فازة",
+        "مزهرية"
+      ]
+    },
+    "title": {
+      "en": "Handmade Vases Egypt - Ibtekr club",
+      "ar": "فازات هاند ميد | فازة ومزهرية ديكور - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "Handmade vases",
+      "ar": "فازات هاند ميد"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "10 منتجات في الإنجليزي و17 في العربي من غير صفحة"
+  },
+  {
+    "key": "macrame-price",
+    "new": true,
+    "pages": {
+      "en": "/macrame-wall-hanging-prices-in-egypt/",
+      "ar": "/ar/%d8%b3%d8%b9%d8%b1-%d8%a7%d9%84%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d9%81%d9%8a-%d9%85%d8%b5%d8%b1/"
+    },
+    "word": {
+      "en": [
+        "macrame price",
+        "macrame wall hanging price"
+      ],
+      "ar": [
+        "سعر المكرمية",
+        "أسعار المكرمية في مصر"
+      ]
+    },
+    "title": {
+      "en": "Macrame Wall Hanging Prices in Egypt - Ibtekr club",
+      "ar": "سعر المكرمية في مصر وإيه اللي بيفرّق فيه - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "What a macrame wall hanging costs in Egypt",
+      "ar": "سعر المكرمية في مصر وإيه اللي بيفرّق فيه"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "مقال جديد. الأسعار من الكتالوج ومعاها اليوم اللي اتقرت فيه"
+  },
+  {
+    "key": "macrame-care",
+    "pages": {
+      "en": "/how-to-care-for-your-macrame-handmade-textile-products/",
+      "ar": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b9%d8%aa%d9%86%d9%8a-%d8%a8%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d9%88%d8%a7%d9%84%d9%85%d9%86%d8%b3%d9%88/"
+    },
+    "word": {
+      "en": [
+        "how to clean macrame",
+        "macrame care"
+      ],
+      "ar": [
+        "تنضيف المكرمية",
+        "غسيل المكرمية"
+      ]
+    },
+    "title": {
+      "en": "How to Clean and Care for Macrame at Home - Ibtekr club",
+      "ar": "تنضيف المكرمية وغسيلها في البيت خطوة بخطوة - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "How to clean and care for macrame at home",
+      "ar": "تنضيف المكرمية وغسيلها في البيت"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "بيتكتب من جديد على نفس اللينك"
+  },
+  {
+    "key": "macrame-size",
+    "pages": {
+      "en": "/how-to-choose-the-right-macrame-size-for-your-wall/",
+      "ar": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%ae%d8%aa%d8%a7%d8%b1-%d8%a7%d9%84%d8%ad%d8%ac%d9%85-%d8%a7%d9%84%d9%85%d9%86%d8%a7%d8%b3%d8%a8-%d9%84%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d9%84%d8%ac/"
+    },
+    "word": {
+      "en": [
+        "macrame size",
+        "what size macrame"
+      ],
+      "ar": [
+        "مقاس المكرمية",
+        "مقاس المكرمية فوق السرير"
+      ]
+    },
+    "title": {
+      "en": "What Size Macrame for Your Wall, Bed or Sofa? - Ibtekr club",
+      "ar": "مقاس المكرمية المناسب فوق السرير والكنبة - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "What size macrame for your wall, bed or sofa?",
+      "ar": "مقاس المكرمية المناسب فوق السرير والكنبة"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "بيتكتب من جديد على نفس اللينك"
+  },
+  {
+    "key": "sell-handmade",
+    "pages": {
+      "en": "/how-to-sell-your-handmade-products-online-in-egypt-a-complete-guide/",
+      "ar": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%a8%d9%8a%d8%b9-%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa%d9%83-%d8%a7%d9%84%d9%8a%d8%af%d9%88%d9%8a%d8%a9-%d8%a3%d9%88%d9%86%d9%84%d8%a7%d9%8a%d9%86-%d9%81%d9%8a-%d9%85%d8%b5/"
+    },
+    "word": {
+      "en": [
+        "sell handmade online egypt",
+        "sell handmade products"
+      ],
+      "ar": [
+        "ازاي ابيع شغلي الهاند ميد",
+        "بيع منتجات يدوية أونلاين"
+      ]
+    },
+    "title": {
+      "en": "Sell Handmade Products Online in Egypt: Full Guide - Ibtekr club",
+      "ar": "إزاي تبيع شغلك الهاند ميد أونلاين في مصر - ابتكر كلوب"
+    },
+    "later": null,
+    "h1": {
+      "en": "How to sell handmade products online in Egypt",
+      "ar": "إزاي تبيع شغلك الهاند ميد أونلاين في مصر"
+    },
+    "twins": [],
+    "wave": "later",
+    "why": "بيجيب مبتكرين مش زباين: بيتعدّ لوحده، ولينكه لفورم الانضمام"
+  }
+]

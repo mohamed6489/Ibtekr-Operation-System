@@ -3,10 +3,11 @@
 // and the desk:
 //   { name: 'the title', pick: '.sf-band-h', 'font-size': ['26px', '36px', '60px'], 'text-align': 'center' }
 // One value is for the three widths, and null in a list of three is a width no source speaks about. A number is in
-// pixels and may be `near` away (2 when nothing is said); { min }, { max } and { like } are a least, a most and a
-// pattern.
+// pixels and may be `near` away (2 when nothing is said), and a `count` or a number of `columns` is exact; { min },
+// { max } and { like } are a least, a most and a pattern.
 export const WIDTHS = [390, 820, 1440];
 
+const EXACT = new Set(['count', 'columns']); // these are counted, not measured: one more or less is another page
 const NOT_MEASURES = new Set(['name', 'pick', 'near', 'from', 'only']);
 
 /** What is wanted of a piece at one width, as [measure, wanted] pairs. */
@@ -18,7 +19,18 @@ const wantedAt = (piece, at) =>
 /** In the page: each piece, as it is drawn now. */
 function drawnHere(asked) {
   const isSeen = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 0;
-  const columnsOf = (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter((one) => one !== 'none').length;
+  // without a grid of its own: how many of its pieces stand side by side with the first one
+  const besideFirst = ([first, ...others]) => {
+    const row = first?.getBoundingClientRect();
+    return row
+      ? 1 + others.filter((one) => Math.abs(one.getBoundingClientRect().top - row.top) < row.height / 2).length
+      : 0;
+  };
+  const columnsOf = (el) => {
+    if (!isSeen(el)) return 0;
+    const grid = getComputedStyle(el).gridTemplateColumns;
+    return grid === 'none' ? besideFirst([...el.children].filter(isSeen)) : grid.split(' ').length;
+  };
   const ownPress = (el) => {
     el.scrollIntoView({ block: 'center' });
     const { left, top, width, height } = el.getBoundingClientRect();
@@ -68,7 +80,7 @@ function wrongWith(piece, wanted, drawn) {
   if (wanted.length === 1 && wanted[0][0] === 'count' && wanted[0][1] === 0 && !drawn) return [];
   if (!drawn) return [`${piece.name}: not on the page (${piece.pick})`];
   return wanted.map(([key, value], at) => [key, value, drawn[at]])
-    .filter(([, value, is]) => !isSo(is, value, piece.near ?? 2))
+    .filter(([key, value, is]) => !isSo(is, value, EXACT.has(key) ? 0 : piece.near ?? 2))
     .map(([key, value, is]) => `${piece.name}: ${key} is ${is}, and it is ${said(value)} — ${piece.from}`);
 }
 

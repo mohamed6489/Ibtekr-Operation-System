@@ -155,7 +155,7 @@ test('S4b · the shop tells who it is, how it delivers and what comes back, once
   ]);
 });
 
-test('S5 · a person’s own pages and a search stay out of Google, a cut list is its full list, the rest is in', async () => {
+test('S5 · a person’s pages and a search stay out of Google, a cut list is its full list, the rest is in', async () => {
   const wrong = [];
   for (const at of PRIVATE) {
     const page = await who.open(at);

@@ -14,7 +14,7 @@ const MIGRATIONS = 'supabase/migrations/';
 const BEFORE = ['supabase/tests/_local_auth_stub.sql', 'tools/storefront/real/storage.sql'];
 // the words of the pages, which a person runs once after the migrations — while they are a file of their own
 const SEED = ['supabase/seed/sf_pages.sql'].filter((file) => existsSync(ROOT + file));
-const CATALOG = ['tools/storefront/real/catalog.sql'];
+const CATALOG = ['tools/storefront/real/knock.sql', 'tools/storefront/real/catalog.sql'];
 const extensions = { pgcrypto };
 
 const read = (file) => readFileSync(ROOT + file, 'utf8');

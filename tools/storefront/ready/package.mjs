@@ -3,6 +3,9 @@
 import { lineAt } from './tree.mjs';
 
 const TEST = /^(tests\/.*\.mjs|supabase\/tests\/.*\.sql|supabase\/functions\/.*_test\.ts)$/;
+// the tests the shop is judged by: they are new as the shop is, and a package may add to them only
+const JUDGE =
+  /^tests\/(real\/|looks\/|tools\/(storefront-(check|ready|looks)|teach-shop)\.|e2e\/(system-opens|storefront-(look|looks|dressed|every-width|map|panel))\.)/;
 const CODE = /\.(mjs|js|ts|sql|json|toml|yml)$/;
 const MACHINE = /(['"`(\s])(\/(?:downloads|workspace|tmp|home|Users|mnt|root)\/[\w./-]*)/g;
 const KNOWN = 'tools/storefront/check/known.json';
@@ -20,10 +23,23 @@ function cutOf(before, now) {
   });
 }
 
+/** The lines this package cut from a text, out of the ones that stood there before it too. */
+function newlyCut(old, before, now) {
+  const earlier = cutOf(old, before);
+  return cutOf(old, now).filter((row) => {
+    const at = earlier.indexOf(row);
+    if (at >= 0) earlier.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** A test of the running system keeps every line, and so does one the shop is judged by. A package's own is its own. */
 function oldTestsKept(tree, report) {
-  for (const path of tree.gone.filter((one) => TEST.test(one))) report(path, 1, 'a test of the system was taken out');
-  for (const path of tree.changed.filter((one) => TEST.test(one))) {
-    const cut = cutOf(tree.before(path), tree.now(path));
+  const oldOf = (path) => (JUDGE.test(path) ? tree.before(path) : tree.live.before(path));
+  const isOld = (path) => TEST.test(path) && oldOf(path) !== null;
+  for (const path of tree.gone.filter(isOld)) report(path, 1, 'a test of the system was taken out');
+  for (const path of tree.changed.filter(isOld)) {
+    const cut = newlyCut(oldOf(path), tree.before(path), tree.now(path));
     if (cut.length) report(path, 1, `${cut.length} lines of an old test are gone: ${cut[0].trim().slice(0, 70)}`);
   }
 }

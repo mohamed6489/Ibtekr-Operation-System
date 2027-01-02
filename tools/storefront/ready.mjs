@@ -3,9 +3,10 @@
 //   node tools/storefront/ready.mjs --base <the commit it was cut from>
 // It reads eight things: the rules of the code (check.mjs), the functions of the database that were written again, the
 // code that is running today, the package itself, the pieces its screens are made of, the names the database is asked
-// by, the names in the style sheets, and what every sign-in downloads. Nothing found = upload it. What only running can say is said by running: the
-// screens in a browser (tests/e2e/system-opens.spec.mjs · storefront-dressed.spec.mjs), and the shop put together
-// (npm run real).
+// by, the names in the style sheets, and what every sign-in downloads. Nothing found = upload it. «Running today» is
+// what origin/main has: git fetch it first, or name its commit with --live. What only running can say is said by
+// running: the screens in a browser (tests/e2e/system-opens.spec.mjs · storefront-dressed.spec.mjs), and the shop put
+// together (npm run real).
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 

@@ -13,6 +13,7 @@ import { hostOf, KEYS, outsideOf, who } from './host.mjs';
 import { restOf } from './rest.mjs';
 import { storageOf } from './storage.mjs';
 
+const OPS = 'http://localhost:4173'; // the address of the system: it is never opened here
 const WORKER = fileURLToPath(new URL('worker.mjs', import.meta.url));
 
 const listen = (server) =>
@@ -51,7 +52,7 @@ const settingsOf = (site, home) => ({
   },
   worker: {
     SITE: site,
-    OPS: 'http://localhost:4173',
+    OPS,
     OLD_SITE: 'https://ibtekr.club',
     SUPABASE_URL: home,
     SUPABASE_ANON_KEY: KEYS.anon,
@@ -61,16 +62,33 @@ const settingsOf = (site, home) => ({
   },
 });
 
-/** The two rows a person writes by hand: the fingerprint of the read key, and the shop's address, trial or open. */
+/** The two rows a person writes by hand: the fingerprint of the read key, and the shop: trial or open, and where. */
 async function opened(pg, site, live) {
   await pg.query("insert into public.shop_keys (name, hash) values ('read', $1)", [sha(KEYS.read)]);
-  await pg.query('insert into public.shop_mode (live, site) values ($1, $2)', [live, site]);
+  await pg.query('insert into public.shop_mode (live, site, ops) values ($1, $2, $3)', [live, site, OPS]);
   return pg;
 }
 
 /**
+ * A function called the way the database calls it: no member and no key, and the secret of the Vault in its header. A
+ * body that is signed is given as the text that was signed, with its own headers.
+ */
+async function knocked(functions, name, body, headers = { 'x-sync-secret': KEYS.sync }) {
+  const said = Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]); // as a server reads them
+  const answer = await functions.answer(name, {
+    method: 'POST',
+    url: new URL('http://host'),
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'content-type': 'application/json', ...Object.fromEntries(said) },
+  });
+  const text = answer.body.toString();
+  return { status: answer.status, body: text && JSON.parse(text) };
+}
+
+/**
  * The shop, up. `url` is where a browser opens it, `sql(text, values)` the database behind it. `calls` is every
- * question the database was asked, `outside` what would have left the machine, `log` what the Worker and the functions
+ * question the database was asked, `outside` what would have left the machine (what the database itself sends waits in
+ * `net.sent`, and `knock(name, body, headers)` carries it to its function), `log` what the Worker and the functions
  * wrote. It is a trial, the way every shop begins, unless it is asked to be `live`.
  */
 export async function realShop({ live = false } = {}) {
@@ -101,12 +119,13 @@ export async function realShop({ live = false } = {}) {
     sql: async (text, values = []) => (await pg.query(text, values)).rows,
     /** A member of the team calling a function of the database, the way the system's screens do. */
     member: (id, name, args = {}) => doors.rpc(name, args, { authorization: `Bearer member:${id}` }),
+    knock: (name, body, headers) => knocked(doors.functions, name, body, headers),
     close,
   };
 }
 
-/** A token the human check says yes to, once, for one action. */
-export const human = (action) => `human:${action}:${randomUUID()}`;
+/** A token the human check says yes to, once, for one action; made of the letters Cloudflare makes its own of. */
+export const human = (action) => `human.${action}.${randomUUID()}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log('the shop is on ' + (await realShop()).url);

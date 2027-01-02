@@ -109,6 +109,8 @@ function smallOnes(elements, least) {
 
 /** The things to press that are seen and smaller than `least` px either way, each with its size. */
 export function tooSmall(page, selector, least) {
+  // every size is «not smaller» than a missing one, so nothing would ever be found
+  if (!(least > 0)) throw new TypeError(`tooSmall('${selector}') needs the least size in px: 44 for a finger`);
   return page.locator(selector).evaluateAll(smallOnes, least);
 }
 

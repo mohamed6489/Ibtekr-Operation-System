@@ -24,6 +24,24 @@ async function openWords(page) {
   await expect(pg(page).locator('[data-sel-words-card="greetings"]')).toBeVisible();
 }
 
+// the popup of a message (Safwat 30 Dec — the 27 Dec shape): its ⋮ › «تعديل» (or «أضف رسالة»), the words, then the form's «حفظ».
+// The popup edits the tab's draft: nothing is written until the tab's own «حفظ».
+async function editGreeting(page, i, text) {
+  const row = pg(page).locator('[data-sel-greet="' + i + '"]');
+  await row.locator('[aria-haspopup=menu]').click();
+  await page.getByRole('menuitem', { name: 'تعديل', exact: true }).click();
+  await page.fill('#ar', text);
+  await page.locator('.modal').getByRole('button', { name: 'حفظ' }).click();
+  await expect(row).toContainText(text);
+}
+async function addOffer(page, { ar, from = '', to = '' }) {
+  await pg(page).locator('[data-sel-offer-add]').click();
+  await page.fill('#ar', ar);
+  if (from) { await page.fill('#from', from); await page.locator('#from').press('Tab'); }
+  if (to) { await page.fill('#to', to); await page.locator('#to').press('Tab'); }
+  await page.locator('.modal').getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+}
 test('the menu: «البائع الذكي» right under «تخيّل»', async ({ page }) => {
   await openSeller(page);
   const pages = await page.locator('nav [data-page]').evaluateAll((l) => l.map((e) => e.getAttribute('data-page')));
@@ -40,7 +58,7 @@ test('on / off: turning it on asks first and writes on: true; the first greeting
   expect(set.at(-1).p).toEqual({ on: true }); await expect(pg(page).locator('#sel-on')).toBeChecked();
   // 0326 §5a: the greeting is a list in «الكلام» — the old single box (#sel-w-ar) is gone
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك في ابتكر — كل قطعة بضمان.');
+  await editGreeting(page, 0, 'أهلاً بيك في ابتكر — كل قطعة بضمان.');
   await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('فيه تغييرات لسه ماتحفظتش');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('كل حاجة محفوظة');
@@ -100,7 +118,9 @@ test('the occasions live in «الكلام»: the fixed ones with one press, a n
   await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);
   expect(mock.seller.cfg.occasions.map((o) => o.from)).toEqual(['01-01', '02-14', '03-14', '2027-02-05']);
   expect(mock.seller.cfg.occasions.at(-1).to).toBe('2027-02-11');
-  expect(mock.seller.cfg.occasions.every((o) => o.en)).toBe(true); // their English from the translation at the save
+  expect(mock.seller.cfg.occasions.every((o) => o.en)).toBe(true); // the new one's English from the translation at the save
+  expect(mock.seller.translate).toEqual([{ items: [{ id: 'c3', ar: 'رمضان كريم — هدية بإيد مصرية للمّة.' }] }]); // the fixed three come with theirs (S2)
+  expect(mock.seller.cfg.occasions[0].en).toContain('Happy New Year');
 });
 
 test('a member who sees the products but does not edit «تخيّل» reads it: no switch to press, no save', async ({ page }) => {
@@ -349,7 +369,7 @@ test('the translation down: the Arabic is saved, the English stays empty, and th
   await openSeller(page, ADMIN, { sellerCfg: null }, 'seller');
   mock.seller.translateFail = true;
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك — الضمان عندنا.');
+  await editGreeting(page, 0, 'أهلاً بيك — الضمان عندنا.');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(page.locator('.toast.show')).toContainText('اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي'); // the kit's toast, outside the page
   const p = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').at(-1).p;
@@ -363,7 +383,7 @@ test('a save that read an older row is refused: «حد تاني غيّر الك�
   await openWords(page);
   // someone else saves first: the mock's stamp moves on, the page still holds the one it read
   mock.seller.cfgAt = '2026-12-28T10:05:00.000Z';
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك — كلام جديد.');
+  await editGreeting(page, 0, 'أهلاً بيك — كلام جديد.');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(page.locator('.toast.show')).toContainText('حد تاني غيّر الكلام');
   const set = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
@@ -375,11 +395,8 @@ test('the offers: a list, each with its own two days', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
   const offers = pg(page).locator('[data-sel-words-card="offers"]');
-  await pg(page).locator('[data-sel-offer-add]').click();
+  await addOffer(page, { ar: 'خصم 10% على كل حاجة', from: '2026-12-28', to: '2027-01-05' });
   await expect(offers.locator('[data-sel-offer="0"]')).toBeVisible();
-  await page.fill('#sel-of-ar-0', 'خصم 10% على كل حاجة');
-  await page.fill('#sel-of-from-0', '2026-12-28');
-  await page.fill('#sel-of-to-0', '2027-01-05');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);
   const o = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').at(-1).p.offers[0];
@@ -392,34 +409,130 @@ test('the offers: a list, each with its own two days', async ({ page }) => {
 test('an offer with no dates is saved: the two days are optional', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
-  await pg(page).locator('[data-sel-offer-add]').click();
-  await page.fill('#sel-of-ar-0', 'شحن مجاني على طول');
+  await addOffer(page, { ar: 'شحن مجاني على طول' });
   await pg(page).locator('[data-sel-save-btn]').click();
-  await expect(page.locator('.toast.show')).toContainText('اتحفظ');
+  await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);
+  await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('كل حاجة محفوظة');
   const set = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
   expect(set.length).toBe(1);
   expect([set[0].p.offers[0].ar, set[0].p.offers[0].from, set[0].p.offers[0].to]).toEqual(['شحن مجاني على طول', '', '']);
   expect(mock.seller.cfg.offers.length).toBe(1);
 });
 
-test('«فاضله على الشحن المجاني» carries its {المبلغ} chip — the number is the visitor\'s cart, not a number typed here', async ({ page }) => {
-  await openSeller(page);
-  await openWords(page);
-  const card = pg(page).locator('[data-sel-words-card="state-ship"]');
-  await expect(card).toContainText('{المبلغ}');
-  await expect(card).toContainText('بيتحسب وقت العرض من سلة الزائر — مش رقم تكتبه.');
+// ---- S2 (Safwat 30 Dec — «هو ده بالضبط»: back to the 27 Dec shape): five types, a card each, every message its switch and its ⋮
+const WORDS = { on: true,
+  greetings: [{ ar: 'أهلاً بيك في ابتكر', en: 'Welcome to Ibtekr' }, { ar: 'نورتنا تاني', en: 'Good to see you again', on: false }, { ar: 'كل قطعة بإيد مبتكر', en: 'Every piece is made by hand' }],
+  offers: [{ ar: 'خصم يناير', en: 'January offer', from: '2027-01-01', to: '2027-01-10' }],
+  occasions: [{ name: 'عيد الأم', from: '03-18', to: '03-24', ar: 'كل أم طيبة', en: 'Happy Mother\'s Day' }] };
+const sets = () => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
+async function openMenu(page, row, name) { await row.locator('[aria-haspopup=menu]').click(); await page.getByRole('menuitem', { name, exact: true }).click(); }
+const formSave = (page) => page.locator('.modal').getByRole('button', { name: 'حفظ' }).click();
+
+test('S2: the strip — five types with a number that is seen and their messages counted in Arabic, and what the visitor really hears; a press lands on the type\'s card', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page);
+  const strip = pg(page).locator('[data-sel-types]'); const count = (k) => strip.locator('[data-sel-type-count="' + k + '"]');
+  await expect(strip.locator('[data-sel-type] b')).toHaveText(['ترحيب', 'مناسبات', 'عروض', 'كل منتج', 'حالات العميل']);
+  await expect(strip.locator('.sel-type-n')).toHaveText(['1', '2', '3', '4', '5']);
+  // the number stands on a colour of its own (v1 named a token the system does not have: cream on cream)
+  expect(await strip.locator('.sel-type-n').first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e.closest('button')).backgroundColor].map((c) => c.replace(/\s/g, '')))).toEqual([expect.not.stringMatching(/,0\)$/), expect.any(String)]);
+  await expect(count('greetings')).toHaveText('3 رسايل'); await expect(count('occasions')).toHaveText('رسالة واحدة'); await expect(count('states')).toHaveText('10 رسايل');
+  await expect(strip.locator('[data-sel-types-total]')).toHaveText('5 أنواع · 15 رسالة');
+  // the store's own order (IBSellerSay.choose — a state, then an occasion, then the greeting): the strip never says «الترحيب دايمًا الأول»
+  await expect(strip.locator('[data-sel-heard]')).toContainText('كلام حالته لو ليه حالة، أو المناسبة لو النهارده مناسبة، وإلا الترحيب ومعاه العرض'); await expect(strip).not.toContainText('دايم');
+  for (const k of ['states', 'offers']) { await strip.locator('[data-sel-type="' + k + '"]').click(); await expect(pg(page).locator('[data-sel-words-card="' + k + '"] h2')).toBeInViewport(); }
+});
+
+test('S2: editing a message leaves its switch as it was and its English until the Arabic changes; the order moves it, and only new words are translated', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page);
+  const row = (i) => pg(page).locator('[data-sel-greet="' + i + '"]');
+  // the switched-off one: its words change, and it stays off (v1 turned it on — a closed message went to the store)
+  await openMenu(page, row(1), 'تعديل'); await page.fill('#ar', 'نورتنا تاني — فيه جديد'); await formSave(page);
+  await expect(row(1)).toContainText('فيه جديد'); await expect(row(1).getByRole('switch')).not.toBeChecked();
+  await expect(row(1).locator('[data-sel-en]')).toHaveCount(0); // the old English is not shown under the new Arabic
+  // the third becomes the first, its words untouched: its English goes with it
+  await openMenu(page, row(2), 'تعديل'); await page.locator('.modal #order').click(); await page.locator('[role=listbox] [role=option]', { hasText: '1' }).first().click(); await formSave(page);
+  await expect(row(0)).toContainText('كل قطعة بإيد مبتكر'); await expect(row(0).locator('[data-sel-en]')).toHaveText('Every piece is made by hand');
+  await pg(page).locator('[data-sel-save-btn]').click(); await expect.poll(() => sets().length).toBe(1);
+  expect(mock.seller.translate).toEqual([{ items: [{ id: 'g2', ar: 'نورتنا تاني — فيه جديد' }] }]); // the one new line, not the two that moved
+  expect(sets()[0].p.greetings.map((g) => [g.ar, g.en.slice(0, 15), g.on !== false])).toEqual([['كل قطعة بإيد مبتكر', 'Every piece is ', true], ['أهلاً بيك في ابتكر', 'Welcome to Ibte', true], ['نورتنا تاني — فيه جديد', 'The seller says', false]]);
+});
+
+test('S2: the translation down — a message that only moved keeps its English, and a state with new words says none, never the English of the old ones', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page); mock.seller.translateFail = true;
+  await openMenu(page, pg(page).locator('[data-sel-greet="0"]'), 'حذف'); await page.getByRole('button', { name: 'احذف' }).click();
+  await expect(pg(page).locator('[data-sel-greet]')).toHaveCount(2);
+  const cart = pg(page).locator('[data-sel-state-word="cart"]');
+  await openMenu(page, cart, 'تعديل'); await expect(page.locator('.modal')).toContainText('كلام «عنده سلة»'); await expect(page.locator('.modal #order')).toHaveCount(0);
+  await page.fill('#ar', 'سلتك لسه هنا.'); await formSave(page); await expect(cart.locator('[data-sel-en]')).toHaveCount(0);
+  await pg(page).locator('[data-sel-save-btn]').click(); await expect.poll(() => sets().length).toBe(1);
+  await expect(page.locator('.toast.show')).toContainText('اتحفظ بالعربي');
+  expect(sets()[0].p.greetings.map((g) => g.en)).toEqual(['Good to see you again', 'Every piece is made by hand']);
+  expect(sets()[0].p.states).toEqual({ cart: { ar: 'سلتك لسه هنا.', en: '' } });
+  await expect(cart).toContainText('سلتك لسه هنا.'); await expect(cart.locator('[data-sel-en]')).toHaveCount(0); // after the save too
+});
+
+test('S2: what is edited while a save is on its way is not lost — its words are translated too, and a change made during the write waits for its own save', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page);
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; }; const model = gate(), write = gate(); let asks = 0, writes = 0;
+  await page.route('**/functions/v1/ai-content', async (r) => { if (/seller_words/.test(r.request().postData() || '') && asks++ === 0) await model.p; return r.fallback(); });
+  await page.route('**/rpc/seller_settings_set', async (r) => { if (r.request().method() === 'POST' && writes++ === 0) await write.p; return r.fallback(); });
+  const row = (i) => pg(page).locator('[data-sel-greet="' + i + '"]'); const save = pg(page).locator('[data-sel-save-btn]');
+  const edit = async (i, ar) => { await openMenu(page, row(i), 'تعديل'); await page.fill('#ar', ar); await formSave(page); };
+  await edit(0, 'أهلاً بيك — فيه جديد'); await save.click(); await expect(save).toHaveText('بنحفظ…');
+  await edit(1, 'رجعتلنا تاني'); model.open(); // while the model answers: the second one is asked for as well, and both are written once
+  await expect.poll(() => writes).toBe(1); await edit(2, 'كل قطعة ليها حكاية'); write.open(); // while the row is written: it stays, still to be saved
+  await expect.poll(() => sets().length).toBe(1);
+  expect(mock.seller.translate.map((x) => x.items.map((y) => y.ar))).toEqual([['أهلاً بيك — فيه جديد'], ['رجعتلنا تاني']]);
+  expect(sets()[0].p.greetings.map((g) => [g.ar, !!g.en])).toEqual([['أهلاً بيك — فيه جديد', true], ['رجعتلنا تاني', true], ['كل قطعة بإيد مبتكر', true]]);
+  await expect(row(2)).toContainText('كل قطعة ليها حكاية'); await expect(pg(page)).toContainText('فيه تغييرات لسه ماتحفظتش');
+  await save.click(); await expect.poll(() => sets().length).toBe(2); expect(sets()[1].p.greetings.map((g) => [g.ar, !!g.en])[2]).toEqual(['كل قطعة ليها حكاية', true]);
+});
+
+test('S2: the blanks go where the caret is — the visitor\'s name, and the amount of the free shipping; an offer ending before it starts is refused', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page); const modal = page.locator('.modal');
+  await pg(page).locator('[data-sel-offer-add]').click(); await expect(modal).toContainText('أضف رسالة في «عروض»');
+  await page.fill('#ar', 'خصم ليك يا !'); await page.locator('.modal #ar').evaluate((t) => t.setSelectionRange(11, 11));
+  await modal.locator('[data-sel-var="[الاسم]"]').click(); await expect(page.locator('.modal #ar')).toHaveValue('خصم ليك يا [الاسم]!');
+  await expect(modal).toContainText('لو عرضين في نفس اليوم، الأول في الترتيب هو اللي بيتقال');
+  await page.fill('#from', '2027-02-10'); await page.locator('#from').press('Tab'); await page.fill('#to', '2027-02-01'); await page.locator('#to').press('Tab');
+  await formSave(page); await expect(modal).toContainText('آخر يوم قبل أول يوم');
+  await page.fill('#to', '2027-02-20'); await page.locator('#to').press('Tab'); await formSave(page); await expect(modal).toHaveCount(0);
+  await expect(pg(page).locator('[data-sel-offer="1"]')).toContainText('خصم ليك يا [الاسم]!'); await expect(pg(page).locator('[data-sel-offer="1"]')).toContainText('لحد 20 فبراير 2027');
+  // «فاضله على الشحن المجاني»: its number is the visitor's cart, not one typed here
+  const ship = pg(page).locator('[data-sel-state-word="ship"]'); await openMenu(page, ship, 'تعديل');
+  await expect(modal).toContainText('بيتحط مكانه الفاضل على الشحن المجاني من سلة الزائر — مش رقم تكتبه.');
+  await page.fill('#ar', 'فاضلك '); await modal.locator('[data-sel-var="{المبلغ}"]').click(); await formSave(page);
+  await expect(ship).toContainText('فاضلك {المبلغ}');
+});
+
+test('S2: ⋮ — the last greeting is not deleted and says why, an occasion has its switch on its row, and «روح لكلام المنتجات» asks before it leaves unsaved words', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: { ...WORDS, greetings: [WORDS.greetings[0]] } }); await openWords(page);
+  const first = pg(page).locator('[data-sel-greet="0"]'); await first.locator('[aria-haspopup=menu]').click();
+  const del = page.getByRole('menuitem', { name: /حذف/ }); await expect(del).toHaveAttribute('aria-disabled', 'true'); await expect(del).toContainText('لازم ترحيب واحد على الأقل');
+  await page.keyboard.press('Escape');
+  await pg(page).locator('[data-sel-words-card="occasions"]').getByRole('switch').click();
+  await pg(page).locator('[data-sel-to-lines]').click(); await expect(page.locator('.modal')).toContainText('فيه تغييرات لسه ماتحفظتش'); await page.getByRole('button', { name: 'ارجع' }).click();
+  await pg(page).locator('[data-sel-save-btn]').click(); await expect.poll(() => sets().length).toBe(1); expect(sets()[0].p.occasions[0].on).toBe(false);
+  await pg(page).locator('[data-sel-to-lines]').click(); await expect(page).toHaveURL(/#seller-lines$/);
+});
+
+test('S2: a member who only sees the page reads every message with its state, and has no switch, no ⋮ and no «أضف رسالة»', async ({ page }) => {
+  await openSeller(page, OPS, { sellerCfg: WORDS }, 'seller-words');
+  const words = pg(page).locator('.sel-panel'); await expect(words.locator('[data-sel-greet="1"]')).toContainText('واقفة'); await expect(words.locator('[data-sel-greet="0"]')).toContainText('شغّالة');
+  await expect(words.getByRole('switch')).toHaveCount(0); await expect(words.locator('[aria-haspopup=menu]')).toHaveCount(0); await expect(words.getByRole('button', { name: 'أضف رسالة' })).toHaveCount(0);
+  await expect(pg(page).locator('[data-sel-save]')).toHaveCount(0);
 });
 
 test('leaving a tab with unsaved words asks first, and «اخرج من غير حفظ» drops the draft', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'كلام هيروح.');
+  await editGreeting(page, 0, 'كلام هيروح.');
   await pg(page).locator('[role="tab"]', { hasText: 'التشغيل' }).first().click();
   await expect(page.locator('.modal')).toContainText('فيه تغييرات لسه ماتحفظتش');
   await page.getByRole('button', { name: 'اخرج من غير حفظ' }).click();
   await expect(pg(page).locator('#sel-on')).toBeVisible();
   await openWords(page);
-  await expect(page.locator('#sel-g-ar-0')).not.toHaveValue('كلام هيروح.');
+  await expect(pg(page).locator('[data-sel-greet="0"]')).not.toContainText('كلام هيروح.');
   expect(mock.seller.calls.filter((c) => c.fn === 'seller_settings_set')).toHaveLength(0); // nothing was written
 });
 

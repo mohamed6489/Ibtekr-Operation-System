@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
   mock = await installSupabaseMock(page, { dokanBalances: [{ vendor_id: V2, woo_vendor_id: 2377, balance: 2000, earning: 2000, sales: 3000, orders: 1, synced_at: '2026-11-08T10:00:00Z' }] });
   mock.portal.mp = { 9002: 1000 };
-  mock.portal.statement = [{ type: 'opening_balance', balance: 0 }, { type: 'dokan_orders', date: cairoDay(-1), debit: 2000, credit: 0, ref: 777, order: '181668' }];
+  mock.portal.statement = [{ type: 'opening_balance', balance: 0 }, { type: 'dokan_orders', date: cairoDay(0), debit: 2000, credit: 0, ref: 777, order: '181668' }]; // today: «مدة الحساب الحالية» is half a month, and on its first day yesterday is out of it
   // lists longer than the screen: his order line in every status he sees, and more products
   const line = mock.orderItems.find((x) => x.id === 5002);
   ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن', 'جاهز للشحن من المبتكر للعميل', 'ملغي', 'مؤكد', 'قيد التنفيذ', 'مؤكد', 'مؤكد'].forEach((status, i) => mock.orderItems.push({ ...line, id: 5900 + i, status }));

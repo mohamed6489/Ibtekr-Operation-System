@@ -55,7 +55,7 @@
 .thp-pick-row img { width: 36px; height: 36px; object-fit: cover; border-radius: var(--radius-sm); }
 .thp-pick-row b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
 .thp-pick-row small { display: block; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
-.thp-pick-row.on { border-color: var(--color-primary); }
+.thp-pick-row.on { border-color: var(--color-brand-default); box-shadow: inset 0 0 0 1px var(--color-brand-default); background: var(--color-bg-hover); }
 
 /* the kit's search field inside the popup's column: its own 320px basis is a width in a row, never a height here (review T2-v3 — it stood 320px tall) */
 .thp-link-q .search-field { flex: none; width: 100%; min-width: 0; }

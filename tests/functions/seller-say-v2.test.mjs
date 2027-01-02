@@ -50,6 +50,22 @@ test('§1-4 — two offers: the one whose day is today is the one said, whatever
   assert.equal(none.offer, undefined);
 });
 
+test('S2 — an offer\'s blanks are filled like any line\'s: the name when it is known, gone with its «يا» when it is not', () => {
+  const c = cfg({ offers: [{ ar: 'خصم ١٠٪ ليك يا [الاسم]!', en: '10% off for you, [name]!' }] });
+  assert.equal(run({ name: 'منى' }, c, fresh()).offer, 'خصم ١٠٪ ليك يا منى!');
+  assert.equal(run({}, c, fresh()).offer, 'خصم ١٠٪ ليك!');
+  assert.equal(run({ lang: 'en' }, c, fresh()).offer, '10% off for you!');
+  assert.equal(run({ name: 'A$&B' }, c, fresh()).offer, 'خصم ١٠٪ ليك يا A$&B!'); // as he wrote it
+});
+
+test('S2 — a state with words of its own and no English yet says its Arabic: the code\'s English goes with the code\'s Arabic only', () => {
+  const c = cfg({ states: { cart: { ar: 'سلتك لسه هنا.', en: '' } } });
+  assert.deepEqual([c.states.cart.ar, c.states.cart.en], ['سلتك لسه هنا.', '']);
+  assert.equal(run({ lang: 'en', cart: { count: 1, total: 100 } }, c, fresh()).line, 'سلتك لسه هنا.');
+  assert.equal(cfg({}).states.cart.en, S.STATES.cart.en);
+  assert.equal(cfg({ states: { cart: { ar: S.STATES.cart.ar } } }).states.cart.en, S.STATES.cart.en); // the code's own Arabic, saved word for word
+});
+
 test('§1-4 — the old single offer (with `until`) still reads as one offer, and its last day says so', () => {
   const c = cfg({ offer: { ar: 'خصم ١٠٪', until: '2026-12-26' } });
   assert.equal(c.offers.length, 1); assert.equal(c.offers[0].to, '2026-12-26');

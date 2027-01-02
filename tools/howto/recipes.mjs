@@ -52,6 +52,13 @@ export const RECIPES = {
     { act: (pg) => rowMenu(pg, 0).click(), hl: (pg) => item(pg, 'مسح') },
     { act: (pg) => item(pg, 'مسح').click(), clip: modal },
   ],
+  // S2 (2 Jan): the seller's words — the strip, a message's popup from its ⋮, a new offer with its two days, the switch beside a message
+  'seller.words': [
+    { nav: 'البائع الذكي', tab: 'الكلام', hl: (pg) => vis(pg.locator('[data-sel-type="greetings"]')) },
+    { act: async (pg) => { await vis(pg.locator('[data-sel-greet="0"] [aria-haspopup=menu]')).click(); await pg.waitForTimeout(300); await item(pg, 'تعديل').click(); }, clip: modal },
+    { act: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); await vis(pg.locator('[data-sel-offer-add]')).click(); }, clip: modal },
+    { act: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); await vis(pg.locator('[data-sel-greet="0"]')).evaluate((e) => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(300); }, hl: (pg) => vis(pg.locator('[data-sel-greet="0"] .sw-row')) },
+  ],
   'add.maker': [
     { nav: 'المبتكرين', hl: (pg) => btn(pg, 'إضافة مبتكر') },
     { act: (pg) => btn(pg, 'إضافة مبتكر').click(), clip: modal },

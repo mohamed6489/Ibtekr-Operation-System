@@ -4663,6 +4663,21 @@
     return G.filter((g) => g[1].length);
   }
   const agGrow = (x) => { if (!x) return; x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight, 132) + 'px'; };
+  // the chat's own box across a redraw (a list landing, the live line, the team's presence): the box drawn in its place takes the focus,
+  // the caret or the selection and the box's own scroll, right after the render and in the same task, and the page does not move. A text
+  // the redraw itself put there has its caret at its end, and a field that took the focus meanwhile keeps it. On the page the kit's render
+  // gives the focus and the caret back first (7 Dec); in the assistants' popup nothing else does (2026-11-25-agent-chat-flows.md)
+  function keepAsk() {
+    const was = document.activeElement; if (!was || was.id !== 'mk-ask') return;
+    const text = was.value; const sel = [was.selectionStart, was.selectionEnd, was.selectionDirection || 'none']; const top = was.scrollTop;
+    queueMicrotask(() => {
+      const x = document.getElementById('mk-ask'); const now = document.activeElement;
+      if (!x || x === was) return; // that view was not put in the page: the box typed in is still there
+      if (now !== x) { if (now && now !== document.body && now !== document.documentElement) return; x.focus({ preventScroll: x.value === text }); }
+      if (x.value !== text) { quietSel(x, x.value.length); return; }
+      x.setSelectionRange(sel[0], sel[1], sel[2]); if (top) x.scrollTop = top;
+    });
+  }
   // how much of the chat's top is under the page's own bars (a phone: its tabs stay on the screen, over the chat scrolled under them)
   const topOver = (el) => { const r = el.getBoundingClientRect(); const x = r.left + r.width / 2; const end = Math.min(r.bottom, window.innerHeight); for (let y = Math.max(r.top, 0) + 1; y < end; y += 6) { const at = document.elementFromPoint(x, y); if (at && el.contains(at)) return Math.max(0, y - r.top - 1); } return 0; };
   function agentChat(a) {
@@ -4762,10 +4777,7 @@
     const inp = h('textarea', { class: 'mk-ask-in', id: 'mk-ask', rows: '1', placeholder: a === 'buyer' ? 'اسأل الميديا باير عن أرقامك…' : 'اكتب رسالة ' + A.to + '…', 'aria-label': 'رسالة ' + A.to, maxlength: '1000',
       onInput: () => { AG.draft[a] = inp.value; agGrow(inp); }, onPaste: (e) => { const fs = e.clipboardData && e.clipboardData.files; if (fs && fs.length) { e.preventDefault(); agAddFiles(a, fs); } }, onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); agSend(a, inp.value); } } });
     inp.value = AG.draft[a] || '';
-    // a re-render (the chats or the turns landing) keeps what was being typed and the cursor in the box — right after the render, in
-    // the same task (IBPages.render is synchronous): a frame later a key typed in between went to the removed box (CI 989 on 14 Nov:
-    // the text typed while the designer's chats landed was lost)
-    if (document.activeElement && document.activeElement.id === 'mk-ask') queueMicrotask(() => { const x = document.getElementById('mk-ask'); if (x && document.activeElement !== x) { x.focus(); const n = x.value.length; quietSel(x, n); } });
+    keepAsk();
     const head = h('div', { class: 'mk-agent-head' }, agMark(a, 'lg'), h('div', { class: 'mk-agent-title' }, h('b', null, A.name), h('small', { class: 'help' }, AG_SUB[a] || (agReg(a) || {}).about || '')),
       h('div', { class: 'mk-agent-tools' },
         h('button', { type: 'button', class: 'btn btn-default sm mk-agent-toggle', 'data-mk-chats-toggle': AG.side ? 'on' : 'off', 'aria-expanded': AG.side ? 'true' : 'false', title: 'شاتاتك مع ' + A.name, onClick: () => { AG.side = !AG.side; R(); } }, Icon('msg', 'sm'), 'الشاتات' + (chats && chats.length ? ' (' + K.n0(chats.length) + ')' : '')),

@@ -5612,7 +5612,7 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
     { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', dropOffAvailability: true }] }] };
   const row = { id: '22222222-2222-4222-8222-222222222222', vendor_id: V, name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', floor: '2', is_store: true, bosta_id: null };
-  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201000000426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع كفر الباشا 10', buildingNumber: '3' } }];
+  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201000000426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع التجربة 10', buildingNumber: '3' } }];
   const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
     'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
     'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEWB1', locationName: c.body.locationName }]; return { status: 200, body: { success: true, data: { pickupId: 'NEWB1' } } }; },

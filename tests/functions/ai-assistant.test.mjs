@@ -84,7 +84,7 @@ test('cleanAction: each client tool to what the page executes — unknown pages,
 
 test('dataQuery: the kind, the period (the input\'s, else the screen\'s, else this month), the limit capped at 20; an unknown kind is an error the model reads', () => {
   const ctx = { today: TODAY, period: { from: '2026-10-01', to: '2026-10-31' } };
-  assert.deepEqual(dataQuery({ kind: 'orders', q: ' Art ', limit: 99, status: 'مكتمل' }, ctx), { kind: 'orders', q: 'art', status: 'مكتمل', delivery: '', project: '', from: '2026-10-01', to: '2026-10-31', limit: 20, all: false });
+  assert.deepEqual(dataQuery({ kind: 'orders', q: ' Art ', limit: 99, status: 'مكتمل' }, ctx), { kind: 'orders', q: 'art', status: 'مكتمل', delivery: '', project: '', confirm: 'all', customer: 'all', from: '2026-10-01', to: '2026-10-31', limit: 20, all: false });
   assert.deepEqual(dataQuery({ kind: 'expenses' }, { today: TODAY, period: null }).from, '2026-11-01');
   assert.deepEqual([dataQuery({ kind: 'sales', from: '2026-11-05', to: '2026-11-01' }, ctx).from, dataQuery({ kind: 'sales', from: '2026-11-05', to: '2026-11-01' }, ctx).to], ['2026-11-01', '2026-11-05']);
   assert.deepEqual([dataQuery({ kind: 'sales', from: '2026-11-05' }, ctx).from, dataQuery({ kind: 'sales', from: '2026-11-05' }, ctx).to], ['2026-11-05', TODAY]);

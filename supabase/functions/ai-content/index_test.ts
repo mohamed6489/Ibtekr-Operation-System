@@ -3,6 +3,7 @@
 // clients of ../_test/fakes.ts (service and per-member). No network.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { gotData, handler } from './index.ts';
+import { DATA_KINDS, ON_DEMAND, dataQuery, planData, pnlData, reviewData } from '../_shared/ai-assistant.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const KEY = 'anthropic-test-key-0000';
@@ -1404,4 +1405,21 @@ Deno.test('assistant AM-006: «messages» is read with the member\'s own rights 
   assertEquals(r3.res.status, 200);
   assert(String(read(c).skipped ?? '').includes('not about the conversations'), JSON.stringify(read(c)));
   assertFalse(c.db.calls.some((x: any) => x.table === 'cs_conversations'), 'no conversation is read for another question');
+});
+
+Deno.test('AM-004 v3 #8: the accountant\'s four kinds are known, and the three heavy ones are read on request only (v3 #4)', () => {
+  // the whole family of the statement: the period, one order, the review, the plan
+  for (const k of ['pnl', 'order_pnl', 'review', 'plan']) {
+    assert(DATA_KINDS.includes(k), k + ' is a kind get_data may ask for');
+    assertFalse(dataQuery({ kind: k, from: '2026-12-01', to: '2026-12-31' }, { today: '2026-12-31' }).error, k + ' is a valid read');
+  }
+  // the three statements are not read with every message: only the period's own statement rides the turn
+  assertEquals(ON_DEMAND, ['order_pnl', 'review', 'plan']);
+  assertFalse(ON_DEMAND.includes('pnl'), 'the period\'s statement is the one that rides the message');
+  // the shape each one hands the model: two groups for the plan, a null instead of a zero for a figure nobody recorded
+  const plan = planData({ break_even: { from: '2026-10', to: '2026-12', months: 3, coverTotal: 3400, perOrderCosts: 300, margin: { perOrder: 170, orders: 10 }, orders: 20 } });
+  assertEquals([plan.breakEven?.perOrderCosts, plan.breakEven?.orders, plan.breakEven?.coverTotal], [300, 20, 3400]);
+  assertEquals(planData({}).recommended.plannedOutflow, null, 'nothing read is null, never a zero plan');
+  assertEquals(pnlData({}).net, null);
+  assertEquals(reviewData({}, { from: '2026-12-01', to: '2026-12-31' }).clean, true);
 });

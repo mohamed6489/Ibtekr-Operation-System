@@ -52,7 +52,7 @@ test('the assistant is told it reads the conversations, and the read stays insid
   const src = readFileSync(new URL('../../supabase/functions/ai-content/index.ts', import.meta.url), 'utf8');
   const i = src.indexOf("case 'messages':");
   assert.ok(i > 0, 'the kind is read');
-  const block = src.slice(i, i + 1400); // the gate of the question sits first now (v4)
+  const block = src.slice(i, src.indexOf('return messagesData(', i)); // the gate of the question sits first now (v4)
   assert.match(block, /cs_conversations/);
   assert.match(block, /cs_messages/);
   assert.match(block, /select\('conversation_id, kind, text, created_at'\)/);

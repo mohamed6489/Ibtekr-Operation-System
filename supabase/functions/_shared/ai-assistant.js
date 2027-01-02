@@ -30,8 +30,15 @@ export const VENDOR_TYPES = ['مواصلات', 'عربون', 'أخرى'];
 export const ORDER_STATUSES = ['قيد الانتظار', 'جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن', 'مكتمل', 'معلّق', 'استرجاع', 'ملغي', 'فشل'];
 export const CLOSED_STATUSES = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 export const CONFIRMS = ['مؤكد بعربون', 'مؤكد بدون عربون', 'غير مؤكد', 'في انتظار الرد'];
+// the customers' sheet (0441 — AM-012): the payment state a buyer is filtered by, and whether he bought before
+export const BUYER_CONFIRM = ['all', 'deposit', 'nodeposit'];
+export const BUYER_CUSTOMER = ['all', 'first', 'repeat'];
 export const DELIVERY = ['late', 'risk', 'ok'];
-export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'messages', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances'];
+export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'buyers', 'messages', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances', 'pnl', 'order_pnl', 'review', 'plan'];
+// AM-004 v3 #4: the kinds that are read when the question asks for them, never with every message — the statement of one order, the
+// review, and the plan are four to seven statements each, and an assistant's chat reads its kinds on every turn. They are still in
+// DATA_KINDS (get_data asks for them) and in the member's approval list; the per-message loop leaves them out.
+export const ON_DEMAND = ['order_pnl', 'review', 'plan'];
 // The owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»): a request that
 // carries `share` gives the outside model the member's message alone; a kind of the system's data is read for it only when the
 // member approved that kind for THIS request. shareKinds(list, more) → the known kinds of a list, once each (`more`: an assistant's
@@ -129,9 +136,10 @@ const ORDER_FILTER = {
 };
 export const SERVER_TOOL = {
   name: 'get_data',
-  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
+  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | buyers (شيت المشترين: صف لكل أوردر — اسم العميل والتواصل ورقم الأوردر والمبلغ وتاريخ الشراء ونوع الدفع ونوع العميل؛ confirm: all | deposit = دفعوا بعربون | nodeposit = اشتروا بدون عربون، customer: all | first = أول شراء | repeat = اشتروا قبل كده، q بالاسم أو رقم الأوردر أو التليفون) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
   input_schema: { type: 'object', properties: {
     kind: S('نوع البيانات', { enum: DATA_KINDS }), q: S('بحث'), status: S('الحالة'), delivery: S('حالة التسليم', { enum: DELIVERY }), project: S('كود الخطة (tickets.project) لمتابعة خطة'),
+    confirm: S('buyers: حالة الدفع', { enum: BUYER_CONFIRM }), customer: S('buyers: نوع العميل', { enum: BUYER_CUSTOMER }),
     from: S('YYYY-MM-DD'), to: S('YYYY-MM-DD'), limit: { type: 'integer', description: 'عدد الصفوف (لحد 20)' }, all: { type: 'boolean', description: 'tasks: كل المهام اللي أشوفها مش بتاعتي بس' },
   }, required: ['kind'] },
 };
@@ -430,7 +438,7 @@ export function dataQuery(input, ctx) {
   let from = dateOk(i.from) ? i.from : null; let to = dateOk(i.to) ? i.to : null;
   if (!from && !to) { if (ctx.period) { from = ctx.period.from; to = ctx.period.to; } else { from = today.slice(0, 8) + '01'; to = today; } }
   from = from || to; to = to || today; if (from > to) [from, to] = [to, from];
-  return { kind: i.kind, q: str(i.q, 80).toLowerCase(), status: str(i.status, 40), delivery: DELIVERY.includes(i.delivery) ? i.delivery : '', project: str(i.project, 60).toLowerCase(), from, to, limit: posInt(i.limit, 10, DATA_LIMIT), all: i.all === true };
+  return { kind: i.kind, q: str(i.q, 80).toLowerCase(), status: str(i.status, 40), delivery: DELIVERY.includes(i.delivery) ? i.delivery : '', project: str(i.project, 60).toLowerCase(), confirm: BUYER_CONFIRM.includes(i.confirm) ? i.confirm : 'all', customer: BUYER_CUSTOMER.includes(i.customer) ? i.customer : 'all', from, to, limit: posInt(i.limit, 10, DATA_LIMIT), all: i.all === true };
 }
 export const ageDays = (iso, today) => { const t = Date.parse(iso); const d = Date.parse(today + 'T00:00:00Z'); return Number.isFinite(t) && Number.isFinite(d) ? Math.max(0, Math.floor((d - t) / 86_400_000)) : 0; };
 /** status + the days since the confirmation (null = not confirmed) → done | late | risk | ok */
@@ -547,6 +555,45 @@ export function messagesData(convs, msgs, limit = 20) {
 export function aboutMessages(text) {
   return /(?:محادث|رسايل|رسائل|رسالة|شات|كلام العميل|كلامه|اتكلم|اتقال|قال ايه|قال إيه|رد العميل|ردوده|رد(?:ي|وا)? على|بيسأل|سأل عن|conversation|message|chat|said|wrote)/i.test(String(text ?? ''));
 }
+/**
+ * customers_buyers (0441 — AM-012): the buyers' sheet — one row per order, the customer, what he paid and when, and whether he
+ * bought before. The phone is the member's own to see (full with sensitive.customer_phone = F, masked otherwise — the server
+ * decided that); buyersModel takes it out before anything goes to an outside model, so a customer's contact never leaves the system.
+ */
+const BUYER_WORDS = { all: 'الكل', deposit: 'بعربون', nodeposit: 'بدون عربون', first: 'أول شراء', repeat: 'اشترى قبل كده' };
+export function buyersData(p, dq) {
+  const x = isObj(p) ? p : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  const s = isObj(x.summary) ? x.summary : {};
+  const rows = list(x.rows).map((r) => ({ name: str(r && r.name, 60), phone: str(r && r.phone, 24) || null, order: str(r && r.order, 30),
+    total: num(r && r.total), deposit: num(r && r.deposit), date: day(r && r.date), confirm: str(r && r.confirm, 24), status: str(r && r.status, 20),
+    buyer: r && r.buyer === 'repeat' ? 'repeat' : 'first', ordersAll: Number(r && r.ordersAll) || 0, // the page's table shows the first ten columns
+    firstOrder: day(r && r.firstOrder), totalAll: num(r && r.totalAll), paid: str(r && r.paid, 12) }));
+  return {
+    period: isObj(x.period) ? { from: day(x.period.from), to: day(x.period.to) } : { from: dq && dq.from, to: dq && dq.to },
+    filters: { confirm: BUYER_WORDS[(x.filters && x.filters.confirm) || (dq && dq.confirm)] || BUYER_WORDS.all, customer: BUYER_WORDS[(x.filters && x.filters.customer) || (dq && dq.customer)] || BUYER_WORDS.all },
+    summary: { orders: Number(s.orders) || 0, buyers: Number(s.buyers) || 0, totalEgp: num(s.total), withDeposit: Number(s.withDeposit) || 0, withDepositTotal: num(s.withDepositTotal),
+      withoutDeposit: Number(s.withoutDeposit) || 0, withoutDepositTotal: num(s.withoutDepositTotal), unconfirmed: Number(s.unconfirmed) || 0,
+      firstBuyers: Number(s.firstBuyers) || 0, repeatBuyers: Number(s.repeatBuyers) || 0, firstDay: day(s.firstDay), lastDay: day(s.lastDay) },
+    rows, // the whole read (the database's 500): it is the member's sheet and his Excel — the model is cut in buyersModel
+    more: rows.length < (Number(s.orders) || 0),
+    phoneShown: str(x.phoneShown, 8) || 'masked',
+    basis: str(x.basis, 400) || undefined,
+  };
+}
+/** What an outside model sees of the sheet: no phone at all, and the first rows only (the summary already counts them all). */
+export function buyersModel(d, limit = DATA_LIMIT) {
+  if (!isObj(d) || !Array.isArray(d.rows)) return d;
+  const rows = d.rows.slice(0, limit).map((r) => { const o = Object.assign({}, r); delete o.phone; return o; });
+  return Object.assign({}, d, { phoneShown: undefined, rows, rowsInSheet: d.rows.length, rowsHere: rows.length });
+}
+/** The sheet's two filters from the member's own words («اللي دفعوا بعربون» · «اشتروا قبل كده») — an assistant that reads before it answers. */
+export function buyersAsk(text) {
+  const t = String(text ?? '');
+  return { confirm: /(?:بدون|من غير|بلا|no|without) ?(?:ال)?(?:عربون|deposit)/i.test(t) ? (/بعربون/.test(t) ? 'all' : 'nodeposit') : /عربون|deposit/i.test(t) ? 'deposit' : 'all',
+    customer: /قبل كد[هة]|قبل كدا|أكتر من مر[ةه]|اكتر من مر[ةه]|متكرر|repeat/i.test(t) ? 'repeat' : /أول مر[ةه]|اول مر[ةه]|أول شراء|first time/i.test(t) ? 'first' : 'all' };
+}
 /** tickets rows → the open ones by default. */
 export function ticketsData(rows, dq) {
   const want = dq.status === 'all' ? null : dq.status ? [dq.status] : TICKET_OPEN;
@@ -599,6 +646,120 @@ export function salesData(rows, vendorNames, dq) {
   const top = R.filter((x) => !x.is_total && x.vendor_id && x.grp === 'completed').sort((a, b) => num(b.sales) - num(a.sales)).slice(0, Math.min(dq.limit, 10)).map((r) => Object.assign({ vendor: names[r.vendor_id] || r.vendor_id }, salesRow(r)));
   return { period: { from: dq.from, to: dq.to }, byGroup: totals, periodTotal: tot, topMakers: top,
     note: 'إجمالي الفترة = مكتملة + مرتجع + ملغي + فشل. «تحت التنفيذ» و«معلق» أرقام دلوقتي مش أرقام الفترة. أوردر اكتمل في فترة واترجع بعدها بيتشال من مكتملة الفترة القديمة.' };
+}
+/** accounts_pnl (0436 — AM-004) → the accountant's statement: what came in (the completed group's own cut + the shipping the customer
+ *  paid), what went out (the shipping Ibtekr bore, a returned shipment, the pickup fees, a lost piece, the ads, the subscriptions, the
+ *  salaries, the rest), the contribution and the net, the makers and products that lose, the campaigns by their real share, and what the
+ *  system does NOT hold — so the model says «مش مسجل» instead of inventing a figure. Salaries are null for a member who may not see them. */
+export function pnlData(p) {
+  const x = isObj(p) ? p : {};
+  const rev = isObj(x.revenue) ? x.revenue : {}; const c = isObj(x.costs) ? x.costs : {}; const ret = isObj(x.returns) ? x.returns : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const money = (v) => (v == null ? null : num(v));
+  const maker = (r) => ({ maker: str(r.vendor, 60), orders: Number(r.orders) || 0, sales: money(r.sales), share: money(r.share), shipping: money(r.shipping), contribution: money(r.contribution) });
+  const product = (r) => ({ product: r.product == null ? null : String(r.product), name: str(r.name, 80), qty: Number(r.qty) || 0, sales: money(r.sales), share: money(r.share), shipping: money(r.shipping), contribution: money(r.contribution) });
+  const campaign = (r) => ({ campaign: str(r.name, 60) || String(r.campaign || ''), spend: money(r.spend), orders: Number(r.orders) || 0, sales: money(r.sales), share: money(r.share), roas: r.roas == null ? null : num(r.roas), cpa: r.cpa == null ? null : num(r.cpa) });
+  const makers = list(x.byMaker).map(maker); const products = list(x.byProduct).map(product);
+  return {
+    period: isObj(x.period) ? { from: String(x.period.from || '').slice(0, 10), to: String(x.period.to || '').slice(0, 10) } : null,
+    basis: isObj(x.basis) ? str(x.basis.note, 400) : undefined,
+    revenue: { orders: Number(rev.orders) || 0, sales: money(rev.sales), commission: money(rev.commission), fees: money(rev.fees), ibtekrShare: money(rev.ibtekrShare), shippingCollected: money(rev.shippingCollected), discounts: money(rev.discounts), takePct: rev.takePct == null ? null : num(rev.takePct) },
+    costs: { shippingBorne: money(c.shippingBorne), returnsShipping: money(c.returnsShipping), pickup: money(c.pickup), badDebts: money(c.badDebts), ads: money(c.ads), subscriptions: money(c.subscriptions), salaries: c.salaries == null ? null : money(c.salaries), other: money(c.other), total: money(c.total) },
+    contribution: money(x.contribution),
+    net: money(x.net),
+    marginPct: x.marginPct == null ? null : num(x.marginPct),
+    returns: { orders: Number(ret.orders) || 0, shipping: money(ret.shipping) },
+    losingMakers: makers.filter((m) => (m.contribution || 0) < 0).sort((a, b) => a.contribution - b.contribution).slice(0, 5),
+    topMakers: makers.slice(0, 5),
+    losingProducts: products.filter((r) => (r.contribution || 0) < 0).slice(0, 8),
+    topProducts: products.slice().sort((a, b) => (b.contribution || 0) - (a.contribution || 0)).slice(0, 5),
+    campaigns: list(x.byCampaign).map(campaign).slice(0, 6),
+    missing: list(x.missing).map((m) => str(m && m.text, 200)).filter(Boolean),
+    checks: isObj(x.checks) ? x.checks : undefined,
+    note: 'الإيراد = حصة إبتكر + الشحن اللي العميل دفعه − الخصم. التكلفة = الشحن اللي إبتكر دفعته + المرتجعات + الاستلام + التالف + المصروفات. «مش مسجل» يعني الرقم مش عندنا — مايتخمّنش.',
+  };
+}
+/** accounts_order_pnl (0436) → one order's money and why: its lines' share, the shipping both ways, the discount, and the tags that say
+ *  what ate the margin. The figures are the system's own; a missing shipping cost says so instead of reading as zero. */
+export function orderPnlData(p) {
+  const x = isObj(p) ? p : {};
+  const o = isObj(x.order) ? x.order : {}; const rev = isObj(x.revenue) ? x.revenue : {}; const c = isObj(x.costs) ? x.costs : {};
+  return {
+    order: { id: o.id == null ? null : Number(o.id), number: str(o.number, 30), status: str(o.status, 20), group: str(o.group, 20), placed: o.placed || null, payment: str(o.payment, 30), city: str(o.city, 40), campaign: o.utm ? str(o.utm, 40) : null },
+    revenue: { sales: num(rev.sales), ibtekrShare: num(rev.ibtekrShare), shippingCollected: num(rev.shippingCollected), discount: num(rev.discount) },
+    costs: { shippingBorne: num(c.shippingBorne), shippingRecorded: c.shippingRecorded === true, collectedByCarrier: num(c.collectedByCarrier) },
+    contribution: num(x.contribution),
+    lines: (Array.isArray(x.lines) ? x.lines : []).slice(0, 12).map((l) => ({ name: str(l.name, 60), qty: Number(l.qty) || 0, value: num(l.value), share: num(l.share) })),
+    returns: isObj(x.returns) ? { count: Number(x.returns.count) || 0, kind: x.returns.kind ?? null, reason: str(x.returns.reason, 60) || null } : undefined,
+    why: (Array.isArray(x.why) ? x.why : []).map((w) => ({ tag: str(w.tag, 30), amount: num(w.amount), text: str(w.text, 160) })),
+  };
+}
+/** accounts_review (0436) → the day's review: each check with its count and a few of its rows; `open` is only the checks that found
+ *  something, so the model starts from what is wrong instead of the list. */
+/** accounts_spend_plan (0438 — AM-004 v2) → «خطة الصرف»: the period's own numbers, the three complete months before it (the
+ *  expense range read off the data, not a stored budget), what actually renews inside the horizon, and the plan itself. Two groups
+ *  and never mixed: `actual` is what the system recorded (null where it holds nothing), `recommended` is a rule applied to those
+ *  numbers — every line names its rule and the figure it was built from, so the model says «توصيتي» and cites the basis instead of
+ *  inventing a method or a figure. A plan with no complete month behind it carries nulls, not zeros, and says so in `missing`. */
+export function planData(p) {
+  const x = isObj(p) ? p : {};
+  const a = isObj(x.actual) ? x.actual : {}; const pl = isObj(x.plan) ? x.plan : {};
+  const now = isObj(a.now) ? a.now : {}; const rng = isObj(a.range) ? a.range : {}; const tot = isObj(pl.totals) ? pl.totals : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const money = (v) => (v == null ? null : num(v));
+  const day = (v) => (v == null ? null : String(v).slice(0, 10));
+  const rate = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10000) / 10000); // a ratio keeps four places: the model multiplies by it
+  const line = (l) => ({ line: str(l.name, 40), kind: str(l.kind, 10), months: list(l.months).map(money), avg: money(l.avg) });
+  const rec = (l) => ({ line: str(l.name, 40), amount: money(l.amount), rule: str(l.rule, 20), from: money(l.basis), deferrable: l.deferrable === true, deferAmount: money(l.deferAmount) });
+  return {
+    today: day(x.today),
+    period: isObj(x.period) ? { from: day(x.period.from), to: day(x.period.to) } : null,
+    horizon: isObj(x.horizon) ? { from: day(x.horizon.from), to: day(x.horizon.to), days: Number(x.horizon.days) || 0 } : null,
+    actual: {
+      inflow: money(now.inflow), outflow: money(now.outflow), net: money(now.net), marginPct: money(now.marginPct),
+      orders: Number(now.orders) || 0, sales: money(now.sales),
+      months: list(a.months).map((m) => ({ month: str(m.month, 7), inflow: money(m.inflow), outflow: money(m.outflow), net: money(m.net) })),
+      range: { months: Number(rng.months) || 0, outflowMin: money(rng.outflowMin), outflowAvg: money(rng.outflowAvg), outflowMax: money(rng.outflowMax), inflowMin: money(rng.inflowMin), inflowAvg: money(rng.inflowAvg), inflowMax: money(rng.inflowMax) },
+      lines: list(a.lines).map(line),
+    },
+    recommended: {
+      lines: list(pl.lines).map(rec),
+      inflowBasis: money(tot.inflowBasis), inflowBasisMonths: str(tot.inflowBasisMonths, 20),
+      plannedOutflow: money(tot.plannedOutflow), headroom: money(tot.headroom),
+      covers: tot.covers === true ? true : tot.covers === false ? false : null,
+      cutNeeded: money(tot.cutNeeded), deferrableTotal: money(tot.deferrableTotal), afterDefer: money(tot.afterDefer),
+      cutFirst: list(pl.cutFirst).map((c) => ({ line: str(c.name, 40), amount: money(c.amount) })),
+    },
+    // «إحنا محتاجين نبيع بكام؟» — the break-even off the last complete month: what has to be covered, the contribution ratio, and the
+    // sales and orders that cover it. A month whose contribution is not positive has none: null with the reason, never a target.
+    breakEven: isObj(x.break_even) ? {
+      from: str(x.break_even.from, 7), to: str(x.break_even.to, 7), months: Number(x.break_even.months) || 0, // v3 #6: the months it was built on, said in the answer
+      coverTotal: money(x.break_even.coverTotal),
+      coverLines: list(x.break_even.coverLines).map((l) => ({ line: str(l.name, 40), amount: money(l.amount) })),
+      perOrderCosts: money(x.break_even.perOrderCosts), // v3 #5: the returned / pickup / lost money, off the contribution before it is divided
+      margin: {
+        contributionPct: rate(isObj(x.break_even.margin) ? x.break_even.margin.contributionPct : null),
+        perOrder: money(isObj(x.break_even.margin) ? x.break_even.margin.perOrder : null),
+        avgOrder: money(isObj(x.break_even.margin) ? x.break_even.margin.avgOrder : null),
+        orders: isObj(x.break_even.margin) ? Number(x.break_even.margin.orders) || 0 : 0,
+        sales: money(isObj(x.break_even.margin) ? x.break_even.margin.sales : null),
+        contribution: money(isObj(x.break_even.margin) ? x.break_even.margin.contribution : null),
+      },
+      sales: money(x.break_even.sales),
+      orders: x.break_even.orders == null ? null : Number(x.break_even.orders),
+      above: money(x.break_even.above), profit: money(x.break_even.profit), partial: x.break_even.partial === true,
+    } : null,
+    upcoming: list(x.upcoming).map((u) => ({ name: str(u.name, 40), amount: money(u.amount), day: day(u.day), days: Number(u.days) || 0 })),
+    missing: list(x.missing).map((m) => str(m, 200)).filter(Boolean),
+    rules: list(x.rules).map((r) => str(r, 300)).filter(Boolean),
+    note: 'تحت actual أرقام من الداتا (null = مش عندنا). تحت recommended توصية بقاعدة مكتوبة في rules — كل بند بيقول قاعدته والرقم اللي اتبنى عليه. مفيش رقم هنا من غير أساس، واللي مش مسجل بيقول عليه missing.',
+  };
+}
+export function reviewData(p, dq) {
+  const x = isObj(p) ? p : {};
+  const checks = (Array.isArray(x.checks) ? x.checks : []).map((k) => ({ key: str(k.key, 30), title: str(k.title, 120), count: Number(k.count) || 0, amount: k.amount == null ? null : num(k.amount), rows: (Array.isArray(k.rows) ? k.rows : []).slice(0, 5) }));
+  const open = checks.filter((k) => k.count > 0);
+  return { period: { from: dq.from, to: dq.to }, open, clean: open.length === 0, all: checks.length, note: str(x.note, 240) };
 }
 /** decision 42 — one maker's account, from the reads the member's client made (each part null = refused by RLS / a permission):
  *  vendors [{ id, name, status }] matching q (an exact name first), items = order_items of that maker (order_id, status, total, removed),
@@ -687,25 +848,27 @@ export function summaryData(parts, dq) {
 // ---------------------------------------------------------------- the «تفاصيل» report (phase 13 decision 23)
 
 export const REPORT_MAX = 60000; // bytes of JSON for the whole report
-const REPORT_LIST = 50, REPORT_STR = 200, REPORT_KEYS = 40, REPORT_DEPTH = 4;
-function clampData(v, depth) {
+const SHEET_ROWS = 500, REPORT_LIST = 50, REPORT_STR = 200, REPORT_KEYS = 40, REPORT_DEPTH = 4;
+function clampData(v, depth, list = REPORT_LIST) {
   if (v == null || typeof v === 'number' || typeof v === 'boolean') return v ?? null;
   if (typeof v === 'string') return v.slice(0, REPORT_STR);
   if (depth >= REPORT_DEPTH) return null;
-  if (Array.isArray(v)) return v.slice(0, REPORT_LIST).map((x) => clampData(x, depth + 1));
-  if (isObj(v)) return Object.fromEntries(Object.entries(v).slice(0, REPORT_KEYS).map(([k, x]) => [String(k).slice(0, 60), clampData(x, depth + 1)]));
+  if (Array.isArray(v)) return v.slice(0, list).map((x) => clampData(x, depth + 1, list));
+  if (isObj(v)) return Object.fromEntries(Object.entries(v).slice(0, REPORT_KEYS).map(([k, x]) => [String(k).slice(0, 60), clampData(x, depth + 1, list)]));
   return null;
 }
 /** The data the turn read, for the page's «تفاصيل» popup: [{ kind, data }] — the reads that answered (a forbidden one left out), strings
  *  ≤ 200, lists ≤ 50, depth ≤ 4, the whole ≤ REPORT_MAX bytes (the last reads dropped first). It is what the member's own client already
- *  read under their RLS (no phone, no address); it goes back to the page only — never into ai_runs. */
+ *  read under their RLS (no address; a phone only in the buyers' sheet, masked by his own permission); it goes back to the page only — never into ai_runs. */
 export function reportOf(reads) {
   const out = [];
   for (const r of Array.isArray(reads) ? reads.slice(0, MAX_TOOL_CALLS) : []) {
     if (!isObj(r) || typeof r.kind !== 'string' || !isObj(r.data) || r.data.forbidden) continue;
-    out.push({ kind: r.kind.slice(0, 20), data: clampData(r.data, 0) });
+    out.push({ kind: r.kind.slice(0, 20), data: clampData(r.data, 0, r.kind === 'buyers' ? SHEET_ROWS : REPORT_LIST) });
   }
-  while (out.length && JSON.stringify(out).length > REPORT_MAX) out.pop();
+  // the buyers' sheet is the file the member asked for: its rows are capped by the read, and it is not dropped for the others' size
+  const rest = () => out.filter((x) => x.kind !== 'buyers');
+  while (rest().length && JSON.stringify(rest()).length > REPORT_MAX) out.splice(out.indexOf(rest().pop()), 1);
   return out;
 }
 

@@ -2,7 +2,7 @@
 // uses to write a product's WooCommerce brand into its «Product Brand» attribute (pa_brand) too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brandNamesOf, withBrandAttr } from '../../supabase/functions/_shared/woo-products.js';
+import { attrOptions, brandNamesOf, otherAttrs, sameAttributes, sameOtherAttrs, styleUpdates, withBrandAttr, withTermAttr } from '../../supabase/functions/_shared/woo-products.js';
 
 const color = { id: 12, name: 'Color', slug: 'pa_color', position: 0, visible: true, variation: true, options: ['Red', 'Blue'] };
 const custom = { id: 0, name: 'Care', position: 1, visible: false, variation: false, options: ['Dry clean'] };
@@ -53,4 +53,74 @@ test('images: ids (a repeated one once) or links to /wp-content/uploads/ images 
     assert.equal(cleanFields({ images: [{ src: bad }] }, EDIT_FIELDS).field, 'images', bad);
   }
   assert.equal(cleanFields({ images: Array.from({ length: 31 }, (_, i) => ({ id: i + 1 })) }, EDIT_FIELDS).field, 'images');
+});
+
+// ST33 (Safwat 30 Dec — the styles on 1,154 products; Claude's answer of 2 Jan 2027): the style goes through the brand's own write,
+// one function for any global attribute, and the sheet's rows are matched to the site's own styles before anything is written.
+const style = (options, extra = {}) => ({ id: 21, name: 'Style', slug: 'pa_style', position: 2, visible: true, variation: false, options, ...extra });
+
+test('withTermAttr: the style attribute takes the names, the brand and the colour go back as the site returned them', () => {
+  assert.deepEqual(withTermAttr([color, brand(['Lusso']), style(['Bohemian'])], 21, ['Rustic', 'Modern']), [
+    { id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] },
+    { id: 13, position: 2, visible: true, variation: false, options: ['Lusso'] },
+    { id: 21, position: 2, visible: true, variation: false, options: ['Rustic', 'Modern'] },
+  ]);
+});
+
+test('withTermAttr: already right → null (a different order is still right); an empty list takes the attribute off; a bad id → null', () => {
+  assert.equal(withTermAttr([style(['Bohemian', 'Rustic'])], 21, ['Rustic', 'Bohemian']), null);
+  assert.deepEqual(withTermAttr([color, style(['Bohemian'])], 21, []), [{ id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] }]);
+  assert.equal(withTermAttr([style(['Bohemian'])], 0, ['Rustic']), null);
+});
+
+test('withTermAttr: a custom attribute (no id) keeps its name, and a new style attribute goes last', () => {
+  assert.deepEqual(withTermAttr([custom], 21, ['Vintage']), [
+    { name: 'Care', position: 1, visible: false, variation: false, options: ['Dry clean'] },
+    { id: 21, position: 1, visible: true, variation: false, options: ['Vintage'] },
+  ]);
+});
+
+test('withBrandAttr is withTermAttr — one function, two names, the same answer', () => {
+  const attrs = [color, brand(['Old'])];
+  assert.deepEqual(withBrandAttr(attrs, 13, ['Lusso']), withTermAttr(attrs, 13, ['Lusso']));
+});
+
+test('styleUpdates: one update per product whose style changes; a product already right, a row without an id or a bad id is left out', () => {
+  const rows = [
+    { id: 1, attributes: [color, style(['Bohemian'])], styles: ['Bohemian'] }, // already right → left out
+    { id: 2, attributes: [color, style(['Bohemian'])], styles: ['Rustic', 'Modern'] }, // changes
+    { id: null, attributes: [color], styles: ['Rustic'] }, // no id → left out
+    { id: -3, attributes: [color], styles: ['Rustic'] }, // bad id → left out
+  ];
+  assert.deepEqual(styleUpdates(rows, 21), [{ id: 2, attributes: withTermAttr(rows[1].attributes, 21, ['Rustic', 'Modern']) }]);
+  assert.deepEqual(styleUpdates([], 21), []);
+  assert.deepEqual(styleUpdates(rows, 0), []); // a bad attribute id → nothing to write
+});
+
+test('attrOptions: the attribute\'s options as the site has them, plain text; [] when the product has it not', () => {
+  assert.deepEqual(attrOptions([color, style(['Rustic', 'Bohemian'])], 21), ['Rustic', 'Bohemian']);
+  assert.deepEqual(attrOptions([color], 21), []);
+  assert.deepEqual(attrOptions(undefined, 21), []);
+  assert.deepEqual(attrOptions([color], 0), []);
+});
+
+// Claude's answer of 2 Jan 2027, point 9: a write whose answer was lost is checked on the site — and an attribute's id alone says
+// nothing about its options (a style changed from «Bohemian» to «Rustic» keeps the id), so the options are what answers it
+test('sameAttributes: the options answer an attribute write, not the id; order and letter forms aside; a custom one by its name', () => {
+  const site = [color, style(['Rustic', 'Modern'])];
+  assert.equal(sameAttributes(site, [{ id: 21, options: ['Modern', 'Rustic'] }]), true);
+  assert.equal(sameAttributes(site, [{ id: 21, options: ['Bohemian'] }]), false, 'the same id, another style: not written');
+  assert.equal(sameAttributes(site, [{ id: 21, options: ['Rustic', 'Modern', 'Vintage'] }]), false);
+  assert.equal(sameAttributes([color], [{ id: 21, options: [] }]), true, 'taken off: no attribute = no options');
+  assert.equal(sameAttributes([{ name: 'Care', options: ['Dry clean'] }], [{ id: null, name: 'care', options: ['dry  clean'] }]), true);
+  assert.equal(sameAttributes([], []), true);
+});
+
+test('sameOtherAttrs: every attribute but the style, as a set — «nothing else changed» after the write', () => {
+  const before = [color, brand(['Lusso']), style(['Bohemian'])];
+  const after = [style(['Rustic']), { ...color, options: ['Blue', 'Red'] }, brand(['Lusso'])];
+  assert.equal(sameOtherAttrs(before, after, 21), true, 'the style changed, the rest is the same (order aside)');
+  assert.equal(sameOtherAttrs(before, [{ ...color, options: ['Red'] }, brand(['Lusso']), style(['Rustic'])], 21), false, 'the colour lost a name');
+  assert.equal(sameOtherAttrs(before, [color, style(['Rustic'])], 21), false, 'the brand went');
+  assert.deepEqual(otherAttrs([color, brand(['Lusso']), style(['Bohemian'])], 21), [{ id: 12, name: '', options: ['blue', 'red'] }, { id: 13, name: '', options: ['lusso'] }]);
 });

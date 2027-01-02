@@ -1186,7 +1186,8 @@
         if (pins.length >= 10) { K.toast('10 تعليقات بالكتير', 'warning'); return; }
         const x = Math.round((e.clientX - r.left) / r.width * 100), y = Math.round((e.clientY - r.top) / r.height * 100);
         pins.push({ x: Math.max(2, Math.min(98, x)), y: Math.max(2, Math.min(98, y)), text: '' }); draw();
-        setTimeout(() => { const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus(); }, 0);
+        // in the click itself, not from a timer: a late one took the focus from the field the member had gone on to (2026-11-14-studio-flows.md)
+        const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus();
       });
       const list = pins.length ? h('div', { class: 'fl-pins', 'data-pins': String(pins.length) }, pins.map((x, i) => h('div', { class: 'fl-pin-row' }, h('span', { class: 'fl-pin sm', 'aria-hidden': 'true' }, String(i + 1)),
         (() => { const inp = h('input', { type: 'text', class: 'input', id: 'fl-pin-t-' + i, value: x.text, maxlength: 200, placeholder: 'عايز إيه يتعدل هنا؟', 'aria-label': 'تعليق ' + (i + 1) }); inp.addEventListener('input', () => { x.text = inp.value; }); return inp; })(),

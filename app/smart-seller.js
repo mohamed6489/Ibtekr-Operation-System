@@ -36,7 +36,7 @@
   const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
-    const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    const words = (w, d) => { const x = isObj(w) ? w : {}; const ar = text(x.ar, LINE_MAX) || (d ? d.ar : ''); return { ar, en: text(x.en, LINE_MAX) || (d && ar === d.ar ? d.en : '') }; };
     const dayOf = (v) => (DAY_RE.test(String(v || '')) ? String(v) : '');
     const secs = isObj(s.sections) ? s.sections : {};
     const typeOn = (k) => !(isObj(secs[k]) && secs[k].on === false);
@@ -165,7 +165,7 @@
       const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
       const o = runningOffer(c.offers, today); const runs = o && (lang === 'en' ? o.en : o.ar);
       if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
-        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + fill(runs, { name: x.name }, lang); // «[الاسم]» here too (S2)
       return out;
     }
     return null;

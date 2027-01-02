@@ -1,7 +1,5 @@
 /* «البائع الذكي» — the team's page (docs/superpowers/plans/2026-12-26-smart-seller.md task 3). The system's tokens only; mobile first. */
 #pg-seller .sel-panel { display: flex; flex-direction: column; gap: 16px; }
-/* the states' cards in «الكلام» sit in one block (data-teach-skip — the map keeps one line for them): the panel's own gap between them */
-#pg-seller .sel-states { display: flex; flex-direction: column; gap: 16px; }
 #pg-seller .sel-ro { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #pg-seller .sel-code { display: block; padding: 8px 12px; border: 1px solid var(--color-border-default); border-radius: 8px; background: var(--color-bg-container);
   font-size: 12px; line-height: 1.6; text-align: left; overflow-wrap: anywhere; user-select: all; }
@@ -33,26 +31,24 @@
 #pg-seller .sel-voice { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 #pg-seller .sel-voice-b { display: inline-flex; align-items: center; gap: 4px; }
 #pg-seller .sel-said-en { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 520px; opacity: .7; }
-/* the words tab (seller-words-0326-review §2-1): one block a line — its switch, its Arabic, the English that will be said, its own controls */
-#pg-seller .sel-word { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-bg-container); }
-#pg-seller .sel-word + .sel-word { margin-top: 8px; }
-#pg-seller .sel-word .t-small[dir="ltr"] { opacity: .85; }
 
-/* the five types' strip and their messages (Safwat 30 Dec — the 27 Dec shape): a chip per type with its order and how many
-   messages it has, then a card per type whose messages are a row each — the switch and the ⋮ on one line, the words under it */
-#pg-seller .sel-types { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-#pg-seller .sel-types-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#pg-seller .sel-types-total { margin-inline-start: auto; padding: 4px 10px; border-radius: 999px; background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
-#pg-seller .sel-types-row { display: flex; gap: 8px; flex-wrap: wrap; }
-#pg-seller .sel-type { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-bg-container); color: var(--color-text-primary); font: inherit; cursor: pointer; }
+/* the five types' strip and their messages (Safwat 30 Dec — the 27 Dec shape): a chip per type with its number and how many messages it
+   has, then a card per type whose messages are a row each — the switch and the ⋮ on the title's line, the words under it */
+#pg-seller .sel-types { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+#pg-seller .sel-types-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+#pg-seller .sel-types-total { padding: 2px 10px; border-radius: var(--radius-pill); background: var(--color-bg-tint); font-size: 12px; line-height: 20px; }
+#pg-seller .sel-types-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+#pg-seller .sel-type { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-container); color: var(--color-text-primary); font: inherit; font-size: 13px; line-height: 20px; text-align: start; cursor: pointer; }
 #pg-seller .sel-type:hover { background: var(--color-bg-hover); }
 #pg-seller .sel-type:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
-#pg-seller .sel-type-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--color-action-primary); color: var(--color-text-on-action); font-size: 12px; }
-#pg-seller .sel-type-tag { color: var(--color-text-secondary); font-size: 11px; }
-#pg-seller .sel-type-c { color: var(--color-text-secondary); font-size: 12px; }
-#pg-seller .sel-msg { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-bg-container); }
-#pg-seller .sel-msg + .sel-msg { margin-top: 8px; }
-#pg-seller .sel-msg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#pg-seller .sel-msg-who { display: inline-flex; align-items: center; gap: 8px; }
-#pg-seller .sel-msg-txt { display: flex; flex-direction: column; gap: 4px; }
-#pg-seller .sel-msg .t-small[dir="ltr"] { opacity: .85; }
+#pg-seller .sel-type-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-sm); background: var(--color-brand-default); color: var(--color-text-on-brand); font-size: 12px; }
+#pg-seller .sel-type-w { display: flex; flex-direction: column; min-width: 0; }
+#pg-seller .sel-type-c { color: var(--color-text-secondary); font-size: 12px; line-height: 18px; }
+#pg-seller .sel-types p { margin: 0; }
+#pg-seller [data-sel-words-card] { scroll-margin-top: 72px; } /* the strip's jump lands under the top bar, not behind it */
+#pg-seller .sel-msg { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 12px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-container); }
+#pg-seller .sel-msg.off .sel-msg-ar, #pg-seller .sel-msg.off .sel-en { opacity: .6; }
+#pg-seller .sel-msg-head, #pg-seller .sel-msg-acts { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#pg-seller .sel-msg-acts .sw-row { padding: 0; border: 0; gap: 8px; white-space: nowrap; }
+#pg-seller .sel-msg-ar { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#pg-seller .sel-en { text-align: right; overflow-wrap: anywhere; } /* the English under the Arabic it was made from, not across the card */

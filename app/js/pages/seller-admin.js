@@ -56,7 +56,7 @@
       const s = states[k] || {}, d = D[k] || {}, one = {};
       if (s.on === false) one.on = false;
       for (const f of ['gap', 'days', 'views']) if (s[f] != null && s[f] !== d[f]) one[f] = s[f];
-      for (const f of ['ar', 'en']) if (s[f] && s[f] !== d[f]) one[f] = s[f];
+      if (s.ar && s.ar !== d.ar) Object.assign(one, { ar: s.ar, en: s.en || '' }); else if (s.en && s.en !== d.en) one.en = s.en;
       if (Object.keys(one).length) out[k] = one;
     }
     return out;
@@ -95,27 +95,23 @@
   // an old English never sits on a new Arabic — and the message says so.
   async function saveWords() {
     const d = st.draft, sv = saved();
-    const items = []; const slots = [];
-    const ask = (id, now, was) => {
-      const ar = String(now.ar || '').trim(); if (!ar) return;
-      const old = String((was && was.ar) || '').trim();
-      if (!String(now.en || '').trim() || ar !== old) { items.push({ id, ar }); slots.push({ id, now, was }); }
-    };
-    (d.greetings || []).forEach((g, i) => ask('g' + i, g, (sv.greetings || [])[i]));
-    (d.offers || []).forEach((o, i) => ask('o' + i, o, (sv.offers || [])[i]));
-    (d.occasions || []).forEach((o, i) => ask('c' + i, o, (sv.occasions || [])[i]));
-    SAY().ORDER.forEach((k) => ask('s' + k, d.states[k], sv.states[k]));
+    const items = []; const slots = []; const ar_ = (w) => String((w && w.ar) || '').trim();
+    // an English belongs to the Arabic it was made from, wherever that line sits now: a message moved up, or one above it deleted, is not
+    // translated again — and keeps its English on a day the translation is down (S2: the lines have an order the member changes). The
+    // fixed occasions come with theirs written in the code
+    const known = new Map([...FIXED, ...(sv.greetings || []), ...(sv.offers || []), ...(sv.occasions || []), ...SAY().ORDER.map((k) => sv.states[k])].filter((w) => ar_(w) && String(w.en || '').trim()).map((w) => [ar_(w), w.en]));
+    const ask = (id, now) => { const ar = ar_(now); if (!ar) return; if (known.has(ar)) now.en = known.get(ar); else { items.push({ id, ar }); slots.push({ id, now }); } };
+    (d.greetings || []).forEach((g, i) => ask('g' + i, g));
+    (d.offers || []).forEach((o, i) => ask('o' + i, o));
+    (d.occasions || []).forEach((o, i) => ask('c' + i, o));
+    SAY().ORDER.forEach((k) => ask('s' + k, d.states[k]));
     let got = new Map(), failed = false;
     if (items.length) {
       st.busy = 'save'; R();
       const x = await L().words(items); st.busy = '';
       if (!x.ok) { failed = true; K.toast(x.message || 'الترجمة ماتمتش — العربي هيتحفظ لوحده', 'error'); } else (x.items || []).forEach((it) => got.set(String(it.id), it.en));
     }
-    for (const sl of slots) {
-      const en = got.get(sl.id);
-      if (en) sl.now.en = en;
-      else if (String(sl.now.ar || '').trim() !== String((sl.was && sl.was.ar) || '').trim()) sl.now.en = '';
-    }
+    for (const sl of slots) sl.now.en = got.get(sl.id) || '';
     const ok = await write(rowWith(WORD_KEYS), failed || (items.length && got.size < items.length)
       ? 'اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي' : 'الكلام اتحفظ — والعربي والإنجليزي زي ما هيتقالوا على الموقع.', WORD_KEYS);
     return ok;
@@ -414,122 +410,97 @@
   }
 
   // ------------------------------------------------------------------ «الكلام» — the five types, a card each (Safwat 30 Dec: back to the 27 Dec shape)
-  // A strip of the five types with their order and how many messages each has; a card per type; every message its switch and its ⋮;
-  // «أضف رسالة» inside the type opens a popup with the order and the words (and the days where the type has them). The English is never
-  // typed here — it is translated at save time (Safwat 28 Dec §5b) — and a line whose Arabic changed loses its English until then.
-  const sayEn = (w) => (w && w.en ? h('div', { class: 't-small sub', dir: 'ltr', 'data-sel-en': '' }, w.en) : null);
+  // A strip of the five types with their numbers and how many messages each has; a card per type; every message its switch and its ⋮;
+  // «أضف رسالة» on the type's card opens a popup with the order and the words (and the days of an offer). The English is never typed
+  // here — it is translated at save time (Safwat 28 Dec §5b) — and a line whose Arabic changed loses its English until then.
+  const sayEn = (w) => (w && w.en ? h('div', { class: 't-small sub sel-en', dir: 'ltr', 'data-sel-en': '' }, w.en) : null);
   const TYPES = [['greetings', 'ترحيب'], ['occasions', 'مناسبات'], ['offers', 'عروض'], ['products', 'كل منتج'], ['states', 'حالات العميل']];
-  const TYPE_LABEL = TYPES.reduce((a, t) => { a[t[0]] = t[1]; return a; }, {});
-  const NAME_TOKEN = '[الاسم]'; // what the store replaces (app/smart-seller.js fill) — the popup writes this, not a look-alike
+  const TYPE_LABEL = Object.fromEntries(TYPES);
+  // the blanks the store fills (IBSellerSay.fill): the visitor's name in any line, the amount left in the free shipping's
+  const BLANKS = { name: ['[الاسم]', 'بيتحط مكانه اسم الزائر لو معروف — ولو مش معروف بيتشال لوحده.'], amount: ['{المبلغ}', 'بيتحط مكانه الفاضل على الشحن المجاني من سلة الزائر — مش رقم تكتبه.'] };
+  const msgs = (k) => (k === 0 ? 'مفيش رسايل' : k === 1 ? 'رسالة واحدة' : k === 2 ? 'رسالتين' : K.n0(k) + (k % 100 >= 3 && k % 100 <= 10 ? ' رسايل' : ' رسالة'));
   const stateWordKeys = () => SAY().ORDER.filter((k) => SAY().STATES[k].ar);
-  function typeCounts() {
-    const d = st.draft || {};
-    return { greetings: (d.greetings || []).length, occasions: (d.occasions || []).length, offers: (d.offers || []).length,
-      products: st.lines ? st.lines.length : null, states: stateWordKeys().length };
-  }
-  const jumpTo = (k) => { const el = document.querySelector('#pg-seller [data-sel-words-card="' + k + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  // the products' lines are written in a tab of their own, so they are not counted here: the number would change with the tab that was opened
+  const typeCounts = () => ({ greetings: (st.draft.greetings || []).length, occasions: (st.draft.occasions || []).length, offers: (st.draft.offers || []).length, states: stateWordKeys().length });
+  const jumpTo = (k) => { const el = document.querySelector('#pg-seller [data-sel-words-card="' + k + '"]'); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
   function typesStrip() {
-    const c = typeCounts();
-    const total = c.greetings + c.occasions + c.offers + c.states + (c.products || 0);
-    const chip = (t, i) => h('button', { class: 'sel-type', type: 'button', 'data-sel-type': t[0], 'aria-label': t[1] + ' — ترتيبه ' + (i + 1), onClick: () => jumpTo(t[0]) },
+    const c = typeCounts(); const all = Object.values(c).reduce((a, x) => a + x, 0);
+    const chip = (t, i) => h('button', { class: 'sel-type', type: 'button', 'data-sel-type': t[0], onClick: () => jumpTo(t[0]) },
       h('span', { class: 'sel-type-n', 'aria-hidden': 'true' }, String(i + 1)),
-      h('span', { class: 'sel-type-l' }, t[1]),
-      t[0] === 'products' ? h('span', { class: 'sel-type-tag' }, 'في الإعدادات') : null,
-      h('span', { class: 'sel-type-c', 'data-sel-type-count': t[0] }, c[t[0]] == null ? '—' : String(c[t[0]])));
+      h('span', { class: 'sel-type-w' }, h('b', null, t[1]), h('span', { class: 'sel-type-c', 'data-sel-type-count': t[0] }, t[0] === 'products' ? 'في تاب لوحده' : msgs(c[t[0]]))));
     return h('div', { class: 'card sel-types', 'data-sel-types': '', 'data-teach-skip': '' },
-      h('div', { class: 'sel-types-head' },
-        h('b', null, 'الأنواع الخمسة'),
-        h('span', { class: 't-small help' }, 'ترحيب دايماً الأول، والباقي ترتيبهم بالأرقام اللي جانب كل نوع.'),
-        h('span', { class: 'sel-types-total', 'data-sel-types-total': '' }, TYPES.length + ' أنواع · ' + total + ' رسايل')),
-      h('div', { class: 'sel-types-row', role: 'group', 'aria-label': 'أنواع الكلام' }, ...TYPES.map(chip)));
+      h('div', { class: 'sel-types-head' }, h('b', null, 'الأنواع الخمسة'), h('span', { class: 'sel-types-total', 'data-sel-types-total': '' }, TYPES.length + ' أنواع · ' + msgs(all))),
+      h('div', { class: 'sel-types-row', role: 'group', 'aria-label': 'أنواع الكلام' }, TYPES.map(chip)),
+      // what the visitor really hears (IBSellerSay.choose): the numbers are the cards' order, not the store's
+      h('p', { class: 't-small help', 'data-sel-heard': '' }, 'الزائر بيسمع رسالة واحدة في الزيارة: كلام حالته لو ليه حالة، أو المناسبة لو النهارده مناسبة، وإلا الترحيب ومعاه العرض — وبعدها كلام المنتج نفسه.'));
   }
-  // the popup of one message: its order among its type, its words, the name's token where the type carries it, and the days of an offer
+  const MAX = { greetings: () => SAY().GREETINGS_MAX, offers: () => SAY().OFFERS_MAX };
+  const ORDER_HELP = { greetings: 'واحد في كل زيارة، بالترتيب ده.', offers: 'لو عرضين في نفس اليوم، الأول في الترتيب هو اللي بيتقال.' };
+  // the popup of one message: its place among its type, its words with their blanks, and the two days of an offer
   function wordForm(kind, i) {
-    const isState = kind === 'states';
-    const list = isState ? null : clone(st.draft[kind] || []);
-    const cur = isState ? { ar: st.draft.states[i].ar, from: '', to: '' } : (i == null ? { ar: '', from: '', to: '' } : list[i]);
-    const hasDays = kind === 'offers';
-    const hasName = kind === 'greetings' || kind === 'offers' || isState;
+    const state = kind === 'states'; const list = state ? null : clone(st.draft[kind] || []); const isNew = i == null;
+    if (isNew && list.length >= MAX[kind]()) { K.toast(msgs(MAX[kind]()) + ' بالكتير — امسح واحدة الأول', 'error'); return; }
+    const cur = state ? st.draft.states[i] : isNew ? { ar: '', on: true } : list[i];
+    const places = state ? 0 : list.length + (isNew ? 1 : 0); const blanks = state && i === 'ship' ? [BLANKS.amount, BLANKS.name] : [BLANKS.name];
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
-    K.form({ title: (i == null ? 'أضف رسالة في «' : 'تعديل رسالة في «') + (TYPE_LABEL[kind] || '') + '»',
-      values: { order: i == null ? (list ? list.length + 1 : 1) : i + 1, ar: cur.ar || '', from: cur.from || '', to: cur.to || '' },
+    K.form({ title: state ? 'كلام «' + SAY().STATES[i].name + '»' : (isNew ? 'أضف رسالة في «' : 'تعديل رسالة في «') + TYPE_LABEL[kind] + '»',
+      values: { order: String(isNew ? places : i + 1), ar: cur.ar || '', from: cur.from || '', to: cur.to || '' },
       fields: (f, errs, set) => [
-        isState ? null : K.field.text('order', 'الترتيب', f, errs, set, { inputmode: 'numeric', help: 'مكانها في النوع — والرسايل بتتقال بالترتيب ده.' }),
-        K.field.area('ar', 'الكلام', f, errs, set, { required: true, maxlength: 300, rows: 3, help: 'الإنجليزي بيتترجم لوحده وقت الحفظ.' }),
-        hasName ? h('div', { class: 'acts-inline start sel-var' },
-          Button({ size: 'sm', type: 'ghost', label: NAME_TOKEN, attrs: { 'data-sel-var-name': '' }, onClick: () => putToken('ar', NAME_TOKEN) }),
-          h('span', { class: 't-small help' }, 'بيتكتب اسم العميل مكانه وقت ما الرسالة تتبعت — ولو مش معروف بيتشال.')) : null,
-        hasDays ? two(K.field.date('from', 'من يوم (اختياري)', f, errs, set, { today }),
-          K.field.date('to', 'لحد يوم (اختياري)', f, errs, set, { today, help: 'آخر يوم الزائر بيسمع «آخر يوم:» — وبعده الرسالة مابتتقالش.' })) : null],
-      validate: (f) => { const e = K.req(f, ['ar'], { ar: 'اكتب الكلام' }); if (/[<>]/.test(f.ar)) e.ar = 'من غير < >'; return e; },
+        places > 1 ? K.field.select('order', 'الترتيب', Array.from({ length: places }, (_, k) => String(k + 1)), f, errs, set, { help: ORDER_HELP[kind] }) : null,
+        K.field.area('ar', 'الكلام', f, errs, set, { required: true, maxlength: SAY().LINE_MAX, rows: 3, help: 'الإنجليزي بيتترجم لوحده وقت الحفظ.' }),
+        ...blanks.map(([token, help]) => h('div', { class: 'acts-inline start sel-var' }, Button({ size: 'sm', label: token, attrs: { 'data-sel-var': token, title: 'حط ' + token + ' مكان المؤشر' }, onClick: () => putToken('ar', token) }), h('span', { class: 't-small help' }, help))),
+        kind === 'offers' ? two(K.field.date('from', 'من يوم (اختياري)', f, errs, set, { today }),
+          K.field.date('to', 'لحد يوم (اختياري)', f, errs, set, { today, help: 'آخر يوم الزائر بيسمع «آخر يوم:» — وبعده العرض مابيتقالش.' })) : null],
+      validate: (f) => { const e = K.req(f, ['ar'], { ar: 'اكتب الكلام' }); if (/[<>]/.test(f.ar)) e.ar = 'من غير < >';
+        if (kind === 'offers' && f.from && f.to && f.to < f.from) e.to = 'آخر يوم قبل أول يوم — العرض مش هيتقال'; return e; },
+      // into the tab's draft only. The switch stays as it is, and the English stays with the Arabic it was made from
       submit: (f) => {
-        const ar = String(f.ar || '').trim();
-        if (isState) { st.draft.states[i].ar = ar; R(); K.toast('الرسالة اتعدّلت — لسه ماتحفظتش', 'success'); return; }
-        const one = { ar, en: '', on: true };
-        if (hasDays) { one.from = f.from || ''; one.to = f.to || ''; }
-        const at = Math.max(0, Math.min(list.length - (i == null ? 0 : 1), Math.round(Number(f.order) || 1) - 1));
-        if (i == null) list.splice(at, 0, one); else { const old = list.splice(i, 1)[0]; list.splice(at, 0, Object.assign(old, one)); }
-        st.draft[kind] = list; R(); K.toast((i == null ? 'الرسالة اتضافت' : 'الرسالة اتعدّلت') + ' — لسه ماتحفظتش', 'success');
+        const ar = String(f.ar || '').trim(); const en = ar === String(cur.ar || '').trim() ? cur.en || '' : '';
+        if (state) Object.assign(st.draft.states[i], { ar, en });
+        else {
+          if (!isNew) list.splice(i, 1);
+          list.splice(Number(f.order) - 1, 0, { ar, en, on: cur.on !== false, ...(kind === 'offers' ? { from: f.from || '', to: f.to || '' } : {}) }); st.draft[kind] = list;
+        }
+        R(); K.toast((isNew ? 'الرسالة اتضافت' : 'الرسالة اتعدّلت') + ' — لسه ماتحفظتش', 'success');
       } });
   }
-  // the name's token goes where the caret is, like the kit's other variable buttons
+  // a blank goes where the caret is, like the kit's other variable buttons
   function putToken(id, token) {
-    const t = document.querySelector('.modal #' + id); if (!t || !t.setRangeText) return;
-    const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
-    t.setRangeText(token, a, b, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); t.focus();
+    const t = document.querySelector('.modal #' + id); if (!t) return;
+    t.setRangeText(token, t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); t.focus();
   }
-  const msgMenu = (kind, i, item, del) => (st.may ? K.RowMenu([
-    { label: 'تعديل', icon: 'edit', run: () => wordForm(kind, i) },
-    { label: item.on === false ? 'شغّلها' : 'اقفلها', run: () => { item.on = item.on === false; R(); } },
-    del ? { label: 'حذف', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف الرسالة دي؟', okLabel: 'احذف', okType: 'danger', onOk: () => { del(); R(); } }) } : null,
-  ]) : null);
-  // one message on the card: its switch, its words, its English when it has one, and its ⋮
-  function msgRow(attrs, item, o) {
-    return h('div', Object.assign({ class: 'sel-msg' }, attrs),
-      h('div', { class: 'sel-msg-head' },
-        h('div', { class: 'sel-msg-who' }, h('b', null, o.title), item.on === false ? K.Tag('neutral', 'واقفة') : null),
-        h('div', { class: 'acts-inline' },
-          st.may ? K.Switch({ id: 'sel-on-' + attrs['data-key'], label: item.on === false ? 'واقفة' : 'شغّالة', checked: item.on !== false, onChange: o.onSwitch })
-            : (item.on === false ? K.Tag('neutral', 'مقفولة') : K.Tag('success', 'شغّالة')),
-          o.menu)),
-      h('div', { class: 'sel-msg-txt' }, h('p', { class: 't-body', style: 'margin:0;white-space:pre-wrap' }, item.ar || '—'), sayEn(item), o.extra || null));
+  // one message on its card: its switch and its ⋮ on a line, then its words and the English made from them
+  function msgRow(kind, i, item, title, attrs, o = {}) {
+    const on = item.on !== false; const flip = () => { item.on = !on; R(); };
+    const del = () => K.confirm({ title: 'تحذف الرسالة دي؟', text: item.ar, okLabel: 'احذف', okType: 'danger', onOk: () => { st.draft[kind].splice(i, 1); R(); } });
+    return h('div', { class: 'sel-msg' + (on ? '' : ' off'), ...attrs },
+      h('div', { class: 'sel-msg-head' }, h('b', null, title),
+        st.may ? h('div', { class: 'sel-msg-acts' }, K.Switch({ id: 'sel-on-' + kind + '-' + i, label: on ? 'شغّالة' : 'واقفة', checked: on, onChange: flip }),
+          K.RowMenu([{ label: 'تعديل', icon: 'edit', run: () => wordForm(kind, i) }, { label: on ? 'اقفلها' : 'شغّلها', run: flip },
+            kind === 'states' ? null : { label: 'حذف', icon: 'trash', danger: true, locked: !!o.keep, hint: o.keep || null, run: del }], 'إجراءات ' + title))
+          : K.Tag(on ? 'success' : 'neutral', on ? 'شغّالة' : 'واقفة')),
+      h('p', { class: 'sel-msg-ar' }, item.ar || '—'), sayEn(item), o.extra || null);
+  }
+  function typeCard(key, title, note, body, add) {
+    const c = K.Section(title, [note ? U.InlineNote({ children: note }) : null].concat(body).filter(Boolean),
+      add && st.may ? Button({ size: 'sm', icon: 'plus', label: 'أضف رسالة', disabled: !!st.busy, attrs: { ['data-sel-' + add + '-add']: '' }, onClick: () => wordForm(key, null) }) : null, { th: false, cols: false });
+    c.setAttribute('data-sel-words-card', key); return c;
   }
   function wordsTab() {
-    const d = st.draft;
-    const head = U.InlineNote({ children: 'كل كلمة البائع بيقولها في مكان واحد، في خمس أنواع. الإنجليزي بيتترجم لوحده وقت الحفظ — مش بتكتبه، ومابيتقالش إنجليزي قديم على كلام عربي جديد.' });
-    // ---- ١ الترحيب: one a visit, in their order (§5a)
-    const gl = d.greetings || [];
-    const greetCard = K.Section('ترحيب', [U.InlineNote({ children: 'رسالة واحدة في الزيارة، بالترتيب: الأولى، وبعدها التانية في الزيارة اللي بعدها — ولما يخلصوا بيقول «زائر راجع».' })]
-      .concat(gl.map((g, i) => msgRow({ 'data-sel-greet': String(i), 'data-key': 'g' + i }, g, {
-        title: 'الترحيب ' + (i + 1),
-        menu: msgMenu('greetings', i, g, gl.length > 1 ? () => { d.greetings.splice(i, 1); } : null),
-        onSwitch: (v) => { g.on = v; R(); } })),
-      st.may ? [Button({ size: 'sm', icon: 'plus', label: 'أضف رسالة', disabled: gl.length >= SAY().GREETINGS_MAX, attrs: { 'data-sel-greet-add': '' }, onClick: () => wordForm('greetings', null) })] : []), null, { th: false, cols: false });
-    greetCard.setAttribute('data-sel-words-card', 'greetings');
-    // ---- ٣ العروض: each with its own days (§1-4)
-    const ol = d.offers || [];
-    const offerCard = K.Section('عروض', [U.InlineNote({ children: 'كل عرض بتاريخه — البائع بيقول العرض اللي النهارده في يومه، ومع الترحيب أو الزائر الراجع مرة في اليوم. ومن غير وعد خصم مش موجود.' })]
-      .concat(ol.map((o, i) => msgRow({ 'data-sel-offer': String(i), 'data-key': 'o' + i }, o, {
-        title: 'العرض ' + (i + 1),
-        extra: (o.from || o.to) ? h('div', { class: 'acts-inline start' }, o.from ? K.Tag('info', 'من ' + dayText(o.from)) : null, o.to ? K.Tag('info', 'لحد ' + dayText(o.to)) : null) : null,
-        menu: msgMenu('offers', i, o, () => { d.offers.splice(i, 1); }),
-        onSwitch: (v) => { o.on = v; R(); } })),
-      st.may ? [Button({ size: 'sm', icon: 'plus', label: 'أضف رسالة', disabled: ol.length >= SAY().OFFERS_MAX, attrs: { 'data-sel-offer-add': '' }, onClick: () => wordForm('offers', null) })] : []), null, { th: false, cols: false });
-    offerCard.setAttribute('data-sel-words-card', 'offers');
-    // ---- ٤ كل منتج: a pointer — a product's line is written with the product, not here
-    const prodCard = K.Section('كل منتج', [h('p', { class: 't-body', style: 'margin:0' }, 'كلام المنتجات بيتكتب في إعدادات المنتج — جملة قصيرة عن القطعة نفسها، مش عن الطقم. ولو بيانات المنتج اتغيّرت بعدها بيبان «محتاج مراجعة».'),
-      h('div', { class: 'acts-inline start' }, Button({ size: 'sm', label: 'روح لكلام المنتجات', attrs: { 'data-sel-to-lines': '' }, onClick: () => go('lines') }))], null, { th: false, cols: false, sub: 'الكلام بيتكتب مع كل منتج' });
-    prodCard.setAttribute('data-sel-words-card', 'products');
-    // ---- ٥ حالات العميل: the words of each state (its timing stays in «حالات الزائر»)
-    const D = SAY().STATES;
-    const stateRows = stateWordKeys().map((k) => msgRow({ 'data-sel-state-word': k, 'data-key': 's' + k, 'data-sel-words-card': 'state-' + k }, d.states[k], {
-      title: D[k].name,
-      extra: k === 'ship' ? h('div', { class: 'acts-inline start' }, K.Tag('info', '{المبلغ}'), h('span', { class: 't-small help' }, 'بيتحسب وقت العرض من سلة الزائر — مش رقم تكتبه.')) : null,
-      menu: msgMenu('states', k, d.states[k], null),
-      onSwitch: (v) => { d.states[k].on = v; R(); } }));
-    const stateCard = K.Section('حالات العميل', [U.InlineNote({ children: 'الكلام بس — إمتى الحالة تتقال وتاني بعد قد إيه في تاب «حالات الزائر».' })].concat(stateRows), null, { th: false, cols: false });
-    stateCard.setAttribute('data-sel-words-card', 'states');
-    return [head, typesStrip(), greetCard, occSection(), offerCard, prodCard, stateCard].filter(Boolean).concat(st.may ? [saveBar(WORD_KEYS, saveWords)] : []);
+    const d = st.draft; const gl = d.greetings || [], ol = d.offers || []; const D = SAY().STATES;
+    const greet = typeCard('greetings', 'ترحيب', 'رسالة واحدة في الزيارة، بالترتيب: الأولى، وبعدها التانية في الزيارة اللي بعدها — ولما يخلصوا بيقول «زائر راجع».',
+      gl.map((g, i) => msgRow('greetings', i, g, 'الترحيب ' + (i + 1), { 'data-sel-greet': String(i) }, { keep: gl.length > 1 ? null : 'لازم ترحيب واحد على الأقل — اقفله لو مش عايزه يتقال' })), 'greet');
+    const offers = typeCard('offers', 'عروض', 'كل عرض بتاريخه — البائع بيقول العرض اللي النهارده في يومه، مع الترحيب أو «زائر راجع»، مرة في اليوم. ومن غير وعد خصم مش موجود.',
+      ol.length ? ol.map((o, i) => msgRow('offers', i, o, 'العرض ' + (i + 1), { 'data-sel-offer': String(i) }, {
+        extra: o.from || o.to ? h('div', { class: 'acts-inline start' }, o.from ? K.Tag('info', 'من ' + dayText(o.from)) : null, o.to ? K.Tag('info', 'لحد ' + dayText(o.to)) : null) : null }))
+        : [K.Empty('لسه مفيش عروض', st.may ? 'دوس «أضف رسالة» واكتب العرض ومن يوم ولحد يوم.' : '')], 'offer');
+    // a product's line is written with the product, in its own tab: this card only says where
+    const prods = typeCard('products', 'كل منتج', null, [h('p', { class: 't-body sel-msg-ar' }, 'كلام كل منتج بيتكتب مع المنتج نفسه: جملة قصيرة عن القطعة. ولو بياناته اتغيّرت بعدها بيبان «محتاج مراجعة».'),
+      h('div', { class: 'acts-inline start' }, Button({ size: 'sm', label: 'روح لكلام المنتجات', attrs: { 'data-sel-to-lines': '' }, onClick: () => leave(() => go('lines')) }))]);
+    // the words only: when a state is said and after how long again stay in «حالات الزائر»
+    const states = typeCard('states', 'حالات العميل', 'الكلام بس — إمتى الحالة تتقال وتاني بعد قد إيه في تاب «حالات الزائر».',
+      stateWordKeys().map((k) => msgRow('states', k, d.states[k], D[k].name, { 'data-sel-state-word': k })));
+    return [typesStrip(), greet, occSection(), offers, prods, states].concat(st.may ? [saveBar(WORD_KEYS, saveWords)] : []);
   }
 
   // ------------------------------------------------------------------ «المناسبات»
@@ -582,17 +553,19 @@
     const list = st.draft.occasions || [];
     const rows = list.map((o, i) => [h('b', null, o.name || '—'), dayText(o.from), o.to && o.to !== o.from ? dayText(o.to) : '—', /^\d{4}-/.test(o.from) ? 'السنة دي بس' : 'كل سنة',
       h('span', { class: 't-small' }, o.ar),
+      st.may ? h('div', { class: 'sel-msg-acts' }, K.Switch({ id: 'sel-on-occasions-' + i, label: o.on === false ? 'واقفة' : 'شغّالة', checked: o.on !== false, onChange: (v) => { o.on = v; R(); } }))
+        : K.Tag(o.on === false ? 'neutral' : 'success', o.on === false ? 'واقفة' : 'شغّالة'),
       st.may ? K.RowMenu([{ label: o.on === false ? 'شغّلها' : 'اقفلها', run: () => { o.on = o.on === false; R(); } },
         { label: 'تعديل', icon: 'edit', run: () => occForm(i) },
-        { label: 'حذف', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + o.name + '»؟', okLabel: 'احذف', okType: 'danger', onOk: () => { st.draft.occasions.splice(i, 1); R(); } }) }]) : (o.on === false ? K.Tag('neutral', 'مقفولة') : '')]);
+        { label: 'حذف', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + o.name + '»؟', okLabel: 'احذف', okType: 'danger', onOk: () => { st.draft.occasions.splice(i, 1); R(); } }) }]) : '']);
     const have = new Set(list.map((o) => o.from));
     const addFixed = () => { const add = FIXED.filter((o) => !have.has(o.from)); st.draft.occasions = list.concat(add).slice(0, 20); R(); K.toast(add.length ? 'اتضاف ' + add.length + ' مناسبة — لسه ماتحفظوش' : 'المناسبات دي موجودة تحت — عدّلها من ⋮', add.length ? 'success' : 'info'); };
     const acts = st.may ? [Button({ size: 'sm', label: 'ضيف المناسبات الثابتة', attrs: { 'data-sel-occ-fixed': '' }, disabled: !!st.busy, onClick: addFixed }),
       Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'مناسبة جديدة', attrs: { 'data-sel-occ-add': '' }, disabled: !!st.busy || list.length >= 20, onClick: () => occForm(null) })] : null;
-    const body = list.length ? U.Table({ cls: 'dt', caption: 'المناسبات', headers: ['المناسبة', 'من', 'لحد', 'بتتكرر', 'الكلام', ''], rows })
+    const body = list.length ? U.Table({ cls: 'dt', caption: 'المناسبات', headers: ['المناسبة', 'من', 'لحد', 'بتتكرر', 'الكلام', 'شغّالة؟', ''], rows })
       : K.Empty('لسه مفيش مناسبات', 'رمضان والعيد بيتغيّروا كل سنة — ضيفهم بتاريخ السنة دي. والثابتة (رأس السنة · عيد الحب · عيد الأم) بضغطة.');
     const sec = K.TableSection({ title: 'المناسبات', sub: 'أيام بكلام مخصوص — في أيامها البائع بيقول كلامها (مرة في اليوم بالكتير)', actions: acts, body, th: false });
-    sec.setAttribute('data-sel-words-card', 'occasions'); return sec;
+    sec.setAttribute('data-sel-words-card', 'occasions'); sec.setAttribute('data-no-tq', ''); return sec; // 20 at most: no search of its own (on a phone it came out cut beside the two buttons)
   }
 
   // ------------------------------------------------------------------ «كلام المنتجات»
@@ -729,7 +702,7 @@
     if (st.err) return [head, U.InlineNote({ kind: 'error', children: st.err, action: Button({ size: 'sm', label: 'جرّب تاني', onClick: load }) })];
     if (!st.draft) return [head, K.Empty('بنحمّل…', '')];
     const tabs = K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label })), active: st.tab, label: 'أقسام البائع الذكي', onChange: (id) => { if (id !== st.tab) leave(() => go(id)); } });
-    const off = !saved().on && st.tab !== 'run' ? U.InlineNote({ kind: 'warning', children: 'البائع مقفول على الموقع دلوقتي — بيتشغّل من «التشغيل والترحيب».' }) : null;
+    const off = !saved().on && st.tab !== 'run' ? U.InlineNote({ kind: 'warning', children: 'البائع مقفول على الموقع دلوقتي — بيتشغّل من تاب «التشغيل».' }) : null;
     const ro = !st.may ? U.InlineNote({ kind: 'info', children: 'بتشوف الصفحة بس — التعديل لنفس ناس «تخيّل» (الأدمن بيحددهم).' }) : null;
     const body = st.tab === 'words' ? wordsTab() : st.tab === 'states' ? statesTab() : st.tab === 'lines' ? linesTab() : st.tab === 'issues' ? issuesTab() : runTab();
     return [head, tabs, off, ro, h('div', { class: 'panel sel-panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + st.tab }, ...body.filter(Boolean))].filter(Boolean);

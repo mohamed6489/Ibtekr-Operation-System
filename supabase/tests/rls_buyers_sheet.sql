@@ -45,6 +45,10 @@ begin
   for row0 in select * from jsonb_array_elements(d -> 'rows') loop
     if (row0 ->> 'phone') is not null and (row0 ->> 'phone') !~ '•' then raise exception 'a member without the phone''s permission read a full number: %', row0 ->> 'phone'; end if;
   end loop;
+  -- and he cannot find the hidden digits by searching for them
+  d := public.customers_buyers('2026-12-01', '2026-12-31', 'all', 'all', '0004430', 500);
+  if exists (select 1 from jsonb_array_elements(d -> 'rows') r where (r ->> 'order') = 'IB-443001') then raise exception 'a masked phone was found by its digits'; end if;
+  d := public.customers_buyers('2026-12-01', '2026-12-31', 'all', 'all', null, 500);
   -- «اشترى قبل كده» comes from the order count, not from the period
   if not exists (select 1 from jsonb_array_elements(d -> 'rows') r where (r ->> 'order') = 'IB-443001' and (r ->> 'buyer') = 'repeat') then
     raise exception 'the buyer with an order before the period is not marked repeat'; end if;
@@ -71,6 +75,8 @@ begin
   for row0 in select * from jsonb_array_elements(d -> 'rows') loop
     if (row0 ->> 'order') = 'IB-443001' and (row0 ->> 'phone') = '01000004430' then v_full := true; end if;
   end loop;
+  d := public.customers_buyers('2026-12-01', '2026-12-31', 'all', 'all', '01000004430', 500);
+  if jsonb_array_length(d -> 'rows') <> 1 then raise exception 'the member with the phone''s permission could not search by it'; end if;
   if not v_full then raise exception 'the member with the phone''s permission did not read the number whole'; end if;
 end $$;
 

@@ -86,7 +86,7 @@ begin
         or (p_customer = 'first' and j.orders_all <= 1)
         or (p_customer = 'repeat' and j.orders_all > 1))
       and (v_q is null or j.number ilike '%' || v_q || '%' or j.name ilike '%' || v_q || '%'
-        or (v_digits is not null and j.phone like '%' || v_digits || '%'))
+        or (v_full and v_digits is not null and j.phone like '%' || v_digits || '%'))
   )
   select jsonb_build_object(
     'period', jsonb_build_object('from', v_from, 'to', v_to),

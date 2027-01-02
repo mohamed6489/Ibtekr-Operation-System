@@ -11,9 +11,9 @@ insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-0000000436a2', 'pnl-p.dev@ibtekr.local', '01000043602');
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
   ('00000000-0000-4000-8000-0000000436a1', 'محاسب كامل', 'pnl-f.dev@ibtekr.local', '01000043601', 'ops', 'active',
-   '{"accounts.view":"F","accounts.add":"F","accounts.approve":"N","sensitive.commission":"F"}'),
+   '{"accounts.view":"F","accounts.add":"F","accounts.approve":"N","sensitive.commission":"F","orders.view":"F","marketing.view":"F"}'),
   ('00000000-0000-4000-8000-0000000436a2', 'محاسب جزئي', 'pnl-p.dev@ibtekr.local', '01000043602', 'ops', 'active',
-   '{"accounts.view":"P","accounts.add":"F","accounts.approve":"N","sensitive.commission":"N"}');
+   '{"accounts.view":"P","accounts.add":"F","accounts.approve":"N","sensitive.commission":"N","orders.view":"F","marketing.view":"N"}');
 
 insert into public.vendors (id, name) values ('00000000-0000-4000-8000-0000000436b1', 'مبتكر أرباح تجريبي 0436');
 insert into public.shipping_companies (id, name, kind) values ('pnl-test', 'شركة شحن تجريبية 0436', 'manual');
@@ -129,8 +129,11 @@ end $$;
 
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000436a2","role":"authenticated","aal":"aal2"}';
 do $$
-declare p jsonb;
+declare p jsonb; o jsonb;
 begin
+  -- the agreement's rate is not read through one order's lines either (and the share beside the value would give it away)
+  o := public.accounts_order_pnl(99436001);
+  if exists (select 1 from jsonb_array_elements(o -> 'lines') l where l ->> 'rate' is not null or l ->> 'share' is not null) then raise exception 'case a hidden rate stays hidden: %', o -> 'lines'; end if;
   p := public.accounts_pnl('2002-01-01', '2002-01-31');
   if p -> 'costs' -> 'salaries' <> 'null'::jsonb then raise exception 'case a hidden salary is null, not a zero: %', p -> 'costs' -> 'salaries'; end if;
   if (p -> 'costs' ->> 'total')::numeric <> 195 + 70 + 300 + 100 + 200 then raise exception 'case the total without the salaries: %', p -> 'costs' ->> 'total'; end if;
@@ -152,6 +155,28 @@ begin
   if not exists (select 1 from jsonb_array_elements(p -> 'missing') m where m ->> 'key' = 'salaries') then raise exception 'case the net says it is before the salaries'; end if;
   b := public.accounts_pnl('2002-01-10', '2002-01-10');
   if (b -> 'checks' ->> 'adsDaily')::numeric <> 50 then raise exception 'case the ads are counted once: %', b -> 'checks' ->> 'adsDaily'; end if;
+end $$;
+
+-- the campaigns' figures are the marketing page's: without marketing.view they are hidden, and the statement says so
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000436a2","role":"authenticated","aal":"aal2"}';
+do $$
+declare p jsonb;
+begin
+  p := public.accounts_pnl('2002-01-10', '2002-01-10');
+  if p -> 'byCampaign' <> '[]'::jsonb or p -> 'checks' -> 'adsDaily' <> 'null'::jsonb then raise exception 'case the campaigns need marketing.view: %', p -> 'checks'; end if;
+  if not exists (select 1 from jsonb_array_elements(p -> 'missing') m where m ->> 'key' = 'ads_hidden') then raise exception 'case the hidden ads are said'; end if;
+end $$;
+
+-- one order needs orders.view beside accounts.view, and an order in the archive's bin is not read
+reset role;
+update public.profiles set custom_perms = custom_perms || '{"orders.view":"N"}'::jsonb where id = '00000000-0000-4000-8000-0000000436a2';
+set local role authenticated;
+do $$ begin
+  begin
+    perform public.accounts_order_pnl(99436001);
+    raise exception 'case one order needs orders.view';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 -- ================================================================ who may not read at all

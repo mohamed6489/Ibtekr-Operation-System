@@ -797,7 +797,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
       const dq = dataQuery({ kind, from: kind === 'buyers' ? '2000-01-01' : from, to: today, limit: 20, ...(kind === 'buyers' ? buyersAsk(req.question) : {}) }, { today });
       if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question); } catch { parts[kind] = { failed: true }; } }
     }
-    dataText = dataBlock(modelParts(parts)); readOk = Object.values(parts).some(gotData);
+    dataText = dataBlock(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, forModel(k, v)]))); readOk = Object.values(parts).some(gotData);
   }
   const cfg = await configOf(deps, req.agent === 'designer' ? 'marketing' : 'buyer', req.agent === 'buyer' ? 'buyer' : 'agent', company, req.agent); // the designer writes with the house style
   // the company is given what it already has of this chat — never the system's own answers nor another company's (turns from
@@ -879,7 +879,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
         if ('error' in dq) result = { error: dq.error };
         else if (!member) result = { forbidden: true };
         else { try { result = await readData(member, uid, dq as DQ, today, req.question); } catch { result = { failed: true }; } }
-        reads.push({ kind: d.kind, q: d.q, result }); if (gotData(result)) hadData = true;
+        reads.push({ kind: d.kind, q: d.q, result: forModel(d.kind, result) }); if (gotData(result)) { hadData = true; parts[d.kind] = result; } // the member's sheet gets this read too
       }
       extra.push(dataReadBlock(reads));
     }
@@ -1020,7 +1020,8 @@ const FORBIDDEN = { forbidden: true };
 // One get_data read with the member's client: a refused table or RPC (RLS, has_perm) is { forbidden: true } for the model, never a throw.
 // AM-012: what an outside model may see of a read — the buyers' sheet loses its contact column (buyersModel). The member's own
 // screen keeps the phone (full or masked by his own permission); the model never gets one.
-const modelParts = (x: Json): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'buyers' ? buyersModel(v) : v]));
+// Every read that goes to a model passes here — the message's own block, the second read, and the header's get_data.
+const forModel = (kind: string, v: Json): Json => (kind === 'buyers' ? buyersModel(v) : v);
 
 async function readData(member: Db, uid: string, dq: DQ, today: string, question = ''): Promise<Json> {
   const rows = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : (Array.isArray(data) ? data : []); };
@@ -1254,7 +1255,7 @@ async function assistant(deps: Deps, uid: string, args: Json, jwt: string) {
         if (sharing && !share.includes(String(dq.kind))) { results.push({ id: use.id, content: 'refused: this kind of data was not approved for this request', error: true }); continue; } // (the turn stops above; never read past it)
         reads++; tools.push(dq.kind);
         const data = await readData(member, uid, dq as DQ, today, req.question); got.push({ kind: dq.kind, data });
-        results.push({ id: use.id, content: dq.kind === 'buyers' ? buyersModel(data) : data }); // the member's sheet keeps the phone, the model never gets it
+        results.push({ id: use.id, content: forModel(dq.kind, data) }); // the member's sheet keeps the phone, the model never gets it
       } else {
         const act = cleanAction(use.name, use.input, teamIds);
         // 0319: one code per plan, made here once (the Cairo day + a random tail) and kept on the action — the card reuses it,

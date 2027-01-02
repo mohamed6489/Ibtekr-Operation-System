@@ -1423,3 +1423,28 @@ Deno.test('AM-004 v3 #8: the accountant\'s four kinds are known, and the three h
   assertEquals(pnlData({}).net, null);
   assertEquals(reviewData({}, { from: '2026-12-01', to: '2026-12-31' }).clean, true);
 });
+
+Deno.test('the buyers\' sheet: the member\'s page keeps the phone and no road to the model carries it — the message, the second read, the header\'s get_data', async () => {
+  const seed = { ai_agents: [{ id: 'cs', name: 'خدمة العملاء', about: '', perm: 'cs.view', sees: ['buyers'], role: 'خدمة العملاء', instructions: '', archived_at: null }] };
+  const PHONE = '0100' + '0004430';
+  const sheet = { period: { from: '2000-01-01', to: '2026-11-05' }, filters: { confirm: 'all', customer: 'all' }, summary: { orders: 1, buyers: 1, total: 500 }, phoneShown: 'full',
+    rows: [{ id: 1, name: 'منى', phone: PHONE, order: 'IB-1', total: 500, deposit: 100, date: '2026-11-01', confirm: 'مؤكد بعربون', paid: 'deposit', status: 'مكتمل', firstOrder: '2026-11-01', ordersAll: 1, totalAll: 500, buyer: 'first' }] };
+  const can = { ai_agent_can: () => true, customers_buyers: () => sheet, ticket_roles: () => [], ticket_people: () => [], has_perm: () => 'F' };
+  const need = (data: any[]) => ({ research: [], data });
+  const phoneOf = (r: any) => r.body.report?.find((x: any) => x.kind === 'buyers')?.data.rows[0].phone;
+  // with the message
+  const a = setup({ seed, memberSeed: {}, memberRpc: can, replies: [msg({ text: 'الشيت جاهز', need: need([]) })] });
+  const r = await call(a.deps, { action: 'agent', agent: 'cs', question: 'شيت العملاء اللي دفعوا بعربون', provider: 'claude', share: ['buyers'] }, 'jwt-add');
+  assertEquals([r.res.status, phoneOf(r)], [200, PHONE]);
+  assert(JSON.stringify(a.asked).includes('منى') && !JSON.stringify(a.asked).includes(PHONE));
+  // asked for in the first answer, read for the second
+  const b = setup({ seed, memberSeed: {}, memberRpc: can, replies: [msg({ text: 'بشوف', need: need([{ kind: 'buyers', q: '', from: '', to: '' }]) }), msg({ text: 'أهو', need: need([]) })] });
+  const r2 = await call(b.deps, { action: 'agent', agent: 'cs', question: 'كمّل', provider: 'claude', share: ['buyers'] }, 'jwt-add');
+  assertEquals([r2.res.status, b.asked.length, phoneOf(r2)], [200, 2, PHONE]);
+  assert(JSON.stringify(b.asked[1]).includes('منى') && !JSON.stringify(b.asked).includes(PHONE));
+  // the header's assistant
+  const c = setup({ memberSeed: MEMBER_SEED, memberRpc: can, replies: [toolUse([{ id: 'tu_1', name: 'get_data', input: { kind: 'buyers' } }]), msg('شيت المشترين جاهز')] });
+  const r3 = await call(c.deps, ASSIST('شيت المشترين', { context: {}, share: ['buyers'] }), 'jwt-view');
+  assertEquals([r3.res.status, phoneOf(r3)], [200, PHONE]);
+  assert(JSON.stringify(c.asked.at(-1)).includes('منى') && !JSON.stringify(c.asked).includes(PHONE));
+});

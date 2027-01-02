@@ -41,6 +41,7 @@ returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_rates boolean := public.is_admin() or coalesce(public.has_perm('sensitive.commission'), 'N') = 'F'; -- decision 6
+  v_ads boolean := public.is_admin() or coalesce(public.has_perm('marketing.view'), 'N') <> 'N'; -- the campaigns are the marketing page's (0052)
   v_sal boolean := coalesce(p_salaries, true) and coalesce(public.has_perm('accounts.view'), 'N') = 'F';                                -- decision 6
   v_out jsonb;
 begin
@@ -86,15 +87,15 @@ begin
     where e.voided_at is null and e.recovered_at is null and e.on_date between p_from and p_to
     group by e.category
   ), ads_day as ( -- Meta's own daily spend (decision 4)
-    select coalesce(sum(s.spend), 0) as spend from public.mkt_ad_stats s where s.level = 'campaign' and s.day between p_from and p_to
+    select coalesce(sum(s.spend), 0) as spend from public.mkt_ad_stats s where v_ads and s.level = 'campaign' and s.day between p_from and p_to
   ), spend as (
     select s.campaign_id as cid, round(sum(s.spend), 2) as spend
-    from public.mkt_ad_stats s where s.level = 'campaign' and s.day between p_from and p_to group by s.campaign_id
+    from public.mkt_ad_stats s where v_ads and s.level = 'campaign' and s.day between p_from and p_to group by s.campaign_id
   ), camp as ( -- the completed orders of each campaign by their utm_campaign
     select o.utm_campaign as cid, count(distinct o.id) as orders,
            round(coalesce(sum(os.sales), 0), 2) as sales, round(coalesce(sum(os.share), 0), 2) as share
     from o join os on os.id = o.id
-    where o.kind = 'done' and coalesce(o.utm_campaign, '') <> ''
+    where o.kind = 'done' and coalesce(o.utm_campaign, '') <> '' and v_ads
     group by o.utm_campaign
   ), mk as (
     select ln.vendor_id as id, count(distinct ln.id) as orders,
@@ -201,9 +202,13 @@ begin
         select jsonb_build_object('key', 'product_cost', 'count', 0,
                'text', 'تكلفة المنتج مش عندنا: بضاعة المبتكر مش تكلفة على ابتكر، وتكلفة القطعة موجودة بس في المخزن (inv_lots.cost)') as x
         union all
-        select jsonb_build_object('key', 'ads_split', 'count', (select count(*) from public.mkt_ad_stats where level = 'campaign' and day between p_from and p_to),
+        select jsonb_build_object('key', 'ads_split', 'count', (select count(*) from public.mkt_ad_stats where v_ads and level = 'campaign' and day between p_from and p_to),
                'text', 'صرف ميتا اليومي ' || round((select ads_day from tot), 2) || ' ج.م، ومصروف الإعلانات في الحسابات ' || round((select exp_ads from tot), 2) || ' ج.م') as x
-        where (select ads_day from tot) > 0 or (select exp_ads from tot) > 0
+        where v_ads and ((select ads_day from tot) > 0 or (select exp_ads from tot) > 0)
+        union all
+        select jsonb_build_object('key', 'ads_hidden', 'count', 1,
+               'text', 'أرقام الكامبينات مستخبية عنك: محتاجة صلاحية «التسويق». مصروف الإعلانات اللي فوق من الحسابات') as x
+        where not v_ads
         union all
         select jsonb_build_object('key', 'rates_hidden', 'count', 1,
                'text', 'نسب العمولة مستخبية عنك: أي سطر نسبته من اتفاق المبتكر محسوب صفر، فحصة ابتكر والصافي أقل من الحقيقي') as x
@@ -218,7 +223,7 @@ begin
       'noCommissionLines', (select no_commission_lines from tot),
       'shippingInExpenses', round((select exp_ship from tot), 2),
       'shippingWithExpense', round((select ship_with_expense from tot), 2),
-      'adsDaily', round((select ads_day from tot), 2),
+      'adsDaily', case when v_ads then round((select ads_day from tot), 2) end,
       'salariesHidden', not v_sal
     )
   ) into v_out
@@ -240,6 +245,9 @@ begin
   if coalesce(public.has_perm('accounts.view'), 'N') = 'N' then
     raise exception 'accounts.view is needed' using errcode = '42501';
   end if;
+  if coalesce(public.has_perm('orders.view'), 'N') = 'N' then -- an order's own lines, city and return reason are the orders page's
+    raise exception 'orders.view is needed' using errcode = '42501';
+  end if;
   if p_order is null then raise exception 'invalid: order' using errcode = '22023'; end if;
   with x as (
     select o.*,
@@ -251,7 +259,7 @@ begin
                 when o.status = 'معلّق' then 'on_hold' end as grp,
            (o.placed_at at time zone 'Africa/Cairo')::date as placed_on
     from public.orders o
-    where o.id = p_order
+    where o.id = p_order and o.deleted_at is null
   ), l as (
     select i.id, i.product_id, i.vendor_id, i.name, coalesce(i.qty_set, i.qty) as qty,
            coalesce(i.special_total, i.total) as value,
@@ -296,7 +304,7 @@ begin
                           - (select cost from m), 2),
     'lines', coalesce((select jsonb_agg(jsonb_build_object(
                  'product', ln.product_id, 'name', left(ln.name, 120), 'qty', ln.qty, 'value', ln.value,
-                 'rate', ln.rate, 'share', ln.share) order by ln.value desc) from ln), '[]'::jsonb),
+                 'rate', case when v_rates then ln.rate end, 'share', case when v_rates then ln.share end) order by ln.value desc) from ln), '[]'::jsonb),
     'returns', jsonb_build_object('count', (select n from r), 'kind', (select kind from r), 'reason', (select reason from r)),
     'why', (
       select coalesce(jsonb_agg(y), '[]'::jsonb) from lateral (
@@ -335,6 +343,7 @@ returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_rates boolean := public.is_admin() or coalesce(public.has_perm('sensitive.commission'), 'N') = 'F'; -- decision 6
+  v_ads boolean := public.is_admin() or coalesce(public.has_perm('marketing.view'), 'N') <> 'N'; -- the campaigns are the marketing page's (0052)
   v_out jsonb;
 begin
   if coalesce(public.has_perm('accounts.view'), 'N') = 'N' then
@@ -376,7 +385,7 @@ begin
     select coalesce(sum(case when e.direction = 'deposit' then -e.amount else e.amount end), 0) as amount from public.acc_expenses e
     where e.voided_at is null and e.recovered_at is null and e.category = 'الإعلانات' and e.on_date between p_from and p_to
   ), ads_day as (
-    select coalesce(sum(s.spend), 0) as amount from public.mkt_ad_stats s where s.level = 'campaign' and s.day between p_from and p_to
+    select coalesce(sum(s.spend), 0) as amount from public.mkt_ad_stats s where v_ads and s.level = 'campaign' and s.day between p_from and p_to
   ), no_acct as (
     select count(*) as n from public.acc_expenses e
     where e.voided_at is null and e.recovered_at is null and e.on_date between p_from and p_to and e.account is null
@@ -405,8 +414,8 @@ begin
         'amount', round((select amount from ship_exp) - (select amount from ship_money), 2),
         'rows', '[]'::jsonb),
       jsonb_build_object('key', 'ads_gap', 'title', 'مصروف الإعلانات في الحسابات مقابل صرف ميتا اليومي',
-        'count', case when (select amount from ads_day) > 0 and abs((select amount from ads_exp) - (select amount from ads_day)) > 0.05 * (select amount from ads_day) then 1 else 0 end,
-        'amount', round((select amount from ads_exp) - (select amount from ads_day), 2),
+        'count', case when not v_ads then null when (select amount from ads_day) > 0 and abs((select amount from ads_exp) - (select amount from ads_day)) > 0.05 * (select amount from ads_day) then 1 else 0 end,
+        'amount', case when v_ads then round((select amount from ads_exp) - (select amount from ads_day), 2) end,
         'rows', '[]'::jsonb),
       jsonb_build_object('key', 'expense_no_account', 'title', 'مصروف من غير حساب (مش عارفين اتصرف منين)',
         'count', (select n from no_acct),

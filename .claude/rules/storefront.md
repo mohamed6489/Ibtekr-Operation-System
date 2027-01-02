@@ -15,7 +15,7 @@ paths:
   - "supabase/functions/_shared/route.js"
   - "supabase/functions/_shared/search-words.js"
   - "supabase/functions/_shared/shipping.js"
-  - "supabase/migrations/038*.sql"
+  - "supabase/migrations/04[5-9]*.sql"
   - "supabase/tests/sf_*.sql"
   - "supabase/functions/woo-sync/mirror_test.ts"
   - "storefront/**"
@@ -29,6 +29,8 @@ paths:
 
 - **الخطة والبريف:** `docs/superpowers/plans/2026-12-28-storefront-0.md` (الجرد، وقواعد العناوين في القسم 1) و`docs/superpowers/plans/2026-12-28-storefront-brief.md` (الحزم والمعمار). الحزم IDs ثابتة SF-001 … SF-043 (الخطة §7، والترتيب في العقد §12)، وحالتها في `status.md` على Drive.
 - **القواعد والعقد** (صفوت 29 ديسمبر): `docs/superpowers/plans/2026-12-29-storefront-rules.md` (شكل الكود O/F، والأمان G، والاختبار Q) و`docs/superpowers/plans/2026-12-29-storefront-contract.md` (كل اسم: باب · دالة · جدول · شكل رد · حد · كاش). **أي كود للموقع يعدّي `node tools/storefront/check.mjs --base <الكوميت>` بصفر**؛ والقديم متعدّد في `tools/storefront/check/known.json` والعدد مايزيدش (`tests/tools/storefront-check.test.mjs`). نضّفت ملف قديم؟ `node --expose-internals tools/storefront/check/run.mjs --write-known`. **أي اسم جديد (فعل `/api` · جدول `shop_*` · دالة `sf_*` · كلمة غلط) يتكتب في العقد الأول.**
+- **جولة التصليح** (ق13 — صفوت 2 يناير): كل الحزم اتسلّمت، وأي واحدة بترجع بقايمة مرقّمة (`actions-SF-v1.md` على Drive) وتفاصيلها في `answer-SF-0NN-vN.md`. الأساس فرع `claude/storefront-base`. الحكم للمتجر المركّب: `npm run real` (الـ Worker والدوال والداتابيز سوا)، مش لاختبار الحزمة لوحدها.
+- **اللوحة** («المتجر الإلكتروني»): بند واحد في القايمة و4 تابات و17 كارت، والخريطة `tests/fixtures/shop-panel.json` (`storefront-map.spec.mjs`). أي حاجة جديدة ليها بيت واحد في كارت موجود، وكل شغلانة ليها درسها في `tests/fixtures/shop-lessons.json`. والمتجر بيضيف ملف واحد على فتح السيستم، والباقي بيتحمّل لما الصفحة تتفتح (القواعد §9 → §11).
 - **الدمج بالأجزاء** (ق11 — صفوت 29 ديسمبر): خمس أجزاء (الخطة §7)، وكل جزء بيتدمج على `main` مرة واحدة لما كل حزمه تعدّي واختباراته تخضر. الدمج مش نشر: أي migration على الحي أو نشر دالة أو الموقع بموافقة لوحدها.
 - **الموقع القديم شغّال زي ما هو** لحد ما بديله يتبني ويتجرّب: مفيش حاجة بتتشال ولا بتقف قبل كده، ومفيش كتابة عليه من شغل الموقع الجديد.
 - **كل حزمة بتتحاكم على ملفات الجرد وبأدواتها** (`tools/storefront/` — بتقرا الموقع بس، ما عدا `guest.mjs`: سلة زائر وأوردر تجربة على نسخة التجربة بس وبموافقة كل مرة، وبترفض الموقع الحي):
@@ -57,4 +59,4 @@ paths:
   - **الكاش على Cloudflare:** ملفات `_sf` هيدرها من `storefront/public/_headers` (بتتقدّم من غير ما الـ Worker يتسأل)، ومفيش حاجة بتتحفظ قدام الـ Worker من غير `[cache] enabled = true` في `wrangler.toml`. الصفحة عليها هيدرين (`cache-control` للمتصفح و`cloudflare-cdn-cache-control` للحافة) و**عمرها ما تاخد `s-maxage`**: بيمنع تقديم الصفحة القديمة وهي بتتجدد وطول ما الداتا واقعة.
 - **قواعد Dokan:** العمولة بالقسم مابتتورّثش من القسم الأب (رقم قسم المنتج نفسه وإلا «كل الأقسام»)، والتقريب لجنيه صحيح على كل سطر والمبتكر بياخد الباقي، ومدة الانتظار من يوم الأوردر. والموافقة على سحب بتحسب الرصيد تاني ساعتها، ومرة واحدة، وطلب مستني واحد لكل مبتكر (`tools/storefront/dokan/README.md` بند 5).
 - **الريبو عام:** أي ملف عن الموقع القديم من غير قايمة إصدارات البلجنز (في Drive «Claude Brief») ولا نسبة مبتكر ولا رقم أوردر ولا تليفون. `tests/tools/storefront-old-site.test.mjs` بيمسك التليفون والإيميل والمفتاح: أي ملف جرد جديد يدخل القايمة اللي بيفحصها.
-- **أرقام الـ migrations** `0450`–`0399` و`0411`–`0486` (`docs/superpowers/migration-numbers.md`)، ورقم كل حزمة في العقد §12.
+- **أرقام الـ migrations** `0450`–`0509` (`docs/superpowers/migration-numbers.md`)، ورقم كل حزمة في العقد §12.

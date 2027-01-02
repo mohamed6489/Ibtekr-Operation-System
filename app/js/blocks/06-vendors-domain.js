@@ -278,13 +278,17 @@
     return api;
   }
 
+  // ST34 (0442, 2027-01-02-own-store.md): the site's own store is a row of the register, not a maker — the counters leave it out, the list shows it
+  const makers = (list) => (Array.isArray(list) ? list : []).filter((v) => !v || v.own !== true);
   function summary(list, stats) {
+    list = makers(list);
     const st = (v) => stats[v.id] || { open: 0, late: 0, balance: 0, tickets: 0 };
     const active = list.filter((v) => v.status === 'active');
     return { total: list.length, active: active.length, withDelay: active.filter((v) => st(v).late > 0).length, negative: list.filter((v) => st(v).balance < 0).length, negativeTotal: Math.round(list.reduce((s, v) => s + Math.min(0, st(v).balance), 0) * 100) / 100 * -1, due: Math.round(list.reduce((s, v) => s + Math.max(0, st(v).balance), 0) * 100) / 100 };
   }
   // rows behind the 4 vendors-page KPIs (details popups) — same filters as summary()
   function summaryDetails(list, stats) {
+    list = makers(list);
     const st = (v) => stats[v.id] || { open: 0, late: 0, balance: 0, deposits: 0, orders: [] };
     const active = list.filter((v) => v.status === 'active');
     const delay = active.filter((v) => st(v).late > 0).map((v) => { const o = st(v).orders || []; const dc = delayCounts(o); const open = o.filter(isOpen); return { id: v.id, name: v.name, risk: dc.risk, late: dc.late, open: st(v).open, oldest: open.length ? Math.max(...open.map((x) => x.ageDays || 0)) : 0 }; }).sort((a, b) => b.late - a.late || b.risk - a.risk);

@@ -538,7 +538,7 @@ test('the outside model gets the message alone first: an answer that needs data 
   // the settings: what never leaves, and the last send
   await page.keyboard.press('Escape'); await page.evaluate(() => { location.hash = 'settings-ai'; });
   const card = page.locator('[data-brain-share]'); await expect(card).toContainText('المخ الخارجي بياخد رسالتك الأول'); await expect(card).toContainText('بيسألك عليهم الأول');
-  await expect(card.locator('[data-bs-never] li')).toHaveText(['تليفونات العملاء', 'عناوين العملاء', 'الحسابات البنكية', 'المرتبات', 'نسب العمولة', 'المفاتيح والباسوردات', 'نص رسايل العملاء']);
+  await expect(card.locator('[data-bs-never] li')).toHaveText(['تليفونات العملاء', 'عناوين العملاء', 'الحسابات البنكية', 'المرتبات', 'نسب العمولة', 'المفاتيح والباسوردات']);
   await expect(card.locator('[data-bs-log]')).toHaveCount(1); await expect(card.locator('[data-bs-log]')).toContainText('Claude'); await expect(card.locator('[data-bs-log]')).toContainText('الأوردرات · المبيعات');
 });
 
@@ -716,4 +716,93 @@ test('«قصدك: …؟»: a pick is learned and runs; the same words next time 
   await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('رد من بره.');
   expect(calls().at(-1).turns.at(-1).text).toBe('فلوس النقل للمخزن');
   await expect.poll(() => (mock.aiPhrases || []).filter((x) => x.status === 'review').map((x) => x.phrase)).toEqual(['فلوس النقل للمخزن']);
+});
+
+test('AM-004 v3: «إحنا محتاجين نبيع بكام» comes back as a sheet — the plan\'s own tables with Arabic headers, the break-even above them, and the file', async ({ page }) => {
+  // the accountant's plan read, as the server hands it over (0438 — planData): the period's own figures, the recommendation, the break-even
+  const data = {
+    today: '2027-01-02', period: { from: '2002-12-01', to: '2002-12-31' }, horizon: { from: '2027-01-03', to: '2027-02-01', days: 30 },
+    actual: { inflow: 2000, outflow: 0, net: 2000, marginPct: 20, orders: 10, sales: 10000,
+      months: [{ month: '2002-11', inflow: 2000, outflow: 3700, net: -1700 }],
+      range: { months: 1, outflowMin: 3700, outflowAvg: 3700, outflowMax: 3700, inflowMin: 2000, inflowAvg: 2000, inflowMax: 2000 },
+      lines: [{ line: 'الإعلانات', kind: 'variable', months: [0, 0, 1000], avg: 1000 }, { line: 'المرتبات', kind: 'fixed', months: [0, 0, 2400], avg: 2400 }] },
+    recommended: { lines: [{ line: 'الإعلانات', amount: 1000, rule: 'avg_months', from: 1000, deferrable: false, deferAmount: 0 },
+      { line: 'المرتبات', amount: 2400, rule: 'avg_months', from: 2400, deferrable: false, deferAmount: 0 }],
+      inflowBasis: 2000, inflowBasisMonths: '2002-09 – 2002-11', plannedOutflow: 3700, headroom: -1700, covers: false, cutNeeded: 1700,
+      deferrableTotal: 0, afterDefer: -1700, cutFirst: [] },
+    breakEven: { basis: 'avg_months', from: '2002-09', to: '2002-11', months: 1, coverTotal: 3400,
+      coverLines: [{ line: 'المرتبات', amount: 2400 }, { line: 'الإعلانات', amount: 1000 }], perOrderCosts: 300,
+      margin: { contributionPct: 0.17, perOrder: 170, avgOrder: 1000, orders: 10, sales: 10000, contribution: 1700 },
+      sales: 20000, orders: 20, above: -10000, profit: -1700, partial: false, note: 'التعادل = اللي لازم يتغطى ÷ مساهمة الأوردر' },
+    upcoming: [], missing: ['مصاريف بوابات الدفع مش مسجلة في أي جدول'], rules: ['avg_months: كل بند = متوسط التلات شهور'],
+  };
+  mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'محتاجين نبيع بـ 20,000 ج.م في الشهر — يعني 20 أوردر، إحنا في 10.', actions: [], tools: ['plan'], report: [{ kind: 'plan', data }] } : null);
+  await signIn(page, OPS);
+  await page.getByRole('button', { name: 'مساعد AI' }).click();
+  const P = panel(page);
+  await ask(page, 'إحنا محتاجين نبيع بكام؟');
+  await expect(P.locator('.ai-msg.ai').last()).toContainText('20 أوردر');
+  await P.locator('[data-ai-details]').last().click();
+  const r = page.locator('.modal[data-ai-report]');
+  await expect(r).toBeVisible();
+  await expect(r.locator('.modal-h')).toContainText('تقرير: إحنا محتاجين نبيع بكام؟');
+  await expect(r).toContainText('خطة الصرف'); // the kind's own name, not the raw key
+  await expect(r.locator('.dt-chip', { hasText: 'اللي لازم يتغطى (ج.م)' })).toContainText('3,400');
+  await expect(r.locator('.dt-chip', { hasText: 'الشهر واقف فين من التعادل' })).toContainText('-10,000');
+  await expect(r.locator('th', { hasText: 'البند' }).first()).toBeVisible();
+  await expect(r.locator('.dt-chip', { hasText: 'الخطة — الخارج (ج.م)' })).toContainText('3,700'); // an Arabic label, never `plannedOutflow`
+  await expect(r.locator('td', { hasText: 'الإعلانات' }).first()).toBeVisible();
+  // and the sheet leaves the chat as a file
+  await expect(r.getByRole('button', { name: 'تنزيل Excel' })).toBeVisible();
+});
+
+// AM-012 v2 (answer-AM-012-v1, notes 9, 10 and 12): any answer's data is a sheet — a table per kind, its own search and pick
+// filters above it, «تنزيل Excel» and «مشاركة» taking the rows the filter left, and the filters gone when the popup closes.
+test('a report is a sheet: each table searches on its own, Excel takes the filtered rows, and the filters go on close', async ({ page }) => {
+  const report = [
+    { kind: 'buyers', data: { period: { from: '2026-12-01', to: '2026-12-31' }, filters: { confirm: 'الكل', customer: 'الكل' },
+      summary: { orders: 2, buyers: 2, totalEgp: 1500, withDeposit: 1, withoutDeposit: 1, unconfirmed: 0, firstBuyers: 1, repeatBuyers: 1 },
+      rows: [{ name: 'منى', phone: '010••••0001', order: 'IB-1001', total: 1000, deposit: 200, date: '2026-12-02', confirm: 'مؤكد بعربون', status: 'مكتمل', buyer: 'repeat', ordersAll: 3, paid: 'deposit' },
+        { name: 'أحمد', phone: '010••••0002', order: 'IB-1002', total: 500, deposit: 0, date: '2026-12-03', confirm: 'مؤكد بدون عربون', status: 'قيد الشحن', buyer: 'first', ordersAll: 1, paid: 'nodeposit' }],
+      more: false, phoneShown: 'masked' } },
+    { kind: 'orders', data: { period: { from: '2026-12-01', to: '2026-12-31' },
+      rows: [{ id: 1, number: 180672, customer: 'ريهام صفوت', status: 'مكتمل', total: 757 },
+        { id: 2, number: 181668, customer: 'سلوى زيتوني', status: 'قيد الشحن', total: 693 }] } },
+  ];
+  mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'شيت المشترين جاهز — صفين.', actions: [], tools: ['buyers', 'orders'], report } : null);
+  await signIn(page, OPS); await page.getByRole('button', { name: 'مساعد AI' }).click();
+  await ask(page, 'حضّر لي شيت بالعملاء اللي دفعوا بعربون');
+  const P = panel(page);
+  await expect(P.locator('[data-ai-details]').last()).toBeVisible();
+  await P.locator('[data-ai-details]').last().click();
+  const r = page.locator('.modal[data-ai-report]');
+  await expect(r).toBeVisible();
+  await expect(r.locator('[data-air-tbl]')).toHaveCount(2); // a table per kind
+  const t1 = r.locator('[data-air-tbl]').nth(0); const t2 = r.locator('[data-air-tbl]').nth(1);
+  await expect(t1.locator('tbody tr')).toHaveCount(2); await expect(t2.locator('tbody tr')).toHaveCount(2);
+  if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT + '-1440.png' }); await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: process.env.SHOT + '-390.png' }); await page.setViewportSize({ width: 1440, height: 900 }); }
+  // the whole sheet, before any filter
+  await r.getByRole('button', { name: 'تنزيل Excel' }).click();
+  const all = await page.evaluate(() => window.__lastExport && window.__lastExport.rows);
+  // note 9: the search is the table's own — typing in the second table filters the second one and the caret stays in its box
+  await t2.locator('[data-air-q]').fill('سلوى');
+  await expect(t2.locator('tbody tr')).toHaveCount(1);
+  await expect(t1.locator('tbody tr')).toHaveCount(2);
+  expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-air-q') !== null)).toBe(true);
+  await expect(t2.locator('[data-air-n]')).toHaveText('1 من 2');
+  // the download is what the filters left, not the whole table
+  await r.getByRole('button', { name: 'تنزيل Excel' }).click();
+  const kept = await page.evaluate(() => window.__lastExport && window.__lastExport.rows);
+  expect(kept).toBeLessThan(all);
+  // «مشاركة» is the system's one share popup, on the same rows
+  await r.getByRole('button', { name: 'مشاركة' }).click();
+  await expect(page.locator('[data-share-modal]')).toBeVisible();
+  await page.locator('[data-share-modal]').getByRole('button', { name: 'إغلاق' }).first().click().catch(() => {});
+  // note 10: closing the sheet clears its filters — opening it again shows every row, with an empty search
+  await r.locator('.modal-f').getByRole('button', { name: 'إغلاق' }).click(); await expect(r).toBeHidden();
+  await P.locator('[data-ai-details]').last().click();
+  const r2 = page.locator('.modal[data-ai-report]');
+  await expect(r2).toBeVisible();
+  await expect(r2.locator('[data-air-tbl]').nth(1).locator('tbody tr')).toHaveCount(2);
+  await expect(r2.locator('[data-air-tbl]').nth(1).locator('[data-air-q]')).toHaveValue('');
 });

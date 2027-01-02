@@ -71,7 +71,7 @@ import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
 import { noteAssistantGap } from '../_shared/ar-learn-run.ts'; // 0318: an assistant's unsure answer, counted (never the member's words)
-import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
+import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, buyersAsk, buyersData, buyersModel, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, orderPnlData, ordersData, ON_DEMAND, parseAssistant, planData, pnlData, readTurn, reviewData, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData, messagesData, aboutMessages } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
@@ -784,16 +784,20 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
   const site = req.agent === 'dev' && may('site') ? ((await deps.db.from('site_checks').select('kind, data, checked_at').in('kind', ['pagespeed', 'wp_updates'])).data ?? []) : null; if (site && sharing) give('site');
   // 0120: any other assistant reads its kinds of data with the member's own client (their RLS), the last 30 days
   let dataText = ''; let readOk = false; // readOk: at least one kind came back as data (not failed / forbidden / an error)
+  const parts: Json = {}; // every kind this turn read — the model gets it (the buyers' sheet without the contact) and the page gets it as a report
   if (!LEGACY_AGENTS.includes(req.agent)) {
     const today = cairoParts(Date.parse(deps.now())).day;
     const from = new Date(Date.parse(today + 'T00:00:00Z') - 29 * 86_400_000).toISOString().slice(0, 10);
-    const parts: Json = {};
-    for (const kind of seesOf(row).filter(may)) {
+    // AM-012: the buyers' sheet is the one heavy read (a pass over the orders to know who bought before), so it is read only when the
+    // message is about the customers — every other message of this assistant stays as light as it was
+    const aboutBuyers = /عملاء|عميل|مشتر|شيت|عربون|customers?|buyers?|deposits?/i.test(req.question);
+    for (const kind of seesOf(row).filter((k: string) => may(k) && !ON_DEMAND.includes(k))) { // v3 #4: the review / one order / the plan are read on request, not on every message
+      if (kind === 'buyers' && !aboutBuyers) continue;
       if (sharing) give(kind);
-      const dq = dataQuery({ kind, from, to: today, limit: 20 }, { today });
-      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today); } catch { parts[kind] = { failed: true }; } }
+      const dq = dataQuery({ kind, from: kind === 'buyers' ? '2000-01-01' : from, to: today, limit: 20, ...(kind === 'buyers' ? buyersAsk(req.question) : {}) }, { today });
+      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question); } catch { parts[kind] = { failed: true }; } }
     }
-    dataText = dataBlock(parts); readOk = Object.values(parts).some(gotData);
+    dataText = dataBlock(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, forModel(k, v)]))); readOk = Object.values(parts).some(gotData);
   }
   const cfg = await configOf(deps, req.agent === 'designer' ? 'marketing' : 'buyer', req.agent === 'buyer' ? 'buyer' : 'agent', company, req.agent); // the designer writes with the house style
   // the company is given what it already has of this chat — never the system's own answers nor another company's (turns from
@@ -874,8 +878,8 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
         let result: Json;
         if ('error' in dq) result = { error: dq.error };
         else if (!member) result = { forbidden: true };
-        else { try { result = await readData(member, uid, dq as DQ, today); } catch { result = { failed: true }; } }
-        reads.push({ kind: d.kind, q: d.q, result }); if (gotData(result)) hadData = true;
+        else { try { result = await readData(member, uid, dq as DQ, today, req.question); } catch { result = { failed: true }; } }
+        reads.push({ kind: d.kind, q: d.q, result: forModel(d.kind, result) }); if (gotData(result)) { hadData = true; parts[d.kind] = result; } // the member's sheet gets this read too
       }
       extra.push(dataReadBlock(reads));
     }
@@ -923,6 +927,10 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     { chat_id: chat.id, role: 'assistant', text: kept, created_at: now, ...mark },
   ]).select('id, role, text, images, created_at, source, shared');
   if (error || !Array.isArray(turns)) return json(500, { error: 'failed' });
+  // AM-012: the data this answer read goes back to the page too, in the shape the header assistant's report has — so every
+  // assistant's answer can hand a sheet («تفاصيل» + «تنزيل Excel») من غير ما الصفحة تقرا حاجة لوحدها
+  const report = reportOf(Object.entries(parts).map(([kind, data]) => ({ kind, data })));
+  if (report.length) out.report = report;
   out.chat = { id: chat.id, agent: req.agent, title: chat.title, updated_at: now };
   out.turns = turns;
   if (sharing) out.shared = given;
@@ -1010,11 +1018,17 @@ type DQ = ReturnType<typeof dataQuery> & { kind: string; q: string; status: stri
 const ORDER_COLS = 'id, number, customer_name, customer_city, status, confirm, confirm_at, deposit, total, placed_at';
 const FORBIDDEN = { forbidden: true };
 // One get_data read with the member's client: a refused table or RPC (RLS, has_perm) is { forbidden: true } for the model, never a throw.
-async function readData(member: Db, uid: string, dq: DQ, today: string): Promise<Json> {
+// AM-012: what an outside model may see of a read — the buyers' sheet loses its contact column (buyersModel). The member's own
+// screen keeps the phone (full or masked by his own permission); the model never gets one.
+// Every read that goes to a model passes here — the message's own block, the second read, and the header's get_data.
+const forModel = (kind: string, v: Json): Json => (kind === 'buyers' ? buyersModel(v) : v);
+
+async function readData(member: Db, uid: string, dq: DQ, today: string, question = ''): Promise<Json> {
   const rows = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : (Array.isArray(data) ? data : []); };
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
   const orders = async () => { const [r, dl] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay()]); return r ? ordersData(r, dq, today, dl) : FORBIDDEN; };
+  const obj = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : data; };
   const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, project, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
   const tasks = async () => { const r = await rows(member.from('hr_tasks').select('id, member_id, title, status, day, until, deleted_at').is('deleted_at', null).limit(500)); return r ? tasksData(r, dq, uid) : FORBIDDEN; };
   // 0250: a maker's expense that came back («مصاريف مستردة») is no expense — before 0250 the read goes on without the column
@@ -1025,6 +1039,20 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
     const ids = [...new Set(r.map((x: Json) => x.vendor_id).filter(Boolean))].slice(0, 200);
     const vs = ids.length ? await rows(member.from('vendors').select('id, name').in('id', ids)) : [];
     return salesData(r, Object.fromEntries((vs ?? []).map((v: Json) => [v.id, v.name])), dq);
+  };
+  // AM-004 (0436): the accountant's statement, one order's own money, and the review — each one call, nothing stored. The
+  // salaries never go to the model (the share card's «ممنوع يخرج أبدًا»): the net it reads is before them, and `missing` says so
+  const one = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : data; };
+  const pnl = async () => { const d = await one(member.rpc('accounts_pnl', { p_from: dq.from, p_to: dq.to, p_salaries: false })); return isObj(d) ? pnlData(d) : FORBIDDEN; };
+  const review = async () => { const d = await one(member.rpc('accounts_review', { p_from: dq.from, p_to: dq.to })); return isObj(d) ? reviewData(d, dq) : FORBIDDEN; };
+  // AM-004 v2 (0438): the spending plan — on request only (four statements: the period + three complete months), so the ordinary
+  // chat does not pay for it. The horizon is the next 30 days; the asked period is the evidence the plan is built on.
+  const plan = async () => { const d = await one(member.rpc('accounts_spend_plan', { p_from: dq.from, p_to: dq.to, p_days: 30, p_salaries: false })); return isObj(d) ? planData(d) : FORBIDDEN; };
+  const orderPnl = async () => { // q = the order's number (its id in the system: IB-<id>)
+    const id = Number(String(dq.q || '').replace(/[^0-9]/g, ''));
+    if (!Number.isSafeInteger(id) || id <= 0) return { note: 'اكتب رقم الأوردر (الرقم اللي في IB-)' };
+    const d = await one(member.rpc('accounts_order_pnl', { p_order: id }));
+    return isObj(d) ? orderPnlData(d) : { found: false, order: id, note: 'مفيش أوردر بالرقم ده أو مش مسموح تشوفه' };
   };
   // decision 42: one maker's account — every part with the member's own client (a refused part is { forbidden } in the answer)
   const vendor = async () => {
@@ -1089,10 +1117,33 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
       return vendorsData(r, dq, acc);
     }
     case 'customers': { const r = await rows(member.rpc('cs_customers_list')); return r ? customersData(r, dq) : FORBIDDEN; }
+    // «خدمة العملاء تقرا نص المحادثة» (AM-006 — Safwat 30 Dec): the conversations the member's own permission already shows them, the
+    // last six messages of each — `text` and `kind` only, never a phone, an address or an attachment, and nothing leaves the system.
+    case 'messages': {
+      // Claude 2 Jan: the conversations are read when the question itself is about them (like `aboutBuyers` in the customers' sheet) —
+      // «كام عميل جديد؟» never reads a message. Nothing is read for another question, and the model is told why.
+      if (!aboutMessages(question)) return { skipped: 'the question is not about the conversations — nothing was read' };
+      const conv = await rows(member.from('cs_conversations').select('id, seg, status, last_in_at').neq('seg', 'team').order('last_in_at', { ascending: false }).limit(40));
+      if (!conv) return FORBIDDEN;
+      const ids = conv.map((x: Json) => String(x.id));
+      const msgs = ids.length ? await rows(member.from('cs_messages').select('conversation_id, kind, text, created_at').in('conversation_id', ids).in('kind', ['in', 'out', 'auto']).order('created_at', { ascending: false }).limit(400)) : [];
+      return messagesData(conv, msgs ?? []);
+    }
+    // AM-012 (0441): the buyers' sheet — one row per order with the customer, what he paid and when, and whether he bought before.
+    // cs.view + orders.view are the function's own guard (the customers' screen and the orders'), and the phone comes masked unless
+    // the member holds sensitive.customer_phone = F. The model is given it without the contact at all (buyersModel).
+    case 'buyers': {
+      const d = await obj(member.rpc('customers_buyers', { p_from: dq.from, p_to: dq.to, p_confirm: dq.confirm, p_customer: dq.customer, p_q: dq.q || null, p_limit: 500 }));
+      return isObj(d) ? buyersData(d, dq) : FORBIDDEN;
+    }
     case 'tickets': return await tickets();
     case 'tasks': return await tasks();
     case 'expenses': return await expenses();
     case 'sales': return await sales();
+    case 'pnl': return await pnl();
+    case 'order_pnl': return await orderPnl();
+    case 'review': return await review();
+    case 'plan': return await plan();
     // 0120 «المخزن الذكي» / «الموارد البشرية الذكية» (and the header's get_data): the member's own rows only, no cost / amount / note
     case 'inventory': {
       const [lots, cons] = await Promise.all([
@@ -1203,8 +1254,8 @@ async function assistant(deps: Deps, uid: string, args: Json, jwt: string) {
         if ('error' in dq) { results.push({ id: use.id, content: dq.error, error: true }); continue; }
         if (sharing && !share.includes(String(dq.kind))) { results.push({ id: use.id, content: 'refused: this kind of data was not approved for this request', error: true }); continue; } // (the turn stops above; never read past it)
         reads++; tools.push(dq.kind);
-        const data = await readData(member, uid, dq as DQ, today); got.push({ kind: dq.kind, data });
-        results.push({ id: use.id, content: data });
+        const data = await readData(member, uid, dq as DQ, today, req.question); got.push({ kind: dq.kind, data });
+        results.push({ id: use.id, content: forModel(dq.kind, data) }); // the member's sheet keeps the phone, the model never gets it
       } else {
         const act = cleanAction(use.name, use.input, teamIds);
         // 0319: one code per plan, made here once (the Cairo day + a random tail) and kept on the action — the card reuses it,

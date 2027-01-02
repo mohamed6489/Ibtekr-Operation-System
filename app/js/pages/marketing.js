@@ -146,17 +146,18 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, idefd: false, test: false, opened: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, idefd: false, test: false, opened: false, fromPlan: null }); // fromPlan: the plan (mkt_plans) this new campaign is opened from
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
   function route(hs) {
     let m;
-    if ((m = /^marketing(?:-(overview|create|publog|calendar|templates|reports))?$/.exec(hs))) { st.tab = m[1] || 'overview'; st.view = 'hub'; return true; }
+    if (hs === 'marketing-plans') { st.tab = 'calendar'; st.view = 'hub'; M.calview = 'plans'; return true; } // «الخطة الإعلانية › الخطط والأفكار»
+    if ((m = /^marketing(?:-(overview|create|publog|calendar|templates|reports))?$/.exec(hs))) { st.tab = m[1] || 'overview'; st.view = 'hub'; if (m[1] === 'calendar') M.calview = 'weeks'; return true; }
     if ((m = /^marketing-campaign-([1-4])$/.exec(hs))) { st.tab = 'create'; st.view = 'campaign'; st.step = Number(m[1]); return true; }
     return false;
   }
-  const defaultHash = () => (st.view === 'campaign' ? 'marketing-campaign-' + st.step : 'marketing-' + st.tab);
+  const defaultHash = () => (st.view === 'campaign' ? 'marketing-campaign-' + st.step : 'marketing-' + (st.tab === 'calendar' && M.calview === 'plans' ? 'plans' : st.tab));
   const go = (hs) => {
     // from the «الذكاء الاصطناعي» page (a draft campaign, «اعمل نسخ زيه»…) the marketing page opens on that hash
     if (window.IBPages.current === 'ai' && /^marketing/.test(hs)) { try { location.hash = '#' + hs; } catch (e) { /* sandboxed */ } return; }
@@ -191,12 +192,19 @@
     if (!can().create) { K.toast('مفيش صلاحية إنشاء كامبين', 'error'); return false; }
     const r = await MK().create(fields());
     if (!r.ok) { K.toast(r.message, 'error'); return false; }
-    camp.id = r.id; return true;
+    camp.id = r.id;
+    // AM-001: a campaign opened from a plan is tied to it once, with its first save — the next «افتح الكامبين» opens this one
+    const plan = camp.fromPlan; camp.fromPlan = null;
+    if (plan && window.IBPlans) {
+      const a = await window.IBPlans.attach(plan, r.id);
+      K.toast(!a.ok ? 'الكامبين اتحفظت، بس الخطة مااتربطتش بيها — ' + a.message : a.kept ? 'الخطة ليها كامبين تانية — دي اتحفظت لوحدها' : 'الخطة اتربطت بالكامبين دي', a.ok ? 'info' : 'error');
+    }
+    return true;
   }
   function startCampaign() { Object.assign(camp, blankCamp()); testAgain(); go('marketing-campaign-1'); }
   // 9.5.5 decision 62: the video tool is a campaign with one video and nothing else
-  async function openCampaign(id) {
-    const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
+  async function openCampaign(id, gone) {
+    const r = await MK().open(id); if (!r.ok) { if (gone && r.reason === 'notfound') { gone(); return; } K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
     Object.assign(camp, blankCamp(), { id, w: Object.assign(W.withMedia(s.w)), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true, opened: true });
     // Safwat 7 Dec: a campaign of before with its own voice-over uploaded (the old «تعليق» over silent clips) keeps it — voice «upload»
@@ -2640,7 +2648,27 @@
         Button({ label: 'ليس الآن', attrs: { 'data-move-no': '' }, onClick: () => m.close() })] });
     m.el.dataset.move = String(x.id);
   }
+  // AM-001 (2026-12-29-marketing-assistants.md): «الخطط والأفكار» جوه نفس التاب — اختيارين فوق، والأسابيع زي ما هي
+  const PLANS = () => window.IBMktPlans || null;
   function calendarTab() {
+    const view = M.calview === 'plans' ? 'plans' : 'weeks';
+    const sub = K.SubTabs({ label: 'الخطة الإعلانية', active: view, onChange: (id) => go(id === 'plans' ? 'marketing-plans' : 'marketing-calendar'),
+      items: [{ id: 'weeks', label: 'الأسابيع' }, { id: 'plans', label: 'الخطط والأفكار' }] });
+    return [sub].concat(view === 'plans' ? PLANS().tab({ redraw: R, openCampaign: openCampaignFromPlan, agentName: agName }) : weeksView());
+  }
+  // a plan → its campaign. One campaign for a plan: the one it has opens; none yet, or the one it had was archived, → a new one with the
+  // plan's goal and idea, tied to the plan with its first save (ensureCampaign)
+  function openCampaignFromPlan(plan) {
+    const fresh = () => {
+      if (!can().create) { K.toast('مفيش صلاحية إنشاء كامبين', 'error'); return; }
+      Object.assign(camp, blankCamp(), { fromPlan: plan.id }); testAgain();
+      if (W.GOALS.includes(plan.goal)) camp.w.goal = plan.goal;
+      camp.w.idea = String(plan.idea || plan.name || '').slice(0, 500);
+      go('marketing-campaign-1');
+    };
+    return plan.campaignId ? openCampaign(plan.campaignId, fresh) : fresh();
+  }
+  function weeksView() {
     const r = planRange(); const from = r.from, to = r.to; const srcF = M.calsrc || 'all'; const posts = MK().posts().filter((x) => srcF === 'all' || x.src === srcF);
     const movable = (x) => W.canMove(x) && x.src === 'system' && !x.busy;
     const items = (d) => posts.filter((x) => x.day === d).sort((a, b) => a.time.localeCompare(b.time));
@@ -4373,6 +4401,13 @@
   }
   function repLink(a, x, tid) {
     const RA = window.IBReportAsk; if (!RA) return null;
+    // AM-012 (Safwat 1 Jan — «أي تقرير يطلع شيت — جدول بفلاتر — وأقدر أشاركه أو أنزّله»): the data this answer read, as the
+    // header assistant's own sheet — the same popup (filters on the columns, search, share, Excel). `list` = what the server read.
+    if (Array.isArray(x.list)) { const R = window.IBAiReport; if (!R) return null;
+      const o = { report: x.list, text: x.text || '', question: x.question || '' };
+      return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) },
+        Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'افتح الشيت', attrs: { 'data-mk-sheet': String(tid) }, onClick: () => { if (!R.open(o)) K.toast('مش قادر أفتح الشيت دلوقتي', 'error'); } }),
+        Button({ size: 'sm', icon: 'download', label: 'تنزيل Excel', attrs: { 'data-mk-sheet-xlsx': String(tid) }, onClick: () => R.excel(o) })); }
     if (x.spec) return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) }, Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'افتح التقرير', attrs: { 'data-mk-rep-open': String(tid) }, onClick: () => { if (!RA.result(x.spec)) K.toast('مش قادر أفتح التقرير دلوقتي', 'error'); } }));
     return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) }, Button({ size: 'sm', type: 'primary', icon: 'sliders', label: 'املا تفاصيل التقرير', attrs: { 'data-mk-rep-ask': String(tid) },
       onClick: () => { if (!RA.open({ pre: x.ask, onSend: (spec) => { smartRecord(a, { kind: 'report', parts: spec.parts }); agLocalTurn(a, RA.summary(spec), 'البيانات جاهزة في اللينك ده.', { rep: { spec } }); } })) K.toast('مش قادر أفتح التفاصيل دلوقتي', 'error'); } }));
@@ -4518,6 +4553,9 @@
     if (studio && window.IBStudioChat) AG.wiz[cid] = window.IBStudioChat.create({ kase: studio.kase, type: studio.type, maker: studio.maker, files: files.length ? files.map((f) => f.raw).filter(Boolean) : chatFiles(), screens: studio.screens });
     if (ans && rest.length) AG.plans[ans.id] = { steps: rest, files: files.length ? files.map((f) => f.raw).filter(Boolean) : chatFiles(), done: {} }; // the owner 17 Nov: the warehouse assistant's plan
     if (chat) { AG.chats[a] = [chat].concat((AG.chats[a] || []).filter((c) => c.id !== chat.id)); AG.active[a] = chat.id; pinGreet(a); }
+    // AM-012: the data the answer read goes under it as a sheet — «افتح الشيت» / «تنزيل Excel» (the server's report, the same shape
+    // the header assistant's «تفاصيل» has)
+    if (ans && Array.isArray(r.report) && r.report.length) AG.reps[ans.id] = { list: r.report, question: q, text: (r.turns.find((t) => t.role === 'assistant') || {}).text || '' };
     if (ans && r.campaign) AG.drafts[ans.id] = r.campaign; // Safwat 25 Nov: no page opens by itself — «افتح الكامبين» under the answer
     agRefresh();
   }
@@ -4635,6 +4673,21 @@
     return G.filter((g) => g[1].length);
   }
   const agGrow = (x) => { if (!x) return; x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight, 132) + 'px'; };
+  // the chat's own box across a redraw (a list landing, the live line, the team's presence): the box drawn in its place takes the focus,
+  // the caret or the selection and the box's own scroll, right after the render and in the same task, and the page does not move. A text
+  // the redraw itself put there has its caret at its end, and a field that took the focus meanwhile keeps it. On the page the kit's render
+  // gives the focus and the caret back first (7 Dec); in the assistants' popup nothing else does (2026-11-25-agent-chat-flows.md)
+  function keepAsk() {
+    const was = document.activeElement; if (!was || was.id !== 'mk-ask') return;
+    const text = was.value; const sel = [was.selectionStart, was.selectionEnd, was.selectionDirection || 'none']; const top = was.scrollTop;
+    queueMicrotask(() => {
+      const x = document.getElementById('mk-ask'); const now = document.activeElement;
+      if (!x || x === was) return; // that view was not put in the page: the box typed in is still there
+      if (now !== x) { if (now && now !== document.body && now !== document.documentElement) return; x.focus({ preventScroll: x.value === text }); }
+      if (x.value !== text) { quietSel(x, x.value.length); return; }
+      x.setSelectionRange(sel[0], sel[1], sel[2]); if (top) x.scrollTop = top;
+    });
+  }
   // how much of the chat's top is under the page's own bars (a phone: its tabs stay on the screen, over the chat scrolled under them)
   const topOver = (el) => { const r = el.getBoundingClientRect(); const x = r.left + r.width / 2; const end = Math.min(r.bottom, window.innerHeight); for (let y = Math.max(r.top, 0) + 1; y < end; y += 6) { const at = document.elementFromPoint(x, y); if (at && el.contains(at)) return Math.max(0, y - r.top - 1); } return 0; };
   function agentChat(a) {
@@ -4734,10 +4787,7 @@
     const inp = h('textarea', { class: 'mk-ask-in', id: 'mk-ask', rows: '1', placeholder: a === 'buyer' ? 'اسأل الميديا باير عن أرقامك…' : 'اكتب رسالة ' + A.to + '…', 'aria-label': 'رسالة ' + A.to, maxlength: '1000',
       onInput: () => { AG.draft[a] = inp.value; agGrow(inp); }, onPaste: (e) => { const fs = e.clipboardData && e.clipboardData.files; if (fs && fs.length) { e.preventDefault(); agAddFiles(a, fs); } }, onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); agSend(a, inp.value); } } });
     inp.value = AG.draft[a] || '';
-    // a re-render (the chats or the turns landing) keeps what was being typed and the cursor in the box — right after the render, in
-    // the same task (IBPages.render is synchronous): a frame later a key typed in between went to the removed box (CI 989 on 14 Nov:
-    // the text typed while the designer's chats landed was lost)
-    if (document.activeElement && document.activeElement.id === 'mk-ask') queueMicrotask(() => { const x = document.getElementById('mk-ask'); if (x && document.activeElement !== x) { x.focus(); const n = x.value.length; quietSel(x, n); } });
+    keepAsk();
     const head = h('div', { class: 'mk-agent-head' }, agMark(a, 'lg'), h('div', { class: 'mk-agent-title' }, h('b', null, A.name), h('small', { class: 'help' }, AG_SUB[a] || (agReg(a) || {}).about || '')),
       h('div', { class: 'mk-agent-tools' },
         h('button', { type: 'button', class: 'btn btn-default sm mk-agent-toggle', 'data-mk-chats-toggle': AG.side ? 'on' : 'off', 'aria-expanded': AG.side ? 'true' : 'false', title: 'شاتاتك مع ' + A.name, onClick: () => { AG.side = !AG.side; R(); } }, Icon('msg', 'sm'), 'الشاتات' + (chats && chats.length ? ' (' + K.n0(chats.length) + ')' : '')),

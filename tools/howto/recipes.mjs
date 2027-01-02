@@ -32,6 +32,12 @@ const aiTab = async (pg, name) => { await tabEl(pg, name).click(); await pg.wait
 const openAiTab = async (pg, name) => { await openSet(pg, 'الربط والأدوات', 'ai'); await aiTab(pg, name); };
 const quickBtn = (pg) => vis(pg.locator('[data-quick]'));
 export const RECIPES = {
+  // «الخطط والأفكار» (AM-001): the list, the form, and the saved plan with its moves
+  'plans.new': [
+    { go: '#marketing-plans', hl: (pg) => btn(pg, 'خطة جديدة') },
+    { act: async (pg) => { await btn(pg, 'خطة جديدة').click(); await modal(pg).locator('#name').fill('كامبين لوحات المكرمية للصالون'); await modal(pg).locator('#idea').fill('لوحة مكرمية كبيرة فوق الكنبة، بوستين وريل قبل المعرض'); await modal(pg).locator('#budget').fill('3000'); }, clip: modal },
+    { act: async (pg) => { await modal(pg).getByRole('button', { name: 'احفظ', exact: true }).click(); await pg.waitForTimeout(900); await vis(pg.locator('.plans-tbl .plans-name')).click(); }, clip: modal },
+  ],
   'add.product': [
     { nav: 'المنتجات', hl: (pg) => btn(pg, 'دفعة منتجات جديدة') },
     { act: (pg) => btn(pg, 'دفعة منتجات جديدة').click(), clip: modal },
@@ -100,7 +106,7 @@ export const RECIPES = {
   'edit.member': [
     { nav: 'الموارد البشرية', tab: 'الفريق والحضور', hl: (pg) => rowMenu(pg, 1) },
     { act: (pg) => rowMenu(pg, 1).click(), hl: (pg) => item(pg, 'فتح الملف') },
-    { act: (pg) => item(pg, 'فتح الملف').click(), hl: (pg) => btn(pg, 'تعديل البيانات') },
+    { act: async (pg) => { await item(pg, 'فتح الملف').click(); await pg.getByRole('tab', { name: 'بيانات العضو', exact: true }).click(); }, hl: (pg) => pg.locator('[data-member-info]').first() },
   ],
   'delete.member': [
     { nav: 'الموارد البشرية', tab: 'الفريق والحضور', act: (pg) => rowMenu(pg, 1).click(), hl: (pg) => item(pg, 'حذف العضو') },

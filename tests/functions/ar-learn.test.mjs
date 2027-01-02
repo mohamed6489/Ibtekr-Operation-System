@@ -115,13 +115,13 @@ test('not sure — and why, each reason on its own: one answer, one time, two di
   assert.ok(two('ممكن أعرف مواعيد الشغل', ['من 9 لـ 5', 'من 9 لـ 5']).why.includes('one_answer') === false);
 });
 
-test('the reply the batch saves is stopped, and its spec is the page\'s own shape (0308 — a new reply goes in stopped)', () => {
+test('the reply the batch saves is live, and its spec is the page\'s own shape (the owner 28 Dec — 0308 cancelled)', () => {
   const learned = [learnedRow('l1', 'الشحن بياخد كام يوم', 'c1', at(3)), learnedRow('l2', 'الشحن بياخد كام يوم', 'c2', at(2))];
   const messages = [msg('c1', 'in', 'الشحن بياخد كام يوم', at(3)), msg('c1', 'out', 'الشحن بياخد من يومين لثلاثة أيام عمل', later(at(3))),
     msg('c2', 'in', 'الشحن بياخد كام يوم', at(2)), msg('c2', 'out', 'الشحن بياخد من يومين لثلاثة أيام عمل', later(at(2)))];
   const [kase] = casesOf({ learned, messages, settings: null, now: NOW });
   const row = replyRowOf(kase, proposeOf(kase, [], null), 7);
-  assert.equal(row.active, true, 'شغّال لوحده — صفوت 27 ديسمبر «خليه يشتغل لوحده» (بعد ما كل شروط «متأكد» تعدّي)');
+  assert.equal(row.active, true, 'شغّال — صفوت 28 ديسمبر 07:14: الرد الواثق بيطلع على طول، و0308 اتلغى (بعد ما كل شروط «متأكد» تعدّي)');
   assert.equal(row.aud, 'customers'); assert.equal(row.kind, 'reply'); assert.equal(row.sub_id, null); assert.equal(row.sort, 7);
   assert.equal(row.name, 'الشحن بياخد كام يوم');
   assert.deepEqual(Object.keys(row.spec).sort(), ['first', 'gen', 'keys', 'keysEn', 'text', 'textEn']);

@@ -3,6 +3,7 @@
 // clients of ../_test/fakes.ts (service and per-member). No network.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { gotData, handler } from './index.ts';
+import { DATA_KINDS, ON_DEMAND, dataQuery, planData, pnlData, reviewData } from '../_shared/ai-assistant.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const KEY = 'anthropic-test-key-0000';
@@ -1361,4 +1362,89 @@ Deno.test('bundle (B2, review B2-v2): products.add or the admin; the pieces by t
   assert(!user.includes('Ignore the rules'), 'a name sent in the body is never the model\'s material');
   const row = db.rows('ai_runs').at(-1);
   assertEquals([row.action, row.source, row.tool, row.label, row.status], ['studio', 'studio', 'bundle', 'طقم · Velvet Chair', 'ok']);
+});
+
+// AM-006 (Claude 2 Jan 2027 — comment 9): the customer service assistant reads the conversation it answers — the member's own rows only
+// (no cs.view = «مش مسموح» to the model, never a throw), the words masked and an address never read, and only when the question is about
+// the conversations (comment 7: «كام عميل جديد؟» reads no message).
+Deno.test('assistant AM-006: «messages» is read with the member\'s own rights (no cs.view = forbidden), masked, and only when the question is about the conversation', async () => {
+  const CONV = '00000000-0000-4000-8000-00000000c001';
+  const seed = {
+    ...MEMBER_SEED, // the member herself (an active profile) — the conversations are added to it
+    cs_conversations: [{ id: CONV, seg: 'customers', platform: 'whatsapp', channel: 'wa1', status: 'مستنية ردنا', last_in_at: '2026-10-25T11:00:00.000Z' }],
+    cs_messages: [
+      { id: '00000000-0000-4000-8000-00000000d001', conversation_id: CONV, kind: 'in', text: 'الاوردر فين؟ كلمني على 01001234567', created_at: '2026-10-25T10:00:00.000Z' },
+      { id: '00000000-0000-4000-8000-00000000d002', conversation_id: CONV, kind: 'in', text: 'العنوان 12 شارع النيل عمارة 3 شقة 7', created_at: '2026-10-25T10:05:00.000Z' },
+      { id: '00000000-0000-4000-8000-00000000d003', conversation_id: CONV, kind: 'out', text: 'هنراجعه ونرد عليك', created_at: '2026-10-25T10:10:00.000Z' },
+    ],
+  };
+  const ask = (extra: any = {}) => setup({ memberSeed: seed, ...extra, replies: [
+    toolUse([{ id: 'tu_1', name: 'get_data', input: { kind: 'messages' } }]), msg('العميل بيسأل عن الأوردر.')] });
+  const read = (s: any) => JSON.parse(String(s.asked[1].messages.at(-1).content[0].content).replace(/^<data>\n|\n<\/data>$/g, ''));
+
+  // with cs.view: the conversation's own words come back, a phone masked and an address never read
+  const a = ask();
+  const r = await call(a.deps, ASSIST('العميل قال إيه في المحادثة؟'), 'jwt-view');
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const got = read(a);
+  assertEquals(got.total, 1, JSON.stringify(got));
+  assertEquals(got.rows[0].messages.map((m: any) => m.who), ['العميل', 'العميل', 'الفريق']);
+  assertEquals(got.rows[0].messages.map((m: any) => m.text), ['الاوردر فين؟ كلمني على •••', '[عنوان]', 'هنراجعه ونرد عليك']);
+  assertFalse(JSON.stringify(got).includes('01001234567'), 'never a phone');
+  assertFalse(JSON.stringify(got).includes('شارع'), 'never an address');
+
+  // no cs.view: the member's own client is refused (RLS) — «مش مسموح» to the model, and the answer still comes
+  const b = ask({ memberFail: (c: any) => (c.table === 'cs_conversations' ? { code: '42501', message: 'permission denied' } : null) });
+  const r2 = await call(b.deps, ASSIST('العميل قال إيه في المحادثة؟'), 'jwt-view');
+  assertEquals(r2.res.status, 200);
+  assertEquals(read(b), { forbidden: true });
+
+  // the question is not about the conversations: nothing is read at all, and the model is told why
+  const c = ask();
+  const r3 = await call(c.deps, ASSIST('كام عميل جديد؟'), 'jwt-view');
+  assertEquals(r3.res.status, 200);
+  assert(String(read(c).skipped ?? '').includes('not about the conversations'), JSON.stringify(read(c)));
+  assertFalse(c.db.calls.some((x: any) => x.table === 'cs_conversations'), 'no conversation is read for another question');
+});
+
+Deno.test('AM-004 v3 #8: the accountant\'s four kinds are known, and the three heavy ones are read on request only (v3 #4)', () => {
+  // the whole family of the statement: the period, one order, the review, the plan
+  for (const k of ['pnl', 'order_pnl', 'review', 'plan']) {
+    assert(DATA_KINDS.includes(k), k + ' is a kind get_data may ask for');
+    assertFalse(dataQuery({ kind: k, from: '2026-12-01', to: '2026-12-31' }, { today: '2026-12-31' }).error, k + ' is a valid read');
+  }
+  // the three statements are not read with every message: only the period's own statement rides the turn
+  assertEquals(ON_DEMAND, ['order_pnl', 'review', 'plan']);
+  assertFalse(ON_DEMAND.includes('pnl'), 'the period\'s statement is the one that rides the message');
+  // the shape each one hands the model: two groups for the plan, a null instead of a zero for a figure nobody recorded
+  const plan = planData({ break_even: { from: '2026-10', to: '2026-12', months: 3, coverTotal: 3400, perOrderCosts: 300, margin: { perOrder: 170, orders: 10 }, orders: 20 } });
+  assertEquals([plan.breakEven?.perOrderCosts, plan.breakEven?.orders, plan.breakEven?.coverTotal], [300, 20, 3400]);
+  assertEquals(planData({}).recommended.plannedOutflow, null, 'nothing read is null, never a zero plan');
+  assertEquals(pnlData({}).net, null);
+  assertEquals(reviewData({}, { from: '2026-12-01', to: '2026-12-31' }).clean, true);
+});
+
+Deno.test('the buyers\' sheet: the member\'s page keeps the phone and no road to the model carries it — the message, the second read, the header\'s get_data', async () => {
+  const seed = { ai_agents: [{ id: 'cs', name: 'خدمة العملاء', about: '', perm: 'cs.view', sees: ['buyers'], role: 'خدمة العملاء', instructions: '', archived_at: null }] };
+  const PHONE = '0100' + '0004430';
+  const sheet = { period: { from: '2000-01-01', to: '2026-11-05' }, filters: { confirm: 'all', customer: 'all' }, summary: { orders: 1, buyers: 1, total: 500 }, phoneShown: 'full',
+    rows: [{ id: 1, name: 'منى', phone: PHONE, order: 'IB-1', total: 500, deposit: 100, date: '2026-11-01', confirm: 'مؤكد بعربون', paid: 'deposit', status: 'مكتمل', firstOrder: '2026-11-01', ordersAll: 1, totalAll: 500, buyer: 'first' }] };
+  const can = { ai_agent_can: () => true, customers_buyers: () => sheet, ticket_roles: () => [], ticket_people: () => [], has_perm: () => 'F' };
+  const need = (data: any[]) => ({ research: [], data });
+  const phoneOf = (r: any) => r.body.report?.find((x: any) => x.kind === 'buyers')?.data.rows[0].phone;
+  // with the message
+  const a = setup({ seed, memberSeed: {}, memberRpc: can, replies: [msg({ text: 'الشيت جاهز', need: need([]) })] });
+  const r = await call(a.deps, { action: 'agent', agent: 'cs', question: 'شيت العملاء اللي دفعوا بعربون', provider: 'claude', share: ['buyers'] }, 'jwt-add');
+  assertEquals([r.res.status, phoneOf(r)], [200, PHONE]);
+  assert(JSON.stringify(a.asked).includes('منى') && !JSON.stringify(a.asked).includes(PHONE));
+  // asked for in the first answer, read for the second
+  const b = setup({ seed, memberSeed: {}, memberRpc: can, replies: [msg({ text: 'بشوف', need: need([{ kind: 'buyers', q: '', from: '', to: '' }]) }), msg({ text: 'أهو', need: need([]) })] });
+  const r2 = await call(b.deps, { action: 'agent', agent: 'cs', question: 'كمّل', provider: 'claude', share: ['buyers'] }, 'jwt-add');
+  assertEquals([r2.res.status, b.asked.length, phoneOf(r2)], [200, 2, PHONE]);
+  assert(JSON.stringify(b.asked[1]).includes('منى') && !JSON.stringify(b.asked).includes(PHONE));
+  // the header's assistant
+  const c = setup({ memberSeed: MEMBER_SEED, memberRpc: can, replies: [toolUse([{ id: 'tu_1', name: 'get_data', input: { kind: 'buyers' } }]), msg('شيت المشترين جاهز')] });
+  const r3 = await call(c.deps, ASSIST('شيت المشترين', { context: {}, share: ['buyers'] }), 'jwt-view');
+  assertEquals([r3.res.status, phoneOf(r3)], [200, PHONE]);
+  assert(JSON.stringify(c.asked.at(-1)).includes('منى') && !JSON.stringify(c.asked).includes(PHONE));
 });

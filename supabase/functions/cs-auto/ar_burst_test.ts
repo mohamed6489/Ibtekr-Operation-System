@@ -5,7 +5,7 @@
 // wrote since the last decision as one message — sent at once, on what the conversation is then. No network.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { arInbound, settleOf } from '../_shared/ar-run.ts';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 
 const CUST = '00000000-0000-4000-8000-0000000000c1'; const CONV = '00000000-0000-4000-8000-0000000000d1';
 const W = '00000000-0000-4000-8000-0000000000e1'; const PRICE = '00000000-0000-4000-8000-0000000000e2'; const GEN = '00000000-0000-4000-8000-0000000000e3';
@@ -33,7 +33,7 @@ function setup(over: { ar?: Record<string, unknown>; kind?: string; channel?: st
     ],
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null), ar_customer_orders: () => [] } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: JSON.parse(String(init.body)), at: clock }); return new Response('{"messages":[{"id":"wamid.out' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: unsign(JSON.parse(String(init.body))), at: clock }); return new Response('{"messages":[{"id":"wamid.out' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   let clock = T0; const waits: number[] = []; let during: () => Promise<void> | void = () => {};

@@ -55,6 +55,14 @@ test('an employee: the manager, the teacher — and the assistant of his team on
   await expect(tabs(page)).toHaveText(['المدير العام', 'التشغيل الذكي', 'المعلم الذكي']);
 });
 
+// 2 Jan: a list that lands while the member types redraws the popup too, and there is no page render there to give the caret back
+test('the chat\'s box inside the popup keeps its caret through a redraw — a letter typed mid-text lands there', async ({ page }) => {
+  await signIn(page, ADMIN); await openAi(page); await tabs(page).filter({ hasText: 'الميديا باير' }).click();
+  const ask = host(page).locator('#mk-ask'); await ask.click(); await page.keyboard.type('abcd'); await ask.evaluate((el) => el.setSelectionRange(2, 2));
+  const old = await ask.elementHandle(); await page.evaluate(() => { document.dispatchEvent(new CustomEvent('ib:marketing')); });
+  expect(await old.evaluate((el) => el.isConnected)).toBe(false); await expect(ask).toBeFocused(); await page.keyboard.type('X'); await expect(ask).toHaveValue('abXcd');
+});
+
 test('an assistant\'s tab is its own chat inside the popup — the page behind stays; closed and opened again on it, after a reload too; the manager\'s tab is his', async ({ page }) => {
   await signIn(page, ADMIN);
   await openAi(page);

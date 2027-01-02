@@ -20,10 +20,17 @@
     summary: D(tx('ملخص اليوم', 'The day’s summary'), tx('أعداد الأوردرات والطلبات والرسايل المفتوحة', 'Counts of the open orders, requests and messages'), tx('من غير أسامي ولا مبالغ تفصيلية', 'No names and no detailed amounts')),
     orders: D(tx('الأوردرات', 'Orders'), tx('الأرقام والحالات والتواريخ والإجماليات', 'Numbers, statuses, dates and totals'), tx('من غير أسامي العملاء وتليفوناتهم وعناوينهم', 'No customer names, phones or addresses')),
     sales: D(tx('المبيعات', 'Sales'), tx('إجماليات المبيعات بالفترة والحالة', 'Sales totals by period and status'), tx('من غير بيانات العملاء', 'No customer data')),
+    pnl: D(tx('أرباح وخسارة', 'Profit and loss'), tx('إيراد الفترة وتكلفتها وحصة إبتكر والأوردرات والمنتجات اللي بتخسر والحملات', 'The period’s revenue and cost, Ibtekr’s cut, the orders and products that lose, and the campaigns'), tx('من غير مرتبات ولا نسب عمولة ولا بيانات عملاء', 'No salaries, commission rates or customer data')),
+    order_pnl: D(tx('حساب أوردر', 'One order’s money'), tx('حصة إبتكر من الأوردر والشحن والخصم وتكلفة الشحن', 'Its cut of the order, the shipping, the discount and the shipping cost'), tx('من غير اسم العميل وتليفونه وعنوانه', 'No customer name, phone or address')),
+    review: D(tx('مراجعة الحسابات', 'The accounts review'), tx('اللي ناقص أو غلط: أوردر من غير تكلفة شحن، مصروف من غير حساب، فرق الإعلانات', 'What is missing or wrong: an order with no shipping cost, an expense with no account, the ads’ gap'), tx('من غير مرتبات ولا بيانات عملاء', 'No salaries or customer data')),
+    plan: D(tx('خطة الصرف', 'The spending plan'), tx('الداخل والخارج والفرق، ورينج المصروفات من الشهور اللي فاتت، واللي بيتجدد، وخطة الفترة الجاية بحدود لكل بند', 'What came in and went out, the difference, the expense range from the past months, what renews, and the next period’s plan with a limit per line'), tx('من غير مرتبات ولا بيانات عملاء', 'No salaries or customer data')),
     vendors: D(tx('المبتكرين', 'Makers'), tx('الأسامي والحالات — ومع «التشغيل الذكي» أسامي منتجاتهم وأقسامها', 'Names and statuses — and, with the operations assistant, their products’ names and categories'), tx('من غير الأرصدة والحسابات البنكية ونسب العمولة', 'No balances, bank accounts or commission rates')),
     balances: D(tx('أرصدة المبتكرين', 'Makers’ balances'), tx('صافي كل مبتكر وطلب السحب المستني', 'Each maker’s net and pending withdrawal'), tx('من غير الحسابات البنكية ونسب العمولة', 'No bank accounts and no commission rates')),
     vendor: D(tx('حساب مبتكر', 'A maker’s account'), tx('أوردراته وحركاته ورصيده', 'Its orders, moves and balance'), tx('من غير حسابه البنكي ونسبة عمولته', 'No bank account and no commission rate')),
     customers: D(tx('العملاء', 'Customers'), tx('الأعداد والحالات والمحادثات المفتوحة', 'Counts, statuses and open conversations'), tx('من غير الأسامي والتليفونات ونص الرسايل', 'No names, phones or message text')),
+    messages: D(tx('نص المحادثات', 'Conversation text'), tx('آخر رسايل المحادثات اللي العضو يشوفها', 'The latest messages of the conversations the member can see'), tx('من غير تليفونات ولا عناوين ولا مرفقات', 'No phones, addresses or attachments')),
+    // AM-012: the sheet on the screen keeps the phone (by the member's own permission); what goes outside never has it (buyersModel)
+    buyers: D(tx('شيت المشترين', 'The buyers\' sheet'), tx('أوردر لكل صف: العميل والمبلغ والتاريخ ونوع الدفع', 'One row per order: the customer, the amount, the date and the payment state'), tx('من غير التليفونات', 'No phones')),
     tickets: D(tx('طلبات الفريق', 'Team requests'), tx('العناوين والحالات والأولويات والمسؤول', 'Titles, statuses, priorities and who holds each'), tx('من غير المرفقات', 'No attachments')),
     tasks: D(tx('المهام', 'Tasks'), tx('العناوين والحالات', 'Titles and statuses'), tx('من غير ملاحظات المراجعة', 'No review notes')),
     expenses: D(tx('المصروفات', 'Expenses'), tx('المبالغ والأنواع والتواريخ', 'Amounts, types and dates'), tx('من غير المرتبات', 'No salaries')),
@@ -33,10 +40,11 @@
     site: D(tx('حالة الموقع', 'The site’s state'), tx('فحص السرعة وتحديثات ووردبريس', 'The speed check and the WordPress updates'), tx('من غير بيانات العملاء والأوردرات', 'No customer or order data')),
     files: D(tx('ملفات', 'Files'), tx('أسامي الملفات المرفوعة', 'The uploaded files’ names'), tx('من غير محتوى الملف', 'No file content')),
   };
-  const NEVER = () => [tx('تليفونات العملاء', 'Customer phones'), tx('عناوين العملاء', 'Customer addresses'), tx('الحسابات البنكية', 'Bank accounts'), tx('المرتبات', 'Salaries'), single() ? null : tx('نسب العمولة', 'Commission rates'), tx('المفاتيح والباسوردات', 'Keys and passwords'), tx('نص رسايل العملاء', 'Customer message text')].filter(Boolean);
+  const NEVER = () => [tx('تليفونات العملاء', 'Customer phones'), tx('عناوين العملاء', 'Customer addresses'), tx('الحسابات البنكية', 'Bank accounts'), tx('المرتبات', 'Salaries'), single() ? null : tx('نسب العمولة', 'Commission rates'), tx('المفاتيح والباسوردات', 'Keys and passwords')].filter(Boolean);
   // Safwat 15 Dec («اي بيانات حساسة … متشوفهاش الا لما السيستم يسال علي موافقتي زي الحسابات»): the money, the team and the customers
-  // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16)
-  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'files']; // summary carries the expenses and the sales
+  // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16).
+  // `messages` (AM-006, Claude 2 Jan) is the customers' own words: an outside AI gets it only after «وافق» for that question too.
+  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'buyers', 'messages', 'files', 'pnl', 'order_pnl', 'review', 'plan']; // summary carries the expenses and the sales
   const split = (list) => { const c = clean(list); return { ask: c.filter((k) => SENSITIVE.includes(k)), auto: c.filter((k) => !SENSITIVE.includes(k)) }; };
   const YES = tx('وافق', 'Allow'); const NO = tx('لأ', 'No');
   /** The approval as the chat's choices (IBChatAsk.card): «المساعد محتاج يشوف: … — توافق؟» · «وافق» · «لأ». */

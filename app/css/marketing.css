@@ -22,7 +22,7 @@
 .post-ov { position:absolute;inset:auto 0 0 0;display:flex;flex-direction:column;gap:2px;padding:12px;background:var(--color-brand-default);color:var(--color-text-on-brand) }
 .post-ov b { font-size:15px;line-height:22px }
 .post-ov small { font-size:12px }
-.post-badge { position:absolute;top:-28px;inset-inline-end:10px;padding:2px 10px;border-radius:999px;background:var(--color-action-default);color:var(--color-text-on-action);font-size:12px;font-weight:700 }
+.post-badge { position:absolute;top:-28px;inset-inline-end:10px;padding:2px 10px;border-radius:999px;background:var(--color-mark);color:var(--color-text-on-action);font-size:12px;font-weight:700 }
 .conn-row { display:flex;gap:12px;flex-wrap:wrap }
 .conn { display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md) }
 .post-pv.story { width:62%;margin-inline:auto }
@@ -66,7 +66,7 @@
 .tool-card.featured .tc-b { color:var(--color-text-on-brand);opacity:.86 }
 .tool-card.featured .tc-cta { color:var(--color-text-gold) }
 .tool-card.featured .tool-ic { background:var(--color-brand-hover);color:var(--color-text-gold) }
-.tool-card.featured:focus-visible { outline-color:var(--color-action-default) }
+.tool-card.featured:focus-visible { outline-color:var(--color-border-focus) }
 .post-row { display:flex;gap:16px;align-items:flex-start;padding:16px }
 .mk-pimg { position:relative;width:200px;flex:none;aspect-ratio:4/5;border-radius:var(--radius-md);overflow:hidden;background:var(--color-bg-tint) }
 .mk-pimg.story { width:150px;aspect-ratio:9/16 }
@@ -246,7 +246,7 @@
 .lg { width:12px;height:12px;border-radius:3px;display:inline-block }
 .lg.system { background:var(--color-brand-default) }
 .lg.platform { background:var(--color-border-default) }
-.lg.sched { border:1px dashed var(--color-action-default);background:transparent }
+.lg.sched { border:1px dashed var(--color-mark);background:transparent }
 .cal-wk { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px }
 .cal-day { display:flex;flex-direction:column;gap:8px;min-height:220px;padding:10px;border-radius:var(--radius-md);background:var(--color-bg-base);border:1px solid var(--color-border-subtle);min-width:0 }
 .cal-day.today { border-color:var(--color-brand-default);box-shadow:inset 0 0 0 1px var(--color-brand-default) }
@@ -255,7 +255,7 @@
 .cal-list { display:flex;flex-direction:column;gap:6px }
 .cal-it { display:flex;flex-direction:column;gap:2px;text-align:start;padding:8px;border-radius:var(--radius-sm);border:0;border-inline-start:3px solid var(--color-brand-default);background:var(--color-brand-subtle-bg);color:var(--color-text-primary);font:inherit;cursor:pointer;min-width:0 }
 .cal-it.platform { border-inline-start-color:var(--color-border-default);background:var(--color-bg-container) }
-.cal-it.sched { background:transparent;outline:1px dashed var(--color-action-default);outline-offset:-1px }
+.cal-it.sched { background:transparent;outline:1px dashed var(--color-mark);outline-offset:-1px }
 .cal-it.paused { background:transparent;outline:1px dashed var(--color-warning-default, #d97706);outline-offset:-1px;opacity:.8 }
 .cal-it.fail { border-inline-start-color:var(--color-error-base);background:var(--color-error-bg) }
 .cal-it:hover { filter:brightness(.97) }
@@ -944,7 +944,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .ps-stat { display:inline-flex;align-items:baseline;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base);font-size:12px }
 .ps-stat small { color:var(--color-text-secondary,#7a6a55) }
 .ps-gap { font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--color-brand-subtle-bg,#efe3cb) }
-.ps-gap.up { color:var(--color-warning-text) } .ps-gap.down { color:var(--color-success-text) }
+.ps-gap.up { color:var(--color-orange-text) } .ps-gap.down { color:var(--color-success-text) }
 .ps-rows { display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden }
 .ps-row { display:flex;align-items:center;gap:10px;padding:8px 10px;color:inherit;text-decoration:none;min-width:0;background:var(--color-bg-surface,#fff) }
 .ps-row + .ps-row { border-top:1px solid var(--color-border-subtle) }
@@ -1093,7 +1093,7 @@ body:has(.wiz-foot) .toast { bottom:124px }
 /* Safwat 7 Dec: a camera picked by hand that the scene's description contradicts — said under the field, with the AI fix */
 :is(#pg-marketing,#pg-ai) .cw-camwarn{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;border-radius:var(--radius-md,8px);background:var(--color-warning-bg);border:1px solid var(--color-warning-border)}
 :is(#pg-marketing,#pg-ai) .cw-camwarn[hidden]{display:none}
-:is(#pg-marketing,#pg-ai) .cw-camwarn p{margin:0;flex:1 1 220px;display:flex;align-items:center;gap:6px;color:var(--color-text-default)}
+:is(#pg-marketing,#pg-ai) .cw-camwarn p{margin:0;flex:1 1 220px;display:flex;align-items:center;gap:6px;color:var(--color-text-primary)}
 /* Safwat 7 Dec («اظبط شكلها ب شكل احترافي و منظم و خلي الصور تبقي تحت بعضها»): a scene card — its frames one under the other in a
    narrow column, the head a row with a line under it, the fields in order, and the frames' buttons one block (a row a frame, make | upload) */
 :is(#pg-marketing,#pg-ai) .cw-scene { padding:16px 20px;background:var(--color-bg-container);box-shadow:var(--shadow-card) }
@@ -1136,3 +1136,18 @@ body:has(.wiz-foot) .toast { bottom:124px }
 .cw-ea-i .cw-pv { position:relative;width:100%;aspect-ratio:4/5;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-layout) }
 .cw-ea-i .cw-pv img { width:100%;height:100%;object-fit:cover;display:block }
 .cw-pinmark { display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold, #E8D5B3);font-size:12px;line-height:18px }
+
+/* AM-001: «الخطط والأفكار» — the name opens the plan and its code sits under it; a long name wraps, so the last columns stay in the card */
+.plans-name { display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:180px;max-width:300px;white-space:normal;text-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit }
+.plans-name:hover b { text-decoration:underline }
+.plans-3 { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start }
+.plans-src { display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;gap:8px;align-items:center }
+.plans-text { margin:0;white-space:pre-line;overflow-wrap:anywhere }
+.plans-list { margin:0;padding-inline-start:20px;display:grid;gap:6px;overflow-wrap:anywhere }
+.plans-list a { color:var(--color-brand-default);text-decoration:underline }
+@media (max-width:767px) {
+  .plans-name { max-width:none;min-width:0 }
+  .plans-3 { grid-template-columns:minmax(0,1fr) }
+  .plans-src { grid-template-columns:minmax(0,1fr) auto }
+  .plans-src > :nth-child(2) { grid-column:1;grid-row:2 }
+}

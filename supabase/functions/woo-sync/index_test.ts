@@ -3882,6 +3882,159 @@ Deno.test('style_update: the English by its id, the Arabic on its translation (l
   assertEquals(woo.calls.some((c: any) => c.method === 'DELETE'), false);
 });
 
+// ST33 v4 (Claude's answer of 2 Jan 2027, `answer-ST33-v1.md`): the styles of the catalogue from a sheet — the count first, then the
+// write 10 products a request, the Arabic name from the site's own terms, and the way back.
+const STYLE_TERMS = () => [
+  { id: 81, name: 'Bohemian', count: 1100, translations: { en: 81, ar: 181 } }, { id: 181, name: 'بوهيمى', count: 1200, translations: { en: 81, ar: 181 } },
+  { id: 82, name: 'Modern', count: 300, translations: { en: 82, ar: 182 } }, { id: 182, name: 'حديث', count: 290, translations: { en: 82, ar: 182 } },
+  { id: 83, name: 'Rustic', count: 200, translations: { en: 83, ar: 183 } }, { id: 183, name: 'ريفى', count: 200, translations: { en: 83, ar: 183 } },
+  { id: 84, name: 'Vintage', count: 90, translations: { en: 84, ar: 184 } }, { id: 184, name: 'كلاسيكى', count: 90, translations: { en: 84, ar: 184 } },
+];
+const sColor = { id: 12, name: 'Color', position: 0, visible: true, variation: true, options: ['Red', 'Blue'] };
+const sSize = { id: 15, name: 'Size', position: 1, visible: true, variation: false, options: ['40×50'] };
+const sStyle = (options: string[]) => ({ id: 14, name: 'Style', position: 2, visible: true, variation: false, options });
+// the site: its attributes and styles, and the products the read answers — `extra` overrides any route
+const STYLE_V4 = (products: Record<number, unknown>, extra: Record<string, unknown> = {}) => {
+  const terms = STYLE_TERMS();
+  return {
+    'GET wc/v3/products/attributes': { body: [{ id: 12, slug: 'pa_color' }, { id: 15, slug: 'pa_size' }, { id: 14, slug: 'pa_style' }] },
+    'GET wc/v3/products/attributes/14/terms': (c: any) => ({ body: c.query.lang === 'ar' ? terms.filter((t) => t.id > 100) : terms }),
+    'GET wc/v3/products': (c: any) => ({ body: String(c.query.include ?? '').split(',').filter(Boolean).map((id: string) => products[Number(id)]).filter(Boolean) }),
+    ...extra,
+  };
+};
+// a product as the site answers it for this action (both languages read with lang=all)
+const styleProduct = (id: number, attributes: unknown[], extra: Record<string, unknown> = {}) => wooProduct(id, 44, { sku: `SKU-${id}`, attributes, ...extra });
+
+// the site's own answer to a style write: the product as WooCommerce returns it, its attributes named as the site names them
+const siteEcho = (u: any) => wooProduct(u.id, 44, { sku: `SKU-${u.id}`, attributes: (Array.isArray(u.attributes) ? u.attributes : []).map((a: any) => ({
+  ...a, name: a.id === 12 ? 'Color' : a.id === 15 ? 'Size' : 'Style', slug: a.id === 12 ? 'pa_color' : a.id === 15 ? 'pa_size' : 'pa_style' })) });
+
+Deno.test('products_style count (no commit): the site is read only — add / replace / same / missing / sku / not_en counted, the rows that are not a plain add said with the style they have now', async () => {
+  const products: Record<number, unknown> = {
+    501: styleProduct(501, [sColor, sSize], { translations: { en: 501, ar: 601 } }), // no style → add
+    502: styleProduct(502, [sColor, sStyle(['Bohemian'])], { translations: { en: 502 } }), // Bohemian, asked for bohemian → same
+    503: styleProduct(503, [sColor, sStyle(['Vintage'])], { translations: { en: 503 } }), // Vintage, asked for Modern → replace
+    505: styleProduct(505, [sColor]), // the row's SKU says another product → sku
+    601: styleProduct(601, [sColor], { translations: { en: 501, ar: 601 } }), // the Arabic copy → not_en
+  };
+  const { woo, deps } = setup({ seed: prodSeed, routes: STYLE_V4(products), env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'products_style', updates: [
+    { id: 501, sku: 'SKU-501', styles: ['Rustic'] }, { id: 502, sku: 'SKU-502', styles: ['bohemian'] }, { id: 503, sku: 'SKU-503', styles: ['Modern'] },
+    { id: 504, sku: 'SKU-504', styles: ['Rustic'] }, { id: 505, sku: 'OTHER', styles: ['Rustic'] }, { id: 601, sku: 'SKU-601', styles: ['Rustic'] },
+  ] }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.dry, body.counts], [200, true, { add: 1, replace: 1, same: 1, missing: 1, sku: 1, not_en: 1 }]);
+  assertEquals(body.rows, [
+    { id: 502, state: 'same', now: ['Bohemian'] }, { id: 503, state: 'replace', now: ['Vintage'] }, { id: 504, state: 'missing', now: [] },
+    { id: 505, state: 'sku', now: [] }, { id: 601, state: 'not_en', now: [] },
+  ], 'every row that is not a plain add, with what the site says now');
+  assertEquals(woo.calls.filter((c: any) => c.method !== 'GET').length, 0, 'a count writes nothing');
+  assertEquals(woo.calls.some((c: any) => c.method === 'POST' && /\/terms$/.test(c.path)), false, 'and makes no term');
+});
+
+Deno.test('products_style write: one batch of 10 products a request (never more), the style attribute set with the site\'s own names and the brand, the colour and the size back as the site returned them; the Arabic takes «بوهيمى» with no new term; the mirror and the log (before, counts)', async () => {
+  const batches: any[] = [];
+  const products: Record<number, unknown> = {
+    501: styleProduct(501, [sColor, sSize], { translations: { en: 501, ar: 601 } }),
+    502: styleProduct(502, [sColor, sStyle(['Bohemian'])], { translations: { en: 502 } }),
+    503: styleProduct(503, [sColor, sStyle(['Vintage'])], { translations: { en: 503 } }),
+    601: styleProduct(601, [sColor, sSize], { translations: { en: 501, ar: 601 } }),
+  };
+  const routes = STYLE_V4(products, {
+    'POST wc/v3/products/batch': (c: any) => { batches.push(c.body.update.map((u: any) => u.id));
+      return { body: { update: c.body.update.map((u: any) => siteEcho(u)) } }; },
+  });
+  const { db, woo, deps } = setup({ seed: prodSeed, routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'products_style', commit: true, updates: [
+    { id: 501, sku: 'SKU-501', styles: ['Rustic'] }, { id: 502, sku: 'SKU-502', styles: ['Bohemian'] }, { id: 503, sku: 'SKU-503', styles: ['Modern'] },
+  ] }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.result, body.counts], [200, 'ok', { written: 2, same: 1, failed: 0, ar_written: 1, ar_failed: 0, no_ar: 2 }]);
+  assertEquals([body.failed_ids, body.ar_failed_ids, body.changed_other], [[], [], []]);
+  assertEquals(body.before, [{ id: 501, styles: [] }, { id: 502, styles: ['Bohemian'] }, { id: 503, styles: ['Vintage'] }], 'the way back');
+  assertEquals(batches, [[501, 503], [601]], 'the English changes, then the one Arabic copy that follows (501 has one, 502 and 503 none)');
+  const first = woo.calls.filter((c: any) => c.path === 'wc/v3/products/batch')[0].body.update;
+  assertEquals(first, [
+    { id: 501, attributes: [{ id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] }, { id: 15, position: 1, visible: true, variation: false, options: ['40×50'] }, { id: 14, position: 2, visible: true, variation: false, options: ['Rustic'] }] },
+    { id: 503, attributes: [{ id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] }, { id: 14, position: 2, visible: true, variation: false, options: ['Modern'] }] },
+  ]);
+  const ar = woo.calls.filter((c: any) => c.path === 'wc/v3/products/batch')[1].body.update;
+  assertEquals(ar, [{ id: 601, attributes: [{ id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] }, { id: 15, position: 1, visible: true, variation: false, options: ['40×50'] }, { id: 14, position: 2, visible: true, variation: false, options: ['ريفى'] }] }], 'the Arabic name of the site, never «Rustic»');
+  assertEquals(woo.calls.some((c: any) => c.method === 'POST' && /\/terms$/.test(c.path)), false, 'no term is made for a style the site has');
+  assertEquals(db.row('products', 501, 'id')?.attrs?.style, ['Rustic'], 'the mirror row took the style');
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.entity, log.action, log.result], ['products', 'products_style', 'ok']);
+  assertEquals(log.detail.before, [{ id: 501, styles: [] }, { id: 502, styles: ['Bohemian'] }, { id: 503, styles: ['Vintage'] }]);
+  assertEquals(log.detail.written, 2);
+});
+
+Deno.test('products_style: the gate before any call to the site; a name the site has not (or one with no Arabic) = 400 by its name; an empty list only on a restore; more than 100 rows = 400 too_many; the admin or products.bulk, never the sync secret', async () => {
+  const products: Record<number, unknown> = { 501: styleProduct(501, [sColor], { translations: { en: 501 } }) };
+  const off = setup({ seed: prodSeed, routes: STYLE_V4(products) });
+  const skip = await call(off.deps, { action: 'products_style', commit: true, updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([skip.res.status, skip.body.result, skip.body.reason], [200, 'skipped', 'push_disabled']);
+  assertEquals(off.woo.calls.length, 0, 'the gate is read before the site is called');
+  const { deps, woo } = setup({ seed: prodSeed, routes: STYLE_V4(products), env: PUSH_ON });
+  assertEquals((await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pone' })).res.status, 401, 'products.edit F without products.bulk');
+  assertEquals((await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-ptrash' })).res.status, 401);
+  const unknown = await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Boho Chic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([unknown.res.status, unknown.body.error, unknown.body.name], [400, 'unknown_style', 'Boho Chic']);
+  for (const bad of [{ updates: [] }, { updates: [{ id: 501, sku: 'SKU-501', styles: [] }] }, { updates: [{ id: 501, styles: [''] }] }, { updates: [{ id: 0, styles: ['Rustic'] }] },
+    { updates: Array.from({ length: 101 }, (_, i) => ({ id: i + 1, sku: `SKU-${i + 1}`, styles: ['Rustic'] })) }]) {
+    const r = await call(deps, { action: 'products_style', ...bad }, { jwt: 'jwt-pedit' });
+    assertEquals(r.res.status, 400, JSON.stringify(bad).slice(0, 50));
+  }
+  assertEquals((await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' })).res.status, 200, 'and none of them wrote anything');
+  assertEquals(woo.calls.filter((c: any) => c.method !== 'GET').length, 0);
+});
+
+Deno.test('products_style: a style with no Arabic on the site is refused by its name (the Arabic product would take the English one), and a restore may send an empty list to take the style off', async () => {
+  const terms = STYLE_TERMS().filter((t) => t.id !== 184); // «Vintage» without its Arabic
+  const products: Record<number, unknown> = { 501: styleProduct(501, [sColor, sStyle(['Rustic'])], { translations: { en: 501 } }) };
+  const routes = STYLE_V4(products, { 'GET wc/v3/products/attributes/14/terms': (c: any) => ({ body: c.query.lang === 'ar' ? terms.filter((t) => t.id > 100) : terms }),
+    'POST wc/v3/products/batch': (c: any) => ({ body: { update: c.body.update.map((u: any) => siteEcho(u)) } }) });
+  const { woo, deps } = setup({ seed: prodSeed, routes, env: PUSH_ON });
+  const noAr = await call(deps, { action: 'products_style', updates: [{ id: 501, sku: 'SKU-501', styles: ['Vintage'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([noAr.res.status, noAr.body.error, noAr.body.name], [400, 'unknown_style', 'Vintage']);
+  const restore = await call(deps, { action: 'products_style', commit: true, restore: true, updates: [{ id: 501, sku: 'SKU-501', styles: [] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([restore.res.status, restore.body.counts.written, restore.body.before], [200, 1, [{ id: 501, styles: ['Rustic'] }]]);
+  const put = woo.calls.filter((c: any) => c.method === 'POST' && c.path === 'wc/v3/products/batch').at(-1)!;
+  assertEquals(put.body.update, [{ id: 501, attributes: [{ id: 12, position: 0, visible: true, variation: true, options: ['Red', 'Blue'] }] }], 'the style attribute goes, the colour stays');
+});
+
+Deno.test('products_style: a write the site did not answer is checked on the site — and a style that did not change is not counted written (the attribute id is the same, the options are not)', async () => {
+  let posts = 0; const products: Record<number, unknown> = { 501: styleProduct(501, [sColor, sStyle(['Bohemian'])], { translations: { en: 501 } }) };
+  const routes = STYLE_V4(products, {
+    // the first request is lost after the site kept the old style: the re-read shows «Bohemian», so it is sent once more and taken
+    'POST wc/v3/products/batch': (c: any) => { posts += 1;
+      if (posts === 1) return { status: 500, body: { code: 'server_error' } };
+      return { body: { update: c.body.update.map((u: any) => siteEcho(u)) } }; },
+  });
+  const { deps } = setup({ seed: prodSeed, routes, env: PUSH_ON });
+  const { body } = await call(deps, { action: 'products_style', commit: true, updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([body.counts.written, body.counts.failed, posts], [1, 0, 2], 'sent again after the lost answer, not counted written on the id alone');
+});
+
+Deno.test('products_style re-run: the Arabic of a product the first run left as «same» is written the second time (WPML may not have carried it), and the site\'s answer of the write is what the mirror takes', async () => {
+  const batches: any[] = []; let arFails = 2; // both attempts of the first run are lost: the Arabic does not take it
+  const products: Record<number, unknown> = {
+    501: styleProduct(501, [sColor, sStyle(['Rustic'])], { translations: { en: 501, ar: 601 } }),
+    601: styleProduct(601, [sColor, sStyle(['بوهيمى'])], { translations: { en: 501, ar: 601 } }),
+  };
+  const routes = STYLE_V4(products, {
+    'POST wc/v3/products/batch': (c: any) => { const ids = c.body.update.map((u: any) => u.id); batches.push(ids);
+      if (ids[0] === 601 && arFails > 0) { arFails -= 1; return { status: 500, body: { code: 'server_error' } }; }
+      return { body: { update: c.body.update.map((u: any) => siteEcho(u)) } }; },
+  });
+  const { db, deps } = setup({ seed: prodSeed, routes, env: PUSH_ON });
+  const one = await call(deps, { action: 'products_style', commit: true, updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([one.body.counts.same, one.body.counts.ar_written, one.body.counts.ar_failed, one.body.ar_failed_ids], [1, 0, 1, [501]], 'the English was already right, the Arabic did not take it');
+  const two = await call(deps, { action: 'products_style', commit: true, updates: [{ id: 501, sku: 'SKU-501', styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([two.body.counts.same, two.body.counts.ar_written, two.body.counts.ar_failed, two.body.ar_failed_ids], [1, 1, 0, []], 'the second run writes the Arabic of the same product');
+  assertEquals(batches.at(-1), [601]);
+  assertEquals(db.row('products', 601, 'id')?.attrs?.style, ['ريفى'], 'the Arabic row of the mirror took its own name');
+});
+
 Deno.test('thumbs (comments decision 10): a member who sees the orders or the products, never the sync secret; only the site\'s own uploads, the smallest copy first, never a redirect, by the bytes themselves; what cannot be read is null; nothing written or logged', async () => {
   const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3]);
   const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 9]);
@@ -5612,7 +5765,7 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
     { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', dropOffAvailability: true }] }] };
   const row = { id: '22222222-2222-4222-8222-222222222222', vendor_id: V, name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', floor: '2', is_store: true, bosta_id: null };
-  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201000000426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع كفر الباشا 10', buildingNumber: '3' } }];
+  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201000000426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع التجربة 10', buildingNumber: '3' } }];
   const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
     'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
     'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEWB1', locationName: c.body.locationName }]; return { status: 200, body: { success: true, data: { pickupId: 'NEWB1' } } }; },

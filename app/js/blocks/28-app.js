@@ -48,7 +48,7 @@
   const canEditRec = (rec) => { if (rec && (rec.settledBy != null || rec.auto)) return false; /* the meeting of 23 Nov [#29]: the platforms' spend is read, not edited */ const A = ACC(); return !A || A.canEdit(rec); }; // 0078: a settled move is final
   function refreshSeed() {
     const A = ACC(), V = window.IBVendors; if (!A || !V || !V.store) return;
-    const makers = V.store.all().map((v) => ({ id: v.id, name: v.name, rate: v.rate == null ? null : v.rate }));
+    const makers = V.store.all().filter((v) => !v.own /* ST34: the site's own store has no account with us */).map((v) => ({ id: v.id, name: v.name, rate: v.rate == null ? null : v.rate }));
     Object.assign(SEED, D.liveSeed({ makers, balances: A.balances(), sales: A.sales(state.range.from, state.range.to) || [] }));
     const me = window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me(); if (me && me.name) ACTOR = me.name;
   }
@@ -986,7 +986,9 @@
     const pop = U.popover(wrap, trig, (close) => {
       const el = h('div', { class: 'menu notif', role: 'dialog', 'aria-label': 'الإشعارات', 'data-popover-root': '', 'data-focus': 'no' });
       const draw = () => {
-        const secs = viewSections(); const sec = secs.find((s) => s.id === ntfState.section) || secs[0]; if (!sec) { el.replaceChildren(h('div', { class: 'ntf-main' }, U.EmptyState('مفيش تنبيهات لدورك', 'الأدمن يقدر يضيف تنبيهات لدورك من الإعدادات › التنبيهات حسب الدور'))); return; } if (!sec.tabs.some((t) => t[0] === ntfState.tab)) ntfState.tab = 'all';
+        const secs = viewSections(); const sec = secs.find((s) => s.id === ntfState.section) || secs[0];
+        refresh(); // Safwat 27 Dec: the number on the bell and the numbers in its panel are read at the same moment
+        if (!sec) { el.replaceChildren(h('div', { class: 'ntf-main' }, U.EmptyState('مفيش تنبيهات لدورك', 'الأدمن يقدر يضيف تنبيهات لدورك من الإعدادات › التنبيهات حسب الدور'))); return; } if (!sec.tabs.some((t) => t[0] === ntfState.tab)) ntfState.tab = 'all';
         const K = window.IBKit; const me = K.member(K.ME); const vw = viewer();
         const tab = sec.tabs.find((t) => t[0] === ntfState.tab); const items = tab[2];
         const nav = h('nav', { class: 'ntf-nav', 'aria-label': 'أقسام الإشعارات' }, h('div', { class: 't-h5' }, 'الإشعارات'),
@@ -1512,7 +1514,7 @@
     const aoa = [['السؤال', m.question || ''], ['الرد', m.text || ''], []];
     const walk = (p) => { aoa.push([p.title + (p.sub ? ' — ' + p.sub : '')]); if (p.note) aoa.push([p.note]);
       p.chips.forEach(([a, b]) => aoa.push([a, cell(b)]));
-      p.tables.forEach((t) => { aoa.push([], [t.title], t.headers); t.rows.forEach((r) => aoa.push(r.map(cell))); });
+      p.tables.forEach((t) => { aoa.push([], [t.title], t.headers); airKept(p, t).forEach((r) => aoa.push(r.map(cell))); }); // the filters' rows, not every row
       aoa.push([]); p.subs.forEach(walk); };
     parts.forEach(walk);
     window.IBKit.xlsxExport('ibtekr-assistant-' + TODAY + '.xlsx', 'مساعد AI', aoa);
@@ -1660,15 +1662,27 @@
   }
   // ---- phase 13 decision 23 (owner 10 Nov): the answer is a short summary in the chat; «تفاصيل» opens the data the assistant read as a report
   // in a popup — chips for the totals, a table for each list — with «مشاركة» (WhatsApp / email: the report as text, nothing sent by us).
-  const AIR_KIND = { summary: 'ملخص', orders: 'الأوردرات', vendors: 'المبتكرين', customers: 'العملاء', tickets: 'الطلبات', tasks: 'المهام', expenses: 'المصروفات', sales: 'المبيعات', vendor: 'حساب المبتكر', files: 'الملفات' };
-  const AIR_KEY = { total: 'العدد', totalEgp: 'الإجمالي (ج.م)', count: 'العدد', number: 'رقم الأوردر', customer: 'العميل', city: 'المدينة', status: 'الحالة', confirm: 'التأكيد', deposit: 'العربون', placed_at: 'التاريخ', ageDays: 'العمر (يوم)', delivery: 'التسليم',
+  const AIR_KIND = { summary: 'ملخص', orders: 'الأوردرات', vendors: 'المبتكرين', customers: 'العملاء', buyers: 'شيت المشترين', tickets: 'الطلبات', tasks: 'المهام', expenses: 'المصروفات', sales: 'المبيعات', vendor: 'حساب المبتكر', files: 'الملفات',
+    pnl: 'أرباح وخسارة', order_pnl: 'حساب أوردر', review: 'مراجعة الحسابات', plan: 'خطة الصرف' }; // 0436 / 0438: the accountant's sheet
+  const AIR_KEY = { filters: 'الفلتر', summary: 'الملخص', more: 'فيه أوردرات أكتر من اللي هنا؟', phoneShown: 'التليفونات', withDeposit: 'بعربون', withDepositTotal: 'إجمالي اللي بعربون (ج.م)', withoutDeposit: 'بدون عربون', withoutDepositTotal: 'إجمالي اللي بدون عربون (ج.م)', firstBuyers: 'أول شراء', repeatBuyers: 'اشتروا قبل كده', firstDay: 'أول أوردر', lastDay: 'آخر أوردر', buyer: 'نوع العميل', buyers: 'المشترين', paid: 'الدفع', ordersAll: 'عدد أوردراته', totalAll: 'إجمالي مشترياته (ج.م)', firstOrder: 'أول شراء', phone: 'التواصل', order: 'رقم الأوردر', total: 'العدد', totalEgp: 'الإجمالي (ج.م)', count: 'العدد', number: 'رقم الأوردر', customer: 'العميل', city: 'المدينة', status: 'الحالة', confirm: 'التأكيد', deposit: 'العربون', placed_at: 'التاريخ', ageDays: 'العمر (يوم)', delivery: 'التسليم',
     name: 'الاسم', category: 'الفئة', lead_days: 'مدة التجهيز', joined_at: 'الانضمام', withdrawn: 'المسحوب (ج.م)', deposited: 'المودع (ج.م)', byStatus: 'حسب الحالة', byRole: 'حسب الدور', byConfirm: 'حسب التأكيد', byCategory: 'حسب النوع', byGroup: 'حسب المجموعة',
     delivery_: 'التسليم', topMakers: 'أعلى المبتكرين', orders: 'الأوردرات', sales: 'المبيعات (ج.م)', ibtekrShare: 'حصة إبتكر (ج.م)', vendor: 'المبتكر', date: 'التاريخ', direction: 'الاتجاه', beneficiary: 'المستفيد', amount: 'المبلغ (ج.م)', subscription: 'الاشتراك',
     title: 'العنوان', type: 'النوع', priority: 'الأولوية', role: 'الدور', reason: 'السبب', follow_up: 'المتابعة', created_at: 'اتفتحت', last_update: 'آخر تحديث', order_number: 'رقم الأوردر', open: 'مفتوح', unconfirmed: 'غير مؤكد', waiting: 'في انتظار الرد',
     inPeriod: 'في الفترة', inPeriodEgp: 'قيمة الفترة (ج.م)', dokanBalance: 'رصيد Dokan (ج.م)', deposits: 'العرابين (ج.م)', transport: 'المواصلات (ج.م)', otherMoves: 'حركات تانية (ج.م)', net: 'الصافي (ج.م)',
     dokanSynced: 'آخر مزامنة Dokan', movesInPeriod: 'حركات الفترة', lastWithdrawal: 'آخر طلب سحب', cancelled: 'ملغي', returned: 'استرجاع', late: 'متأخر', risk: 'قابل للتأخير', lines: 'السطور', lineStatus: 'حالة السطور',
-    otherMatches: 'أسماء قريبة', account: 'الحساب', bySource: 'حسب المصدر', label: 'النوع', owner: 'صاحب الملف', source: 'المصدر', note: 'ملحوظة', found: 'لقيته', q: 'البحث', movesForbidden: 'حركاتنا', requested_at: 'التاريخ', myTasks: 'مهامي', tickets: 'الطلبات', conversations: 'المحادثات', expenses: 'المصروفات', day: 'اليوم', until: 'لحد', mood: 'المزاج', tags: 'التاجز', rows: 'التفاصيل', forbidden: 'الصلاحية' };
-  const AIR_VAL = { late: 'متأخر', risk: 'قابل للتأخير', ok: 'في الميعاد', withdraw: 'سحب', deposit: 'إيداع', urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض', open: 'مفتوحة', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلقة', active: 'نشط', inactive: 'غير نشط', leave: 'في إجازة', company: 'ورق الشركة', contract: 'عقد مبتكر', hr: 'مستند موظف', ticket: 'مرفق طلب', pending: 'مستني', approved: 'اتوافق', cancelled: 'اتلغى' };
+    otherMatches: 'أسماء قريبة', account: 'الحساب',
+    // 0438 «خطة الصرف» و0436: أعمدة الشيت بالعربي — كل مفتاح جديد في `planData` / `pnlData` بياخد اسمه هنا وإلا العمود بيطلع بالإنجليزي
+    line: 'البند', kind: 'النوع', months: 'الشهور', month: 'الشهر', monthCount: 'عدد الشهور', avg: 'المتوسط (ج.م)', rule: 'القاعدة', basis: 'الأساس',
+    deferrable: 'ممكن يتأجل', deferAmount: 'اللي يتأجل (ج.م)', days: 'أيام', from: 'من', to: 'لحد', today: 'النهارده', horizon: 'مدة الخطة',
+    inflow: 'الداخل (ج.م)', outflow: 'الخارج (ج.م)', contribution: 'المساهمة (ج.م)', contributionPct: 'نسبة المساهمة', marginPct: 'هامش الربح %',
+    inflowBasis: 'الداخل اللي بيتقارن بيه (ج.م)', inflowBasisMonths: 'شهور المقارنة', plannedOutflow: 'الخطة — الخارج (ج.م)', headroom: 'الفرق (ج.م)',
+    covers: 'الخطة مغطية؟', cutNeeded: 'لازم تقطع (ج.م)', deferrableTotal: 'إجمالي اللي يتأجل (ج.م)', afterDefer: 'بعد التأجيل (ج.م)', cutFirst: 'اللي يتأجل الأول',
+    range: 'الرينج', outflowMin: 'أقل خارج (ج.م)', outflowAvg: 'متوسط الخارج (ج.م)', outflowMax: 'أكبر خارج (ج.م)', inflowMin: 'أقل داخل (ج.م)', inflowAvg: 'متوسط الداخل (ج.م)', inflowMax: 'أكبر داخل (ج.م)',
+    upcoming: 'اللي بيتجدد', missing: 'اللي مش مسجل', rules: 'قواعد الخطة', text: 'البند', partial: 'ناقص (المرتبات بره الحساب)',
+    above: 'الشهر واقف فين من التعادل (ج.م)', perOrderCosts: 'تكاليف الأوردر — مرتجع واستلام وتالف (ج.م)', profit: 'الربح/الخسارة (ج.م)', coverTotal: 'اللي لازم يتغطى (ج.م)', coverLines: 'بنود التغطية', breakEven: 'نقطة التعادل',
+    actual: 'أرقام فعلية', recommended: 'التوصية', now: 'الفترة', margin: 'الهامش', perOrder: 'مساهمة الأوردر (ج.م)', avgOrder: 'متوسط الأوردر (ج.م)', shippingBorne: 'الشحن اللي علينا (ج.م)',
+ bySource: 'حسب المصدر', label: 'النوع', owner: 'صاحب الملف', source: 'المصدر', note: 'ملحوظة', found: 'لقيته', q: 'البحث', movesForbidden: 'حركاتنا', requested_at: 'التاريخ', myTasks: 'مهامي', tickets: 'الطلبات', conversations: 'المحادثات', expenses: 'المصروفات', day: 'اليوم', until: 'لحد', mood: 'المزاج', tags: 'التاجز', rows: 'التفاصيل', forbidden: 'الصلاحية' };
+  const AIR_VAL = { full: 'كاملة', masked: 'متغطية', first: 'أول شراء', repeat: 'اشترى قبل كده', late: 'متأخر', risk: 'قابل للتأخير', ok: 'في الميعاد', withdraw: 'سحب', deposit: 'إيداع', urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض', open: 'مفتوحة', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلقة', active: 'نشط', inactive: 'غير نشط', leave: 'في إجازة', company: 'ورق الشركة', contract: 'عقد مبتكر', hr: 'مستند موظف', ticket: 'مرفق طلب', pending: 'مستني', approved: 'اتوافق', cancelled: 'اتلغى' };
   const airKey = (k) => AIR_KEY[k] || k;
   const AIR_COL = { total: 'القيمة (ج.م)', count: 'العدد' }; // a list row's «total» is its amount, not a count
   const AIR_RAW = new Set(['number', 'order_number', 'customer_id', 'vendor_id']); // numbers shown as they are (an order number has no thousands comma)
@@ -1682,12 +1696,13 @@
     for (const [k, v] of Object.entries(data)) {
       if (k === 'id') continue;
       if (k === 'period' && v && v.from) { out.sub = 'الفترة: ' + D.formatDateNumeric(v.from) + ' – ' + D.formatDateNumeric(v.to || v.from); continue; }
+      if (typeof v === 'string' && v.length > 80) { out.note = (out.note ? out.note + ' ' : '') + v; continue; } // a sentence is a line, not a number's box
       if (isPlain(v)) { out.chips.push([airKey(k), airVal(v)]); continue; }
       if (Array.isArray(v)) { const objs = v.filter((x) => x && typeof x === 'object'); if (!objs.length) continue;
         const keys = [...new Set(objs.flatMap((x) => Object.keys(x)))].filter((c) => c !== 'id' && c !== 'ref' && objs.some((x) => isPlain(x[c]))).slice(0, 10);
         out.tables.push({ title: airKey(k), headers: keys.map((c) => AIR_COL[c] || airKey(c)), rows: objs.map((x) => keys.map((c) => airVal(x[c], c))) }); continue; }
       const vals = Object.values(v);
-      if (vals.every(isPlain)) { if (vals.length) out.tables.push({ title: airKey(k), headers: ['البند', 'القيمة'], rows: Object.entries(v).map(([a, b]) => [AIR_VAL[a] || airKey(a), airVal(b)]) }); continue; }
+      if (vals.every(isPlain)) { if (vals.length) out.tables.push({ kv: true, title: airKey(k), headers: ['البند', 'القيمة'], rows: Object.entries(v).map(([a, b]) => [AIR_VAL[a] || airKey(a), airVal(b)]) }); continue; }
       if (depth < 1) out.subs.push(airParts(v, airKey(k), depth + 1)); // the summary's sections (orders / tickets / …)
     }
     out.title = title; return out;
@@ -1700,19 +1715,53 @@
       p.subs.forEach(walk); };
     parts.forEach(walk); return lines.join('\n');
   }
+  // Safwat 1 Jan (قاعدة عامة على أي تقرير أي مساعد بيطلّعه): «أي تقرير يطلع شيت — جدول بفلاتر، مش نص في الشات، وأقدر أشاركه
+  // أو أنزّله». الفلتر على أعمدة الجدول نفسه: اختيار من قيمه (MultiPick) + بحث، والعدّاد بيقول كام من كام — واللي بيفضل هو
+  // اللي بيتنزّل (aiExcel) وبيتشارك (ShareButton) وبيتعرض.
+  const AIR_FS = new Map(); // «العنصر › الجدول» → { q, picks: { <عمود>: [قيم] } }
+  const airArr = (v) => (Array.isArray(v) ? v : []);
+  const airTblKey = (p, t) => String(p.title || '') + ' › ' + String(t.title || '');
+  const airPickCols = (t) => t.headers.map((hd, i) => ({ i, label: String(hd), vals: [...new Set(t.rows.map((r) => String(r[i] == null ? '—' : r[i])))].sort() }))
+    .filter((c) => c.vals.length > 1 && c.vals.length <= 24);
+  function airKept(p, t) {
+    const s = AIR_FS.get(airTblKey(p, t)); if (!s) return t.rows;
+    const cols = Object.keys(s.picks).filter((c) => airArr(s.picks[c]).length);
+    return t.rows.filter((r) => (!s.q || r.some((c) => String(c).toLowerCase().includes(s.q))) && cols.every((c) => airArr(s.picks[c]).includes(String(r[Number(c)] == null ? '—' : r[Number(c)]))));
+  }
+  function airFilterBar(p, t, redraw, box) {
+    const key = airTblKey(p, t); const st = AIR_FS.get(key) || { q: '', picks: {} }; AIR_FS.set(key, st);
+    const cols = airPickCols(t); const used = Object.keys(st.picks).filter((c) => airArr(st.picks[c]).length).length + (st.q ? 1 : 0);
+    const K = window.IBKit; const kept = airKept(p, t).length;
+    const inp = h('input', { class: 'input', type: 'search', placeholder: 'ابحث في الجدول', 'aria-label': 'ابحث في ' + (t.title || 'الجدول'), 'data-air-q': '', value: st.q,
+      onInput: (e) => { st.q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; redraw(); const nx = box && box.querySelector('[data-air-q]'); if (nx) { nx.focus(); try { nx.setSelectionRange(pos, pos); } catch (er) { /* search */ } } } });
+    return h('div', { class: 'toolbar', 'data-air-filters': String(cols.length) }, inp,
+      cols.length && K && K.MultiPick ? cols.map((c) => K.MultiPick({ id: 'air-f-' + c.i, label: c.label, field: true, search: c.vals.length > 8, placeholder: 'الكل',
+        options: c.vals.map((v) => [v, v]), value: airArr(st.picks[c.i]), onChange: (val) => { st.picks[c.i] = airArr(val); redraw(); } })) : null,
+      used ? Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-air-clear': '' }, onClick: () => { st.q = ''; st.picks = {}; redraw(); } }) : null,
+      h('span', { class: 't-small help', 'data-air-n': String(kept) }, kept !== t.rows.length ? kept + ' من ' + t.rows.length : kept === 1 ? 'صف واحد' : kept === 2 ? 'صفين' : kept + (kept < 11 ? ' صفوف' : ' صف')));
+  }
   function aiReport(m) {
     const parts = (m.report || []).map((r) => (r.part ? r.part : airParts(r.data, AIR_KIND[r.kind] || r.kind))); // r.part = a part the system's own read-out built
+    const chips = (list) => h('div', { class: 'dt-sum' }, list.map(([a, b]) => h('div', { class: 'dt-chip' }, h('span', { class: 't-small' }, a), h('b', null, num(String(b)))))); // named figures: boxes side by side, not a table of two columns
     const sec = (p) => h('section', { class: 'air-sec' }, h('h3', { class: 't-h5' }, p.title), p.sub ? h('p', { class: 't-small help', style: 'margin:0' }, p.sub) : null,
       p.note ? h('p', { class: 't-small' }, p.note) : null,
-      p.chips.length ? h('div', { class: 'dt-sum' }, p.chips.map(([a, b]) => h('div', { class: 'dt-chip' }, h('span', { class: 't-small' }, a), h('b', null, num(String(b)))))) : null,
-      p.tables.map((t) => h('div', { class: 'air-tbl' }, h('div', { class: 't-label' }, t.title), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table dt-table' },
-        h('thead', null, h('tr', null, t.headers.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, t.rows.map((r) => h('tr', null, r.map((c, j) => h('td', { 'data-l': t.headers[j] || '' }, num(String(c))))))))))),
+      p.chips.length ? chips(p.chips) : null,
+      p.tables.map((t) => h('div', { class: 'air-tbl' }, h('div', { class: 't-label' }, t.title), t.kv ? chips(t.rows) : tbl(p, t))),
       p.subs.map(sec));
+    // the table itself (filters above it, the kept rows under) — a filter redraws this box only, the popup stays where it is
+    function tbl(p, t) { const box = h('div', { 'data-air-tbl': String(t.rows.length) }); const draw = () => {
+      const rows = airKept(p, t);
+      box.replaceChildren(airFilterBar(p, t, draw, box), h('div', { style: 'overflow-x:auto' }, rows.length ? h('table', { class: 'vlo-table dt-table' },
+        h('thead', null, h('tr', null, t.headers.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c, j) => h('td', { 'data-l': t.headers[j] || '' }, num(String(c))))))))
+        : h('p', { class: 't-small help', 'data-air-empty': '' }, 'مفيش صفوف بالفلاتر دي — امسحها أو غيّرها.'))); };
+      draw(); return box; }
     const body = h('div', { class: 'air-body', 'data-ai-report': '' }, h('p', { class: 'air-answer' }, m.text || ''), parts.map(sec));
     const title = 'تقرير: ' + (m.question || 'مساعد AI').slice(0, 60);
-    const md = U.Modal({ title, body: [body], share: false, footer: [U.ShareButton({ get: () => ({ title, el: body, text: airText(m, parts) }) }), Button({ icon: 'download', label: 'تنزيل Excel', onClick: () => aiExcel(m) }), Button({ type: 'text', label: 'إغلاق', onClick: () => md.close() })] });
+    const md = U.Modal({ title, body: [body], share: false, onClose: () => AIR_FS.clear(), footer: [U.ShareButton({ get: () => ({ title, el: body, text: airText(m, parts) }) }), Button({ icon: 'download', label: 'تنزيل Excel', onClick: () => aiExcel(m) }), Button({ type: 'text', label: 'إغلاق', onClick: () => md.close() })] });
     md.el.classList.add('wide'); md.el.dataset.aiReport = '1';
   }
+  // AM-012: any assistant's answer hands the same sheet — the assistants' chat (marketing.js) calls these two
+  window.IBAiReport = { open: (o) => { const x = o || {}; if (!(x.report || []).length) return false; aiReport({ report: x.report, text: x.text || '', question: x.question || '' }); return true; }, excel: (o) => aiExcel({ report: (o && o.report) || [], text: (o && o.text) || '', question: (o && o.question) || '' }) };
   // ---- phase 13 decision 23: the panel moves by its header and resizes from its corner; every open from the AI button puts it back to the
   // medium size right under the button (a phone keeps the full-width sheet of the CSS).
   const AIP_W = 420, AIP_H = 560;
@@ -1977,7 +2026,7 @@
       return [CL('إجمالي الأوردرات', p.count, 'count', 'up', 'أوردر'), CL('إجمالي القيمة', p.total, 'money', 'up'), CL('متوسط قيمة الأوردر', p.avg, 'money', 'up'), CL('نسبة الإكمال', p.completionRate * 100, 'pct', 'up'), CL('أوردرات تحتاج تدخّل', p.needAction, 'count', 'down', 'أوردر'), CL('أوردرات ملغية', p.cancelled, 'count', 'down', 'أوردر')]; },
     vendors: (r) => { const money$ = rperm('accounts.view') !== 'N'; const A = window.IBAccounts || null; const sales = money$ && A ? A.sales(r.from, r.to) : [];
       if (money$ && A && !sales) return A.salesFailed(r.from, r.to) ? false : null;
-      const V = window.IBVendors; const makers = V && V.store ? V.store.all().map((v) => ({ id: v.id, name: v.name, rate: null })) : [];
+      const V = window.IBVendors; const makers = V && V.store ? V.store.all().filter((v) => !v.own).map((v) => ({ id: v.id, name: v.name, rate: null })) : [];
       const p = R.vendorsReport(ordersRows(), { from: r.from, to: r.to }, TODAY, D.liveSeed({ makers, balances: [], sales: sales || [] }).vendors);
       return [CL('مبتكرين نشطين', p.active, 'count', 'up', 'مبتكر'), CL('أوردرات المبتكرين', p.totals.orders, 'count', 'up', 'أوردر'), CL('أوردرات قابلة للتأخير', p.totals.late, 'count', 'down', 'أوردر'), CL('مبتكرين عندهم قابلة للتأخير', p.withDelay, 'count', 'down', 'مبتكر')]
         .concat(money$ ? [CL('حصة إبتكر من المكتمل', p.totals.share, 'money', 'up')] : []); },
@@ -3781,7 +3830,7 @@
     const A = ACC(), V = window.IBVendors; const rr = state.rrange;
     const sales = money$ && A ? A.sales(rr.from, rr.to) : null;
     const failed = money$ && !!A && !sales && A.salesFailed(rr.from, rr.to); const loading = money$ && !!A && !sales && !failed;
-    const makers = V && V.store ? V.store.all().map((v) => ({ id: v.id, name: v.name, rate: rate$ && v.rate != null ? v.rate : null })) : [];
+    const makers = V && V.store ? V.store.all().filter((v) => !v.own).map((v) => ({ id: v.id, name: v.name, rate: rate$ && v.rate != null ? v.rate : null })) : [];
     const seedV = D.liveSeed({ makers, balances: money$ && A ? A.balances() : [], sales: sales || [] }).vendors;
     const vs = money$ ? vendorsOf(seedV) : seedV;
     const rep = R.vendorsReport(ordersRows(), rr, TODAY, vs);
@@ -4933,7 +4982,7 @@
         return h('span', { class: 'chip crate-chip', title: path + ' — ' + c.rate + '%', 'data-crate': c.wooCategoryId }, h('b', { dir: 'ltr' }, num(c.rate + '%')), h('span', { class: 'crate-n', dir: 'auto' }, name)); };
       return h('span', { class: 'chips v-tags v-crates', 'data-crates': list.length }, shown.map(chip), list.length > 2 ? h('button', { type: 'button', class: 'chip chip-more', 'data-tags-more': key, 'aria-expanded': open ? 'true' : 'false', 'aria-label': open ? 'إظهار أقل' : 'كل النسب المخصصة (' + list.length + ')', onclick: flip, onkeydown: (e) => e.stopPropagation() }, open ? 'إظهار أقل' : '+' + (list.length - 2)) : null); };
     const later = (phase) => h('span', { class: 't-small', style: 'color:var(--color-text-secondary)', title: 'من مرحلة ' + phase }, '—'); // decision 4: deposits / transport with phase 4, tickets with phase 7
-    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), crateCell(v), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
+    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name), v.own ? h('span', { class: 'tg tg-brand', 'data-own-store': '' }, 'المتجر نفسه') : null)), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), crateCell(v), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
     const pageAll = slice.length > 0 && slice.every((v) => VS.has(v.id));
     const allBox = (() => { const c = KK.Checkbox({ label: '', checked: pageAll, onChange: (on) => { slice.forEach((v) => (on ? VS.add(v.id) : VS.delete(v.id))); renderVendors(); } }); c.setAttribute('aria-label', 'حدد كل الصفحة'); c.setAttribute('data-vsel-all', ''); if (!pageAll && slice.some((v) => VS.has(v.id))) c.setAttribute('aria-checked', 'mixed'); return c; })();
     const selIds = [...VS]; const selN = selIds.length;

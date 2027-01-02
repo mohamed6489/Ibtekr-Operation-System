@@ -22,6 +22,7 @@ import { ADS_SHOW_MAX, answerText as adsText, parseAds, pickRivals, sinceDay } f
 import { answerText as scanText, parseScan, statsOf } from '../../supabase/functions/_shared/price-scan.js';
 import { cleanTrends, parseTrends } from '../../supabase/functions/_shared/mkt-trends.js';
 import { agentFacts, runRules } from './rules-mock.mjs';
+import { PLAN_COLS, planRow, planRpc } from './plans-mock.mjs'; // 0400: «الخطط والأفكار»
 import { addDays, cairoClock, cairoDay } from './cairo.mjs'; // the days and the hours are Cairo's, as the server's
 const cairo = cairoClock; // { day, hm } now
 export const mktToday = () => cairoDay();
@@ -57,6 +58,7 @@ const COLS = {
   site_checks: ['kind', 'data', 'checked_at', 'checked_by'],
   // 0124 (agents-brain decision 1): the assistants' notes (the server's rows, read by who sees the assistant) and the member's own read marks
   ai_agent_notes: ['id', 'agent', 'kind', 'title', 'body', 'link', 'ref', 'created_at'],
+  mkt_plans: PLAN_COLS, // 0400: read with marketing.view, written by its three functions only
   ai_agent_note_reads: ['note_id', 'member_id', 'read_at', 'chat_id'], // the last WordPress updates check (the server's row — decision 71)
 };
 // 0120: the eight assistants the system ships, as the migration seeds them
@@ -65,7 +67,7 @@ const AI_BUILTINS = [['buyer', 'الميديا باير الذكي', 'chart', 'm
   ['makers', 'خدمة المبتكرين الذكية', 'users', 'vendors.view', ['vendors', 'orders', 'tickets'], 'متابعة المبتكرين'], ['accountant', 'المحاسب الذكي', 'wallet', 'accounts.view', ['expenses', 'sales'], 'الحسابات'],
   ['hr', 'الموارد البشرية الذكية', 'briefcase', 'hr.view', ['hr', 'tasks'], 'مدير النظام'],
   ['legal', 'الشؤون القانونية', 'book', 'reports.view', [], 'مدير النظام']].map(([id, name, icon, perm, sees, role]) => ({ id, name, icon, perm, sees, role, builtin: true }));
-const KEY = { mkt_campaigns: 'campaigns', mkt_posts: 'posts', mkt_templates: 'templates', mkt_blog_posts: 'blogPosts', mkt_ad_objects: 'adObjects', mkt_ad_stats: 'adStats', mkt_suggestions: 'suggestions', mkt_requests: 'requests', mkt_video_jobs: 'videoJobs', mkt_agent_chats: 'agentChats', mkt_agent_messages: 'agentMsgs', mkt_trends: 'trends', mkt_competitors: 'competitors', site_checks: 'siteChecks', ai_agent_notes: 'agentNotes', ai_agent_note_reads: 'agentNoteReads' };
+const KEY = { mkt_plans: 'plans', mkt_campaigns: 'campaigns', mkt_posts: 'posts', mkt_templates: 'templates', mkt_blog_posts: 'blogPosts', mkt_ad_objects: 'adObjects', mkt_ad_stats: 'adStats', mkt_suggestions: 'suggestions', mkt_requests: 'requests', mkt_video_jobs: 'videoJobs', mkt_agent_chats: 'agentChats', mkt_agent_messages: 'agentMsgs', mkt_trends: 'trends', mkt_competitors: 'competitors', site_checks: 'siteChecks', ai_agent_notes: 'agentNotes', ai_agent_note_reads: 'agentNoteReads' };
 const GRANT = { mkt_campaigns: { insert: ['name', 'goal', 'step', 'state'], update: ['name', 'goal', 'step', 'state', 'archived_at'] },
   mkt_templates: { insert: ['name', 'kind', 'image', 'descr'], update: ['name', 'kind', 'image', 'descr', 'deleted_at'] },
   mkt_requests: { insert: [], update: [] } }; // 0082: nothing writes it from a member any more (the requests are team requests)
@@ -110,6 +112,7 @@ export function mktState(opts = {}) {
     templates: (opts.mktTemplates || []).map((x) => ({ image: null, descr: '', used: 0, created_by: null, created_at: now, updated_by: null, updated_at: now, deleted_at: null, deleted_by: null, ...x })),
     // 0325: where each version of an article went on the site (opts.mktBlogPosts) — the page reads it with the campaign
     blogPosts: (opts.mktBlogPosts || []).map((x) => ({ wp_id: null, wp_link: null, wp_status: null, cover_path: null, cover_media: null, seo_score: null, seo_at: null, error: null, published_at: null, updated_at: now, ...x })),
+    plans: (opts.mktPlans || []).map(planRow), nplan: 100, plansDown: false, // 0400 (opts.mktPlans); plansDown = the next reads of the table fail
     objects: new Map(Object.entries(opts.mktObjects || {})),
     cap: opts.mktCap === undefined ? 5000 : opts.mktCap, used: Number(opts.mktUsed) || 0,
     calls: [], writes: [], seq: 1000, ncamp: 100, ntpl: 100, signed: 0, down: false,
@@ -273,6 +276,7 @@ export function mktRoute(c) {
     const b = c.body(); const name = rpc[1]; H.calls.push({ rpc: name, by: u.id, ...b });
     const bad = (field) => refuse(400, '22023', 'invalid: ' + field);
     if (name === 'mkt_credits') return json(200, create ? { cap: H.cap, used: H.used } : null);
+    if (/^mkt_plan_(put|status|attach)$/.test(name)) return json(200, planRpc(H, name, b, { u, can: { create, publish }, today, states: mock.wooStates.map((x) => x.code) }));
     // 0084: the member deletes their own chat (final); the settings for marketing.view, written by the admin (the three keys, their limits)
     // 0124: the member's read marks (notes he sees) and the bell's click — his chat for the note, made once with the note as its first turn
     if ((name === 'ai_agent_note_read' || name === 'ai_agent_note_open') && H.noNotes) return refuse(404, 'PGRST202', 'Could not find the function public.' + name);
@@ -576,6 +580,8 @@ export function mktRoute(c) {
   const cell = (r, x) => { const m = jp(x); if (m) { const o = r[m[2]]; const v = o && typeof o === 'object' ? o[m[3]] : undefined; return [m[1], v === undefined ? null : v]; } return [x, r[x] === undefined ? null : r[x]]; };
   const pick = (r) => (sel.includes('*') ? { ...r } : Object.fromEntries(sel.map((x) => cell(r, x))));
   const answer = (list) => (single ? (list.length ? json(200, pick(list[0])) : refuse(406, 'PGRST116', 'no rows')) : json(200, list.map(pick)));
+  if (t === 'mkt_plans' && H.plansDown) return refuse(500, 'XX000', 'mock: the plans cannot be read');
+  if (t === 'mkt_plans' && method !== 'GET') return refuse(403, '42501', 'permission denied for table mkt_plans');
   if (t === 'mkt_trends' || t === 'mkt_competitors' || t === 'site_checks') { // 0109
     if (H.noSections) return refuse(404, 'PGRST205', "Could not find the table 'public." + t + "' in the schema cache");
     if (method === 'GET') {

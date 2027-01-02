@@ -96,3 +96,21 @@ test('owner batch 2 (decision 35): its popups stay inside a phone screen — the
   await go(page, 'settings-hr'); await page.locator('[data-hs-sched-add]').click(); expect(await inside()).toBe('ok');
   expect(await page.evaluate(() => { const m = Array.from(document.querySelectorAll('.modal[role=dialog]')).pop(); const c = m && m.querySelector('[data-hs-s-days] .chips'); return c ? c.scrollWidth <= c.clientWidth + 1 : false; })).toBe(true); // the day chips wrap
 });
+
+// Safwat's own review of 27 Dec at 390 and 375 (docs/superpowers/plans/2027-01-02-look.md decision 5)
+for (const width of [390, 375]) test('the review of 27 Dec at ' + width + ': the save dialog is inside the screen, the dashboard\'s period has a line of its own, the accounts\' money tiles are two in a row', async ({ page }) => {
+  await signIn(page, { width, height: 844 });
+  await go(page, 'orders'); await page.evaluate(() => window.OrdersApp.peek('181668'));
+  const words = page.locator('#orders textarea[data-ce]').first(); await words.fill('مش هتتحفظ'); await words.press('Escape');
+  const dlg = page.locator('#orders #udlg'); await expect(dlg).toContainText('فيه بيانات محتاجة تتحفظ');
+  const box = await dlg.boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
+  await dlg.locator('[data-ud]').click(); await expect(dlg).toHaveCount(0);
+  await go(page, 'dashboard');
+  const head = await page.evaluate(() => { const a = [...document.querySelectorAll('.dash-head .actions')].find((e) => e.getClientRects().length); const r = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top) }; };
+    return { period: r(a.querySelector('.date-field')), rest: [...a.children].filter((e) => !e.matches('.dash-period')).map(r), slides: a.scrollWidth > a.clientWidth + 1 }; });
+  expect(head.slides).toBe(false); expect(head.period.r - head.period.l).toBeGreaterThan(width - 48); expect(head.rest.every((x) => x.t > head.period.t && x.l >= 0 && x.r <= width)).toBe(true);
+  await go(page, 'acc-overview');
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.acc-ov-tile')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); const k = e.querySelector('.kpi').getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), k: Math.round(k.bottom) }; }));
+  expect(tiles.length).toBeGreaterThan(3); expect(tiles.every((x) => x.l >= 0 && x.r <= width)).toBe(true);
+  const rows = [...new Set(tiles.map((x) => x.t))].map((t) => tiles.filter((x) => x.t === t)); expect(rows.slice(0, -1).every((r) => r.length === 2 && r[0].k === r[1].k)).toBe(true); // two in a row, their cards end together
+});

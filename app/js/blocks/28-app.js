@@ -986,7 +986,9 @@
     const pop = U.popover(wrap, trig, (close) => {
       const el = h('div', { class: 'menu notif', role: 'dialog', 'aria-label': 'الإشعارات', 'data-popover-root': '', 'data-focus': 'no' });
       const draw = () => {
-        const secs = viewSections(); const sec = secs.find((s) => s.id === ntfState.section) || secs[0]; if (!sec) { el.replaceChildren(h('div', { class: 'ntf-main' }, U.EmptyState('مفيش تنبيهات لدورك', 'الأدمن يقدر يضيف تنبيهات لدورك من الإعدادات › التنبيهات حسب الدور'))); return; } if (!sec.tabs.some((t) => t[0] === ntfState.tab)) ntfState.tab = 'all';
+        const secs = viewSections(); const sec = secs.find((s) => s.id === ntfState.section) || secs[0];
+        refresh(); // Safwat 27 Dec: the number on the bell and the numbers in its panel are read at the same moment
+        if (!sec) { el.replaceChildren(h('div', { class: 'ntf-main' }, U.EmptyState('مفيش تنبيهات لدورك', 'الأدمن يقدر يضيف تنبيهات لدورك من الإعدادات › التنبيهات حسب الدور'))); return; } if (!sec.tabs.some((t) => t[0] === ntfState.tab)) ntfState.tab = 'all';
         const K = window.IBKit; const me = K.member(K.ME); const vw = viewer();
         const tab = sec.tabs.find((t) => t[0] === ntfState.tab); const items = tab[2];
         const nav = h('nav', { class: 'ntf-nav', 'aria-label': 'أقسام الإشعارات' }, h('div', { class: 't-h5' }, 'الإشعارات'),

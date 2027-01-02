@@ -48,7 +48,7 @@
   const canEditRec = (rec) => { if (rec && (rec.settledBy != null || rec.auto)) return false; /* the meeting of 23 Nov [#29]: the platforms' spend is read, not edited */ const A = ACC(); return !A || A.canEdit(rec); }; // 0078: a settled move is final
   function refreshSeed() {
     const A = ACC(), V = window.IBVendors; if (!A || !V || !V.store) return;
-    const makers = V.store.all().map((v) => ({ id: v.id, name: v.name, rate: v.rate == null ? null : v.rate }));
+    const makers = V.store.all().filter((v) => !v.own /* ST34: the site's own store has no account with us */).map((v) => ({ id: v.id, name: v.name, rate: v.rate == null ? null : v.rate }));
     Object.assign(SEED, D.liveSeed({ makers, balances: A.balances(), sales: A.sales(state.range.from, state.range.to) || [] }));
     const me = window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me(); if (me && me.name) ACTOR = me.name;
   }
@@ -1979,7 +1979,7 @@
       return [CL('إجمالي الأوردرات', p.count, 'count', 'up', 'أوردر'), CL('إجمالي القيمة', p.total, 'money', 'up'), CL('متوسط قيمة الأوردر', p.avg, 'money', 'up'), CL('نسبة الإكمال', p.completionRate * 100, 'pct', 'up'), CL('أوردرات تحتاج تدخّل', p.needAction, 'count', 'down', 'أوردر'), CL('أوردرات ملغية', p.cancelled, 'count', 'down', 'أوردر')]; },
     vendors: (r) => { const money$ = rperm('accounts.view') !== 'N'; const A = window.IBAccounts || null; const sales = money$ && A ? A.sales(r.from, r.to) : [];
       if (money$ && A && !sales) return A.salesFailed(r.from, r.to) ? false : null;
-      const V = window.IBVendors; const makers = V && V.store ? V.store.all().map((v) => ({ id: v.id, name: v.name, rate: null })) : [];
+      const V = window.IBVendors; const makers = V && V.store ? V.store.all().filter((v) => !v.own).map((v) => ({ id: v.id, name: v.name, rate: null })) : [];
       const p = R.vendorsReport(ordersRows(), { from: r.from, to: r.to }, TODAY, D.liveSeed({ makers, balances: [], sales: sales || [] }).vendors);
       return [CL('مبتكرين نشطين', p.active, 'count', 'up', 'مبتكر'), CL('أوردرات المبتكرين', p.totals.orders, 'count', 'up', 'أوردر'), CL('أوردرات قابلة للتأخير', p.totals.late, 'count', 'down', 'أوردر'), CL('مبتكرين عندهم قابلة للتأخير', p.withDelay, 'count', 'down', 'مبتكر')]
         .concat(money$ ? [CL('حصة إبتكر من المكتمل', p.totals.share, 'money', 'up')] : []); },
@@ -3783,7 +3783,7 @@
     const A = ACC(), V = window.IBVendors; const rr = state.rrange;
     const sales = money$ && A ? A.sales(rr.from, rr.to) : null;
     const failed = money$ && !!A && !sales && A.salesFailed(rr.from, rr.to); const loading = money$ && !!A && !sales && !failed;
-    const makers = V && V.store ? V.store.all().map((v) => ({ id: v.id, name: v.name, rate: rate$ && v.rate != null ? v.rate : null })) : [];
+    const makers = V && V.store ? V.store.all().filter((v) => !v.own).map((v) => ({ id: v.id, name: v.name, rate: rate$ && v.rate != null ? v.rate : null })) : [];
     const seedV = D.liveSeed({ makers, balances: money$ && A ? A.balances() : [], sales: sales || [] }).vendors;
     const vs = money$ ? vendorsOf(seedV) : seedV;
     const rep = R.vendorsReport(ordersRows(), rr, TODAY, vs);
@@ -4935,7 +4935,7 @@
         return h('span', { class: 'chip crate-chip', title: path + ' — ' + c.rate + '%', 'data-crate': c.wooCategoryId }, h('b', { dir: 'ltr' }, num(c.rate + '%')), h('span', { class: 'crate-n', dir: 'auto' }, name)); };
       return h('span', { class: 'chips v-tags v-crates', 'data-crates': list.length }, shown.map(chip), list.length > 2 ? h('button', { type: 'button', class: 'chip chip-more', 'data-tags-more': key, 'aria-expanded': open ? 'true' : 'false', 'aria-label': open ? 'إظهار أقل' : 'كل النسب المخصصة (' + list.length + ')', onclick: flip, onkeydown: (e) => e.stopPropagation() }, open ? 'إظهار أقل' : '+' + (list.length - 2)) : null); };
     const later = (phase) => h('span', { class: 't-small', style: 'color:var(--color-text-secondary)', title: 'من مرحلة ' + phase }, '—'); // decision 4: deposits / transport with phase 4, tickets with phase 7
-    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), crateCell(v), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
+    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name), v.own ? h('span', { class: 'tg tg-brand', 'data-own-store': '' }, 'المتجر نفسه') : null)), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), crateCell(v), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
     const pageAll = slice.length > 0 && slice.every((v) => VS.has(v.id));
     const allBox = (() => { const c = KK.Checkbox({ label: '', checked: pageAll, onChange: (on) => { slice.forEach((v) => (on ? VS.add(v.id) : VS.delete(v.id))); renderVendors(); } }); c.setAttribute('aria-label', 'حدد كل الصفحة'); c.setAttribute('data-vsel-all', ''); if (!pageAll && slice.some((v) => VS.has(v.id))) c.setAttribute('aria-checked', 'mixed'); return c; })();
     const selIds = [...VS]; const selN = selIds.length;

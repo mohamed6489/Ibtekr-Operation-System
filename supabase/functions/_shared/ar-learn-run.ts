@@ -10,7 +10,8 @@
 //   propose — per question (folded, so two wordings are one case): the answer the team gave, how many times, and how sure it is —
 //     a rule, not a model's word (_shared/ar-learn.js: two conversations or more, two identical answers, the reply's keywords catch
 //     the question through the engine's own matcher, and nothing in the answer belongs to one customer).
-//   route — sure → a new reply (ar_items, `active = true`: a sure reply starts on its own — Safwat 27 Dec, «خليه يشتغل لوحده») and the row marked
+//   route — sure → a new reply (ar_items, `active = true`: a sure reply goes out at once — the owner 28 Dec 07:14, which cancelled 0308's
+//     «a new reply goes in stopped») and the row marked
 //     added; not sure → the row keeps the proposal and the reasons, and the case goes in the review file for a person or Claude.
 //   record — the proposal stays beside the reply it became: when a member saves one from the page, the next run links it
 //     (`item_id`) and says whether its words are the proposal's or a correction (outcomeOf). A reply that caught nothing in two

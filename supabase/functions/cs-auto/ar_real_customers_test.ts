@@ -4,7 +4,7 @@
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { arInbound } from '../_shared/ar-run.ts';
 import { trimAll } from '../_shared/ar-answer.js';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 import SEED from '../../../tools/autoreply-proto/seed.mjs';
 
 const CUST = '00000000-0000-4000-8000-0000000000c1'; const CONV = '00000000-0000-4000-8000-0000000000d1'; const SITE = 'a2940000-0000-4000-8000-000000000001';
@@ -27,7 +27,7 @@ function setup(o: { orders?: any[]; name?: string; ext?: string; vendors?: any[]
     ar_items: [...(SEED as any).items.filter((x: any) => x.aud === 'customers'),
       { id: SITE, aud: 'customers', kind: 'ask', name: 'بيانات منتج من الموقع', active: true, spec: { el: 'products', d: 'details', modes: [], keys: ['تفاصيل المنتج'], keysEn: [], after: {}, text: TEXT, choices: [] } }],
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 't', waba_id: '1', phone_id: '5' }) : null), ar_customer_orders: () => orders } });
-  const fetchFn = async (url: string, init: RequestInit = {}) => { if (url.startsWith('https://graph.facebook.com/')) { graph.push(String(JSON.parse(String(init.body)).text.body)); return new Response('{"messages":[{"id":"w' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); } return new Response('{}', { status: 404 }); };
+  const fetchFn = async (url: string, init: RequestInit = {}) => { if (url.startsWith('https://graph.facebook.com/')) { graph.push(String(unsign(JSON.parse(String(init.body))).text.body)); return new Response('{"messages":[{"id":"w' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); } return new Response('{}', { status: 404 }); };
   const deps = { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch };
   return { db, graph, say: (text: string) => arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text }) };
 }

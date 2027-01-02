@@ -10,6 +10,7 @@ import { FALLBACK, line, paras } from './ai-content.js';
 import { forcedToolOk } from './ai-routing.js';
 import { AGENT_IDS, AGENT_NAME, ASK_MAX, DRAFT_DUR, DRAFT_GOALS, DRAFT_IDEA, DRAFT_MAX, agentAsk, campaignDraft } from './campaign-draft.js';
 import { PLAN_MAX_MOVES, PLAN_MAX_NEEDS, PLAN_MAX_STEPS, planClean } from './plan-work.js';
+import { hasAddress, maskLite } from './ar-learn.js'; // a conversation's own words: a phone, an e-mail, a link or an address never reaches the model
 
 export const ASSISTANT_TURNS = 12; // the last turns the page sends back (the server keeps no chat)
 export const Q_MAX = 1000;
@@ -30,7 +31,7 @@ export const ORDER_STATUSES = ['قيد الانتظار', 'جاري التنفي
 export const CLOSED_STATUSES = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 export const CONFIRMS = ['مؤكد بعربون', 'مؤكد بدون عربون', 'غير مؤكد', 'في انتظار الرد'];
 export const DELIVERY = ['late', 'risk', 'ok'];
-export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances'];
+export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'messages', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances'];
 // The owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»): a request that
 // carries `share` gives the outside model the member's message alone; a kind of the system's data is read for it only when the
 // member approved that kind for THIS request. shareKinds(list, more) → the known kinds of a list, once each (`more`: an assistant's
@@ -518,6 +519,33 @@ export function customersData(rows, dq) {
     .map((c) => ({ id: c.id, name: c.name || '', city: c.city || '', orders: Number(c.orders) || 0, total: num(c.total), lastOrder: String(c.last_order_at || '').slice(0, 10) || null, mood: c.mood || '', tags: Array.isArray(c.tags) ? c.tags : [], openComplaints: Number(c.open_complaints) || 0, blocked: !!c.blocked_at }))
     .sort((a, b) => b.orders - a.orders);
   return { total: all.length, rows: all.slice(0, dq.limit) };
+}
+/**
+ * «خدمة العملاء تقرا نص المحادثة» (AM-006 — Safwat 30 Dec 2026). Inside the system only: the query picks `text`, `kind` and
+ * `created_at` — never a phone, an address or an attachment — and the last six messages of each conversation, the newest last.
+ * Every message's words go through `maskLite` (a phone, an e-mail, a link → •••) before they are cut, and a message that carries an
+ * address is not read at all: «[عنوان]» (Claude 2 Jan 2027 — S11: what is written by hand is masked before any model).
+ */
+export function messagesData(convs, msgs, limit = 20) {
+  const byConv = new Map();
+  for (const m of Array.isArray(msgs) ? msgs : []) {
+    const k = String(m.conversation_id ?? ''); if (!k) continue;
+    const list = byConv.get(k) || []; if (list.length >= 6) continue;
+    if (!['in', 'out', 'auto'].includes(m.kind)) continue; // a note is the team's own, never said to the customer
+    const raw = String(m.text ?? '').replace(/\s+/g, ' ').trim();
+    const text = !raw ? '' : hasAddress(raw) ? '[عنوان]' : maskLite(raw).slice(0, 300);
+    list.push({ who: m.kind === 'in' ? 'العميل' : 'الفريق', text, at: String(m.created_at ?? '').slice(0, 16) });
+    byConv.set(k, list);
+  }
+  const rows = (Array.isArray(convs) ? convs : []).filter((c) => !c.merged_into)
+    .map((c) => ({ id: c.id, seg: c.seg || '', status: c.status || '', last: String(c.last_in_at || '').slice(0, 16) || null, messages: (byConv.get(String(c.id)) || []).slice().reverse() }))
+    .filter((c) => c.messages.length);
+  return { total: rows.length, rows: rows.slice(0, limit) };
+}
+/** Is the member's own question about the conversations? (Claude 2 Jan — like `aboutBuyers` in the customers' sheet): «العميل قال إيه؟»
+ *  reads them, «كام عميل جديد؟» does not — the heavy read of a conversation's words is for the question that is about them. */
+export function aboutMessages(text) {
+  return /(?:محادث|رسايل|رسائل|رسالة|شات|كلام العميل|كلامه|اتكلم|اتقال|قال ايه|قال إيه|رد العميل|ردوده|رد(?:ي|وا)? على|بيسأل|سأل عن|conversation|message|chat|said|wrote)/i.test(String(text ?? ''));
 }
 /** tickets rows → the open ones by default. */
 export function ticketsData(rows, dq) {

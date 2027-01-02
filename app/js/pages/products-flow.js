@@ -1792,7 +1792,7 @@
   // step 1 — the pieces: search the site's products, add one with how many the bundle holds, take one out
   function bundleStep1() {
     const b = bndl();
-    const q = h('input', { class: 'input bndl-q', id: 'bndl-q', type: 'search', placeholder: 'دوّر على منتج بالاسم أو الـ SKU', value: S.bundleQ || '',
+    const q = h('input', { class: 'bndl-q', id: 'bndl-q', type: 'search', placeholder: 'دوّر على منتج بالاسم أو الـ SKU', value: S.bundleQ || '',
       'aria-label': 'ابحث عن منتج', 'data-bundle-q': '',
       onInput: (e) => { S.bundleQ = e.target.value; clearTimeout(S.bundleQT); S.bundleQT = setTimeout(() => { const box = document.querySelector('[data-bundle-found]'); if (box) box.replaceChildren(...foundNodes()); }, 250); } });
     // the register: built once, thrown away when the products or the makers' names change (the same one marketing.js keeps). The words as

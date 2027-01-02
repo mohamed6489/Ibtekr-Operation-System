@@ -185,7 +185,7 @@
   }
   ['ib:products', 'ib:vendors', 'ib:settings'].forEach((ev) => document.addEventListener(ev, () => { findIx = null; }));
   function linkDialog(row) {
-    const q = h('input', { class: 'input', id: 'thp-link-q', type: 'search', placeholder: 'SKU أو اسم المنتج', value: '', 'aria-label': 'ابحث عن منتج بالاسم أو الـSKU' });
+    const q = h('input', { id: 'thp-link-q', type: 'search', placeholder: 'SKU أو اسم المنتج', value: '', 'aria-label': 'ابحث عن منتج بالاسم أو الـSKU' });
     const out = h('div', { class: 'thp-pick' });
     const vars = h('div', { class: 'thp-pick' });
     let pick = null; let variation = null;

@@ -242,7 +242,7 @@
     pieces: (L.items || []).map((i) => ({ id: Number(i.id), qty: Number(i.qty) || 1 })), // each piece's count on the look (plan 2026-12-26)
     notes: String((L.desc && L.desc.en) || (L.title && L.title.ar) || '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) });
   // what a refusal means for the pictures still to make: the same answer for all of them (the tool, the cap, the right) stops the run
-  const STOP = new Set(['no_tool', 'space', 'model_gone', 'not_ready', 'not_linked', 'not_configured', 'credit_cap', 'ai_cap', 'cap', 'forbidden', 'network']);
+  const STOP = new Set(['no_tool', 'space', 'model_gone', 'not_ready', 'not_linked', 'not_configured', 'credit_cap', 'ai_cap', 'cap', 'credits_low', 'forbidden', 'network']);
   const money = (n, unit) => (unit === 'credits' ? '≈ ' + Math.ceil(n).toLocaleString('en') + ' كريدت' : unit === 'usd' ? '≈ $' + (Math.round(n * 100) / 100) : unit === 'free' ? 'من غير صرف' : '');
   async function quoteAll(looks, say) {
     let sum = 0; let unit = null; let upto = false; let at = 0; let done = 0; let bad = null;
@@ -484,10 +484,10 @@
   // the picture tools as the system has them now (IBImages.tools — ai-images image_tools): which are linked, paused, or out of credits
   let tl = null;
   async function tools() { const x = window.IBImages ? await IBImages.tools() : { ok: false }; if (x && x.ok) tl = x; return x && x.ok ? x : null; }
-  // what keeps a tool from working, in a word: '' = nothing does, or it is not known yet
+  // what keeps a tool from working, in a word: '' = nothing does, or it is not known yet (the free one has a share of the day, no credit — decision 37)
   function toolWhy(id) {
     const t = window.IBImageTools.tool(id); if (!tl || !t) return '';
-    if (tl.linked.includes(id)) return tl.low.includes(id) ? 'رصيدها خلص' : ''; return tl.paused[t.id] || tl.paused[t.link] ? 'موقوفة مؤقتًا' : 'مش مربوطة';
+    if (tl.linked.includes(id)) return !tl.low.includes(id) ? '' : t.unit === 'free' ? 'نصيبها النهارده خلص' : 'رصيدها خلص'; return tl.paused[t.id] || tl.paused[t.link] ? 'موقوفة مؤقتًا' : 'مش مربوطة';
   }
   // the shoppers' pictures (decision 33): set = the admin chose a tool and a week's number · on = and the tool works · why = what stops it
   function shop() {

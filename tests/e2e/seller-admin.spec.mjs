@@ -219,8 +219,6 @@ test('a refused run says the server\'s own reason and what to do — never «fai
   // the owner's own case: the saved row has the paid voice off (here somebody turned it off after the page was opened)
   mock.seller.cfg = { on: true }; await press('voice_off', ['التشغيل', 'حفظ']); mock.seller.cfg = { on: true, azure: true };
   for (const [stop, said, not] of [
-    [{ error: 'busy' }, ['دوس تاني', 'هيكمّل من مكانه'], 'حد تاني'], // the caller's own limit, nobody else's
-    [{ error: 'azure', code: 'rate' }, ['Azure', 'دقيقة'], 'راجع المفتاح'], // a full minute is not a wrong key
     [{ error: 'azure', code: 'unauthorized' }, ['راجع المفتاح', 'الربط بالمنصات']],
     [{ error: 'azure', code: 'not_found' }, ['راجع المنطقة', 'الربط بالمنصات']],
     [{ error: 'azure', code: 'timeout' }, ['Azure ماردّش'], 'راجع المفتاح'],
@@ -235,10 +233,43 @@ test('a refused run says the server\'s own reason and what to do — never «fai
   await down(page, FN); await press('network', ['تعذّر الاتصال']); await page.unroute(FN);
 });
 
-test('a run that stops midway counts what it made, and the next press goes on from there', async ({ page }) => {
-  await openVoice(page, { on: true, azure: true }, (m) => { m.seller.voice.stop = { after: 4, error: 'busy' }; });
+test('one press makes them all: a limit that passes by itself is waited out, and the run goes on from its place', async ({ page }) => {
+  await page.clock.install();
+  await openVoice(page, { on: true, azure: true }, (m) => { m.seller.voice.stop = { after: 3, error: 'azure', code: 'rate' }; }); // Azure's own minute (20 files on the free plan)
   await genBtn(page).click();
-  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'busy');
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'hold');
+  for (const w of ['اتعمل 3 صوت', 'Azure', 'نكمّل لوحدنا']) await expect(runLine(page)).toContainText(w);
+  await expect(genBtn(page)).toHaveText('وقّف التوليد'); await expect(page.locator('.toast.show.error')).toHaveCount(0);
+  await page.clock.runFor('00:50'); expect(gens()).toHaveLength(1); // not before its minute
+  mock.seller.voice.stop = { after: 2, error: 'busy' }; // the caller's own ten minutes, next
+  await page.clock.runFor('00:15'); await expect.poll(() => gens().length).toBe(2);
+  await expect(runLine(page)).toContainText('اتعمل 5 صوت'); await expect(runLine(page)).toContainText('10 دقايق');
+  mock.seller.voice.stop = null; await page.clock.runFor('01:05');
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'done');
+  await expect(runLine(page)).toHaveText('اتعمل 6 صوت جديد'); // the five made before the waits are not «كان موجود»
+  expect(gens().map((c) => c.after)).toEqual([0, 0, 0]); expect(mock.seller.voice.files.size).toBe(6);
+  await expect(genBtn(page)).toHaveText('ولّد أصوات السطور'); await expect(pg(page).locator('[data-sel-voice]')).toContainText('في صوت لـ 6 سطر');
+});
+
+test('«وقّف التوليد» ends the run where it is, and a limit that never passes ends it with its reason', async ({ page }) => {
+  await page.clock.install();
+  await openVoice(page, { on: true, azure: true }, (m) => { m.seller.voice.stop = { after: 4, error: 'busy' }; });
+  await genBtn(page).click(); await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'hold');
+  await genBtn(page).click(); await page.clock.runFor(1000);
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'stopped');
+  for (const w of ['وقفت', 'اتعمل 4 صوت', 'هيكمّل من مكانه']) await expect(runLine(page)).toContainText(w);
+  await page.clock.runFor('02:00'); expect(gens()).toHaveLength(1);
+  // fifteen minutes with nothing made: the reason, and what to do
+  await genBtn(page).click();
+  for (let i = 0; i < 15; i++) { await expect.poll(() => gens().length).toBe(2 + i); await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'hold'); await page.clock.runFor('01:01'); }
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'busy'); await expect(runLine(page)).toContainText('هيكمّل من مكانه');
+  expect(gens()).toHaveLength(17); await expect(genBtn(page)).toHaveText('ولّد أصوات السطور');
+});
+
+test('a run that stops midway counts what it made, and the next press goes on from there', async ({ page }) => {
+  await openVoice(page, { on: true, azure: true }, (m) => { m.seller.voice.stop = { after: 4, error: 'cap' }; });
+  await genBtn(page).click();
+  await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'cap');
   await expect(runLine(page)).toContainText('اتعمل 4 صوت'); await expect(pg(page).locator('[data-sel-voice]')).toContainText('في صوت لـ 4 سطر');
   mock.seller.voice.stop = null; await genBtn(page).click();
   await expect(runLine(page)).toHaveAttribute('data-sel-voice-run', 'done'); await expect(runLine(page)).toContainText('2 صوت جديد');

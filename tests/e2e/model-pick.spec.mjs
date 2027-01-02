@@ -33,7 +33,7 @@ async function openNewCategory(page) {
 }
 
 test('the platform first, then its model with its price, then this image\'s price; Magnific API «رصيده خلص» still picked; «جديد» on a model first seen this week; the image made on the picked platform and model', async ({ page }) => {
-  mock.imgTools = { linked: ['magnific', 'space', 'higgsfield', 'magnific_api'], low: ['magnific_api'], news: { higgsfield: ['higgsfield-ai/soul/v2/standard'] } };
+  mock.imgTools = { linked: ['magnific', 'space', 'higgsfield', 'magnific_api', 'cloudflare'], low: ['magnific_api', 'cloudflare'], news: { higgsfield: ['higgsfield-ai/soul/v2/standard'] } };
   const ai = await openNewCategory(page);
   // the first linked platform (the Space is never here — it is made on Magnific's own site)
   await expect(ai.locator('#cat-ai-tool')).toContainText('Magnific (بكريدت الحساب)');
@@ -42,6 +42,7 @@ test('the platform first, then its model with its price, then this image\'s pric
   const menu = page.locator('.menu[role=listbox]').last();
   await expect(menu.getByRole('option', { name: /Higgsfield.*مربوط/ })).toBeVisible();
   await expect(menu.getByRole('option', { name: /Magnific API.*رصيده خلص/ })).toBeVisible();
+  await expect(menu.getByRole('option', { name: /Cloudflare.*نصيبه النهارده خلص/ })).toBeVisible(); // 2026-12-23-imagine.md decision 37: the free one's day, no credit to charge
   await expect(menu.getByRole('option', { name: /OpenAI.*مش مربوط/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(menu.getByRole('option', { name: /الـ Space/ })).toHaveCount(0);
   // Higgsfield: its models with the price Higgsfield gives (a dollar figure) and «جديد» on the one first seen this week

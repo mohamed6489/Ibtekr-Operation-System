@@ -105,7 +105,8 @@ test('monthSpend (decision 8): ai_month_cost + this Cairo month\'s runs by actio
       { action: 'write', status: 'ok', cost_usd: 1, created_at: '2020-01-01T00:00:00Z' }], error: null } } });
   assert.deepEqual(plain(await A.monthSpend()), { ok: true, total: 0.079, runs: 2, write: { runs: 1, cost: 0.052 }, studio: { runs: 1, cost: 0.027 } });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'rpc').map((c) => c.args), [['ai_month_cost', null]]); // no arguments (recorded plain)
-  assert.deepEqual(opsOf(stub.calls, 'ai_runs').map((x) => x.op), ['select', 'gte', 'limit']);
+  assert.deepEqual(opsOf(stub.calls, 'ai_runs').map((x) => x.op), ['select', 'gte', 'neq', 'limit']);
+  assert.deepEqual(plain(opsOf(stub.calls, 'ai_runs')[2].args), ['action', 'voice']); // the seller's voice files are not text runs, and one catalogue is more rows than a page
 });
 
 // ---------------------------------------------------------------- phase 12 T1: the header's assistant (decision 8)

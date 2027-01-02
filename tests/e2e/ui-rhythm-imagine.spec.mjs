@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
-import { SHOP_OPEN } from './imagine-mock.mjs';
+import { SHOP_FREE } from './imagine-mock.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
 // The system's layout rules (CLAUDE.md «إيقاع الواجهة», R1–R7 — tests/e2e/ui-audit.mjs) on «تخيّل»'s two pages of their own, which
@@ -36,7 +36,7 @@ for (const S of SIZES) {
     test('the customer\'s page', async ({ page }) => {
       test.setTimeout(180000);
       // every section the first page can have: the discount (its coupon is on the site), and a banner of each colour, with a picture and without
-      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_OPEN, { room_week: 1, sell: SELL, home: { banners: [
+      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_FREE, { sell: SELL, home: { banners: [
         { id: 'b1', title: { ar: 'فرّش أوضة نومك' }, text: { ar: 'تصميمات أوض نوم كاملة من قطع صنّاع ابتكر.' }, cta: { ar: 'شوف التصميمات' }, to: 'room:bedroom', img: 'look:' + MODERN },
         { id: 'b2', title: { ar: 'شغل يدوي مصري' }, tone: 'beige' }, { id: 'b3', title: { ar: 'اطلب من واتساب' }, text: { ar: 'فريقنا بيساعدك تختار.' }, cta: { ar: 'روح للمتجر' }, to: 'https://ibtekr.club/shop/', tone: 'gold' }] } });
       await page.goto('/imagine.html'); await expect(page.locator('a[href^="#look-"]').first()).toBeVisible(); await expect(page.locator('.ban')).toHaveCount(3); await take(page, 'الرئيسية');
@@ -55,6 +55,7 @@ for (const S of SIZES) {
       await pop('ابني أوضتك › الستايل'); await page.locator('[data-sp-style="boho"]').click(); await pop('ابني أوضتك › الألوان'); await page.locator('#spNext').click();
       await expect(page.locator('#sbmin')).toBeVisible(); await pop('ابني أوضتك › الميزانية'); await page.locator('#spNext').click(); await expect(page.locator('.v-result .board')).toBeVisible({ timeout: 10000 }); await page.waitForTimeout(700); await pop('ابني أوضتك › التصميم');
       await page.locator('[data-sp-view="plan"]').click(); await pop('ابني أوضتك › المخطط'); await page.locator('[data-sp-view="real"]').click(); await pop('ابني أوضتك › صورة حقيقية');
+      await page.locator('#spReal').click(); await expect(page.locator('#spSome')).toBeVisible(); await pop('ابني أوضتك › صورة بأهم القطع'); // the free tool's model takes fewer photos than the design has (decision 37)
       const sw = page.locator('[data-sp-swap]').first(); if (await sw.count()) { await sw.click(); await expect(page.locator('.sheet')).toBeVisible(); await take(page, 'ابني أوضتك › بدّل', LAYER('.sheet')); await page.locator('.sheet [data-close]').first().click(); }
       await page.locator('[data-sp-add]').click(); await expect(page.locator('.v-added')).toBeVisible(); await pop('ابني أوضتك › اتضافت'); await page.keyboard.press('Escape');
       await page.goto('/imagine.html'); await page.locator('[data-st-start="piece"]').first().click(); await expect(page.locator('.ptile').first()).toBeVisible(); await pop('جرّب القطعة › القطعة');
@@ -62,6 +63,9 @@ for (const S of SIZES) {
       const shot = { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#D9CBB3'; g.fillRect(0, 0, 1200, 900); return c.toDataURL(); })).split(',')[1], 'base64') };
       await page.locator('[data-sp-photo]').first().setInputFiles(shot); await expect(page.locator('.v-place')).toBeVisible(); await pop('جرّب القطعة › المكان');
       await page.locator('#spNext').click(); await expect(page.locator('#spBa input')).toBeVisible(); await pop('جرّب القطعة › قبل وبعد');
+      // … and its day used up: while a picture is asked for, and the steps of a photo after it
+      mock.imagine.shopLow = true; await page.locator('#spMove').click(); await page.locator('[data-sp-scale]').first().click(); await page.locator('#spNext').click(); await expect(page.locator('.sp-side .callout')).toBeVisible(); await pop('جرّب القطعة › صور النهارده خلصت');
+      await page.locator('#spBack').click(); await page.locator('#spBack').click(); await expect(page.locator('.v-photo .empty')).toBeVisible(); await pop('جرّب القطعة › مقفولة لبكرة');
       done();
     });
 
@@ -124,6 +128,9 @@ for (const S of SIZES) {
       const eye = page.locator('[data-bp-pane="see"]'); if (await eye.isVisible()) { await eye.click(); await look(page, 'الزراير › المعاينة'); }
       await page.locator('[data-bp-pv="desktop"]').click(); await take(page, 'الزراير › المعاينة الكبيرة', LAYER('#bpPv')); await page.locator('.hs-back').click(); await page.evaluate(() => { document.querySelector('[data-bp-undo]').click(); });
       await page.goto(P + 'admin-ai'); await expect(page.locator('#px-week')).toBeVisible(); await look(page, 'الصور والتكلفة'); await page.selectOption('#px-shop', ''); await look(page, 'الصور والتكلفة › صور العملاء مقفولة'); await bar('الصور والتكلفة › شريط الحفظ'); await page.locator('#pxUndo').click();
+      // the free tool (decision 37) for both kinds of pictures: its lines, then its day used up
+      mock.imgTools = { linked: ['cloudflare', 'gemini'] }; mock.imagine.ai = SHOP_FREE.shop_ai; await page.reload(); await page.selectOption('#px-shop', 'cloudflare'); await expect(page.locator('#px-free')).toBeVisible(); await look(page, 'الصور والتكلفة › Cloudflare'); await page.locator('#pxUndo').click();
+      mock.imgTools.low = ['cloudflare']; mock.imagine.cfg = { ...mock.imagine.cfg, ...SHOP_FREE }; await page.reload(); await expect(page.locator('#pxShop .callout')).toBeVisible(); await look(page, 'الصور والتكلفة › نصيب النهارده خلص');
       // «الواجهة الرئيسية» with each of its sections open, a banner, the picture picker, the bar of «احفظ», and the page beside it (front.js)
       await page.goto(P + 'admin-home'); await expect(page.locator('.hs-i')).toHaveCount(5);
       for (const k of ['hero', 'tiers', 'how', 'rooms', 'designs']) { await page.locator(`[data-hs-open="${k}"]`).first().click(); await expect(page.locator('.hs-b')).toHaveCount(1); await look(page, 'الواجهة الرئيسية › ' + k); }

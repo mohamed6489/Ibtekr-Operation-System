@@ -220,7 +220,7 @@
       const { data: total, error } = await cl.rpc('ai_month_cost');
       if (error) return { ok: false, reason: 'network' };
       const now = new Date(); const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 3 * 3600 * 1000).toISOString(); // a little before the month in Cairo
-      const { data: rows, error: e2 } = await cl.from('ai_runs').select('action, status, cost_usd, created_at').gte('created_at', since).limit(2000);
+      const { data: rows, error: e2 } = await cl.from('ai_runs').select('action, status, cost_usd, created_at').gte('created_at', since).neq('action', 'voice').limit(2000); // the seller's voice files (thousands a month, no dollars) would push these out of the page
       if (e2) return { ok: false, reason: 'network' };
       const month = cairoMonth(now.toISOString());
       const mine = (rows || []).filter((r) => cairoMonth(r.created_at) === month && r.status !== 'cap');
@@ -267,14 +267,15 @@
   }
 
   // The owner 22 Nov (model routing — «استخدم الكريديت صح»): this Cairo month's text runs for the settings card — every run's kind of work
-  // (action + source), model and cost, and the totals by model. The admin's read is every member's (RLS); images (credits) are not here.
+  // (action + source), model and cost, and the totals by model. The admin's read is every member's (RLS); images (credits) and the
+  // seller's voice files (characters, counted on «البائع الذكي») are not here: neither is a text run, and one catalogue is thousands of files.
   async function spendBreakdown() {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
       const now = new Date(); const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 3 * 3600 * 1000).toISOString(); const month = cairoMonth(now.toISOString());
       const all = [];
       for (let from = 0; from < 10000; from += 1000) {
-        const { data, error } = await cl.from('ai_runs').select('action, source, model, status, cost_usd, created_at').gte('created_at', since).neq('action', 'image').order('created_at', { ascending: true }).range(from, from + 999);
+        const { data, error } = await cl.from('ai_runs').select('action, source, model, status, cost_usd, created_at').gte('created_at', since).neq('action', 'image').neq('action', 'voice').order('created_at', { ascending: true }).range(from, from + 999);
         if (error) return { ok: false, reason: 'network' };
         all.push(...(data || [])); if (!data || data.length < 1000) break;
       }

@@ -9,9 +9,10 @@
 //                    input-image MP
 //   flux-1-schnell   text only: JSON body of `prompt` + `steps` (its published schema takes no width/height, so the frame is the
 //                    model's own) — 4.80 neurons per 512² tile + 9.60 per tile per step
-// Both are free inside the account's 10,000 neurons a day (reset 00:00 UTC); past it the call fails and nothing is billed. That is
-// why IMAGE_USD prices them 0 — the ceiling is Cloudflare's daily one, not the content cap. Cloudflare keeps nothing (zero data
-// retention on both model pages). Nothing here is logged with the prompt, an image or the key.
+// Both are free inside the account's 10,000 neurons a day (reset 00:00 UTC). Past it, on the Workers Free plan, the call is refused and
+// nothing is billed (`credits_low` here: dayUsed); on Workers Paid it is made and billed at $0.011 a 1,000 neurons — a fifth of a cent a
+// picture. That is why IMAGE_USD prices them 0 — the ceiling is Cloudflare's daily one, not the content cap. Cloudflare keeps nothing
+// (zero data retention: workers-ai/platform/data-usage). Nothing here is logged with the prompt, an image or the key.
 
 import { ProviderError, type EditReq, type GenerateReq, type Out, type Provider } from './magnific.ts';
 
@@ -44,10 +45,9 @@ export function neuronsOf(model: string, w = 1024, h = 1024, inputs = 0, steps =
 }
 
 const codeOf = (status: number) => (status === 401 || status === 403 ? 'not_configured' : status === 429 || status >= 500 ? 'busy' : 'ai_error');
-// flux-2-klein-4b's own rule: every input image is **under 512×512** (its model page). A product photo is 2000px wide, so a reference
-// that big was sent as it was and the call failed. The Edge runtime has OffscreenCanvas + createImageBitmap (Deno 2), so the picture
-// is drawn scaled into a 512 box and re-encoded as JPEG. A picture the runtime cannot decode is sent as it came — the provider's own
-// answer is the honest one then.
+// flux-2-klein-4b's own rule: every input image is **under 512×512** (its model page), so a bigger one is drawn into a 512 box and
+// re-encoded as JPEG where the runtime can draw. The live Edge runtime cannot (no OffscreenCanvas — read 29 Dec), so there a picture goes as
+// it came, and klein takes it: four product photos of 1050–1400px made a picture on 29 Dec.
 export const REF_MAX = 512;
 export async function shrinkRef(r: { bytes: Uint8Array; mime: string }): Promise<{ bytes: Uint8Array; mime: string }> {
   try {
@@ -74,6 +74,12 @@ export function mimeOf(b64: string): string {
   if (b64.startsWith('UklGR')) return 'image/webp';
   return 'image/png';
 }
+// 429 is two different refusals (workers-ai/platform/errors): 3036 «Account limited» — the day's free share is used up, back at 00:00 UTC —
+// and 3040 «Out of capacity», over in a minute. By its code, or by its own words where an answer carries none.
+function dayUsed(j: unknown): boolean {
+  const list = j && typeof j === 'object' && Array.isArray((j as Json).errors) ? (j as Json).errors as Json[] : [];
+  return list.some((e) => !!e && (Number(e.code) === 3036 || /daily free allocation/i.test(String(e.message ?? ''))));
+}
 function detailOf(j: unknown): string | null {
   const o = (j && typeof j === 'object' ? j : {}) as Json;
   const e = Array.isArray(o.errors) && o.errors[0] && typeof o.errors[0] === 'object' ? o.errors[0] : null;
@@ -99,7 +105,7 @@ export function cloudflareImage(env: Record<string, string | undefined>, fetchFn
       form.append('width', String(clampSide(w)));
       form.append('height', String(clampSide(h)));
       if (Number.isFinite(seed as number)) form.append('seed', String(seed));
-      // every reference first: under 512×512 (shrinkRef), then its bytes as a plain ArrayBuffer — a Uint8Array over a
+      // every reference first: into 512×512 where the runtime can (shrinkRef), then its bytes as a plain ArrayBuffer — a Uint8Array over a
       // SharedArrayBuffer is not a BlobPart in Deno's types
       const refs512 = await Promise.all(refs.slice(0, 4).map((r) => shrinkRef(r)));
       refs512.forEach((r, i) => {
@@ -122,7 +128,7 @@ export function cloudflareImage(env: Record<string, string | undefined>, fetchFn
     // a refused prompt comes back 400 with the reason in errors[0].message — the same word the other providers use
     if (!res.ok) {
       const msg = detailOf(j) ?? '';
-      throw new ProviderError(/safety|policy|nsfw|block/i.test(msg) ? 'refused' : codeOf(res.status), res.status, msg || null);
+      throw new ProviderError(dayUsed(j) ? 'credits_low' : /safety|policy|nsfw|block/i.test(msg) ? 'refused' : codeOf(res.status), res.status, msg || null);
     }
     const answer = j && j.result && typeof j.result === 'object' ? (j.result as Json) : {};
     const image = typeof answer.image === 'string' ? answer.image : '';

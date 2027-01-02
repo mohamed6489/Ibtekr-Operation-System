@@ -4,10 +4,16 @@
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
 // GET ?buttons=1 = which of the store's product pages carry which button (decision 34 — buttonList, over the same rows).
 import '../../supabase/functions/_shared/seller-say.js';
+import '../../supabase/functions/_shared/image-tools.js'; // sets globalThis.IBImageTools: how many photos the shoppers' model takes
 import { buttonList, cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, smallOf, trackInput } from '../../supabase/functions/_shared/imagine.js';
 // the settings that open the shoppers' pictures (decision 33): their own tool, and the week's number
 export const SHOP_OPEN = { room_week: 5, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' } };
-const roomOpen = (cfg) => !!(cfg.shop_ai && cfg.shop_ai.tool) && Number(cfg.room_week) > 0;
+// … on the free tool (decision 37): its share of the day used up = «cloudflare» in mock.imgTools.low, the one mark the server keeps (ai-images
+// sets it, imagine_public and the tools' list read it)
+export const SHOP_FREE = { room_week: 5, shop_ai: { tool: 'cloudflare', model: 'flux-2-klein-4b' } };
+const dayOver = (cfg, mock) => (cfg.shop_ai || {}).tool === 'cloudflare' && ((mock.imgTools || {}).low || []).includes('cloudflare');
+const shopSet = (cfg) => !!(cfg.shop_ai && cfg.shop_ai.tool) && Number(cfg.room_week) > 0;
+const roomOpen = (cfg, mock) => shopSet(cfg) && !dayOver(cfg, mock);
 
 // the defaults of 0291 (imagine_defaults) — the page starts on, so the tests see it
 export const IMAGINE_DEFAULTS = {
@@ -72,7 +78,7 @@ export function imagineRoute(c) {
   if (method === 'GET' && path === '/functions/v1/imagine' && c.url.searchParams.get('buttons') === '1') {
     const cfg = Object.assign({ on: !!I.on }, I.cfg || {}); I.calls.push({ action: 'buttons' }); if (!cfg.on) return json(200, { on: false });
     const twins = I.products.filter((p) => (p.translation_ids || {}).ar).map((p) => ({ id: p.translation_ids.ar, lang: 'ar', translation_ids: { en: p.id, ar: p.translation_ids.ar }, name: p._ar, price: p._arPrice || p.price, status: p._arOff ? 'draft' : 'publish', stock_status: 'instock', category_ids: p.category_ids }));
-    return json(200, buttonList(cfg.buttons, [...I.products, ...twins], CATS, roomOpen(cfg)));
+    return json(200, buttonList(cfg.buttons, [...I.products, ...twins], CATS, roomOpen(cfg, mock)));
   }
   if (method === 'GET' && path === '/functions/v1/imagine' && c.url.searchParams.has('seller')) {
     const id = Number(c.url.searchParams.get('seller')), lang = c.url.searchParams.get('lang') === 'en' ? 'en' : 'ar', S = I.seller || {};
@@ -88,7 +94,7 @@ export function imagineRoute(c) {
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
   const link = (p) => (p ? c.url.origin + '/storage/v1/object/sign/imagine/' + p + '?token=pub' : null);
   if (action === 'config') { // decision 28: the home page's words and the links of its own pictures; the team's own keys never leave
-    const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: roomOpen(cfg), photo_shape: (cfg.shop_ai || {}).tool === 'openai' ? '3:2' : '4:3', pics: {} }); for (const k of ['room_week', 'shop_ai', 'shop_each', 'buttons', 'seeded']) delete o[k];
+    const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: roomOpen(cfg, mock), ...(shopSet(cfg) && dayOver(cfg, mock) ? { room_why: 'today' } : {}), photo_shape: (cfg.shop_ai || {}).tool === 'openai' ? '3:2' : '4:3', pics: {} }); for (const k of ['room_week', 'shop_ai', 'shop_each', 'buttons', 'seeded']) delete o[k];
     for (const p of homePics(o.home)) o.pics[p] = { l: link(p), s: link(smallOf(p) || p) };
     return json(200, cfg.on ? o : { on: false });
   }
@@ -203,15 +209,19 @@ export function imagineAdminRoute(c) {
   }
   if (!isRpc && !isRest && !st && !gen) return null;
   // the shopper's own picture — no sign-in (ai-images imagine_shop — decision 33): the page on, their tool chosen and the week's number;
-  // I.shopSlow = the answer takes that long (the tool draws inside the call); every call kept in I.shopCalls
+  // I.shopSlow = the answer takes that long (the tool draws inside the call); every call kept in I.shopCalls. I.shopLow = the free tool says its
+  // day is used up at this picture: the mark is set and the week's place comes back (decision 37)
   if (gen && gen.action === 'imagine_shop') {
     I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen))); const cfg = I.cfg || {};
     if (!I.on) return json(403, { error: 'off' });
-    if (!roomOpen(cfg)) return json(403, { error: 'closed' });
+    if (!shopSet(cfg)) return json(403, { error: 'closed' });
+    if (dayOver(cfg, mock)) return json(429, { error: 'today' });
     if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
     if (I.shopDay) return json(429, { error: 'day' }); // this visitor's own day is full (SHOP_DAY)
     I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > cfg.room_week) return json(429, { error: 'week' });
-    const answer = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
+    if (I.shopLow) { I.shopUsed -= 1; mock.imgTools = Object.assign({}, mock.imgTools, { low: ['cloudflare'] }); return json(429, { error: 'today' }); }
+    const refs = globalThis.IBImageTools.model(cfg.shop_ai.tool, cfg.shop_ai.model).refs - (gen.photo ? 1 : 0); // the photos the model takes in one go, his room among them
+    const answer = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64'), pieces: Math.min(gen.items.length, refs) });
     return I.shopSlow ? new Promise((ok) => setTimeout(ok, I.shopSlow)).then(answer) : answer();
   }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
@@ -240,7 +250,8 @@ export function imagineAdminRoute(c) {
   // decisions 12 and 24: ai-images imagine_quote / imagine_room / imagine_fetch as the function answers — the tool of settings «imagine».ai
   // and its price; each picture made once under the page's own number (key) at looks/<key>.png. I.runs = the pictures paid for; I.gen =
   // { pending: n } = a new one answers «pending» to its first n asks · { lost: n } = the first n answers never reach the page (the picture is
-  // made and paid for) · { fail: n } = the first n are refused by the tool. Every call is kept in I.genCalls.
+  // made and paid for) · { fail: n } = the first n are refused by the tool · { low: true } = the tool has nothing left (402 credits_low). Every
+  // call is kept in I.genCalls.
   if (gen) {
     I.genCalls = I.genCalls || []; I.genCalls.push(JSON.parse(JSON.stringify(gen))); I.runs = I.runs || new Map();
     if (!canEdit()) return json(401, { error: 'unauthorized' });
@@ -254,10 +265,11 @@ export function imagineAdminRoute(c) {
     if (!(cfg().rooms || []).some((r) => r.v === gen.room)) return json(400, { error: 'bad_request', field: 'room' });
     if (!ai.tool) return json(409, { error: 'no_tool' });
     if (ai.tool === 'space') return json(409, { error: 'space' });
-    if (gen.action === 'imagine_quote') return json(200, ai.tool === 'magnific' ? { result: 'ok', tool: 'magnific', model: ai.model, unit: 'credits', amount: 55 + (gen.items || []).length * 5, cap: 500, used: 120 } : { result: 'ok', tool: ai.tool, model: ai.model, unit: 'usd', amount: 0.17 });
+    if (gen.action === 'imagine_quote') return json(200, ai.tool === 'magnific' ? { result: 'ok', tool: 'magnific', model: ai.model, unit: 'credits', amount: 55 + (gen.items || []).length * 5, cap: 500, used: 120 } : ai.tool === 'cloudflare' ? { result: 'ok', tool: 'cloudflare', model: ai.model, unit: 'free', amount: 0 } : { result: 'ok', tool: ai.tool, model: ai.model, unit: 'usd', amount: 0.17 });
     const key = gen.key || '0123abcd-0000-4000-8000-' + String(I.runs.size + 1).padStart(12, '0');
     if (I.runs.has(key)) return answer(I.runs.get(key));
     if (G.fail > 0) { G.fail -= 1; return json(502, { error: 'ai_error', provider: ai.tool }); }
+    if (G.low) { mock.imgTools = Object.assign({}, mock.imgTools, { low: [ai.tool] }); return json(402, { error: 'credits_low', provider: ai.tool }); }
     I.runs.set(key, { id: 900 + I.runs.size, by: u.id, path: 'looks/' + key + '.png', left: Number(G.pending) || 0 });
     if (G.lost > 0) { G.lost -= 1; return route.abort('connectionreset'); }
     return answer(I.runs.get(key));
@@ -283,7 +295,7 @@ export function imagineAdminRoute(c) {
       if (['site', 'room_week', 'shop_ai', 'shop_each'].includes(k) && !isAdmin(u)) return refuse(403, '42501', 'invalid: ' + k); // 0306: the page's address and what the shoppers' pictures cost are the admin's
       if (k === 'room_week' && p.room_week !== null && !(Number.isInteger(p.room_week) && p.room_week >= 0 && p.room_week <= 10000)) return refuse(400, '22023', 'invalid: room_week');
       if (k === 'shop_each' && p.shop_each !== null && !(Number.isInteger(p.shop_each) && p.shop_each >= 1 && p.shop_each <= 20)) return refuse(400, '22023', 'invalid: shop_each');
-      if (k === 'shop_ai' && p.shop_ai && !(['openai', 'gemini'].includes(p.shop_ai.tool) && /^[a-z0-9.-]{1,60}$/.test(p.shop_ai.model || ''))) return refuse(400, '22023', 'invalid: shop_ai');
+      if (k === 'shop_ai' && p.shop_ai && !(['openai', 'gemini', 'cloudflare'].includes(p.shop_ai.tool) && /^[a-z0-9.-]{1,60}$/.test(p.shop_ai.model || ''))) return refuse(400, '22023', 'invalid: shop_ai');
       if (k === 'buttons' && p.buttons && !buttonsOk(p.buttons)) return refuse(400, '22023', 'invalid: buttons');
       if (k === 'site' && p.site && (typeof p.site.on !== 'boolean' || (p.site.on && !p.site.ar) || ['ar', 'en'].some((l) => p.site[l] && !/^https:\/\/(www\.)?ibtekr\.club\/[A-Za-z0-9%/_.~-]{1,250}$/.test(p.site[l])))) return refuse(400, '22023', 'invalid: site');
       if (k === 'seeded' && p.seeded && (!Array.isArray(p.seeded) || p.seeded.length > 200 || p.seeded.some((x) => !/^[a-z0-9-]{1,40}$/.test(x)))) return refuse(400, '22023', 'invalid: seeded');

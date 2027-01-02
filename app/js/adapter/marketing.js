@@ -1982,6 +1982,7 @@
   const quietRead = (fn) => behind(Promise.resolve().then(fn));
   function onLive(m) {
     const p = (m && m.payload) || {}; const t = typeof p.t === 'string' ? p.t : '';
+    if (t === 'mkt_plans') { quiet(() => document.dispatchEvent(new CustomEvent('ib:mkt-plans'))); return; } // 0400: adapter/marketing-plans.js reads its own table
     liveT.add(t ? PART[t] || '-' : '*');
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { timer = null; const set = liveT; liveT = new Set(); return st === 'ready' ? behind(reload(set)) : null; }, 1500);

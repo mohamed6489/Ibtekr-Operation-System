@@ -22,7 +22,9 @@ test('detect: the «how» with its verb and element; «أحاسب مبتكر»; 
     'إزاي أستخدم السيستم': 'menu', 'ازاي': 'menu',
     // «إجراءات ذكية» — the elements added (2026-11-28-smart-actions.md)
     'إزاي أضيف عميل': 'add.customer', 'ازاي ادمج عميل مكرر': 'delete.customer', 'ازاي الغي طلب اجازه': 'delete.hr', 'إزاي أقدم على سلفة': 'add.hr',
-    'إزاي أستلم قطعة في المخزن': 'add.lot', 'ازاي اشيل قطعه من المخزن': 'delete.lot', 'ازاي اعدل براند': 'edit.brand', 'إزاي أضيف براند للمبتكر': 'add.brand' };
+    'إزاي أستلم قطعة في المخزن': 'add.lot', 'ازاي اشيل قطعه من المخزن': 'delete.lot', 'ازاي اعدل براند': 'edit.brand', 'إزاي أضيف براند للمبتكر': 'add.brand',
+    // «الخطط والأفكار» (AM-001): a plan is not the campaign, nor the page that shows the posts on their days
+    'إزاي أعمل خطة تسويق': 'plans.new', 'ازاي اكتب خطة كامبين جديدة': 'plans.new', 'إزاي أضيف فكرة جديدة': 'plans.new', 'إزاي أضيف بوست للخطة الإعلانية': 'add.design' };
   for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
   for (const q of ['ضيف مبتكر', 'امسح الأوردر 123', 'كام أوردر متأخر', '', 'عايز تقرير المبتكرين']) assert.equal(HT.detect(q), '', q);
 });

@@ -10,7 +10,7 @@ test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 const GROUPS = [['the products, their bulk bar and the categories (28 Dec: «الطقم (عرض مجمّع)» — B2)', /^(add|edit|delete)\.(product|category|bundle)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
-  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\./, seedReport],
+  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report(\.|$)|^cs\.msg\.delete$|^photo\.|^legal\.|^plans\./, seedReport],
   ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
   ['«تخيّل» (2026-12-23-imagine.md decisions 35–36: a new design in its four steps, the buttons, the shoppers\' pictures, the page on / off)', /^imagine\./],
   // «البائع الذكي» (seller-words-0326-review §4-1/4-2 — 28 Dec): the words in one tab, an occasion that opens its own row, an offer's two dates

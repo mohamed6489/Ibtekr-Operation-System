@@ -147,3 +147,79 @@ test('1440 · 820 · 390: no sideways page, the long name inside its card, and e
   }
   expect(cairoDay()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
+
+// AM-002 (answer-AM-v1 §5، actions-QUEUE-v1 §6): the campaign plan the media buyer hands the page — a card under the answer with the
+// member's own moves. «احفظ الخطة» writes it to mkt_plans (nothing spent, nothing published), a second number in the same chat edits the
+// SAME plan (the plan is tied to the chat, not to the answer), a hand edit brings «اعمل نسخة جديدة» / «عدّل على الموجود», and «افتح
+// الكامبين» saves it and opens a campaign with the plan's pieces waiting in «البناء».
+const PLAN_CARD = { kind: 'campaign', name: 'كامبين المكرمية', idea: 'لوحة مكرمية فوق الكنبة', why: 'ترند المكرمية', goal: 'منتج جديد',
+  budget: 3000, audience: 'ستات 25–45', regions: ['EG-01'], products: [7], from_day: '2026-12-30', to_day: '2027-01-10',
+  pieces: { post: 2, video: 1 }, sources: [{ title: 'ترند المكرمية', url: 'https://example.com/trend' }], steps: [] };
+async function openBuyer(page) {
+  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // Claude linked: the assistant answers at once (no card)
+  await page.goto('/#ai'); await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'ai'; }); await expect(page.locator('#pg-ai')).toBeVisible();
+  await page.locator('#pg-ai').getByRole('tab', { name: /الميديا باير/ }).click();
+  await expect(page.locator('#pg-ai #mk-ask')).toHaveAttribute('placeholder', /الميديا باير/);
+}
+const askBuyer = async (page, q) => { const i = page.locator('#pg-ai #mk-ask'); await i.fill(q); await i.press('Enter'); };
+
+test('AM-002: the plan under the buyer\'s answer — save it, the same chat\'s second number edits the same plan, a hand edit asks, and «افتح الكامبين» opens it filled', async ({ page }) => {
+  mock.mkt.agentAnswer = (req) => ({ text: 'الخطة تحت إجابتك — راجعها واحفظها أو افتحها كامبين.', campaignPlan: { ...PLAN_CARD, budget: /5000/.test(req.question) ? 5000 : 3000 } });
+  await openBuyer(page);
+  const cards = page.locator('#pg-ai [data-mk-cplan]'); const card = () => cards.last();
+  await askBuyer(page, 'اعمل خطة كامبين للمكرمية بـ3000');
+  await expect(cards).toHaveCount(1);
+  await expect(card()).toContainText('كامبين المكرمية');
+  await expect(card()).toContainText('3,000');
+  await expect(card()).toContainText('2 بوست · 1 فيديو');
+  await expect(card()).toContainText('30 ديسمبر 2026'); await expect(card()).toContainText('10 يناير 2027');
+  await expect(card()).toContainText('القاهرة'); // the governorate by its name, so a wrong one is seen before it is saved
+  await expect(card()).toContainText('المتوقع'); // no ads read in this seed: the number stays «—», never a zero
+  expect(mock.mkt.calls.filter((c) => c.rpc === 'mkt_plan_put')).toEqual([]); // nothing saved by itself
+  await card().locator('[data-mk-cplan-save]').click();
+  await expect.poll(() => puts().length).toBe(1);
+  expect(puts()[0].agent).toBe('buyer'); expect(puts()[0].name).toBe('كامبين المكرمية'); expect(puts()[0].budget).toBe(3000);
+  await expect(card()).toContainText('الخطة محفوظة في السيستم');
+  const id = mock.mkt.plans[mock.mkt.plans.length - 1].id;
+  // «خليها 5000» in the same chat: the same plan, not a second one
+  await askBuyer(page, 'خليها 5000');
+  await expect(cards).toHaveCount(2); await expect(card()).toContainText('5,000');
+  await expect(cards.first().getByRole('button')).toHaveCount(0); await expect(cards.first()).toContainText('فيه نسخة أحدث'); // the old numbers cannot go back over the new ones
+  await expect(card().locator('[data-mk-cplan-new]')).toHaveCount(1); // another campaign in the same chat is kept as its own plan
+  for (const [vw, vh] of [[1440, 900], [390, 844]]) { await page.setViewportSize({ width: vw, height: vh }); await card().scrollIntoViewIfNeeded(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/am2-' + vw + '.png' }); expect(await card().evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true); }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await card().locator('[data-mk-cplan-save]').click();
+  await expect.poll(() => puts().length).toBe(2);
+  expect(puts()[1].id).toBe(id);
+  await expect.poll(() => mock.mkt.plans.find((x) => x.id === id).budget).toBe(5000);
+  expect(mock.mkt.plans.filter((x) => x.name === 'كامبين المكرمية').length).toBe(1);
+  // «افتح الكامبين»: the plan is saved and its campaign opens filled, with its pieces, on «البناء» — nothing written on the site
+  await expect(card().locator('[data-mk-cplan-save]')).toHaveCount(0); // saved as it stands: nothing to save again
+  const wrote = puts().length;
+  await card().locator('[data-mk-cplan-open]').click();
+  await expect(page).toHaveURL(/#marketing-campaign-1$/);
+  expect(puts().length).toBe(wrote); // opened, not written a second time
+  await expect(page.locator('#cw-idea')).toHaveValue('لوحة مكرمية فوق الكنبة');
+  await expect(page.locator('[data-cw-goal] [aria-checked="true"]')).toHaveText('منتج جديد');
+  await expect(page.locator('#cw-n-post')).toHaveValue('2');
+  await page.locator('#pg-marketing').getByRole('tab', { name: /^فيديو/ }).first().click();
+  await expect(page.locator('#cw-n-video')).toHaveValue('1');
+  expect(mock.mkt.campaigns.length).toBe(SEED.mktCampaigns.length); // nothing saved until the member presses «احفظ»
+  // back to the chat: a member edited the row by hand, so the assistant's next write is refused and the card offers both answers
+  await page.evaluate(() => { location.hash = 'ai'; }); await expect(page.locator('#pg-ai')).toBeVisible();
+  await askBuyer(page, 'تمام، خليها 5000 برضه'); await expect(cards).toHaveCount(3);
+  const again = page.locator('#pg-ai [data-mk-cplan]').last(); await expect(again).toHaveCount(1);
+  const live = mock.mkt.plans.find((x) => x.id === id); live.updated_at = new Date(Date.now() + 60000).toISOString();
+  await again.locator('[data-mk-cplan-save]').click();
+  await expect(again.locator('[data-mk-cplan-keep]')).toHaveCount(1);
+  await expect(again.locator('[data-mk-cplan-save]')).toContainText('اعمل نسخة جديدة'); await expect(again.locator('[data-mk-cplan-open]')).toHaveCount(0);
+  const before = puts().length;
+  await again.locator('[data-mk-cplan-keep]').click();
+  await expect.poll(() => puts().length).toBe(before + 1);
+  // the member's own write: no agent (the server writes over the member's edit), and the stamp it was written for came back with «edited»
+  const keep = puts()[puts().length - 1]; expect(keep.agent).toBeUndefined(); expect(keep.id).toBe(id); expect(typeof keep.seen).toBe('string');
+  await expect(again.locator('[data-mk-cplan-keep]')).toHaveCount(0);
+  await expect.poll(() => mock.mkt.plans.find((x) => x.id === id).budget).toBe(5000);
+});

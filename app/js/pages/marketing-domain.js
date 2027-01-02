@@ -762,9 +762,62 @@
     return { q: named.slice(0, 80), days };
   }
 
+  // ---------------------------------------------------------------- AM-002: what a campaign still misses before it is spent on
+
+  // «نواقص الكامبين» (answer-AM-v1 §5): a pure read of the campaign as it stands — no model, no write, nothing spent. What stops it is
+  // a block (a piece with no words or no picture, a piece nobody approved, a used product that went back to a draft, an empty campaign);
+  // what the member should look at is a warn (a size the platform will crop, a price in the words that is not the product's price now, a
+  // video whose scenes are not all approved, the test switch). → { ok, gaps: [{ key, level, ar, fix }] }, ok = no block.
+  const PRICE_RE = /([\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*)\s*(?:ج\.?\s*م|جنيه|جم|EGP)/gi;
+  const priceNum = (v) => {
+    const t = String(v == null ? '' : v).replace(/[.,\u066b\u066c]+$/, '').replace(/[\u0660-\u0669]/g, (d) => String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d))).replace(/[,\u066c\s]/g, '').replace('\u066b', '.');
+    const n = Number(t); return Number.isFinite(n) ? n : null;
+  };
+  const captionPrices = (text) => {
+    const out = []; const src = String(text || ''); PRICE_RE.lastIndex = 0; let m;
+    while ((m = PRICE_RE.exec(src))) { const n = priceNum(m[1]); if (n != null) out.push(n); }
+    return out;
+  };
+  const sizeOf = (v) => { const m = /^(\d{2,5})x(\d{2,5})$/.exec(String(v || '')); return m ? { w: Number(m[1]), h: Number(m[2]) } : null; };
+  function campaignCheck(camp, opts) {
+    const c = camp && typeof camp === 'object' ? camp : {};
+    const ps = Array.isArray(c.pieces) ? c.pieces : [];
+    const products = (opts && Array.isArray(opts.products) ? opts.products : []).filter((x) => x && typeof x === 'object');
+    const byId = new Map(products.map((x) => [Number(x.id), x]));
+    const gaps = []; const add = (key, level, ar, fix) => gaps.push({ key, level, ar, fix: fix || '' });
+    if (!ps.length) { add('empty', 'block', 'الكامبين مالهاش ولا قطعة.', 'ارجع لـ«البناء» واختار قطعة واحدة على الأقل.'); return { ok: false, gaps }; }
+    for (const p of ps) {
+      const id = String(p && p.id || '?'); const kind = String(p && p.kind || ''); const label = kind + ' ' + (p && p.n ? p.n : '');
+      const words = String((p && (p.caption || p.title)) || '').trim();
+      if (kind !== 'مقال' && !words) add('text:' + id, 'block', label + ' من غير كلام.', 'اكتب الكلام اللي هينزل مع القطعة.');
+      const imgs = pieceImages(p);
+      if (!imgs.length) add('img:' + id, 'block', label + ' من غير صورة.', kind === 'فيديو' ? 'ولّد مشاهد الفيديو الأول.' : 'ولّد الصورة أو ارفعها.');
+      if (kind === 'فيديو') { const sc = Array.isArray(p.scenes) ? p.scenes : []; if (sc.some((x) => !x || !x.approved)) add('scene:' + id, 'warn', label + ': مشهد أو أكتر لسه مااتوافقش.', 'وافق على كل مشهد قبل ما تجمّع الفيديو.'); }
+      const sz = sizeOf(p && p.size);
+      if (sz && (kind === 'بوست' || kind === 'كاروسيل' || kind === 'ملف إضافي')) {
+        const fit = igFit(sz.w, sz.h, 'بوست');
+        if (!fit.ok) add('size:' + id + ':انستجرام', 'warn', label + ': المقاس ' + sz.w + '×' + sz.h + ' مش من مقاسات انستجرام.', fit.why || 'اختار 4:5 أو 1:1 أو 1.91:1.');
+      }
+      // the products the piece leans on: a price written in the words that is not the product's price now, and a product that went back to a draft
+      const use = (Array.isArray(p && p.use) ? p.use : []).filter((u) => u && u.t === 'product').map((u) => Number(u.id)).filter((n) => Number.isInteger(n));
+      const known = use.map((n) => byId.get(n)).filter(Boolean);
+      if (known.length) {
+        const prices = known.map((x) => Number(x.price)).filter((n) => n > 0); // no price of its own (variations) = nothing to compare with
+        const wrong = prices.length ? captionPrices(words).filter((n) => !prices.includes(n)) : [];
+        if (wrong.length) add('price:' + id, 'warn', label + ': السعر ' + wrong[0].toLocaleString('en-US') + ' ج.م في الكلام مش سعر المنتج دلوقتي.', 'صحّح السعر أو شيله — إعلان بسعر قديم وعد مش بننفذه.');
+        const draft = known.filter((x) => String(x.status || '') !== 'publish');
+        if (draft.length) add('draft:' + id, 'block', label + ': المنتج «' + String(draft[0].name || '#' + draft[0].id) + '» مش منشور على الموقع.', 'انشره على الموقع الأول أو شيله من القطعة.');
+      }
+    }
+    const wait = ps.filter((p) => !approved(p)); // one line for all of them: ten pieces waiting are one thing to do, not ten lines
+    if (wait.length) add('approve', 'block', wait.length === 1 ? String(wait[0].kind || '') + ' ' + (wait[0].n || '') + ' لسه مااتوافقش عليه.' : wait.length + ' قطع لسه مااتوافقش عليها.', 'راجع كل قطعة تحت ووافق عليها.');
+    if (c.test) add('test', 'warn', 'الكامبين دي «اختبار» — النشر التلقائي مقفول فيها.', 'شيل علامة الاختبار قبل النشر.');
+    return { ok: !gaps.some((g) => g.level === 'block'), gaps };
+  }
+
   const api = { CAM_WORDS, camClash, SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, withMedia, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
-    campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
+    campaignCheck, campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,
     get DAYS() { return days(); }, dayIdx, wkStart, weeksOf, planDefault, D2, dayLabel, relDay, pct, linkKeys,
     ADS_RULES, AD_PLATFORM, AD_LINK_FIELDS, AD_OAUTH, linkFieldsBody, SOLD, adOrders, adCampaignRows, adTotals, merWeeks, adAlerts, adCreatives, xr };

@@ -1564,6 +1564,8 @@
     const rq = b.request && typeof b.request === 'object' && typeof b.request.title === 'string' && b.request.title.trim() ? { title: b.request.title.trim().slice(0, 80), details: typeof b.request.details === 'string' ? b.request.details.slice(0, 1500) : '' } : null;
     // ش45 decision 4: the designer's filled campaign (the page clamps it with IbtekrCampWiz.draftOf before opening it)
     const cp = (agent === 'designer' || agent === 'buyer') && b.campaign && typeof b.campaign === 'object' && !Array.isArray(b.campaign) ? b.campaign : null;
+    // AM-002: the campaign plan the page draws under the answer and the member saves in mkt_plans (the server cleaned it already)
+    const cpl = b.campaignPlan && typeof b.campaignPlan === 'object' && !Array.isArray(b.campaignPlan) ? b.campaignPlan : null;
     // ش45 decision 5: the buyer's pause / resume proposal — a confirm card on the page, nothing runs from the chat
     const ca = agent === 'buyer' && b.campaignAction && /^[0-9]{1,30}$/.test(String(b.campaignAction.campaignId || '')) && ['pause', 'resume'].includes(b.campaignAction.action) ? { campaignId: String(b.campaignAction.campaignId), action: b.campaignAction.action } : null;
     // the owner 18 Nov («يجيبولي الاختيارات جوا الشات يعني اوافق او ارفض»): the buyer's open suggestions to decide in the chat (approve / reject by id)
@@ -1581,7 +1583,7 @@
     const ak = b.ask && typeof b.ask === 'object' ? b.ask : null;
     const ask = ak ? { question: String(ak.question || '').slice(0, 200), options: (Array.isArray(ak.options) ? ak.options : []).map((o) => String(o).slice(0, 60)).filter(Boolean).slice(0, 6),
       fields: (Array.isArray(ak.fields) ? ak.fields : []).filter((f) => f && f.label).map((f) => ({ label: String(f.label).slice(0, 60), kind: ['text', 'long', 'number', 'date'].includes(f.kind) ? f.kind : 'text' })).slice(0, 8) } : null;
-    return { ok: true, ask: ask && (ask.options.length >= 2 || ask.fields.length) ? ask : null, text: typeof b.text === 'string' ? b.text : '', imagePrompt: typeof b.imagePrompt === 'string' ? b.imagePrompt : '', request: rq, campaign: cp, campaignAction: ca, decisions: dc, handoff: hd, forms: fm, page: pg, plan: Array.isArray(b.plan) ? b.plan.slice(0, 10) : [], sources: Array.isArray(b.sources) ? b.sources.slice(0, 12) : [], chat, turns: (Array.isArray(b.turns) ? b.turns : []).map(toTurn) };
+    return { ok: true, ask: ask && (ask.options.length >= 2 || ask.fields.length) ? ask : null, text: typeof b.text === 'string' ? b.text : '', imagePrompt: typeof b.imagePrompt === 'string' ? b.imagePrompt : '', request: rq, campaign: cp, campaignPlan: cpl, campaignAction: ca, decisions: dc, handoff: hd, forms: fm, page: pg, plan: Array.isArray(b.plan) ? b.plan.slice(0, 10) : [], sources: Array.isArray(b.sources) ? b.sources.slice(0, 12) : [], chat, turns: (Array.isArray(b.turns) ? b.turns : []).map(toTurn) };
   }
   // the designer's picture from the prompt of its answer — the turn comes back with the image's path. 2026-12-23-ai-models-live.md
   // decision 5: on the platform and model the member picked ({ tool, model } — the catalog's path, its price and cap); a picture the

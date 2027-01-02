@@ -102,7 +102,10 @@
   const dayOf = (iso2) => { if (!iso2) return ''; const d = new Date(iso2); if (isNaN(d)) return ''; try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d); } catch (e) { return String(iso2).slice(0, 10); } };
 
   // ---------------------------------------------------------------- the screen (only in the browser)
-  const PURE = { KINDS, STATUS, STATUS_TONE, STATUS_ORDER, GOALS, MAX_SOURCES, inputOf, validate, filterOf, shareOf, statusCan, kindName, statusName, piecesOf, tone };
+  // AM-002: the same sentence and the same date words the plans screen uses — the card in the chat says them too (no second list in
+  // marketing.js), and a saved plan that fell back to a draft says why in these words
+  const SAVED_DRAFT = 'اتحفظت، ورجعت مسودة لحد ما تتعتمد تاني';
+  const PURE = { KINDS, STATUS, STATUS_TONE, STATUS_ORDER, GOALS, MAX_SOURCES, inputOf, validate, filterOf, shareOf, statusCan, kindName, statusName, piecesOf, tone, dayL, SAVED_DRAFT, regionsOf: (x) => (Array.isArray(x) ? x : []).map((r) => D().stateName(r)).join(' · ') };
   if (typeof document === 'undefined') return Object.freeze(PURE);
   const h = (...a) => U().h(...a);
   const Button = (o) => U().Button(o);
@@ -164,7 +167,7 @@
         (async () => {
           const r = await D().save(inputOf(f, { id: x && x.id, seen: x && x.updatedAt })); m.busy = false;
           if (!r.ok) { K().toast(r.reason === 'stale' ? 'حد تاني عدّل الخطة دي وانت بتكتب — انسخ كلامك واقفل وافتحها تاني' : r.message, 'error'); if (r.reason === 'stale') D().load(); return; }
-          m.close(); K().toast(r.backToDraft ? 'اتحفظت، ورجعت مسودة لحد ما تتعتمد تاني' : 'اتحفظت', 'success'); redraw();
+          m.close(); K().toast(r.backToDraft ? SAVED_DRAFT : 'اتحفظت', 'success'); redraw();
         })();
         return false;
       } });
@@ -182,7 +185,7 @@
     const camp = (label, type) => Button({ type, icon: 'megaphone', label, attrs: { 'data-plan-camp': '' }, onClick: () => { m.close(); ctx.openCampaign(x); } });
     const head = (t) => h('h3', { class: 't-h6' }, t);
     const list = [line('الهدف', x.goal), line('الميزانية', x.budget == null ? null : money(x.budget) + ' ج.م'), line('تبدأ', dayL(x.fromDay)), line('تخلص', dayL(x.toDay)), line('الجمهور', x.audience),
-      line('المناطق', x.regions.map((r) => D().stateName(r)).join(' · ')), line('القطع', piecesOf(x.pieces)), line('المنتجات', x.products.length ? K().n0(x.products.length) : null),
+      line('المناطق', PURE.regionsOf(x.regions)), line('القطع', piecesOf(x.pieces)), line('المنتجات', x.products.length ? K().n0(x.products.length) : null),
       line('جهّزها', x.agentId && memberName(x.createdBy) ? agentName(x.agentId) + ' مع ' + memberName(x.createdBy) : who(x)), line('آخر تعديل', dayL(dayOf(x.updatedAt)))].filter(Boolean);
     m = U().Modal({ title: x.name, body: [
       h('div', { class: 'acts-inline start' }, K().Tag(tone(x.status), statusName(x.status)), K().Tag('neutral', kindName(x.kind)), h('span', { class: 't-small help', 'data-plan-code': x.code }, x.code)),

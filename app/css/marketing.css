@@ -1151,3 +1151,15 @@ body:has(.wiz-foot) .toast { bottom:124px }
   .plans-src { grid-template-columns:minmax(0,1fr) auto }
   .plans-src > :nth-child(2) { grid-column:1;grid-row:2 }
 }
+
+/* AM-002: the campaign plan card under the assistant's answer — a piece of paper the member saves in mkt_plans or opens as a campaign
+   (no spend, no publish, no Meta); the assistant's name and the plans screen's own words for the kind and the days */
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-cplan { display:block;align-items:stretch }
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-cplan-head { display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-xs) }
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-cplan-note { display:block;margin:0 0 var(--space-xs) }
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-cplan-idea { margin:var(--space-xs) 0;overflow-wrap:anywhere }
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-cplan-acts { margin-top:var(--space-xs) }
+
+/* AM-002: «نواقص الكامبين» in the campaign's review step — the same block on every width (a plain card, not a table) */
+.cw-gaps .cw-gaps-list { margin:var(--space-xs) 0 0;padding-inline-start:var(--space-md);display:grid;gap:var(--space-xs) }
+.cw-gaps .cw-gaps-none { margin:var(--space-xs) 0 0 }

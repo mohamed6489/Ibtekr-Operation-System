@@ -23,8 +23,10 @@
     status: 'التغيير ده مش مسموح من الحالة دي', campaign: 'الكامبين مش موجودة', id: 'رقم الخطة مش مظبوط', input: 'مفيش بيانات' };
   const reasonOf = (r) => { const code = String((r && (r.error || r.code)) || ''); return /^invalid:/.test(code) ? 'invalid' : (MESSAGES[code] ? code : 'network'); };
   const fieldOf = (r) => { const m = /^invalid:(\w+)$/.exec(String((r && (r.error || r.code)) || '')); return m ? m[1] : null; };
+  // AM-002: a refusal carries the row's own stamp back (mkt_plan_put sends updated_at with «edited» and «stale») — the card's «عدّل على
+  // الموجود» sends it as `seen`, so a member's answer to «حد عدّل الخطة» lands on the row it was written for
   const fail = (r) => { const reason = reasonOf(r); const field = reason === 'invalid' ? fieldOf(r) : null;
-    return { ok: false, reason, field, message: (field && FIELD_MESSAGES[field]) || MESSAGES[reason] || MESSAGES.network }; };
+    return { ok: false, reason, field, updatedAt: r && typeof r === 'object' && r.updated_at ? String(r.updated_at) : null, message: (field && FIELD_MESSAGES[field]) || MESSAGES[reason] || MESSAGES.network }; };
   const log = (action, detail, id) => { const L = window.IBActivity; if (L && L.log) quiet(() => L.log('mkt.plan.' + action, detail || '', { entity: 'marketing', entity_id: id == null ? null : String(id) })); };
 
   const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));

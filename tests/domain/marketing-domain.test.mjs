@@ -599,3 +599,44 @@ test('Safwat 13 Dec: «البناء» pieces start with the details\' files, fol
   const [o] = W.buildPieces(Object.assign(old(), { media: Object.assign(old().media, { post: Object.assign(old().media.post, { count: 1, use: [F1], ref: [] }), carousel: Object.assign(old().media.carousel, { count: 0 }) }) }), [was]);
   assert.deepEqual(plain(o.use), [F2, F1]); assert.equal(o.inh.use, null);
 });
+
+// AM-002 (answer-AM-v1 §5): what a campaign still misses before it is spent on — a pure read, no model and no write. A missing word
+// or picture is a block, an unapproved scene or a size that is not the platform's is a warn, and a price in the text that is not the
+// product's price now is a warn (a stale price on an ad is a promise the shop does not keep).
+test('campaignCheck: the gaps of a campaign — blocks, warns, and a clean one', () => {
+  const c = W.defaults(); c.idea = 'كامبين الشتا'; c.media.post.count = 1;
+  const ps = W.buildPieces(c, []);
+  const one = (patch) => [{ ...plain(ps[0]), ...patch }];
+  // nothing written and nothing made
+  let r = W.campaignCheck({ ...c, pieces: one({}) });
+  assert.equal(r.ok, false);
+  assert.deepEqual(plain(r.gaps.map((g) => g.key)).sort(), ['approve', 'img:P1', 'text:P1']);
+  // a piece with its words, its picture and its approval: nothing left
+  r = W.campaignCheck({ ...c, pieces: one({ caption: 'دفا الشتا', img: 'c/1/gen-P1.png', approved: true }) });
+  assert.equal(r.ok, true); assert.deepEqual(plain(r.gaps), []);
+  // a size that is not Instagram's (a 9:16 on the feed)
+  r = W.campaignCheck({ ...c, pieces: one({ caption: 'دفا الشتا', img: 'c/1/gen-P1.png', approved: true, size: '1080x1920' }) });
+  assert.equal(r.ok, true);
+  assert.ok(r.gaps.some((g) => g.key === 'size:P1:انستجرام' && g.level === 'warn'));
+  // a price in the words that is not the product's price now — and a product that went back to a draft
+  const use = [{ t: 'product', id: 7 }];
+  r = W.campaignCheck({ ...c, pieces: one({ caption: 'الكارت بـ500 ج.م', img: 'c/1/gen-P1.png', approved: true, use }) }, { products: [{ id: 7, name: 'كارت', price: 800, status: 'publish' }] });
+  assert.ok(r.gaps.some((g) => g.key === 'price:P1' && g.level === 'warn'));
+  assert.equal(r.ok, true);
+  r = W.campaignCheck({ ...c, pieces: one({ caption: 'الكارت بـ500 ج.م', img: 'c/1/gen-P1.png', approved: true, use }) }, { products: [{ id: 7, name: 'كارت', price: 500, status: 'draft' }] });
+  assert.ok(r.gaps.some((g) => g.key === 'draft:P1' && g.level === 'block'));
+  assert.equal(r.ok, false);
+  // Arabic digits are read too, a product with no price of its own claims nothing, and ten pieces waiting are one line
+  const at = (caption, price) => plain(W.campaignCheck({ ...c, pieces: one({ caption, img: 'i.png', approved: true, use }) }, { products: [{ id: 7, name: 'كارت', price, status: 'publish' }] }).gaps.map((g) => g.key));
+  assert.deepEqual(at('بـ٥٠٠ جنيه', 800), ['price:P1']); assert.deepEqual(at('بـ٨٠٠ جنيه', 800), []); assert.deepEqual(at('بـ500 جنيه', null), []);
+  const ten = Array.from({ length: 10 }, (_, i) => ({ ...plain(ps[0]), id: 'P' + (i + 1), n: i + 1, caption: 'x', img: 'i.png' }));
+  assert.deepEqual(plain(W.campaignCheck({ ...c, pieces: ten }).gaps.map((g) => g.key)), ['approve']);
+  // the price rule only speaks with the products: without them nothing is claimed about a price
+  r = W.campaignCheck({ ...c, pieces: one({ caption: 'الكارت بـ500 ج.م', img: 'c/1/gen-P1.png', approved: true, use }) });
+  assert.deepEqual(plain(r.gaps), []);
+  // the test switch, an empty campaign, and a video whose scenes are not approved
+  assert.ok(W.campaignCheck({ ...c, test: true, pieces: one({ caption: 'x', img: 'i.png', approved: true }) }).gaps.some((g) => g.key === 'test' && g.level === 'warn'));
+  assert.ok(W.campaignCheck({ ...c, pieces: [] }).gaps.some((g) => g.key === 'empty' && g.level === 'block'));
+  const v = { ...plain(ps[0]), kind: 'فيديو', caption: 'ريل', assembled: true, scenes: [{ img: 'a.png', approved: true }, { img: 'b.png', approved: false }] };
+  assert.ok(W.campaignCheck({ ...c, pieces: [v] }).gaps.some((g) => g.key === 'scene:P1' && g.level === 'warn'));
+});

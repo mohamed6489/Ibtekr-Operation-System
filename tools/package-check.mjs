@@ -264,6 +264,8 @@ function gitAgrees(file, text) {
   if (r.status !== 0) return [{ level: 'stop', rule: 'P1', file: '—', line: null, why: 'git مش قادر يقرا الملف ده: ' + String(r.stderr).trim().split('\n')[0] }];
   return sameAsGit(r.stdout, parseDiff(text)).map((k) => ({ level: 'stop', rule: 'P1', file: k, line: null, why: 'الفحص وgit مش شايفين نفس التغيير: راجعه بالعين' }));
 }
+/** a package's name: letters with a number (ST33, AM-006, B2b), or three digits on their own (038) */
+export const idOk = (id) => /^(?:[A-Z]{1,4}\d*[a-z]?(?:-\d{3})?|\d{3})$/.test(id || '');
 // the numbered comments a package has to answer: «| 3 | what | where | done when |», under the heading that names the package
 export function commentsOf(text, id) {
   const lines = String(text || '').split(/\r?\n/); const own = new RegExp(`^#{1,4} .*(?<![A-Z0-9])${id}(?!\\d)`); const at = lines.findIndex((l) => own.test(l)); if (at < 0) return [];
@@ -329,7 +331,7 @@ function main(argv) {
     console.log(report(list) + '\n\n**بيركب على النسخة اللي هنا:** ' + (r.status === 0 ? 'أيوه' : 'لأ: ' + bad.slice(0, 12).join(' · '))); return r.status || list.some((x) => x.level === 'stop') ? 1 : 0;
   }
   const on = opt('--on'); if (on != null && !/^\w[\w./-]*$/.test(on)) return say('اسم الفرع بعد --on مش مظبوط.'); const [id, v] = argv.filter((a, i) => !a.startsWith('--') && !['--on', '--comments'].includes(argv[i - 1]));
-  if (!/^[A-Z]{1,4}\d*[a-z]?(?:-\d{3})?$/.test(id || '') || !/^\d+$/.test(v || '')) return say('اكتب الـ ID والنسخة: node tools/package-check.mjs ST33 4');
+  if (!idOk(id) || !/^\d+$/.test(v || '')) return say('اكتب الـ ID والنسخة: node tools/package-check.mjs ST33 4');
   git('fetch', '-q', 'origin', 'main'); const tip = git('rev-parse', 'origin/main').trim(); const base = on || 'origin/main';
   if (git('merge-base', base, 'origin/main').trim() !== tip || git('merge-base', 'HEAD', base).trim() !== git('rev-parse', base + '^{commit}').trim()) return say('الأساس قديم: ادمج آخر origin/main في فرعك الأول، وبعدها شغّل الأمر تاني.');
   const loose = git('ls-files', '--others', '--exclude-standard').trim(); if (loose) return say('ملفات جديدة لسه ماتضافتش (git add):\n' + loose);

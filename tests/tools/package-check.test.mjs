@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bareCode, bareSql, checkDiff, commentsOf, owed, parseDiff, report, sameAsGit } from '../../tools/package-check.mjs';
+import { bareCode, bareSql, checkDiff, commentsOf, owed, parseDiff, report, sameAsGit, idOk } from '../../tools/package-check.mjs';
 
 const diff = (files) => Object.entries(files).map(([f, body]) => { const l = body.replace(/\n$/, '').split('\n'); return `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1,${l.length} @@\n${l.map((x) => '+' + x).join('\n')}\n`; }).join('');
 const hits = (files, base) => checkDiff(diff(files), base).map((x) => x.level + ' ' + x.rule);
@@ -172,6 +172,11 @@ test('a screen without its test or its line in the teacher’s map is pointed at
   assert.deepEqual(hits(ui), ['look T3', 'look §0-7']);
   assert.deepEqual(hits({ ...ui, 'tests/e2e/a.spec.mjs': 'x', 'app/js/pages/teach-map-data.js': 'x' }), []);
   assert.match(report(checkDiff(diff(ui))), /لازم يتصلّح:\*\* مفيش[\s\S]*بص عليه وقول ليه صح \(2\)/);
+});
+
+test('a package name is letters with a number, or three digits on their own', () => {
+  assert.deepEqual(['ST33', 'AM-006', 'SF-004', 'B2b', '038'].filter((x) => !idOk(x)), []);
+  assert.deepEqual(['am-006', '38', '0038', '../x', 'AM 006', '', undefined].filter(idOk), []);
 });
 
 test('every numbered comment has its answer in the request', () => {

@@ -1451,7 +1451,7 @@
   const AGENT_RE = /^[a-z][a-z0-9_]{1,30}$/;
   const CHAT_COLS = 'id, agent, title, created_at, updated_at';
   const TURN_COLS = 'id, role, text, images, created_at, source, shared';
-  const SHARE_KINDS = ['balances', 'orders', 'sales', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'ads', 'site']; // what an assistant's outside answer may be given, by kind (ads / site: the buyer's numbers and the developer's site checks)
+  const SHARE_KINDS = ['balances', 'orders', 'sales', 'vendors', 'customers', 'buyers', 'messages', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'pnl', 'order_pnl', 'review', 'plan', 'ads', 'site']; // what an assistant's outside answer may be given, by kind (ads / site: the buyer's numbers and the developer's site checks; pnl / order_pnl / review: the accountant's statement, one order and the review — 0436)
   const kindsOf = (l) => (Array.isArray(l) ? l : []).filter((k, i, a2) => SHARE_KINDS.includes(k) && a2.indexOf(k) === i);
   const toChat = (r) => ({ id: r.id, agent: r.agent, title: clean(r.title, 80) || 'شات جديد', createdAt: r.created_at || null, updatedAt: r.updated_at || r.created_at || null });
   const toTurn = (r) => ({ id: Number(r.id), role: r.role === 'user' ? 'user' : 'assistant', text: typeof r.text === 'string' ? r.text : '',
@@ -1706,7 +1706,7 @@
   // rules and skills. The registry is what the member sees (ai_agents_list — by each assistant's page permission, the admin all and the
   // archived); before 0120 the three of marketing stand alone (legacy: marketing.view). The log carries ids, keys and counts only.
   const AGENT_PERMS = [['marketing.view', 'التسويق'], ['inventory.view', 'المخزون'], ['cs.view', 'خدمة العملاء'], ['vendors.view', 'المبتكرين'], ['accounts.view', 'الحسابات'], ['hr.view', 'الموارد البشرية'], ['orders.view', 'الأوردرات'], ['products.view', 'المنتجات'], ['tickets.view', 'طلبات الفريق'], ['reports.view', 'التقارير']];
-  const AGENT_SEES = [['orders', 'الأوردرات'], ['vendors', 'المبتكرين'], ['customers', 'العملاء'], ['tickets', 'طلبات الفريق'], ['tasks', 'المهام'], ['expenses', 'المصروفات'], ['sales', 'المبيعات'], ['inventory', 'المخزن'], ['hr', 'الحضور وطلبات الموارد البشرية']];
+  const AGENT_SEES = [['orders', 'الأوردرات'], ['vendors', 'المبتكرين'], ['customers', 'العملاء'], ['tickets', 'طلبات الفريق'], ['tasks', 'المهام'], ['expenses', 'المصروفات'], ['sales', 'المبيعات'], ['inventory', 'المخزن'], ['hr', 'الحضور وطلبات الموارد البشرية'], ['buyers', 'شيت المشترين (بعربون / بدون)']];
   const LEGACY_AGENTS = [{ id: 'buyer', name: 'الميديا باير الذكي', icon: 'chart', perm: 'marketing.view', sees: [], role: 'ميديا باير', builtin: true },
     { id: 'designer', name: 'الديزاينر الذكي', icon: 'image', perm: 'marketing.view', sees: [], role: 'ديزاينر', builtin: true },
     { id: 'dev', name: 'المبرمج الذكي', icon: 'code', perm: 'marketing.view', sees: [], role: 'مبرمج', builtin: true }];

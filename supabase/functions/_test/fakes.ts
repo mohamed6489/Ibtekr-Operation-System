@@ -586,6 +586,9 @@ export const ENV: Record<string, string> = {
 export const WC_AUTH = 'Basic ' + btoa('ck_test_0001:cs_test_0002');
 export const NOW = '2026-10-25T12:00:00.000Z';
 export const PHONE = '01012345678';
+/** an automatic message without its last line («— خدمة العملاء الذكية (رد آلي)» — AM-009): the tests read what the reply itself says; the line has its own test (cs-auto/auto_sign_test.ts) */
+export const unsign = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null).replace(/\\n\\n— (?:خدمة العملاء الذكية \(رد آلي\)|Smart customer service \(an automatic reply\))(?=")/g, ''));
+
 
 // The nine rows of 0007 as 0009 leaves them: «تم RTC» (sort 6) became «فشل» = failed, from_woo (sort 10) on the same row.
 export const STATUS_MAP: Row[] = [

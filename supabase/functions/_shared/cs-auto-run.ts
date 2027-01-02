@@ -13,7 +13,7 @@
 //   a hold (hours / delay / the daily cap / the per-tick pace) keeps the row with no delivery and meta.due_at until its time;
 //   «ticket» opens a ticket for خدمة العملاء as the server; «assign» / «tag» touch the conversation; the run log (cs_auto_runs,
 //   one live row a rule × entity) is what makes a rule fire once. Nothing here logs a phone, a token or a message's text.
-import { CART_STATUSES, STATUS_CODES, channelLabel, VIRTUAL_STATUS, CART_REPEAT_DAYS, afterHoursEntity, cairoClock, cartEvents, channelOfTemplate, decide, digits, entityFor, failCode, firstEntity, guestCartEvents, inHours, orderEvents, paceGap, productsText, ruleFires, sendMode, settingsOf, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, transferEvents, varsFor, DAY, HOUR } from './cs-auto.js';
+import { CART_STATUSES, STATUS_CODES, channelLabel, VIRTUAL_STATUS, CART_REPEAT_DAYS, afterHoursEntity, autoSign, cairoClock, cartEvents, channelOfTemplate, decide, digits, entityFor, failCode, firstEntity, guestCartEvents, inHours, orderEvents, paceGap, productsText, ruleFires, sendMode, settingsOf, signEn, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, transferEvents, varsFor, DAY, HOUR } from './cs-auto.js';
 import { sentIdOf, textBody, waIdOfPhone, waPath, graphErrorCode } from './cs-whatsapp.js';
 import { graphPath, sendBody } from './cs-channel.js';
 import { delayRules, leadBy } from './delay.js';
@@ -115,6 +115,9 @@ export async function reopen(deps: Deps, convId: string): Promise<void> {
 // the message row first (kind auto; a hold keeps delivery null + meta.due_at), then the channel
 export async function sendAuto(deps: Deps, links: Links, t: Target, plan: { text: string; mode: string; params: string[]; template: Json | null; ruleId: string; dueAt?: string | null }, settings: Settings): Promise<Sent> {
   const now = deps.now();
+  // «دايمًا ظاهر قدام المستلم» (صفوت 28 ديسمبر 07:16): كل رسالة آلية للعميل بتنتهي باسم «خدمة العملاء الذكية» وإنها آلية — نص حر بس
+  // (قالب ميتا المعتمد نصه عندهم)، والمبتكر والفريق مش عملاء. النص المتوقّع/المتخزّن هو اللي بيتوقّع، فالرسالة المعلّقة بتنزل موقّعة.
+  if (audOf(links.nums, t.channel) === 'customers' && plan.mode !== 'template') plan = { ...plan, text: autoSign(plan.text, signEn(plan.text)) };
   if (!plan.dueAt) await reopen(deps, t.convId); // a held line opens nothing till its time comes
   const meta: Json = { auto: true, rule_id: plan.ruleId, tpl: plan.template?.name ?? null, mode: plan.mode, params: plan.params, ...(plan.dueAt ? { due_at: plan.dueAt } : {}) };
   const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text: plan.text, author: null, delivery: plan.dueAt ? null : 'queued', meta, created_at: now }).select('id').single();

@@ -4401,6 +4401,13 @@
   }
   function repLink(a, x, tid) {
     const RA = window.IBReportAsk; if (!RA) return null;
+    // AM-012 (Safwat 1 Jan — «أي تقرير يطلع شيت — جدول بفلاتر — وأقدر أشاركه أو أنزّله»): the data this answer read, as the
+    // header assistant's own sheet — the same popup (filters on the columns, search, share, Excel). `list` = what the server read.
+    if (Array.isArray(x.list)) { const R = window.IBAiReport; if (!R) return null;
+      const o = { report: x.list, text: x.text || '', question: x.question || '' };
+      return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) },
+        Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'افتح الشيت', attrs: { 'data-mk-sheet': String(tid) }, onClick: () => { if (!R.open(o)) K.toast('مش قادر أفتح الشيت دلوقتي', 'error'); } }),
+        Button({ size: 'sm', icon: 'download', label: 'تنزيل Excel', attrs: { 'data-mk-sheet-xlsx': String(tid) }, onClick: () => R.excel(o) })); }
     if (x.spec) return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) }, Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'افتح التقرير', attrs: { 'data-mk-rep-open': String(tid) }, onClick: () => { if (!RA.result(x.spec)) K.toast('مش قادر أفتح التقرير دلوقتي', 'error'); } }));
     return h('div', { class: 'mk-msg-req', 'data-mk-rep': String(tid) }, Button({ size: 'sm', type: 'primary', icon: 'sliders', label: 'املا تفاصيل التقرير', attrs: { 'data-mk-rep-ask': String(tid) },
       onClick: () => { if (!RA.open({ pre: x.ask, onSend: (spec) => { smartRecord(a, { kind: 'report', parts: spec.parts }); agLocalTurn(a, RA.summary(spec), 'البيانات جاهزة في اللينك ده.', { rep: { spec } }); } })) K.toast('مش قادر أفتح التفاصيل دلوقتي', 'error'); } }));
@@ -4546,6 +4553,9 @@
     if (studio && window.IBStudioChat) AG.wiz[cid] = window.IBStudioChat.create({ kase: studio.kase, type: studio.type, maker: studio.maker, files: files.length ? files.map((f) => f.raw).filter(Boolean) : chatFiles(), screens: studio.screens });
     if (ans && rest.length) AG.plans[ans.id] = { steps: rest, files: files.length ? files.map((f) => f.raw).filter(Boolean) : chatFiles(), done: {} }; // the owner 17 Nov: the warehouse assistant's plan
     if (chat) { AG.chats[a] = [chat].concat((AG.chats[a] || []).filter((c) => c.id !== chat.id)); AG.active[a] = chat.id; pinGreet(a); }
+    // AM-012: the data the answer read goes under it as a sheet — «افتح الشيت» / «تنزيل Excel» (the server's report, the same shape
+    // the header assistant's «تفاصيل» has)
+    if (ans && Array.isArray(r.report) && r.report.length) AG.reps[ans.id] = { list: r.report, question: q, text: (r.turns.find((t) => t.role === 'assistant') || {}).text || '' };
     if (ans && r.campaign) AG.drafts[ans.id] = r.campaign; // Safwat 25 Nov: no page opens by itself — «افتح الكامبين» under the answer
     agRefresh();
   }

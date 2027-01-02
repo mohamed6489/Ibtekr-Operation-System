@@ -7,7 +7,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { onInbound } from '../_shared/cs-auto-run.ts';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 
 const ADMIN = '00000000-0000-4000-8000-0000000000a1'; const CS = '00000000-0000-4000-8000-0000000000a2';
 const CUST = '00000000-0000-4000-8000-0000000000c1'; const CONV = '00000000-0000-4000-8000-0000000000d1';
@@ -34,7 +34,7 @@ function setup(o: { seed?: any; now?: string; wa?: boolean; graphStatus?: number
   } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : null; const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, headers, body }); return new Response(o.graphStatus && o.graphStatus !== 200 ? '{"error":{"code":131047}}' : '{"messages":[{"id":"wamid.1"}]}', { status: o.graphStatus ?? 200, headers: { 'content-type': 'application/json' } }); }
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, headers, body: unsign(body) }); return new Response(o.graphStatus && o.graphStatus !== 200 ? '{"error":{"code":131047}}' : '{"messages":[{"id":"wamid.1"}]}', { status: o.graphStatus ?? 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin', has_perm: ({ key }: any) => (jwt === 'jwt-cs' && key === 'cs.view' ? 'F' : 'N') } });

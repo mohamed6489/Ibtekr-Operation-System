@@ -65,7 +65,7 @@
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
-    "current": "f7af82bad7b9fba30ba7905e31b431aecf747b407c5eac5088b3682db0ac33f8"
+    "current": "7c8fd602253782f095a6a4a214ed1706c6059aa187950a0fb4821a767a7e7e34"
   },
   "18-page-profile.js": {
     "prototype": "218eb74e001b3e909a563499cdd2d929b1893e93d86d81f9039603b34dbdaa8a",
@@ -109,7 +109,7 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "fbf464b4a7ff404a273cf5b8cb8c01dd294c8f2eccb003504f323b50200e6f6a"
+    "current": "d15df22fa6ef20f34cb4e58325fc6c051f80be7cf80c2fa4878f0b9a6c5439b7"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",

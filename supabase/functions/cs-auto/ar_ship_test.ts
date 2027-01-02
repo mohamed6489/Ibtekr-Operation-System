@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { arInbound } from '../_shared/ar-run.ts';
 import { orderVars, SHIP_WORD } from '../_shared/ar-answer.js';
 import { teamSpec, teamModeIn } from '../_shared/ar-team.js';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 
 const CUST = '00000000-0000-4000-8000-0000000007c1'; const CONV = '00000000-0000-4000-8000-0000000007d1'; const SHIP = '00000000-0000-4000-8000-0000000007e1';
 const NOW = '2026-12-13T10:00:00.000Z';
@@ -28,7 +28,7 @@ function setup(tracking: any[]) {
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     ar_customer_orders: ({ p_customer }: any) => (p_customer === CUST ? [ORDER] : []) } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith('https://graph.facebook.com/')) { graph.push(JSON.parse(String(init.body))); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push(unsign(JSON.parse(String(init.body)))); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   return { graph, deps: { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch } };

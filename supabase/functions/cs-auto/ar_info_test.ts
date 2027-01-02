@@ -3,7 +3,7 @@
 // takes, what is on sale, an inquiry about an order he doesn't have, a complaint, a choice that is a request.
 import { assert, assertEquals, assertMatch, assertNotMatch } from 'jsr:@std/assert@1';
 import { arInbound } from '../_shared/ar-run.ts';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 import SEED from '../../../tools/autoreply-proto/seed.mjs';
 import { customersAfter } from '../../../tests/functions/ar-info.mjs';
 
@@ -26,7 +26,7 @@ function setup(o: { orders?: any[]; rpc?: any; track?: any[]; talk?: number } = 
       text: 'أوردرك {رقم_الأوردر} مع {شركة_الشحن}: {حالة_الشحن} 🚚 رقم التتبع {رقم_التتبع} — تقدر تتابعه من هنا: {لينك_التتبع}' } }],
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 't', waba_id: '1', phone_id: '5' }) : null), ar_customer_orders: () => orders,
     ar_ship_cost: ({ p_state }: any) => (({ 'EG-02': 160, 'EG-07': 166 }) as any)[p_state] ?? null, ar_sale_count: () => 2493, ...(o.rpc ?? {}) } });
-  const fetchFn = async (url: string, init: RequestInit = {}) => { if (url.startsWith('https://graph.facebook.com/')) { graph.push(String(JSON.parse(String(init.body)).text.body)); return new Response('{"messages":[{"id":"w' + graph.length + '"}]}', { status: 200 }); } return new Response('{}', { status: 404 }); };
+  const fetchFn = async (url: string, init: RequestInit = {}) => { if (url.startsWith('https://graph.facebook.com/')) { graph.push(String(unsign(JSON.parse(String(init.body))).text.body)); return new Response('{"messages":[{"id":"w' + graph.length + '"}]}', { status: 200 }); } return new Response('{}', { status: 404 }); };
   const deps = { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch };
   return { db, graph, say: (text: string) => arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text }) };
 }
@@ -57,7 +57,11 @@ Deno.test('decision 12: «هيوصل امتى» of an order on its way = its shi
 
 Deno.test('how long: the product he talks about — its own making days; the offers: his product, else the shop\'s count', async () => {
   const s = setup(); await s.say('بكام https://ibtekr.club/product/butterfly-quran/'); await s.say('بياخد كام يوم؟'); assertMatch(s.graph[1], /^Butterfly Quran بيوصلك في خلال من 15 لـ 20 يوم عمل/);
-  await s.say('عليه خصم؟'); assertMatch(s.graph[2], /«Butterfly Quran» عليه خصم دلوقتي: 1,500 ج\.م بدل 2,000 ج\.م/);
+  // AM-006 v4 (Safwat 30 Dec — «أي خصم أو تفاوض أو شحن مجاني أو إجمالي أوردر = بشر»): «عليه خصم؟» is no longer answered by itself; the
+  // row's own discount line is not sent, one acknowledgement is, and the conversation goes to a person. The shop's count of the
+  // products on offer («فيه عروض؟») is not a question about his own money and still answers.
+  const d = setup(); await d.say('بكام https://ibtekr.club/product/butterfly-quran/'); const r = await d.say('عليه خصم؟');
+  assertEquals([r.what, r.code], ['reply', 'human_only']); assertMatch(d.graph[1], /^وصلتنا رسالتك/); assertNotMatch(d.graph[1], /1,500/);
   const b = setup(); await b.say('فيه عروض؟'); assertMatch(b.graph[0], /^أيوه 🎉 دلوقتي فيه 2,493 منتج عليهم خصم/); assertMatch(b.graph[0], /https:\/\/ibtekr\.club\/ar\/shop\//);
   const z = setup({ rpc: { ar_sale_count: () => 0 } }); await z.say('فيه عروض؟'); assert(!HOLE.test(z.graph[0]), z.graph[0]); assertNotMatch(z.graph[0], /أيوه/);
 });

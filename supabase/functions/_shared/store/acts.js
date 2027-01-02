@@ -51,6 +51,7 @@ export const GROUPS = {
     'product_get',
     'product_save',
     'products_batch',
+    'products_style',
     'products_vendor',
     'products_trash',
     'products_restore',

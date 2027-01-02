@@ -4,7 +4,7 @@
 // private reply, hide). No network: a fake fetch routes «METHOD path» of graph.facebook.com.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler, signBody } from './index.ts';
-import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+import { ENV, NOW, fakeDb, unsign } from '../_test/fakes.ts';
 
 const U = { admin: '00000000-0000-4000-8000-0000000000c1', reply: '00000000-0000-4000-8000-0000000000c2', view: '00000000-0000-4000-8000-0000000000c3', none: '00000000-0000-4000-8000-0000000000c4', part: '00000000-0000-4000-8000-0000000000c5', manage: '00000000-0000-4000-8000-0000000000c6', partm: '00000000-0000-4000-8000-0000000000c7' };
 const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; reply?: string; manage?: string }> = {
@@ -900,6 +900,6 @@ Deno.test('«الرد الآلي» on Messenger: a second message while the firs
   await deliver(deps, page(msgEvent('900', 'm_run1', 'السلام عليكم', at)));
   assertEquals(waits, [40_000, 40_000], 'the page\'s DMs wait between gapMin and gapMax, like a Meta number');
   assertEquals(sends.length, 1, 'one automatic message for the two');
-  assertEquals(sends[0].message.text, 'من 9 الصبح لـ 10 بالليل.');
+  assertEquals(unsign(sends[0]).message.text, 'من 9 الصبح لـ 10 بالليل.');
   assertEquals(s.db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'sent', null], ['hold', 'skipped', 'newer']]);
 });

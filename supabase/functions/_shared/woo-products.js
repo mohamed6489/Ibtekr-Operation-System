@@ -173,6 +173,16 @@ export function brandNamesOf(product) {
  * attribute already says exactly that (nothing to write) or `attrId` is not a positive id.
  */
 export function withBrandAttr(attributes, attrId, names) {
+  return withTermAttr(attributes, attrId, names);
+}
+/**
+ * The same write for any global attribute of the site, not only the brand: the style (`pa_style`) is written by it today (the styles
+ * package ST33 — Claude's review of 28 Dec: one function, not a copy of `withBrandAttr`). It returns the product's attributes with
+ * `attrId` set to `names` and every other attribute exactly as the site returned it, so a write of one attribute can never drop the
+ * brand, the size, the colour or a variation link. `null` when the attribute already says exactly that (nothing to write) or `attrId`
+ * is not a positive id; an empty `names` takes the attribute off.
+ */
+export function withTermAttr(attributes, attrId, names) {
   const id = posId(attrId); if (id === null) return null;
   const list = (Array.isArray(attributes) ? attributes : []).filter(isObj);
   const want = []; const seen = new Set();
@@ -189,6 +199,62 @@ export function withBrandAttr(attributes, attrId, names) {
   });
   if (!cur && want.length) out.push({ id, position: out.length, visible: true, variation: false, options: want });
   return out;
+}
+
+/**
+ * The rows of a style write: `[{ id, attributes (as the site answered), styles: [names] }]` → the updates WooCommerce takes, one per
+ * product whose style actually changes (`withTermAttr`). A product whose style already says that, a row without an id or an id that is
+ * not a positive number is left out — the caller compares the count with what it read to know how many are the same.
+ */
+export function styleUpdates(rows, attrId) {
+  const out = [];
+  for (const r of (Array.isArray(rows) ? rows : [])) {
+    if (!isObj(r)) continue;
+    const id = posId(r.id); if (id === null) continue;
+    const a = withTermAttr(r.attributes, attrId, r.styles);
+    if (a) out.push({ id, attributes: a });
+  }
+  return out;
+}
+
+/** The options of one global attribute as the site returned them (`[]` when the product has it not). */
+export function attrOptions(attributes, attrId) {
+  const id = posId(attrId); if (id === null) return [];
+  const a = (Array.isArray(attributes) ? attributes : []).find((x) => isObj(x) && posId(x.id) === id);
+  return a && Array.isArray(a.options) ? a.options.map((o) => termText(o)).filter(Boolean) : [];
+}
+const sameSet = (a, b) => {
+  const key = (x) => termKeyOf(x).replace(/\s+/g, ' ');
+  const A = (Array.isArray(a) ? a : []).map(key).filter(Boolean); const B = (Array.isArray(b) ? b : []).map(key).filter(Boolean);
+  return A.length === B.length && A.every((x) => B.includes(x));
+};
+/**
+ * Does the site's answer carry an attribute write — every attribute in `want` with exactly its options (order aside)? The site's
+ * own row is what answers a write the request did not hear back from, and an attribute's id alone says nothing about its options:
+ * a style changed from «Bohemian» to «Rustic» has the same attribute id, so the ids alone would count it written when it is not.
+ */
+export function sameAttributes(site, want) {
+  return (Array.isArray(want) ? want : []).filter(isObj).every((w) => {
+    const id = posId(w.id); const opts = Array.isArray(w.options) ? w.options : [];
+    if (id === null) { // a custom attribute (no id): by its name
+      const a = (Array.isArray(site) ? site : []).find((x) => isObj(x) && posId(x.id) === null && termKeyOf(x.name) === termKeyOf(w.name));
+      return !!a && sameSet(a.options, opts);
+    }
+    return sameSet(attrOptions(site, id), opts);
+  });
+}
+/**
+ * Every attribute of a product but one, as a comparable list (the options as a set, the list in a fixed order) — what «nothing else
+ * changed» is checked with after a style write: the site's answer of the write against the row read before it.
+ */
+export function otherAttrs(attributes, attrId) {
+  const id = posId(attrId);
+  return (Array.isArray(attributes) ? attributes : []).filter((x) => isObj(x) && posId(x.id) !== id)
+    .map((x) => ({ id: posId(x.id), name: posId(x.id) === null ? termKeyOf(x.name) : '', options: (Array.isArray(x.options) ? x.options : []).map((o) => termKeyOf(o)).filter(Boolean).sort() }))
+    .sort((a, b) => (a.id ?? 0) - (b.id ?? 0) || a.name.localeCompare(b.name));
+}
+export function sameOtherAttrs(before, after, attrId) {
+  return JSON.stringify(otherAttrs(before, attrId)) === JSON.stringify(otherAttrs(after, attrId));
 }
 
 /** A wc/v3/products/{id}/variations item → the edit page's row (attributes as «name: option», price and stock). */

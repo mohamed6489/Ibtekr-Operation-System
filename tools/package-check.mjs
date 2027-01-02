@@ -39,6 +39,7 @@ const LINES = [
   ['S2', 'look', /^(?:supabase\/functions\/(?!.*_test\.)|tools\/|services\/|\.github\/)/, /\/wp-json\//, 'نداء مباشر على الموقع: قراية بس؟ لو كتابة يبقى بقرار صفوت بنصه'],
   ['T6', 'stop', /^(?:tests|supabase)\//, /\b(?:test|it|describe)\.only\(/, '`.only` بيوقّف باقي الاختبارات'],
   ['T6', 'look', /^(?:tests|supabase)\//, /\b(?:test|it|describe)\.(?:skip|fixme)\(\s*['"`]/, 'اختبار متخطّي: اسمه وليه في الـ request'],
+  ['S11', 'look', /pages\/brain-share\.js$/, /^\s*[a-z_]+:\s*D\(/, 'نوع بيانات جديد للمساعدين: فلوس أو فريق أو عملاء؟ ضيف اسمه في `SENSITIVE`، والكلام المكتوب بالإيد بيعدّي على `maskLite`'],
   ['S7', 'stop', FN, /access-control-allow-headers(?!.*authorization)/i, 'المتصفح بيبعت `authorization` و`apikey` و`x-client-info`: من غيرهم النداء بيترفض'],
 ];
 const RUNS = /^(?:\.github\/|\.claude\/(?!rules\/)|tools\/(?:backup\/|deploy)|(?:.*\/)?(?:package(?:-lock)?|deno)\.jsonc?$|deno\.lock$|\.npmrc$|app\/config\.js$)/;

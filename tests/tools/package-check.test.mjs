@@ -91,6 +91,12 @@ test('a write on the shop has the gate inside its own function', () => {
   assert.deepEqual(checkDiff(middle).map((x) => x.level + ' ' + x.rule), ['look S2', 'look T16']);
 });
 
+test('a new kind of data for the assistants is pointed at, and the lines around it are not', () => {
+  const kind = "    messages: D(tx('نص المحادثات', 'Conversation text'), tx('آخر الرسايل', 'The latest messages'), tx('من غير تليفونات', 'No phones')),";
+  assert.deepEqual(only('app/js/pages/brain-share.js', kind, 'S11'), ['look']);
+  assert.deepEqual(only('app/js/pages/brain-share.js', "  const SENSITIVE = ['customers', 'messages'];", 'S11'), []);
+});
+
 test('a migration: RLS, grants, search_path, WHERE, its test and its number', () => {
   const bad = "create table if not exists public.mkt_x (id int);\ncreate or replace function public.mkt_x_go() returns void language plpgsql security definer as $$ begin update public.mkt_x set id = 1; end $$;\ncreate view public.mkt_v as select 1;";
   const good = "create table if not exists public.mkt_x (id int);\nalter table public.mkt_x enable row level security;\ngrant select on public.mkt_x to authenticated;\ncreate or replace function public.mkt_x_go() returns void language plpgsql security definer set search_path = public as $$ begin update public.mkt_x set id = 1 where true; insert into public.mkt_x values (1) on conflict (id) do update set id = 2; end $$;\nrevoke execute on function public.mkt_x_go() from public, anon;\ncreate trigger t after insert or update on public.mkt_x for each row execute function public.mkt_x_go();\ncreate view public.mkt_v with (security_invoker = true) as select 1;\n-- its section in data_wipe_map()\nselect data_wipe_map();";

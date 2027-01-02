@@ -192,6 +192,16 @@ begin
 
   -- the advance (approved by the admin this month → all of it off this month's salary — 0083, the owner 12 Nov)
   perform public.hr_request_decide((select v::bigint from hr_ids where k = 'adv'), 'موافق');
+end $$;
+-- a month that begins on a Friday or a Saturday: the worked day above is in the month before while the advance is approved today — its
+-- month goes beside it, so that both are on the one sheet this test approves and pays
+reset role;
+update public.hr_requests set pay_from = (select v::date from hr_ids where k = 'pm') where id = (select v::bigint from hr_ids where k = 'adv')
+  and date_trunc('month', public.hr_today()) > date_trunc('month', (select v::date from hr_ids where k = 'day'));
+set local role authenticated;
+do $$
+declare v_pm date := (select v::date from hr_ids where k = 'pm'); v_line public.hr_payroll_lines; v_exp int; v_net numeric;
+begin
   insert into public.hr_adjustments (member_id, month, amount, label) values ('00000000-0000-4000-8000-0000000046a3', v_pm, -150, 'خصم تأخير');
 
   perform public.hr_payroll_open(v_pm);

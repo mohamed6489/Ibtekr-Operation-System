@@ -71,7 +71,7 @@ import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
 import { noteAssistantGap } from '../_shared/ar-learn-run.ts'; // 0318: an assistant's unsure answer, counted (never the member's words)
-import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData } from '../_shared/ai-assistant.js';
+import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, ordersData, parseAssistant, readTurn, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData, messagesData, aboutMessages } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
@@ -791,7 +791,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     for (const kind of seesOf(row).filter(may)) {
       if (sharing) give(kind);
       const dq = dataQuery({ kind, from, to: today, limit: 20 }, { today });
-      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today); } catch { parts[kind] = { failed: true }; } }
+      if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question); } catch { parts[kind] = { failed: true }; } }
     }
     dataText = dataBlock(parts); readOk = Object.values(parts).some(gotData);
   }
@@ -874,7 +874,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
         let result: Json;
         if ('error' in dq) result = { error: dq.error };
         else if (!member) result = { forbidden: true };
-        else { try { result = await readData(member, uid, dq as DQ, today); } catch { result = { failed: true }; } }
+        else { try { result = await readData(member, uid, dq as DQ, today, req.question); } catch { result = { failed: true }; } }
         reads.push({ kind: d.kind, q: d.q, result }); if (gotData(result)) hadData = true;
       }
       extra.push(dataReadBlock(reads));
@@ -1010,7 +1010,7 @@ type DQ = ReturnType<typeof dataQuery> & { kind: string; q: string; status: stri
 const ORDER_COLS = 'id, number, customer_name, customer_city, status, confirm, confirm_at, deposit, total, placed_at';
 const FORBIDDEN = { forbidden: true };
 // One get_data read with the member's client: a refused table or RPC (RLS, has_perm) is { forbidden: true } for the model, never a throw.
-async function readData(member: Db, uid: string, dq: DQ, today: string): Promise<Json> {
+async function readData(member: Db, uid: string, dq: DQ, today: string, question = ''): Promise<Json> {
   const rows = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : (Array.isArray(data) ? data : []); };
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
@@ -1089,6 +1089,18 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
       return vendorsData(r, dq, acc);
     }
     case 'customers': { const r = await rows(member.rpc('cs_customers_list')); return r ? customersData(r, dq) : FORBIDDEN; }
+    // «خدمة العملاء تقرا نص المحادثة» (AM-006 — Safwat 30 Dec): the conversations the member's own permission already shows them, the
+    // last six messages of each — `text` and `kind` only, never a phone, an address or an attachment, and nothing leaves the system.
+    case 'messages': {
+      // Claude 2 Jan: the conversations are read when the question itself is about them (like `aboutBuyers` in the customers' sheet) —
+      // «كام عميل جديد؟» never reads a message. Nothing is read for another question, and the model is told why.
+      if (!aboutMessages(question)) return { skipped: 'the question is not about the conversations — nothing was read' };
+      const conv = await rows(member.from('cs_conversations').select('id, seg, status, last_in_at').neq('seg', 'team').order('last_in_at', { ascending: false }).limit(40));
+      if (!conv) return FORBIDDEN;
+      const ids = conv.map((x: Json) => String(x.id));
+      const msgs = ids.length ? await rows(member.from('cs_messages').select('conversation_id, kind, text, created_at').in('conversation_id', ids).order('created_at', { ascending: false }).limit(400)) : [];
+      return messagesData(conv, msgs ?? []);
+    }
     case 'tickets': return await tickets();
     case 'tasks': return await tasks();
     case 'expenses': return await expenses();
@@ -1203,7 +1215,7 @@ async function assistant(deps: Deps, uid: string, args: Json, jwt: string) {
         if ('error' in dq) { results.push({ id: use.id, content: dq.error, error: true }); continue; }
         if (sharing && !share.includes(String(dq.kind))) { results.push({ id: use.id, content: 'refused: this kind of data was not approved for this request', error: true }); continue; } // (the turn stops above; never read past it)
         reads++; tools.push(dq.kind);
-        const data = await readData(member, uid, dq as DQ, today); got.push({ kind: dq.kind, data });
+        const data = await readData(member, uid, dq as DQ, today, req.question); got.push({ kind: dq.kind, data });
         results.push({ id: use.id, content: data });
       } else {
         const act = cleanAction(use.name, use.input, teamIds);

@@ -2,9 +2,9 @@
 // «الرد الآلي»'s runner (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 — decisions 15–17, phase 4 — 19–23, _shared/ar-run.ts): one inbound
 // message → the engine's decision written. The switch off logs what it would have done and nothing else; on, it sends on the
 // conversation's own number, keeps the flags, and learns the message nobody understood — masked. No network.
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertNotMatch } from 'jsr:@std/assert@1';
 import { arInbound } from '../_shared/ar-run.ts';
-import { fakeDb } from '../_test/fakes.ts';
+import { fakeDb, unsign } from '../_test/fakes.ts';
 
 const CUST = '00000000-0000-4000-8000-0000000000c1'; const CONV = '00000000-0000-4000-8000-0000000000d1';
 const TCONV = '00000000-0000-4000-8000-0000000000d2'; const COMM = '00000000-0000-4000-8000-0000000000d3';
@@ -32,7 +32,7 @@ function setup(live: boolean, cap = 250, more: Record<string, any[]> = {}) {
     ],
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null) } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: JSON.parse(String(init.body)) }); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: unsign(JSON.parse(String(init.body))) }); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   const deps = { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch };
@@ -134,7 +134,7 @@ function setup4(orders: any[], ar: Record<string, unknown> = {}) {
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     ar_customer_orders: ({ p_customer }: any) => (p_customer === CUST ? orders : []) } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: JSON.parse(String(init.body)) }); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: unsign(JSON.parse(String(init.body))) }); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   return { db, graph, deps: { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch } };
@@ -185,10 +185,44 @@ Deno.test('4a: «my order» — the number he wrote if it is his, else his one o
 
 Deno.test('4a: a variable with no value never goes out — {طرق_الدفع} empty in the settings = customer service (decision 23)', async () => {
   const one = [ORDERS[0]];
+  // AM-006 v4: a question whose purpose is «pay» is money (the scope's own list, Safwat 30 Dec «ولا على حاجة فيها فلوس») — the row's
+  // line is not sent, one acknowledgement is, and the conversation goes to a person. The variable's rule of decision 23 still holds
+  // inside the answer: nothing goes out of an empty {طرق_الدفع} (the row that would have said it is the one the gate now holds).
   const { graph, deps } = setup4(one); const r = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' });
-  assertEquals([r.what, r.code], ['ask', 'no_data']); assertEquals(said(graph, 0), 'الفريق هيتواصل معاك');
+  assertEquals([r.what, r.code], ['reply', 'human_only']); assertEquals(said(graph, 0), 'وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال تاني اكتبه.');
   const { graph: g, deps: d } = setup4(one, { payMethods: 'إنستاباي · فودافون كاش' }); const ok = await arInbound(d as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' });
-  assertEquals(ok.result, 'sent'); assertEquals(said(g, 0), 'تقدر تدفع العربون 500 ج.م بـ: إنستاباي · فودافون كاش.');
+  assertEquals([ok.result, ok.code], ['sent', 'human_only']); assertEquals(said(g, 0), 'وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال تاني اكتبه.');
+  assertNotMatch(said(g, 0), /فودافون/);
+});
+
+// AM-006 v4 (Safwat 30 Dec — «الحالات اللي مفيش كلمة مسكتها → موديل fallback»): the model answers what no keyword caught, twice a day from one
+// conversation at most (a refused answer counts), it never reads an address, and its reply leaves the conversation open to the engine
+Deno.test('the fallback model: two calls a day, a refused answer is the team\'s, an address is never sent', async () => {
+  const run = (line: string) => {
+    const s4 = setup4([ORDERS[0]]); const calls: any[] = []; const graphFetch = s4.deps.fetch;
+    s4.deps.env = { ANTHROPIC_API_KEY: 'k' } as any;
+    s4.deps.fetch = (async (url: string, init: RequestInit = {}) => {
+      if (url.startsWith('https://api.anthropic.com/')) { calls.push(JSON.parse(String(init.body))); return new Response(JSON.stringify({ content: [{ type: 'text', text: line }] }), { status: 200 }); }
+      return graphFetch(url, init);
+    }) as unknown as typeof fetch;
+    return { ...s4, calls, say: (text: string) => arInbound(s4.deps as any, { conversationId: CONV, channel: 'wa1', text }) };
+  };
+  const ok = run('أيوه، بنعمل ورش للمبتدئين.'); const r = await ok.say('بتعملوا ورش رسم للاطفال؟');
+  assertEquals([r.what, r.result, r.code], ['reply', 'sent', 'model']); assert(said(ok.graph, 0).startsWith('أيوه، بنعمل ورش للمبتدئين.'), said(ok.graph, 0));
+  assertEquals(ok.db.rows('ar_states')[0].flags.handed, false);
+  const r2 = await ok.say('وبتعملوا ورش خزف كمان؟'); assertEquals(r2.code, 'model');
+  const third = await ok.say('وبتعملوا ورش نجارة؟'); assertEquals([third.what, third.code], ['handoff', 'not_understood']); assertEquals(ok.calls.length, 2);
+  const no = run('ESCALATE'); const x = await no.say('بتعملوا ورش رسم للاطفال؟'); assertEquals([x.what, x.code], ['handoff', 'not_understood']);
+  assertEquals(no.db.rows('ar_runs').at(-1).meta.model, 1, 'a refused answer is a call of the day');
+  const adr = run('تمام'); await adr.say('ممكن حد يعدي ياخد حاجة من شارع النصر عمارة بجد؟'); assertEquals(adr.calls.length, 0);
+});
+
+// a row that already hands him to a person keeps the line the page wrote
+Deno.test('the scope: «بعد الرد: بشري» is said as it is written, not replaced by the acknowledgement', async () => {
+  const s4 = setup4([ORDERS[0]]);
+  await s4.db.from('ar_items').insert({ id: '00000000-0000-4000-8000-0000000000e9', aud: 'customers', kind: 'reply', name: 'محدش رد عليا', active: true, spec: { el: '', d: null, modes: [], keys: ['محدش رد عليا'], keysEn: [], after: { act: 'human' }, text: 'حاضر، حد من الفريق هيكلمك.' } });
+  const r = await arInbound(s4.deps as any, { conversationId: CONV, channel: 'wa1', text: 'محدش رد عليا' });
+  assertEquals(r.what, 'reply'); assert(said(s4.graph, 0).startsWith('حاضر، حد من الفريق هيكلمك.'), said(s4.graph, 0)); assertEquals(s4.db.rows('ar_states')[0].flags.handed, true);
 });
 
 // Safwat 6 Dec («عايز اشغله علي المبتكرين بس الاول يبقي من واتس المبتكرين» — decision 24): `liveFor` turns the engine on for the

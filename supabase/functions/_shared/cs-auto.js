@@ -203,6 +203,19 @@ export function sendMode({ channel, kind, lastInAt, template, nowMs }) {
 }
 // a template's variable is one line for Meta (a new line, a tab or 5+ spaces in it is refused — 132018): {المنتجات}' lines join
 export const paramText = (v) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 1024);
+// «كل رد آلي بيبان عليه إنه آلي» (صفوت 28 ديسمبر 07:16: «كل رد آلي لازم يبان عليه إنه آلي، ويتسمى خدمة العملاء الذكية — الاسم اللي مكتوب
+// عندنا، ودايمًا ظاهر قدام المستلم مش أول رد بس»). السطر بيتحط في آخر كل رسالة آلية للعميل: الاسم اللي المساعد شايله في السجل
+// (ai_agents «cs»)، وإنها آلية. مش على رسالة قالب معتمد من ميتا (نصها عندهم — أي تغيير فيها بيحتاج موافقة تانية)، ومش على رسالة
+// لمبتكر أو لعضو فريق (دي مش للعميل).
+export const AUTO_SIGN = Object.freeze({ ar: '— خدمة العملاء الذكية (رد آلي)', en: '— Smart customer service (an automatic reply)' });
+/** the text with its last line — a text that already ends with it is left alone (a re-sent or a held line never doubles it) */
+export const autoSign = (text, en) => {
+  const t = String(text == null ? '' : text).trimEnd(); if (!t) return t;
+  const line = en ? AUTO_SIGN.en : AUTO_SIGN.ar;
+  return t.endsWith(line) ? t : t + '\n\n' + line;
+};
+/** the message is the customer's in English (more Latin letters than Arabic ones) — its signature is too */
+export const signEn = (text) => { const t = String(text ?? ''); return (t.match(/[a-z]/gi) || []).length > (t.match(/[\u0600-\u06FF]/g) || []).length; };
 export const templateBody = (waId, name, lang, params) => ({ messaging_product: 'whatsapp', recipient_type: 'individual', to: waId, type: 'template',
   template: { name, language: { code: lang || 'ar' }, components: params.length ? [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: paramText(text) })) }] : [] } });
 export const paceGap = (settings, rand = Math.random()) => Math.round((settings.delayMin + (settings.delayMax - settings.delayMin) * Math.min(1, Math.max(0, rand))) * 1000);

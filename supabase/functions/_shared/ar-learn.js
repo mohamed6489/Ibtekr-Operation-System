@@ -12,7 +12,7 @@
      casesOf(input)                  → the week's unsure cases, one per (audience × fingerprint), with the team's answers
      proposeOf(kase, items, dict)    → { text, sure, why, keys, near, match } — the answer the team gave, how sure, and what is unsure
      suggestionOf(kase, p)           → the page's own shape (t: kw | new, as the drawer in app/js/pages/autoreply.js reads it) or null
-     replyRowOf(kase, p, sort)       → an ar_items row, stopped (Safwat 22 Dec — a new reply goes in stopped; 0308)
+     replyRowOf(kase, p, sort)       → an ar_items row, live (the owner 28 Dec 07:14 — a sure reply goes out at once; 0308 cancelled)
      statsOf({ runs, messages })     → { convs, handed, answered, mins } — how the conversations actually went
      outcomeOf(suggestion, item)     → added | added_fixed | open — the proposal beside the final text = the correction, recorded
      reviewOf({ at, cases, added, stats, gaps, max }) → the review file (markdown): no phone, no address, no bank account, no link
@@ -95,6 +95,9 @@ export function maskLite(text) {
   return asciiDigits(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]{3,}[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 }
+/** an address in a person's own words — the street, the building, the flat, the floor: such a message never reaches a model */
+const ADDRESS = /(?:شارع|عمارة|عماره|عقار|شقة|شقه|بلوك|ميدان|كمبوند|فيلا|مدخل|الدور\s|(?:دور|الطابق)\s+(?:ال|أول|اول|تاني|تالت|رابع|خامس|\d))|\b(?:street|building|apartment|flat|floor|block|compound|villa)\b/i;
+export const hasAddress = (text) => ADDRESS.test(str(text));
 /** one line of the review file: whitespace and newlines one space, the bidi / zero-width marks out, and no markdown control
  *  character or «» delimiter left — a customer's question can never forge a heading, a list item or a «الإجابة الصح» line (review 28 Dec) */
 export function mdLine(t) {
@@ -287,7 +290,7 @@ export function proposeOf(kase, items, dict) {
   return { text, sure: Math.round(Math.min(1, sure) * 100) / 100, why, keys, near: near ? { name: str(near.name), words: near.words } : null, match };
 }
 
-/** sure enough to be saved without anybody looking: every rule held (0318 — the batch writes it stopped) */
+/** sure enough to be saved without anybody looking: every rule held (0318 — the batch saves it live, the owner 28 Dec) */
 export const isSure = (p) => !!p && !arr(p.why).length && Number(p.sure) >= LEARN.sure;
 
 /** the page's own suggestion shape (app/js/pages/autoreply.js — sgOf/sgText/sgGap) — null when there is no answer to propose */

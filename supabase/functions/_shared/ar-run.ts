@@ -19,6 +19,10 @@ import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll, trimAll } from './ar
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
 import { answer, customerFill, type AskQuery } from './ar-read.ts';
+import { ACK as SCOPE_ACK, scopeOf } from './ar-live-scope.js';
+import { askerOf, mayAsk } from './ar-fallback.js';
+import { TEXT_PROVIDERS, textPick } from './ai-providers.js';
+import { hasAddress } from './ar-learn.js';
 
 type Json = Record<string, any>;
 const E = (globalThis as any).IBArEngine;
@@ -253,6 +257,22 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (recent.length) return await log(d.what, 'skipped', 'repeat', itemId, meta);
   }
 
+  // the model's one job (Safwat 30 Dec — «الحالات اللي مفيش كلمة مسكتها → موديل fallback»): a message no keyword of the audience caught.
+  // Only when the switch is on for this audience, the admin set a text provider in «الذكاء الاصطناعي» and its key is in the function's
+  // secrets, and the conversation is under the day's calls (MAX_PER_DAY) — anything else stays the team's, exactly as before. The model
+  // reads the person's own words and nothing of the system: no figure, no promise, no money and no complaint comes out of `cleanAnswer`,
+  // and a refused answer leaves the handoff as it was (the message is in the inbox either way).
+  if (live && d.what === 'handoff' && d.code === 'not_understood') {
+    const ai = await aiPick(deps);
+    // every call of today counts, the refused ones too: the run says so in its own `meta.model` (`what` stays the decision's — the table's check)
+    const used = rows(await db.from('ar_runs').select('meta').eq('conversation_id', conv.id).gte('at', dayStart).limit(500)).filter((r) => isObj(r.meta) && r.meta.model).length;
+    if (mayAsk({ live: true, used, ai }) && !hasAddress(said)) {
+      meta.model = 1;
+      const line = await askerOf({ env: deps.env, ai, fetch: (deps as any).fetch })({ aud, text: said });
+      if (line) { d = { ...d, what: 'reply', code: 'model', say: [{ tpl: line, en: false, choices: [] }], handoff: null, learn: null, state: { ...d.state, handed: false, handedAt: 0, fileAt: 0 } }; meta.code = 'model'; }
+    }
+  }
+
   // a customer's reply or request that names his order, its products or his request (2026-12-23-autoreply-customers.md decision 2): read for him
   // before it goes; a request about one of several open orders asks which first («pick:order» brings its text back about that one)
   if (aud === 'customers' && d.item && (d.what === 'reply' || (d.what === 'req' && d.code === 'asked'))) {
@@ -267,6 +287,23 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     }
   }
 
+  // the scope of the switch (Safwat 30 Dec): a welcome or an inquiry answers by itself; a complaint, a money question, a late order, a
+  // request or anything the row hands to a team is a person's. The row says which it is (`kind`, `d`, `team`, `after.act`), and a late
+  // order is read from the answer's own context (`ctx.delay`) — the line the row would have said is not sent, one acknowledgement is,
+  // and the conversation is handed over (`handed`) so the engine stays quiet until a member replies. Nothing is learnt from it.
+  // …on the customers' number, which is the one the decision names («يتشغّل، بس الأول على الترحيب والاستفسار بس… أول جمهور العملاء»,
+  // and its money line is «كلام في الفلوس في رسالة العميل»). The makers' and the team's answers are their own rows read with their own
+  // permissions (4b and 4c2, decisions 29 and 33–36) — the item's own `after.act` and `team` still hold for every audience, and
+  // widening the gate to them is a decision of its own.
+  if (live && aud === 'customers' && d.say.length && (d.what === 'reply' || d.what === 'ask')) {
+    const scope = scopeOf(d.item, d.state, said);
+    if (!scope.ok && scope.why !== 'no_item' && scope.why !== 'human') { // («human»: the row's own line already hands him to a person — it is said as the page wrote it)
+      const en = !!d.say[0]?.en;
+      d = { ...d, what: 'reply', code: 'human_only', say: [{ tpl: SCOPE_ACK[en ? 1 : 0], en, choices: [] }], learn: null, after: 'ticket',
+        state: { ...d.state, handed: true, choices: [], pending: '' } };
+      meta.code = 'human_only'; meta.scope = scope.why;
+    }
+  }
   // … and how far this decision read (`upTo`): the next run's text starts after it
   if (spot) d = { ...d, state: { ...d.state, upTo: spot } };
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
@@ -549,4 +586,16 @@ export async function partyOk(deps: Deps, aud: string, conv: Json): Promise<bool
   if (isObj(own) && (String(own.id) === cid || String(own.merged_into ?? '') === cid)) return true;
   const { data: ct } = await db.from('cs_contacts').select('id').eq('platform', 'whatsapp').eq('external_id', phone).eq('customer_id', cid).limit(1);
   return Array.isArray(ct) && ct.length > 0;
+}
+
+/** the text provider the admin set in «الذكاء الاصطناعي» (`settings` «ai»), and whether its key is in the function's secrets */
+async function aiPick(deps: Deps): Promise<{ provider: string; model: string; key: boolean }> {
+  try {
+    const { data } = await deps.db.from('settings').select('data').eq('section', 'ai').maybeSingle();
+    const row = isObj((data as Json)?.data) ? (data as Json).data : {};
+    const { provider, model } = textPick(row, '') as { provider: string; model: string };
+    const envKey = (TEXT_PROVIDERS as Record<string, { env: string }>)[provider]?.env ?? '';
+    const key = !!String((deps.env ?? {})[envKey] ?? '').trim();
+    return { provider, model, key };
+  } catch (_e) { return { provider: '', model: '', key: false }; }
 }

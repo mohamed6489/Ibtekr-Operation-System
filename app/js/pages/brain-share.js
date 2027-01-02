@@ -24,6 +24,7 @@
     balances: D(tx('أرصدة المبتكرين', 'Makers’ balances'), tx('صافي كل مبتكر وطلب السحب المستني', 'Each maker’s net and pending withdrawal'), tx('من غير الحسابات البنكية ونسب العمولة', 'No bank accounts and no commission rates')),
     vendor: D(tx('حساب مبتكر', 'A maker’s account'), tx('أوردراته وحركاته ورصيده', 'Its orders, moves and balance'), tx('من غير حسابه البنكي ونسبة عمولته', 'No bank account and no commission rate')),
     customers: D(tx('العملاء', 'Customers'), tx('الأعداد والحالات والمحادثات المفتوحة', 'Counts, statuses and open conversations'), tx('من غير الأسامي والتليفونات ونص الرسايل', 'No names, phones or message text')),
+    messages: D(tx('نص المحادثات', 'Conversation text'), tx('آخر رسايل المحادثات اللي العضو يشوفها', 'The latest messages of the conversations the member can see'), tx('من غير تليفونات ولا عناوين ولا مرفقات', 'No phones, addresses or attachments')),
     tickets: D(tx('طلبات الفريق', 'Team requests'), tx('العناوين والحالات والأولويات والمسؤول', 'Titles, statuses, priorities and who holds each'), tx('من غير المرفقات', 'No attachments')),
     tasks: D(tx('المهام', 'Tasks'), tx('العناوين والحالات', 'Titles and statuses'), tx('من غير ملاحظات المراجعة', 'No review notes')),
     expenses: D(tx('المصروفات', 'Expenses'), tx('المبالغ والأنواع والتواريخ', 'Amounts, types and dates'), tx('من غير المرتبات', 'No salaries')),
@@ -33,10 +34,11 @@
     site: D(tx('حالة الموقع', 'The site’s state'), tx('فحص السرعة وتحديثات ووردبريس', 'The speed check and the WordPress updates'), tx('من غير بيانات العملاء والأوردرات', 'No customer or order data')),
     files: D(tx('ملفات', 'Files'), tx('أسامي الملفات المرفوعة', 'The uploaded files’ names'), tx('من غير محتوى الملف', 'No file content')),
   };
-  const NEVER = () => [tx('تليفونات العملاء', 'Customer phones'), tx('عناوين العملاء', 'Customer addresses'), tx('الحسابات البنكية', 'Bank accounts'), tx('المرتبات', 'Salaries'), single() ? null : tx('نسب العمولة', 'Commission rates'), tx('المفاتيح والباسوردات', 'Keys and passwords'), tx('نص رسايل العملاء', 'Customer message text')].filter(Boolean);
+  const NEVER = () => [tx('تليفونات العملاء', 'Customer phones'), tx('عناوين العملاء', 'Customer addresses'), tx('الحسابات البنكية', 'Bank accounts'), tx('المرتبات', 'Salaries'), single() ? null : tx('نسب العمولة', 'Commission rates'), tx('المفاتيح والباسوردات', 'Keys and passwords')].filter(Boolean);
   // Safwat 15 Dec («اي بيانات حساسة … متشوفهاش الا لما السيستم يسال علي موافقتي زي الحسابات»): the money, the team and the customers
-  // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16)
-  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'files']; // summary carries the expenses and the sales
+  // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16).
+  // `messages` (AM-006, Claude 2 Jan) is the customers' own words: an outside AI gets it only after «وافق» for that question too.
+  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'messages', 'files']; // summary carries the expenses and the sales
   const split = (list) => { const c = clean(list); return { ask: c.filter((k) => SENSITIVE.includes(k)), auto: c.filter((k) => !SENSITIVE.includes(k)) }; };
   const YES = tx('وافق', 'Allow'); const NO = tx('لأ', 'No');
   /** The approval as the chat's choices (IBChatAsk.card): «المساعد محتاج يشوف: … — توافق؟» · «وافق» · «لأ». */

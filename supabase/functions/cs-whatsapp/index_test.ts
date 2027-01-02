@@ -4,7 +4,7 @@
 // subscribed → Vault → the syncs asked for), the send, the disconnect. No network: a fake fetch routes «METHOD path» of Graph.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { handler, signBody } from './index.ts';
-import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+import { ENV, NOW, fakeDb, unsign } from '../_test/fakes.ts';
 import { campaignRpcs } from '../_test/campaign-rpcs.ts';
 
 const U = { admin: '00000000-0000-4000-8000-0000000000d1', reply: '00000000-0000-4000-8000-0000000000d2', view: '00000000-0000-4000-8000-0000000000d3' };
@@ -573,7 +573,7 @@ Deno.test('«الرد الآلي» on the webhook: a second message while the fi
   await deliver(deps, wa('messages', { contacts: [{ wa_id: '201012345678', profile: { name: 'منى' } }], messages: [msg('201012345678', 'wamid.A', 'السلام عليكم', '1762250000')] }));
   assertEquals(waits, [20_000, 20_000]);
   assertEquals(sends.length, 1, 'one automatic message for the two');
-  assertEquals(sends[0].text.body, 'من 9 الصبح لـ 10 بالليل.');
+  assertEquals(unsign(sends[0]).text.body, 'من 9 الصبح لـ 10 بالليل.');
   assertEquals(s.db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'sent', null], ['hold', 'skipped', 'newer']]);
   assertEquals(s.db.rows('cs_messages').filter((m: any) => m.kind === 'auto').length, 1);
 });

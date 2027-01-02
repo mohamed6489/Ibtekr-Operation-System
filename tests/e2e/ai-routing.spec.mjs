@@ -86,11 +86,12 @@ test('the routing card: three levels with their prices, every command on its lev
   await expect.poll(() => mock.activity.filter((r) => r.action === 'settings.ai.providers').map((r) => r.new_value)).toContain('text=claude:claude-haiku-5-5');
 });
 
-test('this month\'s spend: by model and by kind of work, the images left out; a member who is not the admin has no spend card', async ({ page }) => {
+test('this month\'s spend: by model and by kind of work, the images and the voice files left out; a member who is not the admin has no spend card', async ({ page }) => {
   const now = new Date().toISOString(); const run = (o) => ({ id: mock.aiRuns.length + 1, created_at: now, created_by: 'x', status: 'ok', credits: 0, ...o });
   mock.aiRuns.push(run({ action: 'assistant', source: 'chat', model: 'claude-opus-5-5', cost_usd: 0.6 }), run({ action: 'assistant', source: 'filter', model: 'claude-haiku-5-5', cost_usd: 0.001 }),
     run({ action: 'write', source: 'data', model: 'claude-sonnet-5-5', cost_usd: 0.2 }), run({ action: 'write', source: 'product', model: 'claude-sonnet-5-5', cost_usd: 0.1 }),
     run({ action: 'marketing', source: 'agent', model: 'claude-sonnet-5-5', cost_usd: 0.099 }), run({ action: 'image', source: 'tool', model: 'seedream', cost_usd: 0, credits: 50 }),
+    run({ action: 'voice', source: 'voice', tool: 'seller_voice', model: 'ar-eg-salmaneural', cost_usd: 0, credits: 180 }), // the seller's voice is counted in characters on its own page
     run({ action: 'write', source: 'data', model: 'claude-sonnet-5-5', cost_usd: 0.5, status: 'cap' }));
   await signIn(page);
   await page.evaluate(() => { location.hash = 'settings-ai'; });

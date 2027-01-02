@@ -53,6 +53,7 @@
   // «رصيده خلص» is a tool's own (decision 12 of 2026-12-23-ai-models-live.md: the account's credits — never the Space on the same link)
   const linkState = (link, id) => { const r = ST.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return (r.low || []).includes(id || link) ? 'low' : 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
   const STATE_W = { on: 'مربوط', low: 'رصيده خلص', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
+  const stateWord = (s, id) => (s === 'low' && window.IBImages && window.IBImages.lowWord ? window.IBImages.lowWord(id) : STATE_W[s]); // the free one's share of the day is no credit
   const linkedNow = (s) => s === 'on' || s === 'low'; // decision 3: Magnific API whose last image said 402 is still picked
   // decisions 1 and 2: a model's price from the platform itself (IBImages.prices — asked a minute apart at most) and «جديد»
   const PRICED = {};
@@ -91,7 +92,7 @@
   const fix = (d) => { const md = I().modelFor(d.tool, d.type, d.model); d.model = md ? md.id : null; d.res = md ? I().resOf(d.tool, md.id, d.res || '2k') : null; };
   function kindRows(kind, d) {
     const U = window.IBUI; const { h } = U; const IT = I(); const ok = usable(d.tool, d.type);
-    const tools = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const no = whyNot(t, d.type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || STATE_W[linkState(t.link, t.id)] }; }).sort((a, b) => Number(a.locked) - Number(b.locked));
+    const tools = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const no = whyNot(t, d.type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || stateWord(linkState(t.link, t.id), t.id) }; }).sort((a, b) => Number(a.locked) - Number(b.locked));
     const md = ok ? IT.modelFor(d.tool, d.type, d.model) : null; const res = md ? md.res || [] : [];
     const kids = [U.Select({ id: 'is-' + kind + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: d.type, search: false, options: IT.TYPES[kind].map((x) => ({ value: x.id, label: x.name })),
         onChange: (v) => { d.type = v; if (!usable(d.tool, v)) d.tool = firstFor(v) || d.tool; fix(d); redraw(); } }),
@@ -153,7 +154,7 @@
     const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const IT = I(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
     const links = o && typeof o.links === 'function' ? o.links() || {} : {};
     const openLinks = () => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations('ai'); };
-    const chip = (link, id) => { const s = linkState(link, id); return h('span', { class: 'cw-lnk st-' + s, 'data-is-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s]); };
+    const chip = (link, id) => { const s = linkState(link, id); return h('span', { class: 'cw-lnk st-' + s, 'data-is-state': s }, h('i', { 'aria-hidden': 'true' }), stateWord(s, id || link)); };
     const rows = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const s = linkState(t.link, t.id);
       const types = KINDS.flatMap(([k]) => IT.TYPES[k].map((x) => [x.name, IT.modelsFor(t.id, x.id).length])).filter(([, n]) => n > 0).map(([l, n]) => l + ' ' + n0(n));
       const x = linkedNow(s) ? lastTest(t, links) : null;

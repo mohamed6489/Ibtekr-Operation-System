@@ -27,6 +27,7 @@
   const U = () => window.IBUI; const K = () => window.IBKit;
   const h = (...a) => window.IBUI.h(...a);
   const STATE_W = { on: 'مربوط', low: 'رصيده خلص', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا المنصات…' };
+  const stateWord = (s, id) => (s === 'low' && IM() && IM().lowWord ? IM().lowWord(id) : STATE_W[s]); // the free one's share of the day is no credit
   const usd = (n) => { const v = Math.round((Number(n) || 0) * 1000) / 1000; const s = Number.isInteger(v) ? String(v) : v < 0.1 ? v.toFixed(3).replace(/0+$/, '') : v.toFixed(2); return '\u2066$' + s + '\u2069'; };
   const n0 = (n) => { const k = K(); return k && k.n0 ? k.n0(n) : String(n); };
   // the price words of one model: the platform's own figure, Magnific API's our estimate, Higgsfield's reserve for a row it would not price
@@ -115,7 +116,7 @@
       if (box.querySelector('[aria-expanded="true"]')) { hold(); return; }
       if (!S.r) { box.replaceChildren(u.InlineNote({ children: S.err || STATE_W.loading })); return; }
       settle();
-      const L = tools().map((t) => { const s = stateOf(t); return { value: t.id, label: t.name, icon: 'sparkle', locked: !(s === 'on' || s === 'low'), hint: STATE_W[s] }; });
+      const L = tools().map((t) => { const s = stateOf(t); return { value: t.id, label: t.name, icon: 'sparkle', locked: !(s === 'on' || s === 'low'), hint: stateWord(s, t.id) }; });
       L.sort((a, b) => Number(a.locked) - Number(b.locked));
       const nw = news(S.tool);
       // Safwat 27 Dec («فين باقي الموديلز»): every model of the platform — one that takes no reference photo while the page sends some

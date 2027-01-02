@@ -299,19 +299,19 @@ Deno.test('imagine: items = an Arabic page\'s number answers with its piece (ali
 // piece's line (the team's while its fingerprint matches the data, else the system's own), made-to-order with the delivery words or ready;
 // the Arabic page answers with its piece; a caller's limit; nothing written; the browser keeps it an hour.
 import '../_shared/seller-line.js';
-function sellerSetup(o: { on?: boolean; busy?: boolean; line?: any; stock?: number } = {}) {
+function sellerSetup(o: { on?: boolean; busy?: boolean; line?: any; stock?: number; say?: any; voices?: any[]; files?: string[] } = {}) {
   const SL = (globalThis as any).IBSellerLine;
   const arAttrs = { size: ['200x90x80 cm'], colors: ['بيج'], material: ['قطن'] };
   const factsAr = SL.factsOf({ name: 'كنبة', attrs: arAttrs, brand: ['Art Craft'], best: false });
   const line = o.line === undefined ? null : o.line === 'fresh' ? { product_id: 501, ar: 'كنبة قطن مريحة.', en: 'A soft cotton sofa.', basis: SL.basisOf(factsAr) } : { product_id: 501, ar: 'كلام قديم.', en: 'Old words.', basis: 'deadbeefdeadbeef' };
   const db = fakeDb({
     vendors: [{ ...vendorRow(7), lead_days: 10 }],
-    settings: [{ section: 'seller', data: { on: o.on !== false, welcome: { ar: 'أهلاً' } } }, { section: 'notif_eta', data: { ship: 3, span: 5 } }],
+    settings: [{ section: 'seller', data: { on: o.on !== false, welcome: { ar: 'أهلاً' }, ...(o.say ?? {}) } }, { section: 'notif_eta', data: { ship: 3, span: 5 } }],
     products: [prod(501, { name: 'Sofa', translation_ids: { ar: 601 }, category_ids: [10], attrs: { size: ['200x90x80 cm'], colors: ['Beige'], material: ['Cotton'] }, brand_ids: [3], stock_quantity: o.stock ?? null }),
       prod(601, { name: 'كنبة', lang: 'ar', translation_ids: { en: 501 }, attrs: arAttrs })],
     woo_brands: [{ id: 3, name: 'Art Craft' }], woo_categories: [{ id: 10, name: 'Living', parent_id: 0 }],
-    product_lead_days: [], product_seller_lines: line ? [line] : [],
-  }, { rpc: { imagine_rate_take: () => !o.busy, imagine_public: () => CFG } });
+    product_lead_days: [], product_seller_lines: line ? [line] : [], seller_voice: o.voices ?? [],
+  }, { rpc: { imagine_rate_take: () => !o.busy, imagine_public: () => CFG }, storage: Object.fromEntries((o.files ?? (o.voices ?? []).map((v) => v.path)).map((f) => ['seller-voice/' + f, new Uint8Array([1])])) });
   const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW };
   const get = async (q: string) => { const res = await handler(new Request('https://x/imagine?' + q), deps as any); return { status: res.status, cache: res.headers.get('Cache-Control'), body: await res.json() }; };
   return { get, db };
@@ -344,4 +344,22 @@ Deno.test('imagine seller: ready in stock; a bad id 400; over the limit 429', as
   assertEquals((await sellerSetup().get('seller=abc')).status, 400);
   assertEquals((await sellerSetup({ busy: true }).get('seller=501')).status, 429);
   assertEquals((await sellerSetup().get('seller=999')).body.line, null); // not a product of the store
+});
+
+// the line's own audio (task 5 — `seller-voice` makes the file, the store plays this link): only a file of the exact words this answer carries, in
+// the exact voice — a line edited, a voice changed, the switch off or a file that is gone is null, and the browser's voice speaks instead
+import '../_shared/seller-voice.js';
+Deno.test('imagine seller: the voice — a signed link for the exact words in the exact voice, longer than the answer is kept; anything else is null', async () => {
+  const V = (globalThis as any).IBSellerVoice; const AR = 'كنبة قطن مريحة.', EN = 'A soft cotton sofa.', SALMA = 'ar-EG-SalmaNeural', say = { azure: true, azureVoice: SALMA };
+  const file = (lang: string, text: string, voice: string) => { const h = V.textHash(lang, text, voice); return { product_id: 501, lang, text_hash: h, voice, path: V.pathOf(lang, 501, h), chars: V.charsOf(text) }; };
+  const link = (f: any) => `https://signed.test/seller-voice/${f.path}?token=t`; const ar = file('ar', AR, SALMA), en = file('en', EN, V.EN_VOICE);
+  const s = sellerSetup({ line: 'fresh', say, voices: [ar, en] });
+  for (const q of ['seller=501&lang=ar', 'seller=601&lang=ar']) { const r = await s.get(q); assertEquals([r.body.line, r.body.voice, r.cache], [AR, link(ar), 'public, max-age=3600']); } // the piece's page and its Arabic one
+  assertEquals((await s.get('seller=501&lang=en')).body.voice, link(en));
+  const signs = s.db.calls.filter((c: any) => c.op === 'sign'); assertEquals(signs.length, 3); assert(signs.every((c: any) => c.args.seconds > 3600)); // a kept answer never carries a dead link
+  const none = async (o: any, q = 'seller=501&lang=ar') => assertEquals((await sellerSetup({ line: 'fresh', say, voices: [ar], ...o }).get(q)).body.voice, null);
+  await none({ line: 'stale', voices: [file('ar', 'كلام قديم.', SALMA)] }); // the old words are not said, so neither is their file
+  await none({ voices: [file('ar', 'كلام اتعدّل بعدها.', SALMA)] });
+  await none({ say: { azure: true, azureVoice: 'ar-EG-ShakirNeural' } });
+  await none({ say: { azure: false } }); await none({ files: [] }); await none({ voices: [] }); await none({}, 'seller=501&lang=en');
 });

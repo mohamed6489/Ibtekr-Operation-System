@@ -122,7 +122,7 @@
   function presencePrompt(due) {
     const shownAt = now(); const timeout = O.HR.presenceTimeoutSec; let sending = false; let answered = false;
     const count = h('b', { class: 'num', 'aria-live': 'polite' }, '1:00');
-    const err = h('p', { class: 't-small', role: 'alert', style: 'margin:0;color:var(--color-text-error)', hidden: true });
+    const err = h('p', { class: 't-small', role: 'alert', style: 'margin:0;color:var(--color-error-text)', hidden: true });
     const stop = () => { clearInterval(t); if (sh.presence && sh.presence.modal === modal) sh.presence = null; modal.close(); };
     const reply = async (stay) => {
       if (sending) return; sending = true; answered = true; no.disabled = true; yes.disabled = true; err.hidden = true;

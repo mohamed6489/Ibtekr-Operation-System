@@ -470,7 +470,7 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // customer's «أوردر جديد» while he has just ordered (Safwat 26 Dec — «على طول دايمًا»; below)
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
   // decision 21: a round's memory rows in one request (a poke's run reads only the wait's)
-  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire', LEARN_KEY, GAPS_KEY]);
+  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'design_cleanup', 'cs_media_expire', LEARN_KEY, GAPS_KEY]);
   const heldRow = await keptRow(deps, kept, 'notify_held');
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules

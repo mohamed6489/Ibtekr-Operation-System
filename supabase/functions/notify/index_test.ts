@@ -646,6 +646,27 @@ Deno.test('the owner 18 Nov — the clean-up every 48 hours (0132): the files th
   assertEquals((again.body as any).clean, undefined);
 });
 
+// the design's own clean-up reads its last run from the round's memory rows (`keptRows`): a key that is not in that list reads as «never ran»
+Deno.test('P8 (0347): the design\'s files are planned once every 48 hours — a full tick with a fresh «design_cleanup» row asks nothing, an older one runs and keeps its time', async () => {
+  const H = 3600_000; const at = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
+  const run = async (last: string) => {
+    const { db, deps } = setup({ seed: { ...SEED(), sync_state: [{ key: 'design_cleanup', value: { last_at: last, more: false }, updated_at: last }] } });
+    const asked: string[] = []; const rpc = db.rpc.bind(db);
+    (db as any).rpc = (name: string, args: any) => {
+      if (name === 'design_files_plan') { asked.push(name); return Promise.resolve({ data: { designs: [], originals: [] }, error: null }); }
+      if (name === 'design_files_done') { asked.push(name); return Promise.resolve({ data: {}, error: null }); }
+      return rpc(name, args);
+    };
+    const { res } = await cron(deps); assertEquals(res.status, 200);
+    return { asked, last_at: db.row('sync_state', 'design_cleanup', 'key').value.last_at };
+  };
+  const fresh = at(1 * H);
+  assertEquals(await run(fresh), { asked: [], last_at: fresh }, 'an hour ago: not due, nothing written');
+  const old = await run(at(49 * H));
+  assertEquals(old.asked, ['design_files_plan', 'design_files_done'], 'over 48 hours ago: due');
+  assertEquals(Date.parse(old.last_at) >= Date.parse(NOW), true, 'its new time is kept');
+});
+
 Deno.test('Safwat 7 Dec — the chats\' incoming files go after 3 days (0234): the names through Storage, the removed ones handed back, once an hour; a name of another shape is never removed', async () => {
   const { db, deps } = setup();
   const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg'; const B = 'inbound/c7000000-0000-4000-8000-000000000a02.ogg';

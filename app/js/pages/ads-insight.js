@@ -170,5 +170,17 @@
       'Verdict rules (in this order): learning under ' + MIN_SPEND + ' EGP · losing with no purchase after ' + (3 * MIN_SPEND) + ' EGP or roas < 1 · fatigued at frequency ≥ ' + TIRED_FREQ + ' or a CTR drop ≥ ' + (CTR_DROP * 100) + '% (first half vs second half of the period) · winning at roas ≥ ' + WIN_ROAS + '.'].join('\n');
   }
 
-  return Object.freeze({ MIN_SPEND, WIN_ROAS, TIRED_FREQ, CTR_DROP, VERDICTS, build, intent, days, answer, block });
+  // AM-002 (answer-AM-v1 §12): what a plan's money is expected to bring — the budget over the period's real cost per order (the shop's
+  // own orders, never Meta's purchases and never a number the model wrote). Under the learning line, or with nothing to divide by, the
+  // orders are null («—» on the card) and the basis keeps why.
+  function expectOf(ins, budget) {
+    const b = Number(budget);
+    const T = ins && ins.totals ? ins.totals : null;
+    const cpa = T && T.cpa != null && Number.isFinite(Number(T.cpa)) && Number(T.cpa) > 0 ? Number(T.cpa) : null;
+    const days = ins && Number.isFinite(Number(ins.days)) ? Number(ins.days) : null;
+    if (!(b > 0) || cpa == null) return { orders: null, basis: { cpa, days } };
+    return { orders: Math.floor(b / cpa), basis: { cpa, days } };
+  }
+
+  return Object.freeze({ MIN_SPEND, WIN_ROAS, TIRED_FREQ, CTR_DROP, VERDICTS, build, intent, days, answer, block, expectOf });
 });

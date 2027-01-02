@@ -10,6 +10,7 @@ paths:
   - "supabase/functions/mkt-ads/**"
   - "supabase/functions/_shared/mkt-*.js"
   - "supabase/functions/_shared/meta-pin.js"
+  - "supabase/functions/_shared/plan-draft.js"
   - "supabase/functions/_shared/ref-link.js"
   - "supabase/functions/_shared/ads-insight.js"
   - "supabase/functions/_shared/wp-updates.js"
@@ -21,6 +22,8 @@ paths:
 **اقرا معاه لو شغلك وصل له:** `marketing.js` فيه كمان صفحة «الذكاء الاصطناعي» (`assistants-chat.md`) وفيديو وصور الكامبين (`campaign-video.md`).
 
 - المرحلة 9.5 (التسويق): الخطة `docs/superpowers/plans/2026-11-06-phase-9-5-marketing.md`، ودفترها `.superpowers/sdd/2026-11-06-phase-9-5-marketing/progress.md`. النشر `tools/deploy.md` §2.7.24، والنشر التلقائي (9.5.2) §2.7.26، وأرقام الإعلانات (9.5.3) §2.7.27، والمساعدين — الميديا باير بالتنفيذ (9.5.4) §2.7.28، والفيديو بالـ AI (9.5.5) §2.7.29، وتيك توك وجوجل بالربط من السيستم (9.5.6) §2.7.30.
+
+- **خطة الكامبين من المساعد (AM-002، 2 يناير):** الميديا باير ومسؤول التسويق بيرجّعوا `campaignPlan` (`_shared/plan-draft.js` — `PLAN_AGENTS`، ونفس الحدود اللي في جدول `mkt_plans` 0400)، والصفحة بترسمه كارت تحت الإجابة (`cplanCard` في `marketing.js`) بمفتاح الشات `AG.cplanIds` — «خليها 5000» في نفس الشات بتعدّل نفس الخطة، والمساعد اللي رد هو اللي بيتكتب على الخطة (`agent`)، و«عدّل على الموجود» كتابة عضو (من غير `agent`، ومعاها `seen` اللي رجع مع «edited»). **أي تعديل على الكارت يفضل في مسار المساعدين بس — شات الميديا باير القديم (`buyerRequest`) مالوش واجهة على `main`، وأي خطة جديدة بتتحفظ بـ `mkt_plan_put` بس.** و«نواقص الكامبين» (`campaignCheck` في `marketing-domain.js`) بياخد المنتجات — من غيرها فحص السعر والمسودة مابيشتغلش.
 
 - مخ الميديا باير (24 نوفمبر — أداء الحملات والكريتيفز من السيستم، الموافقة الدايمة لأرقام الإعلانات، السكيلز، «حلّل المنافس» — `0160`): الخطة `docs/superpowers/plans/2026-11-24-buyer-brain.md`. النشر `tools/deploy.md` §2.7.131. **أي سؤال عن أرقام الإعلانات السيستم يقدر يجاوبه يتضاف لـ `IBAdsInsight` (`app/js/pages/ads-insight.js` = `supabase/functions/_shared/ads-insight.js` بالحرف)، مش لموديل.**
 

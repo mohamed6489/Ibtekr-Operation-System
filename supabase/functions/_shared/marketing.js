@@ -19,6 +19,10 @@ import { NEED_SCHEMA, cleanNeed, needRule } from './agent-need.js';
 import { TEAM_RULE } from './agent-team.js';
 import { PLAN_RULE, PLAN_SCHEMA, cleanPlan } from './product-plan.js';
 import { ASK_FIELDS_MAX, ASK_KINDS, ASK_OPTIONS_MAX, CLIENT_TOOL_DEFS, FORMS, PAGES, cleanAction, cleanAsk } from './ai-assistant.js';
+// AM-002: the campaign plan of the media buyer and the marketing officer (the warehouse's own plan is product-plan.js)
+import { PLAN_RULE as CAMPAIGN_PLAN_RULE, PLAN_SCHEMA as CAMPAIGN_PLAN_SCHEMA, cleanPlan as cleanCampaignPlan } from './plan-draft.js';
+// AM-002: the two assistants whose answers may carry a campaign plan (Safwat 29 Dec — «الميديا باير والتسويق الاتنين»)
+export const PLAN_AGENTS = ['buyer', 'marketer'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -700,10 +704,16 @@ export function agentRequest(req, ctx) {
   if (ctx.sources) system.push({ type: 'text', text: String(ctx.sources).trim() });
   if (ctx.legalText) system.push({ type: 'text', text: String(ctx.legalText).trim() }); // «الشؤون القانونية»: the fixed library of official sources — read on demand, never the model's memory (_shared/legal.js) // the assistant's own references (the admin's list, else the shipped — _shared/agent-sources.js)
   if (ctx.shareRule) system.push({ type: 'text', text: String(ctx.shareRule).trim() }); // the owner 22 Nov: the message alone, data by the member's approval // the owner 17 Nov: research / live ads first
+  if (PLAN_AGENTS.includes(req.agent)) system.push({ type: 'text', text: CAMPAIGN_PLAN_RULE.trim() }); // AM-002: the plan the page keeps (mkt_plans, 0400) — the buyer and the marketing officer
   // the owner 17 Nov: the warehouse assistant plans product work (product-plan.js) — the server finds the names, the page asks per step
   if (req.agent === 'stock') { system.push({ type: 'text', text: PLAN_RULE.trim() + (ctx.catalog ? '\n' + String(ctx.catalog) : '') }); hand.plan = PLAN_SCHEMA(); }
   const schema = req.agent === 'designer' ? obj({ text: STR(), image_prompt: STR(), request: REQ_SCHEMA(), campaign: DRAFT_SCHEMA(), ...hand })
     : req.agent === 'buyer' ? obj({ text: STR(), request: REQ_SCHEMA(), campaign: DRAFT_SCHEMA(), campaign_action: obj({ campaign_id: STR(), action: STR() }), decisions: { type: 'array', items: obj({ id: STR(), decision: STR() }) }, ...hand }) : obj({ text: STR(), request: REQ_SCHEMA(), ...hand });
+  // AM-002: the plan is asked for by name only from the two who plan, and taken out of `required`: a plain answer carries no plan
+  if (PLAN_AGENTS.includes(req.agent)) {
+    schema.properties.campaignPlan = CAMPAIGN_PLAN_SCHEMA();
+    if (Array.isArray(schema.required)) schema.required = schema.required.filter((k) => k !== 'campaignPlan');
+  }
   return { model: ctx.model, max_tokens: MAX_TOKENS, ...FALLBACK, system, messages, output_config: { effort: ctx.effort, format: { type: 'json_schema', schema } } };
 }
 /**
@@ -734,6 +744,7 @@ export function cleanAgent(json, agent, teamIds) {
   out.handoff = typeof ho.agent === 'string' && ho.agent !== agent && (Array.isArray(teamIds) ? teamIds : []).includes(ho.agent) && hq ? { agent: ho.agent, question: hq } : null;
   if (agent === 'designer') { out.imagePrompt = imgLine(src.image_prompt, AGENT_PROMPT_MAX); out.campaign = campaignDraft(src.campaign); } // ش45 decision 4: the filled campaign
   if (agent === 'buyer') out.campaign = campaignDraft(src.campaign); // agents-brain T5: «هات 5 فيديوهات» → the chosen one as a campaign
+  if (PLAN_AGENTS.includes(agent)) out.campaignPlan = cleanCampaignPlan(src.campaignPlan); // AM-002: the campaign plan the page saves (mkt_plans, 0400)
   if (agent === 'buyer') { const ca = isObj(src.campaign_action) ? src.campaign_action : {}; const cid = String(ca.campaign_id ?? '').trim(); out.campaignAction = /^[0-9]{1,30}$/.test(cid) && CAMPAIGN_ACTIONS.includes(ca.action) ? { campaignId: cid, action: ca.action } : null; // ش45 decision 5
     const seen = new Set(); out.decisions = (Array.isArray(src.decisions) ? src.decisions : []).filter(isObj).map((x) => ({ id: String(x.id ?? '').replace(/^#/, '').trim(), decision: x.decision }))
       .filter((x) => /^[0-9]{1,12}$/.test(x.id) && DECISIONS.includes(x.decision) && !seen.has(x.id) && seen.add(x.id)).slice(0, DECISIONS_MAX).map((x) => ({ id: Number(x.id), decision: x.decision })); }

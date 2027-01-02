@@ -85,3 +85,25 @@ test('the system\'s answers name the numbers; the outside model\'s block carries
   assert.match(I.answer('best_campaign', I.build({ objects: [], stats: [], orders: [], from: DAYS[0], to: DAYS[6] })), /مفيش صرف/);
   const b = I.block(x); assert.match(b, /Campaigns:\nname \| status/); assert.match(b, /Spring \| ACTIVE \| 2100/); assert.match(b, /Verdict rules \(in this order\)/);
 });
+
+// AM-002 (answer-AM-v1 §12): what a plan's money is expected to bring — the budget ÷ the real cost per order of the period, and never
+// a number the model wrote. Under MIN_SPEND of spend, or with nothing to divide by, it is null («—» on the card).
+test('expectOf: the budget over the real cost per order, null when the spend decides nothing', () => {
+  const x = I.build(fixture());
+  assert.ok(x.totals.cpa > 0);
+  const e = I.expectOf(x, 3000);
+  assert.equal(e.orders, Math.floor(3000 / x.totals.cpa));
+  assert.equal(e.basis.cpa, x.totals.cpa);
+  assert.equal(e.basis.days, x.days);
+  // a budget of nothing is no expectation at all
+  assert.equal(I.expectOf(x, 0).orders, null);
+  assert.equal(I.expectOf(x, null).orders, null);
+  assert.equal(I.expectOf(x, 'كثير').orders, null);
+  assert.equal(I.expectOf(null, 3000).orders, null);
+  // a spend under the learning line, and a period with no order: null, with the reason left in the basis
+  const tiny = I.build({ objects: [{ kind: 'campaign', id: '9', name: 'Tiny', status: 'ACTIVE' }], stats: [{ level: 'campaign', object_id: '9', campaign_id: '9', day: DAYS[0], spend: 50, impressions: 900, clicks: 9, frequency: 1, purchases: 0, purchase_value: 0 }], orders: [], from: DAYS[0], to: DAYS[0] });
+  assert.equal(I.expectOf(tiny, 3000).orders, null);
+  assert.equal(I.expectOf(tiny, 3000).basis.cpa, null);
+  // both files are still the same, byte for byte
+  assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
+});

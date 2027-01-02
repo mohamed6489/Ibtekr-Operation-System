@@ -375,6 +375,9 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 - **نوع جديد = تلات حاجات في نفس الحزمة:** شكله في `lib/doc-shapes.js`، وصفه في `shop_shapes`، وصفه في `shop_kinds` بمفتاح القراية والكتابة. والاتنين الأخرانيين بتكتبهم `tools/storefront/shapes.mjs` في `0478`، ومفيش migration تانية بتكتب شكل بإيدها.
 - **`shipping`** = ‏`both: { zones: [{ key, name, states, cost, plain, classes, sum }], free: { open, from, or_coupon, before_discount } }`.
 - **`checkout`** = ‏`both: { states: [{ code, ar, en }], fields: [{ id, required }], pays, deposit: { usual, custom }, bundles }`، ولكل لغة `{ methods: [{ key, name, note }], steps, terms, warranty, call }`. المحافظات 28، والزبون بيشوف اللي ليها منطقة شحن بس (27). كود المحافظة صح لو في `states`، مش من regex.
+- **`checkout.both.fields`** تسع خانات بترتيبها: `[{ id, required }]`. الترتيب من الصف، ومفيش خانة بتتزوّد من اللوحة: بتتقدّم وتتأخّر، وإجباري ولا لأ.
+- **`menus`** خمس مستندات مش واحد: `key` = ‏`offer` · `main` · `drawer` · `bar` · `foot`، والشكل هو اللي `sf_site` بترجّعه لنفس الحتة (`offer { text, code }` · `nav` · `drawer` · `bottom` · `foot` و`social`). نشر مفتاح مابيلمسش الباقي.
+- **`shop_board()`** نداء واحد لصفحة «المتجر الإلكتروني»: `{ live, today, code, drafts, last, needs, cards }`، وشكله بالحرف في `brief-SF-022-v2.md` §5.2. مفتاح الكارت بيطلع لصاحب صلاحيته بس.
 - **`page`** = ‏`both: { kind: 'page' | 'post' | 'home', blocks… }`، و`en.path` و`ar.path` لكل لغة عنوانها. المفتاح هو الرقم، ونوعه في `shop_docs` دايمًا `page`.
 - الاتنين الأولانيين `site: false` (ليهم دوالهم)، و`page` كمان: مابيتكتبوش في `sf_site`.
 - **المزروع في الـ migrations بيتفتح ويتحفظ ويتنشر من اللوحة من غير أي تعديل، والداتا هي هي بالحرف.** ده اختبار لكل نوع.

@@ -1,7 +1,11 @@
 // tools/package-check.mjs: each rule stops the mistake that really sent a package back, and says nothing about the right way to write it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bareCode, bareSql, checkDiff, parseDiff, report, sameAsGit } from '../../tools/package-check.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bareCode, bareSql, checkDiff, commentsOf, owed, parseDiff, report, sameAsGit } from '../../tools/package-check.mjs';
 
 const diff = (files) => Object.entries(files).map(([f, body]) => { const l = body.replace(/\n$/, '').split('\n'); return `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1,${l.length} @@\n${l.map((x) => '+' + x).join('\n')}\n`; }).join('');
 const hits = (files, base) => checkDiff(diff(files), base).map((x) => x.level + ' ' + x.rule);
@@ -162,4 +166,21 @@ test('a screen without its test or its line in the teacher’s map is pointed at
   assert.deepEqual(hits(ui), ['look T3', 'look §0-7']);
   assert.deepEqual(hits({ ...ui, 'tests/e2e/a.spec.mjs': 'x', 'app/js/pages/teach-map-data.js': 'x' }), []);
   assert.match(report(checkDiff(diff(ui))), /لازم يتصلّح:\*\* مفيش[\s\S]*بص عليه وقول ليه صح \(2\)/);
+});
+
+test('every numbered comment has its answer in the request', () => {
+  const list = '# الطابور\n\n## 1. AM-006 · v4\n\n| # | المطلوب | فين | خلص لما |\n|---|---|---|---|\n| 1 | صلّح السطر | `a.sql:17` | الاختبار ناجح |\n| 2 | غطّي الرقم | `b.ts` | «‹رقم›» بيظهر |\n\n### بص كمان\n\n| 3 | شيل الصورة | الـ diff | مفيش صور |\n\n## 2. AM-012 · v2\n\n| 1 | حاجة تانية | `c.js` | كذا |\n';
+  assert.deepEqual(commentsOf(list, 'AM-006').map((c) => [c.n, c.what]), [[1, 'صلّح السطر'], [2, 'غطّي الرقم'], [3, 'شيل الصورة']]);
+  assert.deepEqual([commentsOf(list, 'AM-012').length, commentsOf(list, 'AM-01').length, commentsOf(list, 'ST33').length], [1, 0, 0]);
+  assert.equal(commentsOf('# answer-ST33-v1 — x\n| 4 | كذا | هنا | كده |\n', 'ST33')[0].n, 4);
+  const asked = commentsOf(list, 'AM-006'); const row = (n, a) => `| ${n} | كذا | ${a} |\n`;
+  assert.deepEqual(owed(row(1, 'اتعمل: a.sql:17') + row(2, 'مااتعملش: مستني قرار') + row(3, 'اتعمل'), asked), []);
+  assert.deepEqual(owed(row(1, 'اتعمل') + row(2, '‹اتعمل: …›'), asked).map((x) => [x.level, /رقم (\d)/.exec(x.why)[1]]), [['stop', '2'], ['stop', '3']]);
+  assert.match(owed('## 2. الشكل\n‹الصور›\n', [])[0].why, /1 مكان/);
+  // the same by the command a review starts with
+  const dir = mkdtempSync(join(tmpdir(), 'pkg-')); const put = (f, x) => { writeFileSync(join(dir, f), x); return join(dir, f); };
+  try {
+    const run = (said) => { const r = spawnSync(process.execPath, ['tools/package-check.mjs', '--diff', put('changes-AM-006-v4.diff', diff({ 'docs/zz-new.md': 'x' })), '--request', put('request-AM-006-v4.md', said), '--comments', put('list.md', list)], { encoding: 'utf8' }); return [r.status, /رقم 2 من غير رد/.test(r.stdout)]; };
+    assert.deepEqual([run(row(1, 'اتعمل') + row(3, 'اتعمل')), run(row(1, 'اتعمل') + row(2, 'اتعمل') + row(3, 'اتعمل'))], [[1, true], [0, false]]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

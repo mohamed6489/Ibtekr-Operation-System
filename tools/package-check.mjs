@@ -3,7 +3,9 @@
 //   node tools/package-check.mjs ST33 4                    the check + npm test + npm run names, then ../ST33-v4/ with the two files to upload
 //   node tools/package-check.mjs AM-012 2 --on am-006-v4   a package on top of another that is not merged yet: only its own difference
 //   node tools/package-check.mjs ST33 4 --quick            without the tests
+//   node tools/package-check.mjs AM-006 4 --comments <file>  the package's numbered comments go into its request, one row each
 //   node tools/package-check.mjs --diff changes-X.diff     a diff file as it is; nothing is applied
+//   … --diff changes-X.diff --request request-X.md --comments <file>   and a comment with no answer stops it too
 // Every line of the report carries the rule's number in docs/superpowers/build-rules.md. «stop» = the package comes back for it ·
 // «look» = somebody has to look and say why it is right. It reads the added lines only: old code is never this package's fault.
 // It helps an author who wants to get it right and saves the reviewer's time. It is not a gate: the reviewer reads the diff itself too.
@@ -260,13 +262,26 @@ function gitAgrees(file, text) {
   if (r.status !== 0) return [{ level: 'stop', rule: 'P1', file: '—', line: null, why: 'git مش قادر يقرا الملف ده: ' + String(r.stderr).trim().split('\n')[0] }];
   return sameAsGit(r.stdout, parseDiff(text)).map((k) => ({ level: 'stop', rule: 'P1', file: k, line: null, why: 'الفحص وgit مش شايفين نفس التغيير: راجعه بالعين' }));
 }
+// the numbered comments a package has to answer: «| 3 | what | where | done when |», under the heading that names the package
+export function commentsOf(text, id) {
+  const lines = String(text || '').split(/\r?\n/); const own = new RegExp(`^#{1,4} .*(?<![A-Z0-9])${id}(?!\\d)`); const at = lines.findIndex((l) => own.test(l)); if (at < 0) return [];
+  const depth = /^#+/.exec(lines[at])[0].length; const rest = lines.slice(at + 1); const end = rest.findIndex((l) => { const h = /^(#+) /.exec(l); return h && h[1].length <= depth; });
+  return (end < 0 ? rest : rest.slice(0, end)).map((l) => /^\|\s*(\d+)\s*\|\s*(.+?)\s*(?<!\\)\|/.exec(l)).filter(Boolean).map((m) => ({ n: Number(m[1]), what: m[2] }));
+}
+// what a request still owes: a comment with no answer beside its number, and a place left to fill
+export function owed(request, asked) {
+  const rows = new Map([...String(request || '').matchAll(/^\|\s*(\d+)\s*\|(.*)\|\s*$/gm)].map((m) => [Number(m[1]), m[2].split(/(?<!\\)\|/).pop().trim()]));
+  const out = asked.filter((c) => !rows.get(c.n) || /‹/.test(rows.get(c.n))).map((c) => ({ level: 'stop', rule: '§ك', file: 'request', line: null, why: `الكومنت رقم ${c.n} من غير رد: ${c.what.slice(0, 80)}` }));
+  const left = (String(request || '').match(/‹[^›]*›/g) || []).length; if (left && !out.length) out.push({ level: 'stop', rule: '§ك', file: 'request', line: null, why: `${left} مكان لسه فاضي بين ‹›` });
+  return out;
+}
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }); const t = (r.stdout || '') + (r.stderr || '');
   const count = (k) => (new RegExp(`^(?:#|ℹ) ${k} (\\d+)`, 'm').exec(t) || [])[1]; const last = t.trim().split('\n').pop().slice(0, 200);
   return { ok: r.status === 0, text: count('pass') ? `${count('pass')} ناجح · ${count('fail')} وقع` : r.status === 0 ? 'ناجح' : 'وقع: ' + (r.error ? r.error.code : last) };
 };
 
-function template(id, v, sha, on, list, tests, files) {
+function template(id, v, sha, on, list, tests, files, asked = []) {
   const has = (re) => files.some((f) => re.test(f.file)); const mig = files.map((f) => MIG.exec(f.file)).filter(Boolean).map((m) => m[0].split('/').pop());
   const specs = files.map((f) => f.file).filter((f) => /^tests\/e2e\/.*\.spec\.mjs$/.test(f));
   const more = [has(/^supabase\/migrations\//) && '- `npm run db:test`: ‹النتيجة، وعلى أنهي Postgres›', has(FN) && '- `npm run deno:check` و`npm run deno:test`: ‹النتيجة›',
@@ -276,7 +291,7 @@ function template(id, v, sha, on, list, tests, files) {
 **الأساس:** \`main\` @ \`${sha}\`${on ? ` فوق ‹${on}›` : ''} · **الـ migration:** ${mig.length ? mig.map((m) => '`' + m + '`').join(' · ') : 'مفيش'} · **البريف:** ‹اسم الملف›
 
 ## 1. اللي اتعمل
-‹سطر لكل بند في البريف بنفس رقمه: إيه · فين على الشاشة · بأنهي ملف›
+${asked.length ? '| # | المطلوب | الرد |\n|---|---|---|\n' + asked.map((c) => `| ${c.n} | ${c.what} | ‹اتعمل: الملف:السطر واسم الاختبار. أو مااتعملش: ليه› |`).join('\n') : '‹سطر لكل بند في البريف بنفس رقمه: إيه · فين على الشاشة · بأنهي ملف›'}
 
 ## 2. الشكل
 ‹المكوّنات اللي اتستعملت من الكيت · نسخت شكل إيه · الصور: كل شاشة على 1440 و1280 و820 و390 و360، وحالاتها›
@@ -304,13 +319,14 @@ ${[...tests.map((t) => `- \`${t.name}\`: ${t.text}`), ...more].join('\n')}
 
 function main(argv) {
   const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; }; const say = (t) => { console.error(t); return 2; };
-  const diff = opt('--diff');
+  const diff = opt('--diff'); const notes = opt('--comments'); const asks = (id) => { const list = notes ? commentsOf(readFileSync(notes, 'utf8'), id) : []; if (notes && !list.length) console.error('مالقيتش كومنتات باسم ' + id + ' في الملف ده.'); return list; };
   if (diff) {
-    const body = readFileSync(diff, 'utf8'); const list = [...gitAgrees(diff, body), ...checkDiff(body, mainHas())]; const r = spawnSync('git', ['apply', '--check', '--exclude=app/img/howto/*', resolve(diff)], { cwd: ROOT, encoding: 'utf8' });
+    const ask = opt('--request'); const said = ask ? readFileSync(ask, 'utf8') : ''; const who = (/request-([A-Z0-9]+(?:-\d{3})?)/.exec(ask || '') || [])[1];
+    const body = readFileSync(diff, 'utf8'); const list = [...gitAgrees(diff, body), ...checkDiff(body, mainHas()), ...(ask ? owed(said, asks(who)) : [])]; const r = spawnSync('git', ['apply', '--check', '--exclude=app/img/howto/*', resolve(diff)], { cwd: ROOT, encoding: 'utf8' });
     const bad = [...new Set([...String(r.stderr).matchAll(/^error: (?:patch failed: )?([^:\n]+)/gm)].map((m) => m[1]))];
     console.log(report(list) + '\n\n**بيركب على النسخة اللي هنا:** ' + (r.status === 0 ? 'أيوه' : 'لأ: ' + bad.slice(0, 12).join(' · '))); return r.status || list.some((x) => x.level === 'stop') ? 1 : 0;
   }
-  const on = opt('--on'); if (on != null && !/^\w[\w./-]*$/.test(on)) return say('اسم الفرع بعد --on مش مظبوط.'); const [id, v] = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--on');
+  const on = opt('--on'); if (on != null && !/^\w[\w./-]*$/.test(on)) return say('اسم الفرع بعد --on مش مظبوط.'); const [id, v] = argv.filter((a, i) => !a.startsWith('--') && !['--on', '--comments'].includes(argv[i - 1]));
   if (!/^[A-Z]{1,4}\d*[a-z]?(?:-\d{3})?$/.test(id || '') || !/^\d+$/.test(v || '')) return say('اكتب الـ ID والنسخة: node tools/package-check.mjs ST33 4');
   git('fetch', '-q', 'origin', 'main'); const tip = git('rev-parse', 'origin/main').trim(); const base = on || 'origin/main';
   if (git('merge-base', base, 'origin/main').trim() !== tip || git('merge-base', 'HEAD', base).trim() !== git('rev-parse', base + '^{commit}').trim()) return say('الأساس قديم: ادمج آخر origin/main في فرعك الأول، وبعدها شغّل الأمر تاني.');
@@ -320,7 +336,7 @@ function main(argv) {
   const list = checkDiff(text, mainHas());
   const tests = argv.includes('--quick') ? [{ name: 'npm test', text: 'ماتشغّلش (--quick)' }] : [{ name: 'npm test', ...run('npm', ['test', '--silent']) }, { name: 'npm run names', ...run('npm', ['run', '-s', 'names']) }];
   const dir = resolve(ROOT, '..', `${id}-v${v}`); mkdirSync(dir, { recursive: true }); const ask = join(dir, `request-${id}-v${v}.md`); const kept = existsSync(ask);
-  writeFileSync(join(dir, `changes-${id}-v${v}.diff`), text); if (!kept) writeFileSync(ask, template(id, v, tip.slice(0, 8), on, list, tests, parseDiff(text)));
+  writeFileSync(join(dir, `changes-${id}-v${v}.diff`), text); if (!kept) writeFileSync(ask, template(id, v, tip.slice(0, 8), on, list, tests, parseDiff(text), asks(id)));
   console.log(report(list) + '\n\n' + tests.map((t) => `${t.name}: ${t.text}`).join('\n') + `\n\nالملفين في ${dir}.` + (kept ? ' الـ request كان مكتوب، فماتغيّرش: حدّث القسم 6 باللي فوق.' : ' كمّل الأماكن اللي بين ‹› وارفعهم.'));
   return list.some((x) => x.level === 'stop') || tests.some((t) => t.ok === false) ? 1 : 0;
 }

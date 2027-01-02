@@ -57,7 +57,7 @@
   cursor: pointer;
 }
 .sf-field-go {
-  background: var(--color-action-default);
+  background: var(--color-mark);
   color: var(--color-text-on-action);
 }
 /* ---------- the panel under the field ---------- */

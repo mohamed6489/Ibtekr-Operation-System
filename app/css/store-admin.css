@@ -40,7 +40,7 @@
 }
 .shp-list a:hover,
 .shp-list a:focus-visible {
-  border-color: var(--color-action-default);
+  border-color: var(--color-mark);
 }
 
 /* ---------------- one document ---------------- */
@@ -347,7 +347,7 @@
 .sfw-box {
   min-height: 140px;
   padding: var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-default);
   border-radius: 8px;
   background: var(--color-surface, #fff);
   line-height: 1.7;
@@ -363,7 +363,7 @@
 .sfw-box blockquote {
   margin: 0.6em 0;
   padding-inline-start: var(--space-sm);
-  border-inline-start: 3px solid var(--color-action-default);
+  border-inline-start: 3px solid var(--color-mark);
 }
 .sfw-box ul,
 .sfw-box ol {
@@ -597,7 +597,7 @@
 /* SF-028 · حالة كل منصة في «التتبّع»: تلات حالات لازم تبان مختلفة بالعين مش بالكلام بس */
 .sft-state {
   list-style: none;
-  margin: var(--space-s) 0 0;
+  margin: var(--space-sm) 0 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
@@ -636,7 +636,7 @@
 /* SF-028 · عدّ كل فيد في «الفيدز»: شغّال ولا مقفول، واللي خارج وليه */
 .sff-said {
   list-style: none;
-  margin: var(--space-s) 0 0;
+  margin: var(--space-sm) 0 0;
   padding: 0;
 }
 .sff-said li {

@@ -246,7 +246,7 @@
   cursor: pointer;
 }
 .sf-card-go:hover {
-  background: var(--color-action-default);
+  background: var(--color-mark);
 }
 /* the arrows of a row: a mouse's, at the two ends, and none without a script */
 .sf-arrow {

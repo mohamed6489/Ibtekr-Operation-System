@@ -17,8 +17,8 @@ const GOOD = {
   colors: {
     brand_default: '#005642',
     brand_hover: '#054b39',
-    action_default: '#c39e57',
-    action_hover: '#b28f4d',
+    mark: '#c39e57',
+    mark_hover: '#b28f4d',
     bg_base: '#fff7ef',
     bg_tint: '#f0e5cf',
     text_primary: '#2e2a1b',

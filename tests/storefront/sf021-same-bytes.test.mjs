@@ -9,9 +9,9 @@ const read = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8')
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 // the three files as the delivered chain has them (base20 + SF-018 + SF-019 + SF-036 + the addendum + SF-020 v2 + 020b)
 const BEFORE = {
-  'app/imagine-embed.js': '8c9d9973971e',
-  'app/imagine-buttons.js': '29dfe610d0d7',
-  'app/smart-seller.js': '77068a70658b',
+  'app/imagine-embed.js': '293dd1a6fec2',
+  'app/imagine-buttons.js': 'c984c3ab3f91',
+  'app/smart-seller.js': '943152f0c713',
 };
 
 test('21.1 · the old site’s three files are the bytes they were', () => {

@@ -10,8 +10,8 @@ const SITE = 'https://ibtekr.club';
 const LIVE = {
   brand_default: '#005642',
   brand_hover: '#054b39',
-  action_default: '#c39e57',
-  action_hover: '#b28f4d',
+  mark: '#c39e57',
+  mark_hover: '#b28f4d',
   bg_base: '#fff7ef',
   bg_tint: '#f0e5cf',
   text_primary: '#2e2a1b',
@@ -92,7 +92,7 @@ test('38.4 · after the publish the same address answers with the new colours', 
 });
 
 test('38.2 · the draft answers only with a preview key, and is never kept', async () => {
-  const draft = { ...LIVE, action_default: '#b28f4d' };
+  const draft = { ...LIVE, mark: '#b28f4d' };
   const noKey = await get('/_sf/look-draft.css', envOf({ draft }));
   assert.equal(noKey.status, 404);
   const wrong = await get('/_sf/look-draft.css?preview=' + 'd'.repeat(64), envOf({ draft }));
@@ -100,5 +100,5 @@ test('38.2 · the draft answers only with a preview key, and is never kept', asy
   const ok = await get('/_sf/look-draft.css?preview=' + TOKEN, envOf({ draft }));
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get('cache-control'), 'no-store');
-  assert.match(await ok.text(), /--color-action-default: #b28f4d;/);
+  assert.match(await ok.text(), /--color-mark: #b28f4d;/);
 });

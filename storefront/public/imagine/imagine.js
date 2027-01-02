@@ -1,4 +1,4 @@
-/* 7a6fffccce */
+/* c7370024ce */
 /* «تخيّل مع ابتكر» on the new site — MADE BY tools/imagine/embed.mjs (store build). Do not edit it here. */
 (function () {
   var me = document.currentScript;
@@ -227,7 +227,7 @@ window.IBImagineHost = { el: el, css: '' };
     S.settings = Object.assign(clone(o.DEF_SETTINGS), {
       discount: Number(sell.discount) || 0, tiers: Array.isArray(sell.tiers) ? sell.tiers : null, whatsapp: String(sell.whatsapp || o.DEF_SETTINGS.whatsapp), oos: sell.oos || 'alt',
       name: sell.name || o.DEF_SETTINGS.name, disclaimer: sell.disclaimer || o.DEF_SETTINGS.disclaimer,
-      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open, wide: cfg.photo_shape === '3:2' ? [3, 2] : [4, 3],
+      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open, roomWhy: cfg.room_why || null, wide: cfg.photo_shape === '3:2' ? [3, 2] : [4, 3],
     });
     S.Q = questions(cfg, o.Q0);
     S.home = cfg.home || null; S.pics = cfg.pics || {};
@@ -1367,8 +1367,8 @@ Object.assign(T.ar, {
   busyT: 'بنحط القطعة في أوضتك', busyR: 'بنعمل صورة أوضتك', busyS: ['بنقيس المكان والمسافات', 'بنظبط النور والضل', 'بنلمّع التفاصيل', 'قرّبنا خلاص'], busyGo: 'بنكمّل صورتك — هنقولك أول ما تجهز.', ready: 'صورتك جاهزة', openIt: 'شوفها',
   before: 'قبل', after: 'بعد', drag: 'اسحب الخط وشوف الفرق', addThis: (p) => `ضيف للسلة · ${p}`, movePiece: 'غيّر المكان', another: 'جرّب قطعة تانية', saveIt: 'نزّل الصورة', again: 'جرّب تاني', aiNote: 'صورة بالذكاء الاصطناعي — ممكن تختلف شوية عن مقاس القطعة ولونها الحقيقي.', alike: 'قطع زيها تجرّبها في نفس الصورة', seePage: 'صفحة القطعة',
   realT: 'شوف تصميمك صورة حقيقية', realS: 'صورة واقعية بالذكاء الاصطناعي من نفس القطع اللي اخترناها.', realMine: 'جوه صورة أوضتي', realVirtual: 'في أوضة زي أوضتي', realBtn: 'اعمل الصورة', realAgain: 'اعمل صورة تانية',
-  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.', realDay: 'وصلت لآخر عدد صور النهارده — جرّب بكرة.',
-  closedT: 'صور الأسبوع ده خلصت', closedS: 'بنعمل عدد محدود من الصور كل أسبوع. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', loadErr: 'مقدرناش نحمّل القطع. اتأكد من النت وجرّب تاني.', gonePiece: 'القطعة دي مش متاحة دلوقتي', offT: 'تخيّل جاي قريب', offS: 'بنجهّزلك تجربة جديدة تشوف بيها قطع ابتكر في أوضتك قبل ما تشتري.',
+  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.', realDay: 'وصلت لآخر عدد صور النهارده — جرّب بكرة.', realToday: 'صور النهارده خلصت — جرّب بكرة.', realSome: (n, all) => `الصورة فيها أهم ${arN(n, 'قطعة', 'قطعتين', 'قطع', 'قطعة')} من ${all} في تصميمك.`,
+  closedT: 'صور الأسبوع ده خلصت', closedS: 'بنعمل عدد محدود من الصور كل أسبوع. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', dayT: 'صور النهارده خلصت', dayS: 'بنعمل عدد محدود من الصور كل يوم، وبترجع بكرة. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', loadErr: 'مقدرناش نحمّل القطع. اتأكد من النت وجرّب تاني.', gonePiece: 'القطعة دي مش متاحة دلوقتي', offT: 'تخيّل جاي قريب', offS: 'بنجهّزلك تجربة جديدة تشوف بيها قطع ابتكر في أوضتك قبل ما تشتري.',
 });
 Object.assign(T.en, {
   spT: { room: 'Build your room', piece: 'See it in your room' }, spStep: (a, b) => `Step ${a} of ${b}`, spClose: 'Close', spNew: 'Start over', spAround: (n) => `Around “${n}”`,
@@ -1393,8 +1393,8 @@ Object.assign(T.en, {
   busyT: 'Placing the piece in your room', busyR: 'Making your room’s photo', busyS: ['Measuring the space', 'Matching the light and shadows', 'Polishing the details', 'Almost there'], busyGo: 'We’ll finish your photo and tell you when it’s ready.', ready: 'Your photo is ready', openIt: 'See it',
   before: 'Before', after: 'After', drag: 'Drag the line to compare', addThis: (p) => `Add to cart · ${p}`, movePiece: 'Move it', another: 'Try another piece', saveIt: 'Download', again: 'Try again', aiNote: 'AI photo — it may differ a little from the piece’s real size and colour.', alike: 'Try similar pieces in the same photo', seePage: 'Product page',
   realT: 'See your design as a real photo', realS: 'A realistic AI photo made from the same pieces.', realMine: 'Inside my room photo', realVirtual: 'In a room like mine', realBtn: 'Make the photo', realAgain: 'Make another photo',
-  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.', realDay: 'You’ve reached today’s photos — try again tomorrow.',
-  closedT: 'This week’s photos are used up', closedS: 'We make a limited number of photos every week. You can build your whole room now and see the pieces to scale.', loadErr: 'We couldn’t load the pieces. Check your connection and try again.', gonePiece: 'This piece isn’t available right now', offT: 'Imagine is coming soon', offS: 'We are preparing a new way to see Ibtekr pieces in your own room before you buy.',
+  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.', realDay: 'You’ve reached today’s photos — try again tomorrow.', realToday: 'Today’s photos are used up — try again tomorrow.', realSome: (n, all) => `The photo shows the main ${num(n) === 1 ? 'piece' : n + ' pieces'} of the ${all} in your design.`,
+  closedT: 'This week’s photos are used up', closedS: 'We make a limited number of photos every week. You can build your whole room now and see the pieces to scale.', dayT: 'Today’s photos are used up', dayS: 'We make a limited number of photos every day, and they are back tomorrow. You can build your whole room now and see the pieces to scale.', loadErr: 'We couldn’t load the pieces. Check your connection and try again.', gonePiece: 'This piece isn’t available right now', offT: 'Imagine is coming soon', offS: 'We are preparing a new way to see Ibtekr pieces in your own room before you buy.',
 });
 I.download = '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>';
 I.camera = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>';
@@ -1513,7 +1513,8 @@ function spFoot(st, t, V) {
     <button class="btn ${last ? 'btn-gold' : 'btn-green'} btn-l sp-nx" id="spNext" ${ok ? '' : 'disabled'}>${last ? ic('spark') + (st.path === 'room' ? t.make : t.see) : `<span>${t.next}</span>` + ic('chev', 'flip')}</button>`;
 }
 const waitBox = '<div class="sp-skel"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
-const shutBox = (t) => `<div class="empty box">${ic('image')}<b>${t.closedT}</b><p class="small">${t.closedS}</p><button class="btn btn-gold btn-l" id="spToRoom">${ic('room')}${t.spT.room}</button></div>`;
+const toRoom = (t) => `<button class="btn btn-gold btn-l" id="spToRoom">${ic('room')}${t.spT.room}</button>`;
+const shutBox = (t) => { const day = S.settings.roomWhy === 'today'; return `<div class="empty box">${ic('image')}<b>${day ? t.dayT : t.closedT}</b><p class="small">${day ? t.dayS : t.closedS}</p>${toRoom(t)}</div>`; }; // the free tool's day (decision 37), or the week's number
 const failBox = (t) => `<div class="empty box">${ic('info')}<b>${t.loadErr}</b><button class="btn btn-gold" id="spRetry">${ic('refresh', 's')}${t.again}</button></div>`;
 
 /* ---- the pictures the screens are made of ---- */
@@ -1721,16 +1722,16 @@ function realBody(st) {
   return body;
 }
 const realNow = (st) => (st.real && st.real.sig === realSig(st) ? st.real : null);
-const realWord = (r) => (r.error === 'week' || r.error === 'closed' ? 'realWeek' : r.error === 'day' ? 'realDay' : r.status === 429 ? 'realMany' : r.result === 'refused' ? 'realRefused' : 'realErr');
+const realWord = (r) => (r.error === 'week' || r.error === 'closed' ? 'realWeek' : r.error === 'today' ? 'realToday' : r.error === 'day' ? 'realDay' : r.status === 429 ? 'realMany' : r.result === 'refused' ? 'realRefused' : 'realErr');
 async function realMake() {
-  const st = S.st, sig = realSig(st), me = ++SP.gen, mine = isPhoto(st.photo) && (st.path === 'piece' || st.inMine !== false);
+  const st = S.st, sig = realSig(st), me = ++SP.gen, mine = isPhoto(st.photo) && (st.path === 'piece' || st.inMine !== false), all = st.path === 'piece' ? 1 : (st.picks || []).filter((x) => x.on).length;
   const show = () => { if (SP.open && S.st === st) spDraw(); };
   st.real = { sig, state: 'busy', at: Date.now(), base: mine ? st.photo : null }; show(); busyTick(st);
   const r = await IBImagineAPI.real(realBody(st));
   if (me !== SP.gen && (!st.real || st.real.sig !== sig)) return;
   const ok = r.ok && r.result === 'ok' && /^data:image\//.test(r.image || '');
-  st.real = ok ? { sig, state: 'done', img: r.image, base: mine ? st.photo : null } : { sig, state: 'err', word: realWord(r) };
-  if (ok) IBImagineAPI.track('made'); else if (r.error === 'week' || r.error === 'closed') S.settings.roomOpen = false;
+  st.real = ok ? { sig, state: 'done', img: r.image, base: mine ? st.photo : null, some: r.pieces > 0 && r.pieces < all ? [r.pieces, all] : null } : { sig, state: 'err', word: realWord(r) }; // some: a model takes only so many photos at a time — the design's main pieces first
+  if (ok) IBImagineAPI.track('made'); else if (['week', 'closed', 'today'].includes(r.error)) Object.assign(S.settings, { roomOpen: false, roomWhy: r.error === 'today' ? 'today' : null });
   if (SP.open && S.st === st) return spDraw();
   // the window was closed meanwhile: a word, and the way back to it
   toast(ok ? L10().ready : L10()[st.real.word], 9000);
@@ -1747,18 +1748,18 @@ const compareBox = (R, st, t) => `<div class="sp-ba" id="spBa" data-sf-css="${bo
 function compareWire() { const b = F.id('spBa'), i = b && b.querySelector('input'); if (i) i.oninput = () => b.style.setProperty('--x', i.value + '%'); }
 function realRoom(st, t) {
   const R = realNow(st), mine = isPhoto(st.photo);
-  if (R && R.state === 'done') return `${compareBox(R, st, t)}<p class="xs muted">${ic('info', 's')} ${t.aiNote}</p><div class="row"><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-ghost" id="spReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
+  if (R && R.state === 'done') return `${compareBox(R, st, t)}${R.some ? `<p class="small" id="spSome">${t.realSome(nf(R.some[0]), nf(R.some[1]))}</p>` : ''}<p class="xs muted">${ic('info', 's')} ${t.aiNote}</p><div class="row"><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-ghost" id="spReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
   if (R && R.state === 'busy') return `<div class="sp-canvas" data-sf-css="${boxOf(mine && st.inMine !== false ? st : { photo: null })}">${mine && st.inMine !== false ? baseOf(st) : virtualRoom(st)}${busyBox(t, t.busyR)}</div>`;
   return `<div class="sp-ask"><span class="sp-ico big">${ic('spark')}</span><b>${t.realT}</b><span class="small muted">${t.realS}</span>
     <div class="sp-where" role="group"><label class="chip ${mine && st.inMine !== false ? 'on' : ''}">${ic('camera', 's')}${t.realMine}<input type="file" accept="image/*" data-sp-photo hidden></label><button class="chip" id="spVirtual" aria-pressed="${!mine || st.inMine === false}">${ic('room', 's')}${t.realVirtual}</button></div>
     ${mine && st.inMine !== false ? `<img class="sp-thumb" src="${esc(st.photo)}" alt="${t.yourRoom}"><span class="xs muted">${t.photoPriv}</span>` : ''}${R && R.state === 'err' ? `<div class="callout">${ic('info', 's')}<span>${t[R.word]}</span></div>` : ''}
-    <button class="btn btn-gold btn-l" id="spReal">${ic('spark')}${t.realBtn}</button><span class="xs muted">${t.takes}</span></div>`;
+    ${realOpen() ? `<button class="btn btn-gold btn-l" id="spReal">${ic('spark')}${t.realBtn}</button><span class="xs muted">${t.takes}</span>` : ''}</div>`; // used up while it was asked for: no button that would only be refused
 }
 function pieceResult(st, t) {
   const p = P(st.pid), R = realNow(st); if (!p) return `<div class="empty box">${ic('info')}<b>${t.gonePiece}</b></div>`;
   const alike = R && R.state === 'done' ? onSale().filter((q) => q.cat && q.cat === p.cat && q.id !== p.id).slice(0, 8) : [];
   const pic = R && R.state === 'done' ? compareBox(R, st, t) : `<div class="sp-canvas" data-sf-css="${boxOf(st)}">${baseOf(st)}<span class="sp-piece ${R && R.state === 'busy' ? 'wait' : ''}" data-sf-css="left:${st.spot.x}%;top:${st.spot.y}%;width:${st.scale}%"><img src="${pimg(p.id)}" alt=""></span>${R && R.state === 'busy' ? busyBox(t, t.busyT) : ''}</div>`;
-  return `<div class="sp-place"><div class="sp-cv">${pic}</div><div class="sp-side">${R && R.state === 'err' ? `<div class="callout">${ic('info')}<span>${t[R.word]}</span></div><button class="btn btn-gold btn-l" id="spReal">${ic('refresh', 's')}${t.again}</button>` : ''}${pieceLine(p, t)}${optLine(p)}
+  return `<div class="sp-place"><div class="sp-cv">${pic}</div><div class="sp-side">${R && R.state === 'err' ? `<div class="callout">${ic('info')}<span>${t[R.word]}</span></div>${realOpen() ? `<button class="btn btn-gold btn-l" id="spReal">${ic('refresh', 's')}${t.again}</button>` : toRoom(t)}` : ''}${pieceLine(p, t)}${optLine(p)}
       ${R && R.state === 'done' ? `${R.base ? `<p class="xs muted sp-fine2">${ic('compare', 's')} ${t.drag}</p>` : ''}<div class="sp-acts"><button class="btn btn-line" id="spMove">${ic('pin', 's')}${t.movePiece}</button><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-line" id="spShareIt">${ic('share', 's')}${t.spShare}</button>${st.fixed ? '' : `<button class="btn btn-line" id="spOther">${ic('swap', 's')}${t.another}</button>`}</div><p class="xs muted">${ic('info', 's')} ${t.aiNote}</p>
       ${alike.length ? `<div class="sp-alike"><b class="small">${t.alike}</b><div class="strip">${alike.map((q) => `<button data-sp-try="${q.id}" aria-label="${esc(pname(q))}"><img src="${pimg(q.id)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div>` : ''}` : ''}</div></div>`;
 }
@@ -1889,7 +1890,9 @@ function ibCart() {
   try {
     const list = JSON.parse(localStorage.getItem(IBCART) || '[]');
     return Array.isArray(list) ? list.filter((one) => one && one.id != null) : [];
-  } catch (error) { return []; }
+  } catch (error) {
+    return [];
+  }
 }
 
 /** One line in the contract's shape: six keys, and a number of pieces the shop takes. */
@@ -1898,9 +1901,10 @@ function ibLine(id, qty, more) {
 }
 
 /** The same choice written twice is one line: the id and the options decide, the pieces add up. */
-const ibSame = (one, other) => String(one.id) === String(other.id)
-  && JSON.stringify(one.options || null) === JSON.stringify(other.options || null)
-  && JSON.stringify(one.answers || []) === JSON.stringify(other.answers || []);
+const ibSame = (one, other) =>
+  String(one.id) === String(other.id) &&
+  JSON.stringify(one.options || null) === JSON.stringify(other.options || null) &&
+  JSON.stringify(one.answers || []) === JSON.stringify(other.answers || []);
 
 /** The cart, written back the way the shop keeps it, and the header told to count again. */
 function ibKeep(list) {
@@ -1933,14 +1937,21 @@ buy = async (all, lookId, btn, quiet) => {
       const line = ibLine(piece.id, piece.qty, piece.variation ? { variation: piece.variation } : undefined);
       const at = list.findIndex((one) => ibSame(one, line));
       if (at < 0) list = [...list, line];
-      else list = list.map((one, index) => (index === at
-        ? { ...one, qty: Math.min(one.qty + line.qty, IB_MOST_QTY) } : one));
+      else {list = list.map((
+          one,
+          index,
+        ) => (index === at ? { ...one, qty: Math.min(one.qty + line.qty, IB_MOST_QTY) } : one)
+        );}
       into.push(piece);
     }
     ibKeep(list);
-    return { n: into.reduce((sum, one) => sum + (Number(one.qty) || 1), 0), ids: into.map((one) => one.id),
-      sum: into.reduce((sum, one) => sum + (Number(one.price) || 0) * (Number(one.qty) || 1), 0), failed,
-      waiting: waiting.map((one) => one.id) };
+    return {
+      n: into.reduce((sum, one) => sum + (Number(one.qty) || 1), 0),
+      ids: into.map((one) => one.id),
+      sum: into.reduce((sum, one) => sum + (Number(one.price) || 0) * (Number(one.qty) || 1), 0),
+      failed,
+      waiting: waiting.map((one) => one.id),
+    };
   } finally {
     ibBusy(btn, false);
   }

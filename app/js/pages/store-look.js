@@ -27,8 +27,8 @@
   const COLOURS = [
     ['brand_default', 'الأخضر الأساسي'],
     ['brand_hover', 'الأخضر عند اللمس'],
-    ['action_default', 'لون الأزرار'],
-    ['action_hover', 'لون الأزرار عند اللمس'],
+    ['mark', 'لون الأزرار'],
+    ['mark_hover', 'لون الأزرار عند اللمس'],
     ['bg_base', 'خلفية الصفحة'],
     ['bg_tint', 'الخلفية الثانية'],
     ['text_primary', 'لون الكلام'],

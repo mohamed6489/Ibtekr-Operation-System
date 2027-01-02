@@ -422,7 +422,7 @@ details[open] > .sf-nav-link {
   background: var(--color-brand-hover);
 }
 .sf-rail[open] > .sf-rail-h {
-  background: var(--color-action-default);
+  background: var(--color-mark);
   color: var(--color-text-on-action);
   font-weight: 600;
 }

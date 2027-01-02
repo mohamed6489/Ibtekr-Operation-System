@@ -441,8 +441,8 @@
         both: {
           brand_default: { t: 'color', label: 'الأخضر الأساسي', req: true },
           brand_hover: { t: 'color', label: 'الأخضر عند اللمس', req: true },
-          action_default: { t: 'color', label: 'لون الأزرار', req: true },
-          action_hover: { t: 'color', label: 'لون الأزرار عند اللمس', req: true },
+          mark: { t: 'color', label: 'لون الأزرار', req: true },
+          mark_hover: { t: 'color', label: 'لون الأزرار عند اللمس', req: true },
           bg_base: { t: 'color', label: 'خلفية الصفحة', req: true },
           bg_tint: { t: 'color', label: 'الخلفية الثانية', req: true },
           text_primary: { t: 'color', label: 'لون الكلام', req: true },

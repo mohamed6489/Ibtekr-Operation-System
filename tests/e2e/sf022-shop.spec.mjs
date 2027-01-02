@@ -148,7 +148,7 @@ test('38.2 · the look screen shows each pair’s number beside its colour', asy
   });
   await page.waitForTimeout(900);
   // the pair is written under both colours it belongs to, so the number is where either one is set
-  const ratio = page.locator('[data-ratio="text_on_brand>action_default"]');
+  const ratio = page.locator('[data-ratio="text_on_brand>mark"]');
   await expect(ratio).toHaveCount(2);
   await expect(ratio.first()).toContainText('2.37');
   await expect(page.locator('[data-ratio="text_primary>bg_base"]').first()).toContainText('13.53');

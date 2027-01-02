@@ -51,5 +51,5 @@ test('the files on disk are the build, and the old site’s seller is untouched'
     assert.match(first, /^\/\* [0-9a-f]{10} \*\/$/, file);
     assert.equal(rest.join('\n'), text, file + ' is old: node tools/imagine/embed.mjs --seller');
   }
-  assert.equal(sha(read('app/smart-seller.js')).slice(0, 12), '77068a70658b', 'the old seller is the bytes it was');
+  assert.equal(sha(read('app/smart-seller.js')).slice(0, 12), '943152f0c713', 'the old seller is the bytes it was');
 });

@@ -1,4 +1,4 @@
-/* 983fb02e56 */
+/* a2cc4510f8 */
 /* «البائع الذكي» on the new site — MADE BY tools/imagine/embed.mjs (store build). Do not edit it here. */
 (function () {
   if (window.IBSellerKit) return; // the line pasted twice = once
@@ -51,7 +51,8 @@
   /** settings «seller» → what the store's script gets (words and numbers only) */
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
-    const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    // the code's English goes with the code's Arabic only: a line with words of its own and no English yet says its Arabic (`w.en || w.ar`)
+    const words = (w, d) => { const x = isObj(w) ? w : {}; const ar = text(x.ar, LINE_MAX) || (d ? d.ar : ''); return { ar, en: text(x.en, LINE_MAX) || (d && ar === d.ar ? d.en : '') }; };
     const dayOf = (v) => (DAY_RE.test(String(v || '')) ? String(v) : '');
     // the four types carry a switch on their card (review §1-3): an off type leaves nothing for the store — no greetings, no occasions,
     // no offers, and every state closed. A row with no `sections` at all is all on.
@@ -97,7 +98,7 @@
   /** a line's blanks: the name (never guessed — without it «يا [الاسم]» goes, the sentence stays) and the amount */
   function fill(line, vars, lang) {
     const v = isObj(vars) ? vars : {}; const name = text(v.name, 30); let s = String(line || '');
-    if (name) s = s.replace(/\[(الاسم|name)\]/g, name);
+    if (name) s = s.replace(/\[(الاسم|name)\]/g, () => name); // as he wrote it: «$» in a name is not a pattern
     else s = s.replace(/\s*(?:يا|,)\s*\[(?:الاسم|name)\]/g, '').replace(/\[(?:الاسم|name)\]\s*/g, '');
     const amount = Number(v.amount);
     if (Number.isFinite(amount)) s = s.replace(/\{(المبلغ|amount)\}/g, lang === 'en' ? String(Math.round(amount)) : arNum(amount));
@@ -199,7 +200,7 @@
       const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
       const o = runningOffer(c.offers, today); const runs = o && (lang === 'en' ? o.en : o.ar);
       if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
-        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + fill(runs, { name: x.name }, lang); // «[الاسم]» here too (S2)
       return out;
     }
     return null;
@@ -321,6 +322,7 @@
   // the line's own file when the seller's page has made one for these exact words (Safwat 27 Dec — brief-azure-voice.md §3: made on the
   // server once, served as a link); anything else — no file, a dead link, a browser that refuses it — is the browser's own voice as before
   let audio = null;
+  const canHear = () => !!(info && info.say.voice && (info.voice || voice())); // a browser with no Arabic voice still plays the file — and needs its «اسكت»
   function talk(on) { const ic = root && root.querySelector('.ic'); if (ic) ic.classList.toggle('talk', !!on); }
   function speakBrowser(text) {
     const sy = window.speechSynthesis, v = voice(); if (!sy || !v) return;
@@ -330,8 +332,9 @@
   function playFile(url, text) {
     try {
       const a = new Audio(url); a.preload = 'auto'; audio = a;
-      const back = () => { if (audio === a) audio = null; talk(false); if (text) speakBrowser(text); };
-      a.onended = () => { if (audio === a) audio = null; talk(false); };
+      const over = () => { const mine = audio === a; if (mine) { audio = null; talk(false); } return mine; };
+      const back = () => { if (over() && text) speakBrowser(text); }; // once (a dead link says it twice), and never after «اسكت»: a pause refuses a play that had not begun
+      a.onended = over;
       a.onerror = back;
       talk(true);
       const r = a.play(); if (r && typeof r.catch === 'function') r.catch(back);
@@ -339,14 +342,15 @@
     } catch (e) { audio = null; return false; }
   }
   function speak(text) {
-    if (info && info.voice && playFile(String(info.voice), text)) return;
+    if (!info || !info.say.voice) return; // «الزائر يقدر يسمع الكلام» off: neither the file nor the browser's voice
+    if (info.voice && playFile(String(info.voice), text)) return;
     speakBrowser(text);
   }
   const hush = () => { try { if (audio) { audio.pause(); audio = null; } } catch (e) { /* no file */ } try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } talk(false); };
   const words = () => [pick && pick.line, pick && pick.offer, info.line, S.modeLine(info, LANG)].filter(Boolean).join(' ');
 
   function bubble() {
-    const m = S.modeLine(info, LANG), many = pick && pick.state === 'many' && info.say.imagine, hasV = !!voice();
+    const m = S.modeLine(info, LANG), many = pick && pick.state === 'many' && info.say.imagine, hasV = canHear();
     const ask = !mem.bday && !mem.askedB && mem.visits >= 2; // asked once, on a later visit; kept in his browser only
     const months = EN ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
     return `<div class="bb" id="ibs-bb" role="dialog" aria-label="${esc(W.icon)}"><button type="button" class="x" data-ibs="x" aria-label="${esc(W.close)}" title="${esc(W.close)}">×</button>
@@ -387,7 +391,7 @@ ${ask ? `<div class="bd"><p data-sf-css="margin:0">${esc(W.bAsk)}</p><div class=
   function act(k) {
     if (k === 'icon') return toggle(!open);
     if (k === 'x') { hush(); S.silence(mem, Date.now()); save(); host.remove(); return; }
-    if (k === 'hear') { if (mem.quiet) { mem.quiet = false; speak(words()); } else { mem.quiet = true; hush(); } save(); draw(); return; }
+    if (k === 'hear') { mem.quiet = !mem.quiet; if (mem.quiet) hush(); save(); draw(); if (!mem.quiet) speak(words()); return; } // drawn first: the yarn winds while he talks
     if (k === 'imagine') { const I = window.IBImagine; if (I && I.open) I.open({ kind: 'piece', product: id }); else location.href = info.say.imagine; return; }
     if (k === 'bd-save') { const d = Number(root.querySelector('[data-ibs="bd-d"]').value), m = Number(root.querySelector('[data-ibs="bd-m"]').value); if (d && m) mem.bday = String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); mem.askedB = Date.now(); save(); draw(); return; }
     if (k === 'bd-no') { mem.askedB = Date.now(); save(); draw(); }

@@ -86,7 +86,7 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
 .sf-rail-h::-webkit-details-marker{display:none}
 .sf-rail-h .ic{inline-size:14px;block-size:14px;color:var(--color-text-gold)}
 .sf-rail-h:hover{background:var(--color-brand-hover)}
-.sf-rail[open]>.sf-rail-h{background:var(--color-action-default);color:var(--color-text-on-action);font-weight:600}
+.sf-rail[open]>.sf-rail-h{background:var(--color-mark);color:var(--color-text-on-action);font-weight:600}
 .sf-rail[open]>.sf-rail-h .ic{color:inherit}
 .sf-rail-all{display:flex;align-items:center;margin-block-start:auto;block-size:44px;padding-inline:12px;border-radius:var(--radius-sm);color:var(--color-text-gold);font-size:13px;font-weight:700}
 .sf-rail-all:hover{background:var(--color-brand-hover)}
@@ -142,13 +142,13 @@ details[open]>.sf-nav-link{background:var(--color-bg-base);color:var(--color-bra
 .sf-search-main{max-inline-size:420px;margin-block-end:8px}
 
 /* ---------- the footer ---------- */
-.sf-ft{background:var(--color-bg-base);border-block-start:1px solid var(--color-action-default)}
+.sf-ft{background:var(--color-bg-base);border-block-start:1px solid var(--color-mark)}
 .sf-ft-in{display:grid;grid-template-columns:1.55fr 1.05fr .7fr .9fr;gap:32px;padding-block:40px 32px}
 .sf-ft-brand{display:flex;flex-direction:column;gap:16px;min-inline-size:0;max-inline-size:430px}
 .sf-ft-tag{margin:0;font-size:21px;line-height:27px;font-weight:900;text-transform:uppercase;color:var(--color-brand-default)}
 .sf-social{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-.sf-soc{display:inline-flex;align-items:center;justify-content:center;inline-size:40px;block-size:40px;border:1px solid var(--color-action-default);border-radius:50%;color:var(--color-action-default)}
-.sf-soc:hover{background:var(--color-action-default);color:var(--color-text-on-action)}
+.sf-soc{display:inline-flex;align-items:center;justify-content:center;inline-size:40px;block-size:40px;border:1px solid var(--color-mark);border-radius:50%;color:var(--color-mark)}
+.sf-soc:hover{background:var(--color-mark);color:var(--color-text-on-action)}
 .sf-soc .ic{inline-size:17px;block-size:17px}
 .sf-ft-h{margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--color-brand-default)}
 .sf-ft-links{display:flex;flex-direction:column;list-style:none;margin:0;padding:0}

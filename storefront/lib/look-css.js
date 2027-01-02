@@ -9,8 +9,8 @@
   const TOKENS = [
     '--color-brand-default',
     '--color-brand-hover',
-    '--color-action-default',
-    '--color-action-hover',
+    '--color-mark',
+    '--color-mark-hover',
     '--color-bg-base',
     '--color-bg-tint',
     '--color-text-primary',
@@ -28,8 +28,8 @@
     { on: '--color-text-on-brand', under: '--color-brand-hover', least: 4.5, refuse: true },
     // the gold: the shop ships 2.37 today (off-white words on #c39e57). Refusing it would refuse the owner's own palette,
     // so it is warned about with its number and the decision to move those words to the dark ink stays his.
-    { on: '--color-text-on-brand', under: '--color-action-default', least: 4.5, refuse: false },
-    { on: '--color-text-on-brand', under: '--color-action-hover', least: 4.5, refuse: false },
+    { on: '--color-text-on-brand', under: '--color-mark', least: 4.5, refuse: false },
+    { on: '--color-text-on-brand', under: '--color-mark-hover', least: 4.5, refuse: false },
   ];
   const PAIRS = PAIR_RULES.filter((r) => r.refuse).map((r) => [r.on, r.under]);
   const RADII = ['sharp', 'soft', 'round', 'pill']; // 0 · 6 · 12 · 999

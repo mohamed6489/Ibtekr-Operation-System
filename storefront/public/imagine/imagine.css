@@ -1,4 +1,4 @@
-/* f9de51f344 */
+/* 0da8c7a247 */
 :root,:host{color-scheme:light;
 --green:#005642; --green-2:#0A6B54; --green-soft:#E3EFEA; --on-green:#FFF7EF;
 --gold:#C39E57; --gold-hover:#B28F4D; --gold-soft:#E6BA65; --gold-tint:#F7EBD3; --on-gold:#2E2A1B;
@@ -21,7 +21,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--green)}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:var(--r-s)}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:var(--r-s)}
 img{display:block;max-width:100%}
 h1,h2,h3,h4{text-wrap:balance;margin:0;line-height:1.35}
 p{margin:0}
@@ -37,8 +37,8 @@ p{margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--h);padding:0 16px;border-radius:var(--r);border:1px solid transparent;font-weight:700;font-size:14px;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s;background:transparent}
 .btn-l{min-height:var(--h-l);padding:0 20px;font-size:15px}
 .btn-s{min-height:30px;padding:0 10px;font-size:13px}
-.btn-gold{background:var(--gold);color:var(--on-gold)}
-.btn-gold:hover{background:var(--gold-hover)}
+.btn-gold{background:var(--green);color:var(--on-green)}
+.btn-gold:hover{background:var(--green-2)}
 .btn-green{background:var(--green);color:var(--on-green)}
 .btn-green:hover{background:var(--green-2)}
 .btn-line{border-color:var(--line-2);color:var(--ink);background:var(--surface)}
@@ -139,7 +139,7 @@ button.chip:hover,a.chip:hover{border-color:var(--green);color:var(--ink)}
 .ban-p{order:-1;min-height:0;aspect-ratio:16/9}
 .ban-t{padding:20px}
 }
-.cart-fab{position:fixed;z-index:44;inset-inline-end:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:56px;height:56px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--gold);color:var(--on-gold);box-shadow:var(--shadow)}
+.cart-fab{position:fixed;z-index:44;inset-inline-end:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:56px;height:56px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--green);color:var(--on-green);box-shadow:var(--shadow)}
 .cart-fab .count-b{background:var(--green);color:var(--on-green)}
 @media (max-width:980px){.sticky-buy~.cart-fab{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 }

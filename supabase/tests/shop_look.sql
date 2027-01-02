@@ -40,7 +40,7 @@ do $$
 declare
   v jsonb;
   look_ok jsonb := jsonb_build_object('both', jsonb_build_object(
-    'brand_default', '#005642', 'brand_hover', '#054b39', 'action_default', '#c39e57', 'action_hover', '#b28f4d',
+    'brand_default', '#005642', 'brand_hover', '#054b39', 'mark', '#c39e57', 'mark_hover', '#b28f4d',
     'bg_base', '#fff7ef', 'bg_tint', '#f0e5cf', 'text_primary', '#2e2a1b', 'text_on_brand', '#fff7ef',
     'radius', 'soft', 'badge', 'circle'), 'en', '{}'::jsonb, 'ar', '{}'::jsonb);
   look_bad jsonb;

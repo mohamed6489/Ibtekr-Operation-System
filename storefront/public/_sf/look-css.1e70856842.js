@@ -4,8 +4,8 @@
   const TOKENS = [
     '--color-brand-default',
     '--color-brand-hover',
-    '--color-action-default',
-    '--color-action-hover',
+    '--color-mark',
+    '--color-mark-hover',
     '--color-bg-base',
     '--color-bg-tint',
     '--color-text-primary',
@@ -18,8 +18,8 @@
     { on: '--color-text-on-brand', under: '--color-brand-default', least: 4.5, refuse: true },
     { on: '--color-text-on-brand', under: '--color-brand-hover', least: 4.5, refuse: true },
 
-    { on: '--color-text-on-brand', under: '--color-action-default', least: 4.5, refuse: false },
-    { on: '--color-text-on-brand', under: '--color-action-hover', least: 4.5, refuse: false },
+    { on: '--color-text-on-brand', under: '--color-mark', least: 4.5, refuse: false },
+    { on: '--color-text-on-brand', under: '--color-mark-hover', least: 4.5, refuse: false },
   ];
   const PAIRS = PAIR_RULES.filter((r) => r.refuse).map((r) => [r.on, r.under]);
   const RADII = ['sharp', 'soft', 'round', 'pill']; // 0 · 6 · 12 · 999

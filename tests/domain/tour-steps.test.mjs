@@ -17,6 +17,12 @@ test('every «إزاي…» guide has a live tour, and the three of the teacher'
   for (const id of ids) { assert.ok(TS.titleOf(id).startsWith('إزاي'), id + ' has a title'); assert.ok(TS.textsOf(id).length >= 2, id + ' has steps'); }
 });
 
+test('S2 — «البائع الذكي»: an occasion, an offer and his words each have their own walk; his switch and his voice do not reach them', () => {
+  const cases = { 'إزاي أعدّل كلام البائع': 'seller.words', 'ازاي اغير رسالة الترحيب بتاعة البائع الذكي': 'seller.words', 'إزاي أضيف عرض للبائع': 'seller.offer', 'ازاي اضيف مناسبة للبايع': 'seller.occasion' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  for (const q of ['إزاي أشغّل البائع الذكي', 'إزاي أغيّر صوت البائع', 'إزاي أضيف عرض مجمّع', 'إزاي أضيف مناسبة']) assert.doesNotMatch(TS.detect(q), /^seller\./, q);
+});
+
 test('«إزاي» or «how» starts it; كيف / علمني alone do not; what the tours don\'t know = the list', () => {
   assert.equal(TS.detect('إزاي أضيف مبتكر'), 'add.maker');
   assert.equal(TS.detect('ازاى امسح منتج'), 'delete.product');

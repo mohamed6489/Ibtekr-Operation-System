@@ -54,6 +54,12 @@ test('phase 2 guides (2026-11-29-settings-chat.md): a list, the AI\'s settings, 
   for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
 });
 
+test('S2 — the seller\'s words: a message, a greeting, an offer or an occasion of his is his guide; his switch and his voice are not, and a greeting of the auto-reply stays its own', () => {
+  const cases = { 'إزاي أعدّل كلام البائع': 'seller.words', 'ازاي اضيف ترحيب للبائع الذكي': 'seller.words', 'ازاي اضيف عرض للبايع': 'seller.words', 'إزاي أضيف مناسبة في البائع الذكي': 'seller.words' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
+  for (const q of ['إزاي أشغّل البائع الذكي', 'إزاي أغيّر صوت البائع', 'إزاي أعدّل رسالة الترحيب في الرد الآلي']) assert.notEqual(HT.detect(q), 'seller.words', q);
+});
+
 test('phase 3 guides (2026-11-29-settings-chat.md decision 19): «إعداد» — a holiday, a pay day, a deposit rule; «نوع إجازة» is a setting, a leave stays the HR request\'s', () => {
   const cases = { 'إزاي أضيف عطلة': 'add.setting', 'ازاي اغير يوم الصرف': 'edit.setting', 'إزاي أمسح قاعدة العربون': 'delete.setting', 'ازاي اضيف نوع اجازة': 'add.setting',
     'إزاي أشغّل السحب التلقائي': 'edit.setting', 'ازاي اطلب اجازة': 'add.hr', 'ازاي اضيف قاعدة للمساعد': 'add.ai' };

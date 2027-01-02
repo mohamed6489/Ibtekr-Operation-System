@@ -46,7 +46,8 @@
   /** settings «seller» → what the store's script gets (words and numbers only) */
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
-    const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    // the code's English goes with the code's Arabic only: a line with words of its own and no English yet says its Arabic (`w.en || w.ar`)
+    const words = (w, d) => { const x = isObj(w) ? w : {}; const ar = text(x.ar, LINE_MAX) || (d ? d.ar : ''); return { ar, en: text(x.en, LINE_MAX) || (d && ar === d.ar ? d.en : '') }; };
     const dayOf = (v) => (DAY_RE.test(String(v || '')) ? String(v) : '');
     // the four types carry a switch on their card (review §1-3): an off type leaves nothing for the store — no greetings, no occasions,
     // no offers, and every state closed. A row with no `sections` at all is all on.
@@ -194,7 +195,7 @@
       const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
       const o = runningOffer(c.offers, today); const runs = o && (lang === 'en' ? o.en : o.ar);
       if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
-        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + fill(runs, { name: x.name }, lang); // «[الاسم]» here too (S2)
       return out;
     }
     return null;

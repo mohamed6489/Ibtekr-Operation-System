@@ -20,6 +20,9 @@ test('every «إزاي…» guide has a live tour, and the three of the teacher'
 test('S2 — «البائع الذكي»: an occasion, an offer and his words each have their own walk; his switch and his voice do not reach them', () => {
   const cases = { 'إزاي أعدّل كلام البائع': 'seller.words', 'ازاي اغير رسالة الترحيب بتاعة البائع الذكي': 'seller.words', 'إزاي أضيف عرض للبائع': 'seller.offer', 'ازاي اضيف مناسبة للبايع': 'seller.occasion' };
   for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  // one that is already there — edited, switched off or deleted — is in his words' tab, never in the walk that adds a new one
+  for (const q of ['إزاي أمسح عرض من البائع الذكي', 'إزاي أعدّل مناسبة في البائع', 'إزاي أوقف عرض البائع', 'إزاي أمسح رسالة البائع']) assert.equal(TS.detect(q), 'seller.words', q);
+  assert.equal(TS.detect('إزاي أعدّل رسالة الترحيب في الرد الآلي'), 'ar.edit'); assert.equal(TS.detect('إزاي أضيف قسم مناسب للبائع'), 'add.category');
   for (const q of ['إزاي أشغّل البائع الذكي', 'إزاي أغيّر صوت البائع', 'إزاي أضيف عرض مجمّع', 'إزاي أضيف مناسبة']) assert.doesNotMatch(TS.detect(q), /^seller\./, q);
 });
 

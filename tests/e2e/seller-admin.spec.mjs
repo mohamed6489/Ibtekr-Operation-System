@@ -471,6 +471,23 @@ test('S2: the translation down — a message that only moved keeps its English, 
   await expect(cart).toContainText('سلتك لسه هنا.'); await expect(cart.locator('[data-sel-en]')).toHaveCount(0); // after the save too
 });
 
+test('S2: what is edited while a save is on its way is not lost — its words are translated too, and a change made during the write waits for its own save', async ({ page }) => {
+  await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page);
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; }; const model = gate(), write = gate(); let asks = 0, writes = 0;
+  await page.route('**/functions/v1/ai-content', async (r) => { if (/seller_words/.test(r.request().postData() || '') && asks++ === 0) await model.p; return r.fallback(); });
+  await page.route('**/rpc/seller_settings_set', async (r) => { if (r.request().method() === 'POST' && writes++ === 0) await write.p; return r.fallback(); });
+  const row = (i) => pg(page).locator('[data-sel-greet="' + i + '"]'); const save = pg(page).locator('[data-sel-save-btn]');
+  const edit = async (i, ar) => { await openMenu(page, row(i), 'تعديل'); await page.fill('#ar', ar); await formSave(page); };
+  await edit(0, 'أهلاً بيك — فيه جديد'); await save.click(); await expect(save).toHaveText('بنحفظ…');
+  await edit(1, 'رجعتلنا تاني'); model.open(); // while the model answers: the second one is asked for as well, and both are written once
+  await expect.poll(() => writes).toBe(1); await edit(2, 'كل قطعة ليها حكاية'); write.open(); // while the row is written: it stays, still to be saved
+  await expect.poll(() => sets().length).toBe(1);
+  expect(mock.seller.translate.map((x) => x.items.map((y) => y.ar))).toEqual([['أهلاً بيك — فيه جديد'], ['رجعتلنا تاني']]);
+  expect(sets()[0].p.greetings.map((g) => [g.ar, !!g.en])).toEqual([['أهلاً بيك — فيه جديد', true], ['رجعتلنا تاني', true], ['كل قطعة بإيد مبتكر', true]]);
+  await expect(row(2)).toContainText('كل قطعة ليها حكاية'); await expect(pg(page)).toContainText('فيه تغييرات لسه ماتحفظتش');
+  await save.click(); await expect.poll(() => sets().length).toBe(2); expect(sets()[1].p.greetings.map((g) => [g.ar, !!g.en])[2]).toEqual(['كل قطعة ليها حكاية', true]);
+});
+
 test('S2: the blanks go where the caret is — the visitor\'s name, and the amount of the free shipping; an offer ending before it starts is refused', async ({ page }) => {
   await openSeller(page, ADMIN, { sellerCfg: WORDS }); await openWords(page); const modal = page.locator('.modal');
   await pg(page).locator('[data-sel-offer-add]').click(); await expect(modal).toContainText('أضف رسالة في «عروض»');

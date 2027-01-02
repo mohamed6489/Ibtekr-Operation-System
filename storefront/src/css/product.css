@@ -1,0 +1,991 @@
+/* SF-011 · the product page: the pictures, the buy column beside them, the choices, the panels under both, and the rows
+   that follow. One column on a phone, two from the tablet up. Tokens only. */
+.sf-product {
+  display: block;
+}
+/* ---------- the crumbs and the arrows ---------- */
+.sf-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.sf-crumb + .sf-crumb::before {
+  content: "/";
+  margin-inline-end: 8px;
+}
+.sf-neighbours {
+  display: flex;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+.sf-neighbours > * {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  text-decoration: none;
+}
+/* ---------- the pictures ---------- */
+.sf-gallery {
+  position: relative;
+}
+.sf-shots {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+.sf-slides {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.sf-slides::-webkit-scrollbar {
+  display: none;
+}
+.sf-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+.sf-slide img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+.sf-shot-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 877/1002;
+  background: var(--color-bg-tint);
+  border-radius: var(--radius-md);
+}
+.sf-pbadges {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+  display: grid;
+  gap: 6px;
+  z-index: 2;
+}
+.sf-pbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+}
+.sf-pbadge-off {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+.sf-pbadge-out {
+  background: var(--color-text-primary);
+  color: var(--color-text-on-brand);
+}
+.sf-zoom {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-start: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-base);
+  font-size: 13px;
+  text-decoration: none;
+}
+.sf-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+.sf-dot {
+  inline-size: 10px;
+  block-size: 10px;
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: 50%;
+  background: none;
+}
+.sf-dot-on {
+  background: var(--color-brand-default);
+  border-color: var(--color-brand-default);
+}
+.sf-count-pics {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.sf-thumbs {
+  display: flex;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sf-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.sf-thumb {
+  flex: 0 0 100px;
+}
+.sf-thumb-link {
+  display: block;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+}
+.sf-thumb-on .sf-thumb-link {
+  border-color: var(--color-brand-default);
+}
+.sf-thumb img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+/* ---------- the title and the price ---------- */
+.sf-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-block-start: 12px;
+}
+.sf-pname {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.sf-brand {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.sf-brand img {
+  display: block;
+  max-inline-size: 126px;
+  max-block-size: 70px;
+  block-size: auto;
+}
+.sf-brand-chip {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  text-decoration: none;
+}
+.sf-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.sf-star {
+  color: var(--color-border-default);
+}
+.sf-star-on {
+  color: var(--color-text-gold);
+}
+.sf-rating-n {
+  font-size: 14px;
+}
+.sf-pprice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 22px;
+}
+.sf-now {
+  font-weight: 900;
+  color: var(--color-brand-default);
+}
+.sf-was {
+  font-size: 15px;
+  color: var(--color-text-secondary);
+}
+.sf-seller {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.sf-short {
+  color: var(--color-text-secondary);
+}
+.sf-line {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.sf-line-n {
+  font-weight: 700;
+  margin-inline-end: 6px;
+}
+/* ---------- the choices ---------- */
+.sf-choose {
+  margin-block: 12px;
+}
+.sf-opt {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.sf-opt-name {
+  padding: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sf-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-pick-in {
+  position: absolute;
+  opacity: 0;
+  inline-size: 1px;
+  block-size: 1px;
+}
+.sf-swatch,
+.sf-chip-pick {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.sf-swatch {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+}
+.sf-swatch-dot {
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background: var(--color-bg-tint);
+  border: 1px solid var(--color-border-default);
+}
+.sf-swatch-name {
+  font-size: 12px;
+}
+.sf-chip-pick {
+  padding: 0 12px;
+  font-size: 14px;
+}
+.sf-swatch-out,
+.sf-chip-pick-out {
+  opacity: .55;
+  text-decoration: line-through;
+}
+.sf-opt input:checked + .sf-swatch-dot,
+.sf-opt .sf-swatch:has(input:checked),
+.sf-opt .sf-chip-pick-on {
+  border-color: var(--color-brand-default);
+  box-shadow: 0 0 0 2px var(--color-brand-default);
+}
+.sf-opt-msg,
+.sf-buy-msg {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--color-error-text);
+}
+.sf-choose-go,
+.sf-buy-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 48px;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-gold);
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sf-clear {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-inline-start: 8px;
+  font-size: 14px;
+  text-decoration: underline;
+}
+/* SF-039: «Show this choice» only re-fetches the page with the choice; the gold belongs to the button that takes the money.
+   Two primaries one above the other made the preview look as heavy as the add. Outline, same height, no fill. */
+.sf-choose-go {
+  background: transparent;
+  color: var(--color-brand-default);
+  box-shadow: inset 0 0 0 2px var(--color-brand-default);
+  font-weight: 700;
+}
+.sf-choose-go:hover {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+/* ---------- the quantity and the button ---------- */
+.sf-eta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+[dir="rtl"] .sf-letters {
+  text-align: end;
+}
+/* SF-020: the fixed buy bar covers the end of the column, so the last field and the price line keep clear of it */
+.sf-buy {
+  padding-block-end: 72px;
+}
+.sf-buy-row {
+  display: flex;
+  gap: 8px;
+  margin-block: 12px;
+}
+.sf-qty {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+.sf-qty-b {
+  inline-size: 44px;
+  block-size: 44px;
+  border: 0;
+  background: none;
+  font-size: 20px;
+  cursor: pointer;
+}
+.sf-qty-in {
+  inline-size: 44px;
+  min-block-size: 44px;
+  border: 0;
+  text-align: center;
+  font-size: 16px;
+}
+.sf-buy-go {
+  flex: 1;
+}
+.sf-oos {
+  margin: 12px 0;
+  font-weight: 800;
+  color: var(--color-error-text);
+}
+.sf-sku {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.sf-banner-in img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-md);
+}
+.sf-trust {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-trust-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.sf-slots {
+  display: grid;
+  gap: 8px;
+}
+.sf-pwish {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sf-pwish[aria-pressed="true"] {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+.sf-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+  font-size: 14px;
+}
+.sf-share-one {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+/* ---------- the panels ---------- */
+.sf-panels {
+  margin-block: 24px 0;
+}
+.sf-panel {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+.sf-panel-name {
+  display: flex;
+  align-items: center;
+  min-block-size: 52px;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sf-panel-in {
+  padding-block-end: 12px;
+}
+.sf-facts {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.sf-fact-n,
+.sf-fact-v {
+  padding: 8px 10px;
+  border-block-end: 1px solid var(--color-border-subtle);
+  text-align: start;
+  vertical-align: top;
+}
+.sf-review {
+  margin-block-end: 12px;
+}
+.sf-review-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.sf-ship-boxes {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-ship-box {
+  padding: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+/* ---------- the rows under the panels ---------- */
+.sf-row,
+.sf-popular {
+  margin-block-start: 32px;
+}
+.sf-row-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 62%;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0 0 4px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.sf-row-cards .sf-card {
+  flex: none;
+  inline-size: 100%;
+}
+.sf-popular-in {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-pop-link img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-sm);
+}
+.sf-pop-n {
+  display: block;
+  margin-block-start: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+/* ---------- the bar at the foot of a phone ---------- */
+.sf-buy-bar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: calc(56px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--color-bg-base);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+.sf-buy-bar[hidden] {
+  display: none;
+}
+.sf-bar-price {
+  font-size: 16px;
+  font-weight: 900;
+}
+.sf-bar-add {
+  flex: 1;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-gold);
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 800;
+}
+/* ---------- the viewer ---------- */
+.sf-viewer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  inline-size: 100vw;
+  block-size: 100vh;
+  max-inline-size: none;
+  max-block-size: none;
+  background: transparent;
+}
+.sf-viewer::backdrop {
+  background: var(--sf-scrim);
+}
+.sf-viewer-in {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 100%;
+}
+.sf-viewer-img {
+  max-inline-size: 92vw;
+  max-block-size: 88vh;
+  block-size: auto;
+}
+.sf-viewer-x,
+.sf-viewer-b {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-bg-base);
+  font-size: 22px;
+  z-index: 5;
+}
+.sf-viewer-x {
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+}
+.sf-viewer-prev {
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+}
+.sf-viewer-next {
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+}
+/* ---------- 768 and up: two columns ---------- */
+@media (min-width:768px) {
+  .sf-product-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .sf-thumbs .sf-thumb {
+    flex-basis: 88px;
+  }
+  .sf-row-cards {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    overflow: visible;
+  }
+  .sf-popular-in {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  .sf-facts {
+    display: table;
+  }
+}
+/* ---------- 1024 and up: the buy column stays in sight ---------- */
+@media (min-width:1024px) {
+  .sf-product-top {
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+  }
+  .sf-product-side {
+    position: sticky;
+    inset-block-start: 16px;
+  }
+  .sf-thumbs {
+    position: absolute;
+    inset-inline-start: -132px;
+    inset-block-start: 0;
+    display: grid;
+    inline-size: 122px;
+    max-block-size: 520px;
+    overflow-y: auto;
+  }
+  .sf-gallery {
+    padding-inline-start: 132px;
+  }
+  .sf-popular {
+    display: none;
+  }
+  .sf-buy-bar {
+    display: none;
+  }
+  .sf-panel-in {
+    padding-block: 12px;
+  }
+}
+/* ---------- the fields a product asks for (SF-020) ---------- */
+.sf-fields {
+  display: grid;
+  gap: 14px;
+  margin-block: 14px 6px;
+}
+.sf-field {
+  display: grid;
+  gap: 6px;
+}
+.sf-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.sf-req {
+  color: var(--color-brand-default);
+  margin-inline-start: 4px;
+}
+.sf-opt {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+  font-size: 12px;
+  margin-inline-start: 6px;
+}
+.sf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sf-in {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-form);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+.sf-in:focus-visible {
+  outline: 2px solid var(--color-brand-default);
+  outline-offset: 1px;
+}
+.sf-letters,
+.sf-hint,
+.sf-both {
+  text-align: start;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+.sf-note {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+.sf-field-msg:empty {
+  display: none;
+}
+.sf-field-msg {
+  font-size: 13px;
+  color: var(--color-text-error);
+  margin: 0;
+}
+.sf-size {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.sf-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sf-part {
+  display: grid;
+  gap: 4px;
+}
+.sf-photos {
+  display: grid;
+  gap: 8px;
+}
+.sf-photo-in {
+  font: inherit;
+  font-size: 13px;
+}
+.sf-photo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sf-photo-one {
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--color-border-form);
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+}
+.sf-photo-one img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sf-photo-one[data-state="failed"] {
+  border-color: var(--color-text-error);
+}
+.sf-field-price {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+.sf-field-price:empty {
+  display: none;
+}
+.sf-pick-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.sf-photo-btn {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-end: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-form);
+  border-radius: 6px;
+  background: var(--color-bg-container);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+.sf-photo-one[data-small]::after {
+  content: attr(data-small);
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  font-size: 10px;
+  color: var(--color-text-secondary);
+}
+.sf-photo-one[data-state="sending"] {
+  opacity: .7;
+}
+.sf-photo-one[data-done]::before {
+  content: attr(data-done) "%";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%,-50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+@media (max-width:480px) {
+  .sf-parts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- motion is the visitor's to allow ---------- */
+@media (prefers-reduced-motion:reduce) {
+  .sf-slides {
+    scroll-behavior: auto;
+  }
+}
+
+/* SF-037 §3 · the kit's block: one row per piece, its money at the far end, and the kit's own price under them */
+.sf-kit {
+  margin: 18px 0 6px;
+  padding: 14px;
+  border: 1px solid var(--sf-line, #e2ddd6);
+  border-radius: 12px;
+}
+.sf-kit-head {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sf-kit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.sf-kit-piece {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.sf-kit-pic {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--sf-shade, #efeae3);
+  display: block;
+}
+.sf-kit-name {
+  font-size: 14px;
+}
+.sf-kit-money {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sf-kit-soon {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  color: var(--sf-muted, #8a8078);
+}
+.sf-kit-price {
+  margin: 12px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sf-kit-save {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--sf-good, #1d7a46);
+}
+.sf-kit-piece[data-sf-kit-out] .sf-kit-name,
+.sf-kit-piece[data-sf-kit-out] .sf-kit-money {
+  color: var(--sf-muted, #8a8078);
+}
+.sf-kit-money {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  justify-content: flex-end;
+}
+.sf-kit-was {
+  color: var(--sf-muted, #8a8078);
+  text-decoration: line-through;
+  font-weight: 400;
+}
+
+/* SF-039 §3: the two other product layouts. Same pieces, another arrangement — and only above the phone, where the three
+   are one page: the pictures, then the column, in the order the page already has. */
+@media (min-width: 820px) {
+  .sf-product-top[data-sf-layout="stacked"],
+  .sf-product-top[data-sf-layout="made"] {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .sf-product-top[data-sf-layout="stacked"] .sf-thumbs,
+  .sf-product-top[data-sf-layout="made"] .sf-thumbs {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    margin-block-start: 8px;
+  }
+  .sf-product-top[data-sf-layout="stacked"] .sf-product-side,
+  .sf-product-top[data-sf-layout="made"] .sf-product-side {
+    position: static;
+    max-width: 720px;
+  }
+  /* `made`: the customisation comes first, above the price — the same elements, moved by order, so the phone is untouched */
+  .sf-product-top[data-sf-layout="made"] .sf-product-side {
+    display: flex;
+    flex-direction: column;
+  }
+  /* `made`: the words and the customisation first, the pictures after — for a made-to-order piece the buyer reads how it is
+     made and what can be changed before looking at it. The phone keeps the one order every layout shares. */
+  .sf-product-top[data-sf-layout="made"] .sf-gallery {
+    order: 2;
+  }
+  .sf-product-top[data-sf-layout="made"] .sf-product-side {
+    order: 1;
+  }
+}
+
+/* SF-039 · a block that carries its own direction still lines up with the page it sits in: `dir="auto"` on a Latin
+   paragraph would otherwise drag its `text-align: start` to the left edge of an Arabic column. */
+[dir="rtl"] .sf-desc,
+[dir="rtl"] .sf-short {
+  text-align: right;
+}
+[dir="ltr"] .sf-desc,
+[dir="ltr"] .sf-short {
+  text-align: left;
+}

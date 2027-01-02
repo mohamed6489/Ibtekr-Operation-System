@@ -31,7 +31,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, lookupOf } from './logic.js';
+import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, lookupOf, codeIdsOf, codeSentOf, codeTurnOf, codeWaitMs, CODE_GAP_MS } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -49,6 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (0242) and a poke for a number's campaign / state, or the numbers' list, wakes that loop; a change of the line wakes them all too
 const running = new Map();
 const numbersWake = waker();
+const codeIds = codeIdsOf(200); // the code messages we sent: their echo is never told as inbound or history
 const line = liveLine({ Client: RealtimeClient, call, log,
   onPoke: (channel) => {
     for (const [ch, st] of running) if (!channel || ch === channel) { st.wake.poke(); if (!channel) { st.campWake.poke(); st.beatWake.poke(); } }
@@ -58,6 +59,7 @@ const line = liveLine({ Client: RealtimeClient, call, log,
     if (p.numbers) { numbersWake.poke(); return; }
     for (const [ch, st] of running) {
       if (p.state === ch) st.beatWake.poke();
+      if (p.codes === ch) st.codeWake.poke(); // a code waits at the page: its own line, not behind the inbox's sleep
       if ('campaign' in p && (p.campaign === null || p.campaign === ch)) st.campWake.poke();
     }
   } });
@@ -74,7 +76,7 @@ async function report(channel, status, extra = {}) {
 
 function startChannel(channel) {
   const dir = path.join(DATA, channel);
-  const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker(), campWake: waker(), beatWake: waker() };
+  const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker(), campWake: waker(), beatWake: waker(), codeWake: waker() };
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder(); st.queue = queue;
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
@@ -151,6 +153,8 @@ function startChannel(channel) {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify' && type !== 'append') return;
       for (const wm of messages) {
+        // our own sign-in code coming back: never a conversation, never the inbox (SF-019)
+        if (wm && wm.key && wm.key.fromMe && codeIds.has(wm.key.id)) continue;
         const me = sock.user && sock.user.id;
         let body = inboundOf(channel, wm, lids, me);
         const lid = body ? null : hiddenOf(wm && wm.key);
@@ -198,6 +202,8 @@ function startChannel(channel) {
           catch (e) { if (e.status === 409) hist.days = null; log.warn({ channel, status: e.status }, 'history not taken'); return e.status !== 409; }
         };
         for (const wm of h.messages || []) {
+          // a code sent before a re-link is not history
+        if (wm && wm.key && wm.key.fromMe && codeIds.has(wm.key.id)) continue;
           let it = historyOf(channel, wm, lids, me, { names, since });
           const lid = it ? null : hiddenOf(wm && wm.key);
           if (lid && wm.message) {
@@ -265,6 +271,29 @@ function startChannel(channel) {
       } catch (e) { got = false; log.warn({ channel, status: e.status }, 'outbox'); }
     }
   }
+  // the sign-in codes: their own loop, woken by the database's `k:<number>` poke, 3 s at most between one code and the
+  // next (SF-019). A code is a person waiting at the page — it never waits behind the inbox's pause, and cs-wa builds
+  // its text at the claim.
+  async function codeLoop() {
+    let got = false;
+    while (!st.stopped) {
+      await st.codeWake.wait(codeWaitMs(got));
+      if (st.stopped || !st.open || !st.sock) {
+        got = false;
+        continue;
+      }
+      try {
+        const turn = await codeTurnOf({
+          call, channel, sleep, remember: (id) => codeIds.add(id),
+          send: (jid, message) => st.sock.sendMessage(jid, message),
+        });
+        got = turn.sent + turn.failed > 0;
+      } catch (e) {
+        got = false;
+        log.warn({ channel, status: e.status }, 'codes');
+      }
+    }
+  }
   // the campaigns, one message at a time, when cs-wa's rules let the number send. How each ended is told again when cs-wa did not answer:
   // one nobody reported is given up there («uncertain») and never sent twice. A look-up WhatsApp did not answer is not «not on
   // WhatsApp» (1.5.0 — the number would have been left out of the campaigns for 90 days)
@@ -307,14 +336,18 @@ function startChannel(channel) {
   }
 
   connect().catch((e) => log.error({ channel, err: e.message }, 'start failed'));
-  outboxLoop(); campaignLoop(); heartbeat();
+  outboxLoop();
+  campaignLoop();
+  heartbeat();
+  codeLoop();
   return st;
 }
 // a number that left the list (turned to Meta, or removed — never one linked by QR: the server refuses that, 0216): its socket ends,
 // never logged out from here (the security review of phase B: a list the server got wrong must not unlink a phone — only the admin's
 // «logout» does); whether it was ever linked decides when its folder goes (sweep), so an id taken again starts from a fresh QR
 async function endChannel(channel, st) {
-  st.stopped = true; st.wake.poke(); st.campWake.poke(); st.beatWake.poke();
+  st.stopped = true;
+  for (const w of [st.wake, st.campWake, st.beatWake, st.codeWake]) w.poke();
   try { if (st.sock) st.sock.end(undefined); } catch { /* closed already */ }
   log.info({ channel }, 'session ended');
   return Boolean(st.open) || (await credsLinked(channel));

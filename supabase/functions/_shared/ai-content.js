@@ -175,6 +175,41 @@ const styleKey = (v) => String(v == null ? '' : v).normalize('NFD').replace(/\p{
 /** the shop's style an answer names, by its English or its Arabic name → { en, ar } | null */
 export const styleOf = (styles, en, ar) => { const e = styleKey(en); const a = styleKey(ar); return (Array.isArray(styles) ? styles : []).find((x) => (e && styleKey(x.en) === e) || (a && x.ar && styleKey(x.ar) === a)) || null; };
 
+// ---------------------------------------------------------------- أكتر من ستايل للمنتج (SF-031)
+/** A product walks in one to three of the shop's styles (Safwat 28 Dec: «حاجة تمشي سيمبل وروستيك في نفس الوقت»).
+ *  `STYLES_MAX` above is how long the shop's own list may be — a different number, kept under its own name. */
+export const PRODUCT_STYLES_MAX = 3;
+/** A sheet cell's styles: one string split on the two commas, or a list → the names as typed, empty ones gone. */
+export const styleNames = (raw) => {
+  const list = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,،]/);
+  const out = [];
+  for (const one of list) {
+    const name = String(one == null ? '' : one).trim();
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+};
+/**
+ * The shop's styles an answer or a sheet cell names, in the shop's own words: the English name and the Arabic one,
+ * matched by `styleKey` so «بوهيمى» finds «بوهيمي» and «MODERN» finds «Modern». A name the shop does not have is not
+ * made up — it comes back in `unknown` so the screen can say it, and anything past the third is `over` (SF-031 §3).
+ * @returns {{ hit: { en: string, ar: string|null }[], unknown: string[], over: boolean }}
+ */
+export const stylesOf = (styles, raw) => {
+  const site = (Array.isArray(styles) ? styles : []).filter((x) => isObj(x) && typeof x.en === 'string');
+  const names = styleNames(raw);
+  const hit = [];
+  const unknown = [];
+  for (const name of names) {
+    const key = styleKey(name);
+    const one = key ? site.find((x) => styleKey(x.en) === key || (x.ar && styleKey(x.ar) === key)) : null;
+    if (!one) { unknown.push(name); continue; }
+    if (!hit.some((x) => styleKey(x.en) === styleKey(one.en))) hit.push({ en: one.en, ar: typeof one.ar === 'string' && one.ar ? one.ar : null });
+  }
+  const over = hit.length > PRODUCT_STYLES_MAX || names.length > PRODUCT_STYLES_MAX;
+  return { hit: hit.slice(0, PRODUCT_STYLES_MAX), unknown, over };
+};
+
 /**
  * The studio's «data on WhatsApp» flow (docs/superpowers/plans/2026-11-14-studio-flows.md, decision 11): the maker's chat
  * screenshots → the template's rows. Body { images: [{ media_type, data }] (1–8 screenshots), type: Simple | Variable, photos (0–300:
@@ -568,7 +603,8 @@ export function studioSchema(want) {
   if (want.includes('desc')) { p.shortDesc = STR(); p.shortDescAr = STR(); }
   if (want.includes('category')) p.categories = { type: 'array', items: { type: 'integer' } };
   if (want.includes('variations')) { p.colors = STRS(); p.sizes = STRS(); }
-  if (want.includes('attrs')) { p.material = STR(); p.materialAr = STR(); p.style = STR(); p.styleAr = STR(); }
+  // SF-031: a product walks in one to three of the shop's styles, strongest first
+  if (want.includes('attrs')) { p.material = STR(); p.materialAr = STR(); p.styles = STRS(); p.styleAr = STRS(); }
   if (want.includes('translate')) { p.nameEn = STR(); p.shortDesc = STR(); }
   if (want.includes('rewriteName')) { p.nameEn = STR(); p.nameAr = STR(); }
   if (want.includes('rewriteDesc')) { p.shortDesc = STR(); p.shortDescAr = STR(); }
@@ -653,7 +689,7 @@ export function studioRequest(item, ctx) {
     ? '\nRewrite ' + rw.join(' and ') + ': the current one is in the data — write a new, better version, different from it (clearer and more appealing), with the same facts (material, color, size) and nothing invented; both languages say the same thing.' : '';
   // comments decision 51: the style is one of the shop's own — the closest to the product, never another word
   const styles = Array.isArray(ctx.styles) && ctx.styles.length && ctx.want.includes('attrs')
-    ? '\nShop styles: ' + ctx.styles.map((x) => x.en).join(', ') + '.\nstyle must be exactly one of these shop styles — the closest one to this product (from its photo and data), even when the data names another style; styleAr is its Arabic name.' : '';
+    ? '\nShop styles: ' + ctx.styles.map((x) => x.en).join(', ') + '.\nstyles is one to three of these shop styles, the closest first — never a word outside the list, and never more than three; styleAr is their Arabic names in the same order.' : '';
   const text = dataBlock(rows) + '\n\nFill these fields: ' + keys.join(', ') + '.\nTone: warm.' + translate + rewrite + styles + (ctx.image ? '\nThe image shows the product.' : '') + notesText(ctx.notes);
   const catalog = 'Shop categories (id: path)\n' + (categoryLines(ctx.cats).join('\n') || '(none)') + '\n\nColors (code: name)\n' + (colorLines(ctx.colors).join('\n') || '(none)');
   return {
@@ -733,10 +769,18 @@ export function cleanStudio(json, want, { categoryIds, colorCodes, styles }) {
   if (want.includes('attrs')) {
     put('material', line(src.material, DATA_LIM.material, true), 'en'); put('materialAr', line(src.materialAr, DATA_LIM.material, true), 'ar');
     if (Array.isArray(styles) && styles.length) {
-      // decision 51: only a style the shop has — written as the shop writes it, in both languages; anything else is left out
-      const hit = styleOf(styles, src.style, src.styleAr);
-      if (hit) { fields.style = hit.en; const ar = hit.ar || line(src.styleAr, DATA_LIM.style, true); if (ar && inLang(ar, 'ar')) fields.styleAr = ar; else missing.push('styleAr'); }
-      else missing.push('style', 'styleAr');
+      // decision 51 + SF-031: only styles the shop has — one to three, written as the shop writes them, in both languages.
+      // The answer may name them as a list or as one cell («Rustic, Modern»); a name the shop does not have is left out.
+      const got = stylesOf(styles, src.styles != null ? src.styles : [src.style, src.styleAr].filter(Boolean));
+      if (got.hit.length) {
+        fields.style = got.hit.map((x) => x.en).join(', ');
+        const ars = got.hit.map((x) => x.ar).filter(Boolean);
+        // the site's own Arabic name wins; a single style the site has no Arabic for keeps the answer's Arabic (as before)
+        if (got.over) fields.stylesCut = true; // the screen says it shortened the list — never silently
+        if (ars.length === got.hit.length) fields.styleAr = ars.join('، ');
+        else if (got.hit.length === 1 && inLang(line(src.styleAr, DATA_LIM.style, true), 'ar')) fields.styleAr = line(src.styleAr, DATA_LIM.style, true);
+        else missing.push('styleAr');
+      } else missing.push('style', 'styleAr');
     } else missing.push('style', 'styleAr'); // the owner 18 Nov: the site's styles only — none known = no style made up
   }
   const once = (k, v, lang) => { if (!(k in fields) && !missing.includes(k)) put(k, v, lang); };

@@ -17,6 +17,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secretOf, secretSet, withVault } from '../_shared/secrets.js';
 import { sendFix } from '../_shared/seo-apply.js';
+import { isSystem, modeOf } from '../_shared/blog-mode.js';
 import { CARDS, MG_LOW, SECRET_NAMES, fieldsOf, nameOk, parseSecret, probeCode, probesOf, secretPublic } from '../_shared/settings-link.js';
 import { tokenOf } from '../_shared/gsc.js';
 import { amazonToken, jumiaToken, noonLogin, etsyRefresh, etsyPkce, etsyChallenge, etsyAuthorizeUrl, etsyExchange } from '../_shared/tp-auth.js';
@@ -334,6 +335,73 @@ async function memberStatus(deps: Deps, who: { id: string; jwt: string }, args: 
 /** 0324 review (the blocker): the approved change is written to the site HERE, by the member's press — never by the cron round.
  *  The keys are the Vault's (app_secret_env, 0056/0099 — a paused or unlinked card leaves none), and the site's own «السماح بالكتابة»
  *  (WOO_PUSH_ENABLED) and the pause are read before anything is sent. A refusal is kept as the site said it. */
+/** The site's mode, the way `blog-publish` reads it: `site_mode` in the settings row, and absent means `woo`. */
+async function siteMode(deps: Deps): Promise<string> {
+  try {
+    const { data } = await deps.db.from('settings').select('data').eq('section', 'site').maybeSingle();
+    return modeOf(data);
+  } catch { return 'woo'; } // a settings read that fails is not a reason to change where a change goes
+}
+
+/** SF-023 §4: on a `system` site the page is ours, so the approved change is written into its own document — by the page's
+ *  number, through `shop_page_put` (the same function the panel's publish uses) — and no request leaves the building.
+ *  The page's address is the proposal's `entity_id`; `sf_pages` carries its number, and the document is `shop_docs`.
+ *  A product's change is SF-025's, and an alt text lives in the picture library — both are refused as `unsupported`. */
+/**
+ * SF-025 §2: on a `system` site a product's approved SEO change is written into the product itself — through
+ * `shop_product_write`, the same function the panel's save uses — and no request leaves the building. The proposal's
+ * `entity_id` is the product's number; `change.lang = 'ar'` writes the Arabic row's title, and the default is the English one.
+ */
+async function systemProductFix(deps: Deps, fix: Json, by: string, jwt: string): Promise<{ ok: boolean; status: number | null; error: string }> {
+  const kind = String(fix.kind ?? '');
+  const id = Number(fix.entity_id ?? 0);
+  const value = String(((fix.change ?? {}) as Json).value ?? '');
+  if (kind !== 'seo_title' && kind !== 'seo_desc') return { ok: false, status: null, error: 'unsupported' };
+  if (!Number.isInteger(id) || id <= 0 || !value) return { ok: false, status: null, error: 'nothing to send' };
+  // the member's own client, not the service one: the database's `has_perm('products.edit')` inside the write must be
+  // *his* permission — approving a settings proposal is not a licence to change a product he may not touch
+  const asMember = deps.userDb ? deps.userDb(jwt) : deps.db;
+  const { data: doc, error: readErr } = await asMember.rpc('shop_product_doc', { p_id: id });
+  if (readErr) return { ok: false, status: null, error: String(readErr.code || 'failed') };
+  if (!isObj(doc)) return { ok: false, status: null, error: 'no_product' };
+  const lang = String(((fix.change ?? {}) as Json).lang ?? '') === 'ar' ? 'ar' : 'en';
+  const row = Object.assign({}, isObj(lang === 'ar' ? doc.ar : doc.fields) ? (lang === 'ar' ? doc.ar : doc.fields) : {});
+  if (kind === 'seo_title') row.seo_title = value; else row.seo_description = value;
+  const p: Json = {
+    id, fields: lang === 'en' ? row : (isObj(doc.fields) ? doc.fields : {}),
+    ar: lang === 'ar' ? row : (isObj(doc.ar) ? doc.ar : {}),
+    variations: Array.isArray(doc.variations) ? doc.variations : [], vendor_id: doc.vendor_id ?? null, why: by,
+  };
+  const { error } = await asMember.rpc('shop_product_write', { p, p_seen: doc.modified ?? null });
+  if (error) return { ok: false, status: null, error: String(error.code || 'failed') };
+  return { ok: true, status: 200, error: '' };
+}
+
+async function systemFix(deps: Deps, fix: Json, by: string, jwt: string): Promise<{ ok: boolean; status: number | null; error: string }> {
+  const kind = String(fix.kind ?? '');
+  const path = String(fix.entity_id ?? '');
+  const value = String(((fix.change ?? {}) as Json).value ?? '');
+  if (String(fix.entity_type ?? 'page') === 'product') return await systemProductFix(deps, fix, by, jwt);
+  if (String(fix.entity_type ?? 'page') !== 'page') return { ok: false, status: null, error: 'unsupported' };
+  if (kind !== 'seo_title' && kind !== 'seo_desc') return { ok: false, status: null, error: 'unsupported' };
+  if (!path || !value) return { ok: false, status: null, error: 'nothing to send' };
+  const { data: row } = await deps.db.from('sf_pages').select('ref, lang').eq('path', path).maybeSingle();
+  const no = row && row.ref ? String(row.ref) : '';
+  if (!no) return { ok: false, status: null, error: 'no_page' };
+  const { data: doc } = await deps.db.from('shop_docs').select('draft, live').eq('kind', 'page').eq('key', no).maybeSingle();
+  const page = doc && isObj(doc.draft) ? doc.draft : (doc && isObj(doc.live) ? doc.live : null);
+  if (!page) return { ok: false, status: null, error: 'no_page' };
+  const lang = String(row && row.lang) === 'ar' ? 'ar' : 'en';
+  const next = JSON.parse(JSON.stringify(page));
+  next.no = Number(no); // the number is the document's key: a document handed back without it would be given a new one
+  next[lang] = Object.assign({}, isObj(next[lang]) ? next[lang] : {}, kind === 'seo_title' ? { title: value } : { seo_description: value });
+  // the member's own client: `shop_page_put` asks for `store.edit` on *his* permission (SF-025 closed the service-role door)
+  const asMember = deps.userDb ? deps.userDb(jwt) : deps.db;
+  const { error } = await asMember.rpc('shop_page_put', { p: next, p_by: by, p_publish: true });
+  if (error) return { ok: false, status: null, error: String(error.code || 'failed') };
+  return { ok: true, status: 200, error: '' };
+}
+
 async function proposalApply(deps: Deps, who: { id: string; jwt: string }, args: Json): Promise<Response> {
   const id = typeof args.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args.id) ? args.id : '';
   if (!id) return json(400, { error: 'invalid', field: 'id' });
@@ -343,13 +411,22 @@ async function proposalApply(deps: Deps, who: { id: string; jwt: string }, args:
     const { data: lvl, error } = await deps.userDb!(who.jwt).rpc('has_perm', { key: 'marketing.publish' });
     if (error || String(lvl ?? 'N') !== 'F') return json(403, { error: 'unauthorized' });
   }
+  // the proposal first: whether it is ours to write does not depend on a WordPress being linked
+  const { data: row, error: rErr } = await deps.db.from('ai_proposals').select('id, kind, entity_type, entity_id, change, status').eq('id', id).maybeSingle();
+  if (rErr || !isObj(row)) return json(404, { error: 'not_found' });
+  if (String(row.status ?? '') !== 'approved') return json(409, { error: 'not_approved' });
+  // SF-023: on `system` there is no WordPress behind the page — the change is ours to write, and the push/link checks
+  // (which exist for a WordPress that is not there) never run. On `woo`, and on an absent value, nothing changes here.
+  if (isSystem(await siteMode(deps))) {
+    const sys = { kind: String(row.kind ?? ''), entity_type: String(row.entity_type ?? 'page'), entity_id: String(row.entity_id ?? ''), change: isObj(row.change) ? row.change : {} };
+    const got = await systemFix(deps, sys, 'proposal:' + id, who.jwt);
+    try { await deps.db.rpc('ai_proposal_applied', { p_id: id, p_ok: got.ok, p_note: got.ok ? 'applied' : got.error }); } catch { /* before 0324 */ }
+    return json(200, { ok: got.ok, status: got.status, error: got.error || null });
+  }
   const env = deps.env; // withVault's: the Vault's keys, and a paused or unlinked card leaves none of them
   if (String(env.WOO_PUSH_ENABLED ?? '') !== '1') return json(409, { error: 'push_off' });
   const site = String(env.WOO_URL ?? '').replace(/\/+$/, '');
   if (!site || !String(env.WOO_CK ?? '') || !String(env.WOO_CS ?? '')) return json(409, { error: 'not_linked' }); // paused / unlinked = no keys
-  const { data: row, error: rErr } = await deps.db.from('ai_proposals').select('id, kind, entity_type, entity_id, change, status').eq('id', id).maybeSingle();
-  if (rErr || !isObj(row)) return json(404, { error: 'not_found' });
-  if (String(row.status ?? '') !== 'approved') return json(409, { error: 'not_approved' });
   const fix = { kind: String(row.kind ?? ''), entity_type: String(row.entity_type ?? 'page'), entity_id: String(row.entity_id ?? ''), change: isObj(row.change) ? row.change : {} };
   const got = await sendFix(fix, { site, fetch: deps.fetch, auth: { wp_user: String(env.WOO_WP_USER ?? env.WOO_USER ?? ''), wp_app_password: String(env.WOO_WP_APP_PASSWORD ?? env.WOO_APP_PASSWORD ?? ''), ck: String(env.WOO_CK ?? ''), cs: String(env.WOO_CS ?? '') } });
   try { await deps.db.rpc('ai_proposal_applied', { p_id: id, p_ok: got.ok, p_note: got.ok ? 'applied' : String(got.error || got.status) }); } catch { /* before 0324 */ }

@@ -428,8 +428,11 @@
     // screen whether the next sync run will send them. A 502 answered by the function says so itself (pending: false = the
     // site's final refusal of these values — nothing waits).
     const queue = async () => { try { const { error } = await cl.rpc('vendor_push_pending', { p_vendor: String(id), p_fields: list }); return !error; } catch (e) { return false; } };
+    // SF-040: on the system the maker's fields are written here, not sent to Dokan — same action, same request, same answer
+    const fn = () => (window.IBSettings && window.IBSettings.store().platform === 'system' ? 'store-catalog' : 'woo-sync');
+    if (window.IBSettings && window.IBSettings.ensure) { try { await window.IBSettings.ensure(); } catch (e) { /* the default stands */ } }
     try {
-      const { data: d, error } = await cl.functions.invoke('woo-sync', { body: { action: 'push_vendor', vendor_id: String(id), fields: list } });
+      const { data: d, error } = await cl.functions.invoke(fn(), { body: { action: 'push_vendor', vendor_id: String(id), fields: list } });
       if (error) {
         const st = error.context && error.context.status;
         if (st === 502) {

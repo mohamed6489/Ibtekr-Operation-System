@@ -3,6 +3,10 @@
 // prices and quantities are numbers ≥ 0, a sale price above the regular one is refused, a name carries no `<` / `>`, and a
 // description holds the allowed tags only (SAFE_TAG).
 
+import { cleanHtml } from './clean-html.js';
+
+export { cleanHtml };
+
 // the product itself (product_save)
 export const EDIT_FIELDS = ['name', 'sku', 'status', 'regular_price', 'sale_price', 'manage_stock', 'stock_quantity', 'stock_status',
   'backorders', 'low_stock_amount', 'categories', 'brands', 'images', 'weight', 'short_description', 'description', 'featured', 'seo_title', 'seo_description'];
@@ -26,6 +30,7 @@ const BACKORDERS = ['no', 'notify', 'yes'];
 // the API user can post unfiltered HTML, so nothing else reaches the shop's pages (security review, 28 Oct).
 const SAFE_TAG = /<\/?(p|br|strong|b|em|i|u|ul|ol|li|h2|h3|h4|h5|span|div|blockquote|table|thead|tbody|tr|td|th)\s*\/?>|<a href="https:\/\/[^"<>\s]+">|<\/a>/gi;
 const safeHtml = (v) => !v.replace(SAFE_TAG, '').includes('<');
+
 const MAX_PRICE = 10_000_000;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

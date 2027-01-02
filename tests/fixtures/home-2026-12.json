@@ -1,0 +1,1467 @@
+{
+ "taken": "2026-12-29",
+ "site": "https://ibtekr.club",
+ "blocks": {
+  "en": [
+   {
+    "kind": "banner",
+    "slides": [
+     {
+      "to": "/product-category/decor/",
+      "label": "Decor, up to 70% off. Shop now",
+      "wide": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/decor.webp","set":"1800x770 190x81 400x171 768x329 877x375 1300x556 1536x657"},
+      "phone": {"src":"https://ibtekr.club/wp-content/uploads/2026/04/Frame-4858.webp","set":"900x390 64x28 190x82 400x173 768x333 877x380"}
+     }
+    ]
+   },
+   {
+    "kind": "tiles",
+    "kicker": "Special collections for you",
+    "title": "Popular categories",
+    "tiles": [
+     {"label":"Best Seller","to":"/product-category/best-seller/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-8-1.webp","set":"270x250"}},
+     {"label":"Furniture","to":"/product-category/furniture/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-1-1-1.webp","set":"270x250"}},
+     {"label":"Textiles","to":"/product-category/textiles/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-2-1-1.webp","set":"270x250"}},
+     {"label":"Fashion","to":"/product-category/fashion/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-3-1-1.webp","set":"270x250"}},
+     {"label":"Decor","to":"/product-category/decor/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-4-1-1.webp","set":"270x250"}},
+     {"label":"Lighting","to":"/product-category/lighting/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-5-1-1.webp","set":"270x250"}},
+     {"label":"Kitchenware","to":"/product-category/kitchen-ware/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-6-1-1.webp","set":"270x250"}},
+     {"label":"Kids","to":"/product-category/kids/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-7-1-1.webp","set":"270x250"}}
+    ],
+    "was": {"kicker":"Special Collections For You","title":"popular CATEGORIES"}
+   },
+   {
+    "kind": "make",
+    "cards": [
+     {
+      "title": "One photo\nA thousand feelings",
+      "words": "The people you love. A place you miss. That moment you wish you could keep. Bring your favourite photo to a product that feels like you",
+      "button": "Start now",
+      "to": "/product-category/personalization/custom-photos/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/12/Handcrafted-Portraits-in-Warm-Sunlight-1.webp","set":"908x600 64x42 190x126 400x264 768x507 877x580"},
+      "was": {"button":"Start Now"}
+     },
+     {
+      "title": "A name makes it yours\nA message makes it matter",
+      "words": "Some words are worth keeping. Add your name, a special date, or a message that only the two of you understand",
+      "button": "Start now",
+      "to": "/product-category/personalization/custom-text/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/12/Handcrafted-Portraits-in-Warm-Sunlight-1-1.webp","set":"908x600 64x42 190x126 400x264 768x507 877x580"},
+      "was": {"button":"Start Now"}
+     }
+    ]
+   },
+   {
+    "kind": "products",
+    "kicker": "Because of your choice",
+    "title": "Best sellers",
+    "lists": [
+     {
+      "label": "Wall decoration",
+      "ask": {"kind":"category","id":4151,"sort":"popular","per":8},
+      "to": "/product-category/best-seller/decor-summer/",
+      "items": [
+       {
+        "id": 87897,
+        "path": "/product/macrame-wall-decor-13/",
+        "name": "Macrame Wall Decor",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/02/Macrame-wall-deco-New-Defult-IBTD8060MHMMW000012.webp",
+        "set": "1051x1199 64x73 190x217 400x457 430x490 768x877 877x1001",
+        "price": 2290,
+        "was": 2490,
+        "off": 8,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135227,
+        "path": "/product/butterfly-quran/",
+        "name": "Butterfly Quran",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/Butterfly-Quran-01-IBTA1218GAAB000011.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 2250,
+        "was": 2850,
+        "off": 21,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135209,
+        "path": "/product/mwlay/",
+        "name": "Mwlay",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/Mwlay-01-IBTA2118GAAM000002.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 2250,
+        "was": 2850,
+        "off": 21,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135217,
+        "path": "/product/the-door-of-kaaba/",
+        "name": "The door of Kaaba",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/The-door-of-Kaaba-01-IBTA2114GAAT000006.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1350,
+        "to": 1880,
+        "choose": true,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 131779,
+        "path": "/product/boho-walls-set-7/",
+        "name": "Boho Walls set 4 items",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Boho-Walls-set-01-IBTK10030MHWDT000009.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 3010,
+        "was": 3210,
+        "off": 6,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 88025,
+        "path": "/product/macrame-wall-decor-29/",
+        "name": "Macrame Wall Decor",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/02/Macrame-wall-deco-New-Defult-IBTD50120BHMMW000030-1.webp",
+        "set": "1051x1199 64x73 190x217 400x457 430x490 768x877 877x1001",
+        "price": 6070,
+        "was": 6270,
+        "off": 3,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 131775,
+        "path": "/product/boho-walls-set-6/",
+        "name": "Boho Walls set 6 items",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Boho-Walls-Set-01-IBTK4035MHWDH000007.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 3380,
+        "was": 3580,
+        "off": 6,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 142569,
+        "path": "/product/boho-walls-set-9/",
+        "name": "Boho Walls set 8 items",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/04/Boho-Walls-set-01-IBTHMHDB000001.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 3630,
+        "was": 3830,
+        "off": 5,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "Lighting",
+      "ask": {"kind":"category","id":4143,"sort":"popular","per":8},
+      "to": "/product-category/best-seller/lighting-summer/",
+      "was": {"label":"LIGHTING"},
+      "items": [
+       {
+        "id": 141839,
+        "path": "/product/floor-lamp-9/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/03/Floor-Lamp-01-IBTK20035BBLM00000321.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 7520,
+        "was": 9766,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133242,
+        "path": "/product/makrami-floor-lamp-10/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000003.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 7520,
+        "was": 9766,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133258,
+        "path": "/product/makrami-floor-lamp-18/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000011.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 6480,
+        "was": 8416,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 166471,
+        "path": "/product/bamboo-table-lamp-2/",
+        "name": "Bamboo Table Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/08/Table-Lamp-IBTD29-01.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 920,
+        "was": 930,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 142050,
+        "path": "/product/makrami-floor-lamp-24/",
+        "name": "Makrami Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/03/Makrami-Floor-Lamp-01-IBTW12040OWLM000002.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 4010,
+        "was": 4210,
+        "off": 5,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133252,
+        "path": "/product/makrami-floor-lamp-15/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000008.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 7150,
+        "was": 9286,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147946,
+        "path": "/product/floor-lamp-10/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Floor-Lamp-01-IBTK20035BBLM000003212.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 11290,
+        "was": 14474,
+        "off": 22,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133238,
+        "path": "/product/makrami-floor-lamp-8/",
+        "name": "Floor Lamp",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK22035BBLM000001.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 7150,
+        "was": 9286,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "Home",
+      "ask": {"kind":"category","id":4123,"sort":"popular","per":8},
+      "to": "/product-category/best-seller/textiles-summer/",
+      "items": [
+       {
+        "id": 132669,
+        "path": "/product/rectangular-rug/",
+        "name": "Rectangular Rug ( 120*60 CM )",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Rectangular-Rug-01-IBTK60120BSHR000011.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 1210,
+        "was": 1410,
+        "off": 14,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 184164,
+        "path": "/product/cushion-cover-64/",
+        "name": "Cushion Cover",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/12/01-cushion-medo-red.webp",
+        "set": "1400x1597 64x73 190x217 263x300 400x457 700x800 768x878 877x1002 1344x1536",
+        "price": 1210,
+        "was": 1410,
+        "off": 14,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 167206,
+        "path": "/product/cushion-cover-37/",
+        "name": "Cushion Cover",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/08/Cushion-Cover-IBTMCCCMC45X456-01.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 810,
+        "was": 820,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132124,
+        "path": "/product/cushion-cover-16/",
+        "name": "Cushion Cover",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5050MRHC000003.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132408,
+        "path": "/product/table-runner/",
+        "name": "Table Runner",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Table-Runner-01-IBTK40120BSHT000002.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1010,
+        "was": 1210,
+        "off": 17,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132128,
+        "path": "/product/cushion-cover-18/",
+        "name": "Cushion Coverr",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5050MRHC000005.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132122,
+        "path": "/product/cushion-cover-15/",
+        "name": "Cushion Cover",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5035MRHC000002.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 143270,
+        "path": "/product/cushion-6/",
+        "name": "Cushion",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/04/Cushion-01-IBTA4040OAHC000008.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 780,
+        "was": 790,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "Accessories",
+      "ask": {"kind":"category","id":4325,"sort":"popular","per":8},
+      "to": "/product-category/best-seller/fashion-summer/",
+      "was": {"label":"ACCESSORIES"},
+      "items": [
+       {
+        "id": 148955,
+        "path": "/product/crochet-hair-bandana-3/",
+        "name": "Crochet Hair Bandana",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVMVC000003.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 808,
+        "off": 57,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148963,
+        "path": "/product/crochet-hair-bandana-7/",
+        "name": "Crochet Hair Bandana",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVWVC000007.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 731,
+        "off": 52,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148967,
+        "path": "/product/crochet-hair-bandana-9/",
+        "name": "Crochet Hair Bandana",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVBVC000009.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 777,
+        "off": 55,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 153685,
+        "path": "/product/mini-cross-bag-20/",
+        "name": "Mini Cross Bag",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Phone-bag-01-IBTCMB14.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1050,
+        "was": 1270,
+        "off": 17,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148959,
+        "path": "/product/crochet-hair-bandana-5/",
+        "name": "Crochet Hair Bandana",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVYVC000005.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 731,
+        "off": 52,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147793,
+        "path": "/product/giraffe-long-neck/",
+        "name": "Giraffe long neck",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Giraffe-long-neck-01-IBTK30YKG000018.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 917,
+        "was": 1286,
+        "off": 29,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147771,
+        "path": "/product/sid-long-neck-boy/",
+        "name": "Sid long neck boy",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Sid-long-neck-boy-01-IBTK28BKS000007.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 750,
+        "was": 1143,
+        "off": 34,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148965,
+        "path": "/product/crochet-hair-bandana-8/",
+        "name": "Crochet Hair Bandana",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVGVC000008.webp",
+        "set": "1050x1198 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 731,
+        "off": 52,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     }
+    ],
+    "was": {"kicker":"Because Of Your Choice","title":"BEST SELLERS"}
+   },
+   {
+    "kind": "brands",
+    "kicker": "Unique handmade style, crafted with care",
+    "title": "Our Creative Brands",
+    "logos": [
+     {"label":"Home Accessories","to":"/brand/home-accessories/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-14.png","set":"248x150 64x39 190x115"}},
+     {"label":"Swingora","to":"/brand/swingora/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-11.png","set":"248x150 64x39 190x115"}},
+     {"label":"Zigara","to":"/brand/zigara/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-13.png","set":"248x150 64x39 190x115"}},
+     {"label":"Antikiano","to":"/brand/antikiano/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-1.png","set":"248x150 64x39 190x115"}},
+     {"label":"FOFZ","to":"/brand/fofz/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-6.png","set":"248x150 64x39 190x115"}},
+     {"label":"Decoro","to":"/brand/decoro/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-8.png","set":"248x150 64x39 190x115"}},
+     {"label":"Sugar Crafts","to":"/brand/sugar-crafts/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-7.png","set":"248x150 64x39 190x115"}},
+     {"label":"Lamsa","to":"/brand/lamsa/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container.png","set":"248x150 64x39 190x115"}},
+     {
+      "label": "Vanilla Handcrafts",
+      "to": "/brand/vanilla-handecrafts/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2025/11/Picture-→-brand-witra-100x56-1.png.webp-2-1.png","set":"188x90 64x31"}
+     },
+     {"label":"Khoyot","to":"/brand/khoyot/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Picture-→-brand-witra-100x56-1.png.webp-9-1.png","set":"188x90 64x31"}},
+     {"label":"Shababik","to":"/brand/shababik/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Picture-→-brand-witra-100x56-1.png.webp-12-1.png","set":"188x90 64x31"}},
+     {"label":"Jungle","to":"/brand/jungle/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Picture-→-brand-witra-100x56-1.png.webp-10-1.png","set":"188x90 64x31"}}
+    ]
+   },
+   {
+    "kind": "story",
+    "kicker": "Passion translated into creativity that inspires",
+    "title": "True success story",
+    "heading": "Antikiano success story",
+    "words": [
+     "We established Antikiano in 2017 to be a leader in the field of handicrafts and macrame in the Middle East. Through hard work and a team of talented artists, this dream has now become a reality. They offer a variety of handcrafted products, including over 600 unique macrame designs.",
+     "We have partnered with Ibtekr to bring our artwork to a wider audience. Together, we aim to empower young creatives and spread the love of crafts. As every piece has a story to tell, our dedicated team continues to grow, enriching the Arab art scene and striving to achieve our big dream with the Ibtekr Club."
+    ],
+    "button": "Shop Antikiano",
+    "to": "/antikano-mini-store/",
+    "pic": {"src":"https://ibtekr.club/wp-content/uploads/2024/05/Group-3623.webp","set":"749x795 64x68 190x202 400x425"},
+    "was": {"kicker":"Passion Translated Into Creativity That Inspires","title":"TRUE SUCCESS STORY","button":"SHOP Antikiano"}
+   },
+   {
+    "kind": "products",
+    "title": "Antikiano top products",
+    "button": "Show all",
+    "to": "/brand/antikiano/",
+    "lists": [
+     {
+      "ask": {"kind":"brand","id":4347,"sort":"popular","per":8},
+      "to": "/brand/antikiano/",
+      "items": [
+       {
+        "id": 125100,
+        "path": "/product/3pcs-macrame-plant-hangers-2/",
+        "name": "3Pcs Macrame Plant Hangers",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/IBTB0DBSXKRXQ-02.webp",
+        "set": "960x1087 64x73 190x215 265x300 400x453 706x800 768x870 877x994",
+        "price": 1300,
+        "was": 1500,
+        "off": 13,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 123775,
+        "path": "/product/curtain-tiebacks-13/",
+        "name": "Curtain Tiebacks",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/05/Curtain-Tiebacks-01-IBTB0D2H884Q5.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 450,
+        "was": 460,
+        "off": 2,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 157844,
+        "path": "/product/photo-display-20/",
+        "name": "Photo Display",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/07/Photo-Display-01-IBTAPDSB100X85106.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1160,
+        "was": 1360,
+        "off": 15,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 125090,
+        "path": "/product/3pcs-macrame-plant-hangers/",
+        "name": "3Pcs Macrame Plant Hangers (Without Plants)",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/plant-hanger-newwww222.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1030,
+        "was": 1230,
+        "off": 16,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 123797,
+        "path": "/product/curtain-tiebacks-23/",
+        "name": "Curtain Tiebacks",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/1-B08T7GTVW9.webp",
+        "set": "700x800 64x73 190x217 263x300 400x457 430x490",
+        "price": 370,
+        "was": 380,
+        "off": 3,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 124936,
+        "path": "/product/macrame-feathers-25/",
+        "name": "Macrame Feathers",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/Macrame-Feathers-01-IBTB0D6BLB2MQ.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 980,
+        "was": 990,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 123897,
+        "path": "/product/dream-catcher-12/",
+        "name": "Dream Catcher",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/Dream-catcher-01-IBTB0BV9K699D.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1080,
+        "was": 1280,
+        "off": 16,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 127184,
+        "path": "/product/plant-hanger-8/",
+        "name": "plant hanger",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/11/Macrame-Plant-Hangers-01-IBT812OSMMP000117.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 750,
+        "was": 760,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     }
+    ],
+    "was": {"title":"ANTIKANO TOP PRODUCTS","button":"Show All"}
+   },
+   {
+    "kind": "club",
+    "lines": [
+     [{"text":"Explore"},{"text":"Ibtekr","gold":true},{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-11-3.png.webp","set":"393x156"}},{"text":"community"}],
+     [{"text":"Strongest","gold":true},{"text":"handmade"},{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-6-2.png.webp","set":"393x156"}},{"text":"club","gold":true}],
+     [{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-3-1.png.webp","set":"393x157"}},{"text":"in the"},{"text":"Middle East","gold":true}]
+    ],
+    "quote": "Handcrafts are not just products, they are stories we tell in every piece we make.",
+    "name": "Safwat Kamal",
+    "role": "Ibtekr Founder",
+    "face": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/image-9.webp","set":"95x95 64x64"},
+    "button": "Join our club",
+    "to": "/membership/",
+    "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/Rectangle-486.webp","set":"826x528 64x41 190x121 400x256 768x491"},
+    "was": {"quote":"Handcrafts are not just products, they are stories we tell In every piece we make.","button":"Join our Club"}
+   },
+   {
+    "kind": "posts",
+    "title": "Learn more and earn more",
+    "count": 3,
+    "button": "Continue reading",
+    "items": [
+     {
+      "name": "How to Style Your Living Room with Macramé Wall Decor",
+      "path": "/how-to-style-your-living-room-with-macrame-wall-decor/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/1.-How-to-Style-Your-Living-Room-with-Macrame-Wall-Decor.webp",
+       "set": "1482x1045 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-28",
+      "topic": {"label":"Decoration","to":"/category/decoration/"}
+     },
+     {
+      "name": "Bohemian Home Decor Guide: The Best Handmade Pieces for a Boho Look",
+      "path": "/bohemian-home-decor-guide-the-best-handmade-pieces-for-a-boho-look/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/2.-Bohemian-Home-Decor-Guide_-The-Best-Handmade-Pieces-for-a-Boho-Look.webp",
+       "set": "1482x1045 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-28",
+      "topic": {"label":"Decoration","to":"/category/decoration/"}
+     },
+     {
+      "name": "Rustic vs. Minimalist vs. Vintage: Which Home Style Suits You?",
+      "path": "/rustic-vs-minimalist-vs-vintage-which-home-style-suits-you/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/3.-Rustic-vs.-Minimalist-vs.-Vintage_-Which-Home-Style-Suits-You_.webp",
+       "set": "1482x1045 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-28",
+      "topic": {"label":"Decoration","to":"/category/decoration/"}
+     }
+    ],
+    "was": {"title":"LEARN MORE AND EARN MORE"}
+   },
+   {
+    "kind": "photos",
+    "on": "wide",
+    "title": "View our Instagram",
+    "to": "https://www.instagram.com/ibtekr.club/",
+    "pics": [
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Cushions-En.webp","set":"2345x2346 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Lighting-En.webp","set":"2345x2345 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Macrame-En.webp","set":"2345x2345 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Wood-Art-En-1.webp","set":"2345x2345 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/stringArt-En.webp","set":"2345x2345 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Difference-En.webp","set":"2345x2345 64x64 150x150 190x190 300x300 400x400 768x768 800x800 877x877 1536x1536 2048x2048"}
+    ],
+    "was": {"title":"View our instagram"}
+   }
+  ],
+  "ar": [
+   {
+    "kind": "banner",
+    "slides": [
+     {
+      "to": "/ar/product-category/decor-ar/",
+      "label": "ديكور يدوي، خصم لغاية 70%. تسوّق الآن",
+      "wide": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/decor-ar.webp","set":"1800x770 190x81 400x171 768x329 877x375 1300x556 1536x657"},
+      "phone": {"src":"https://ibtekr.club/wp-content/uploads/2026/04/Frame-486.webp","set":"900x390 64x28 190x82 400x173 768x333 877x380"}
+     }
+    ]
+   },
+   {
+    "kind": "tiles",
+    "kicker": "مجموعات خصيصاً لك",
+    "title": "الأقسام الأشهر",
+    "tiles": [
+     {"label":"الأكثر مبيعاً","to":"/ar/product-category/best-seller/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-9.webp","set":"270x250"}},
+     {"label":"الأثاث","to":"/ar/product-category/furniture-ar/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-1-2.webp","set":"270x250"},"was":{"label":"أثاث"}},
+     {"label":"مفروشات","to":"/ar/product-category/textiles/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-2-2.webp","set":"270x250"},"was":{"label":"منسوجات"}},
+     {"label":"فاشون","to":"/ar/product-category/fashion-ar/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-3-2.webp","set":"270x250"},"was":{"label":"موضة"}},
+     {"label":"ديكور","to":"/ar/product-category/decor-ar/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-4-2.webp","set":"270x250"}},
+     {"label":"الإضاءة","to":"/ar/product-category/lighting-ar/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-5-2.webp","set":"270x250"},"was":{"label":"إضاءة"}},
+     {
+      "label": "أدوات مطبخ",
+      "to": "/ar/product-category/%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-6-2.webp","set":"270x250"}
+     },
+     {"label":"أطفال","to":"/ar/product-category/kids/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2026/09/S-7-2.webp","set":"270x250"}}
+    ]
+   },
+   {
+    "kind": "make",
+    "cards": [
+     {
+      "title": "صورة واحدة\nوإحساس مالوش آخر",
+      "words": "ناس بتحبهم، مكان واحشك، أو لحظة نفسك تفضل معاك. اختار صورتك المفضلة وخلّيها على قطعة تحكي حكايتك",
+      "button": "ابدأ الآن",
+      "to": "/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/custom-photos/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/12/Handcrafted-Portraits-in-Warm-Sunlight-1.webp","set":"908x600 64x42 190x126 400x264 768x507 877x580"},
+      "was": {"button":"ابدأ الأن","title":"صورة واحدة\nوإحساس ملوش اخر"}
+     },
+     {
+      "title": "اسمك يخليها ليك وكلمتك تديها معنى",
+      "words": "في كلمات تستاهل تفضل. ضيف اسمك، تاريخ مهم، أو رسالة محدش يفهم حكايتها غيركم",
+      "button": "ابدأ الآن",
+      "to": "/ar/product-category/%d9%85%d9%86%d8%aa%d8%ac%d8%a7%d8%aa-%d8%a8%d8%a7%d9%84%d8%aa%d8%ae%d8%b5%d9%8a%d8%b5/custom-text/",
+      "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/12/Handcrafted-Portraits-in-Warm-Sunlight-1-1.webp","set":"908x600 64x42 190x126 400x264 768x507 877x580"},
+      "was": {"button":"ابدأ الأن"}
+     }
+    ]
+   },
+   {
+    "kind": "products",
+    "kicker": "من اختياراتكم",
+    "title": "الأكثر مبيعاً",
+    "lists": [
+     {
+      "label": "ديكور حائط",
+      "ask": {"kind":"category","id":4152,"sort":"popular","per":8},
+      "to": "/ar/product-category/best-seller/decor-summer/",
+      "items": [
+       {
+        "id": 88331,
+        "path": "/ar/product/%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-12/",
+        "name": "ديكورات حائط مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/02/Macrame-wall-deco-New-Defult-IBTD8060MHMMW000012.webp",
+        "set": "1051x1200 64x73 190x217 263x300 400x457 701x800 768x877 877x1001",
+        "price": 2290,
+        "was": 2490,
+        "off": 8,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135250,
+        "path": "/ar/product/%d9%85%d8%b5%d8%ad%d9%81-%d8%a7%d9%84%d9%81%d8%b1%d8%a7%d8%b4%d8%a9/",
+        "name": "مصحف الفراشة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/Butterfly-Quran-01-IBTA1218GAAB000011.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 2250,
+        "was": 2850,
+        "off": 21,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135240,
+        "path": "/ar/product/%d8%a8%d8%a7%d8%a8-%d8%a7%d9%84%d9%83%d8%b9%d8%a8%d8%a9/",
+        "name": "باب الكعبة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/The-door-of-Kaaba-01-IBTA2114GAAT000006.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 1350,
+        "to": 1880,
+        "choose": true,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 135232,
+        "path": "/ar/product/%d9%85%d9%88%d9%84%d8%a7%d9%8a/",
+        "name": "مولاي",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/Mwlay-01-IBTA2118GAAM000002.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 2250,
+        "was": 2850,
+        "off": 21,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 131805,
+        "path": "/ar/product/%d9%85%d8%ac%d9%85%d9%88%d8%b9%d8%a9-%d8%a8%d9%88%d9%87%d9%88-%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-8/",
+        "name": "مجموعة بوهو ديكورات حائط 4 قطع",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Boho-Walls-set-01-IBTK10030MHWDT000009.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 3010,
+        "was": 3210,
+        "off": 6,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 88347,
+        "path": "/ar/product/%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-28/",
+        "name": "ديكوراات حائط مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/02/Macrame-wall-deco-New-Defult-IBTD50120BHMMW000030-1.webp",
+        "set": "1051x1200 64x73 190x217 263x300 400x457 701x800 768x877 877x1001",
+        "price": 6070,
+        "was": 6270,
+        "off": 3,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 131801,
+        "path": "/ar/product/%d9%85%d8%ac%d9%85%d9%88%d8%b9%d8%a9-%d8%a8%d9%88%d9%87%d9%88-%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-6/",
+        "name": "مجموعة بوهو ديكورات حائط 6 قطع",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Boho-Walls-Set-01-IBTK4035MHWDH000007.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 3380,
+        "was": 3580,
+        "off": 6,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 142603,
+        "path": "/ar/product/%d9%85%d8%ac%d9%85%d9%88%d8%b9%d8%a9-%d8%a8%d9%88%d9%87%d9%88-%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-8-%d9%82%d8%b7%d8%b9-3/",
+        "name": "مجموعة بوهو ديكورات حائط 8 قطع",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/04/Boho-Walls-set-01-IBTHMHDB000001.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 3630,
+        "was": 3830,
+        "off": 5,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "الإضاءة",
+      "ask": {"kind":"category","id":4145,"sort":"popular","per":8},
+      "to": "/ar/product-category/best-seller/lighting-summer/",
+      "items": [
+       {
+        "id": 141840,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-%d9%85%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%89-copy/",
+        "name": "مصباح أرضي",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/03/Floor-Lamp-01-IBTK20035BBLM00000321.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 7520,
+        "was": 9766,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133278,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-%d9%85%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%89-3/",
+        "name": "مصباح أرضي",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000003.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 7520,
+        "was": 9766,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133294,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-%d9%85%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%89-11/",
+        "name": "مصباح أرضي",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000011.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 6480,
+        "was": 8416,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 166528,
+        "path": "/ar/product/%d8%a7%d8%a8%d8%a7%d8%ac%d9%88%d8%b1%d8%a9-%d8%a8%d8%a7%d9%85%d8%a8%d9%88-2/",
+        "name": "اباجورة بامبو",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/08/Table-Lamp-IBTD29-01.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 920,
+        "was": 930,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 181923,
+        "path": "/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d8%a8%d8%b7%d8%a8%d9%82%d8%a7%d8%aa-%d8%b4%d8%b1%d9%91%d8%a7%d8%a8%d8%a7%d8%aa/",
+        "name": "نجفة مكرمية بطبقات شرّابات",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/10/IBTANTCH009-BUR-1.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 14500,
+        "was": 18125,
+        "off": 20,
+        "choose": true,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 142070,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/",
+        "name": "مصباح أرضي مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/03/Makrami-Floor-Lamp-01-IBTW12040OWLM000002.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 4010,
+        "was": 4210,
+        "off": 5,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 133288,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-%d9%85%d9%86-%d9%85%d9%83%d8%b1%d9%85%d9%89-8/",
+        "name": "مصباح أرضي",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Makrami-Floor-Lamp-01-IBTK20035BBLM000008.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 7150,
+        "was": 9286,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147947,
+        "path": "/ar/product/%d9%85%d8%b5%d8%a8%d8%a7%d8%ad-%d8%a3%d8%b1%d8%b6%d9%8a-copy-4/",
+        "name": "مصباح أرضي",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Floor-Lamp-01-IBTK20035BBLM000003212.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 11290,
+        "was": 14474,
+        "off": 22,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "مستلزمات المنزل",
+      "ask": {"kind":"category","id":4124,"sort":"popular","per":8},
+      "to": "/ar/product-category/best-seller/textiles-summer-ar/",
+      "was": {"label":"مستلزمات منزل"},
+      "items": [
+       {
+        "id": 132710,
+        "path": "/ar/product/%d8%b3%d8%ac%d8%a7%d8%af%d8%a9-%d9%85%d8%b3%d8%aa%d8%b7%d9%8a%d9%84%d8%a9/",
+        "name": "سجادة مستطيلة ( 120*60 سم )",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Rectangular-Rug-01-IBTK60120BSHR000011.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 1210,
+        "was": 1410,
+        "off": 14,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 184180,
+        "path": "/ar/product/%d8%ba%d8%b7%d8%a7%d8%a1-%d9%88%d8%b3%d8%a7%d8%af%d8%a9-74/",
+        "name": "غطاء وسادة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/12/01-cushion-medo-red.webp",
+        "set": "1400x1600 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002 1344x1536",
+        "price": 1210,
+        "was": 1410,
+        "off": 14,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 167221,
+        "path": "/ar/product/%d8%ba%d8%b7%d8%a7%d8%a1-%d9%88%d8%b3%d8%a7%d8%af%d8%a9-45/",
+        "name": "غطاء وسادة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/08/Cushion-Cover-IBTMCCCMC45X456-01.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 810,
+        "was": 820,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132144,
+        "path": "/ar/product/%d8%ba%d8%b7%d8%a7%d8%a1-%d9%88%d8%b3%d8%a7%d8%af%d8%a9-33/",
+        "name": "غطااء وسادة",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5050MRHC000003.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132428,
+        "path": "/ar/product/%d9%85%d9%81%d8%b1%d8%b4-%d8%b7%d8%a7%d9%88%d9%84%d8%a9/",
+        "name": "مفرش طاولة",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Table-Runner-01-IBTK40120BSHT000002.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 1010,
+        "was": 1210,
+        "off": 17,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 137065,
+        "path": "/ar/product/%d8%b3%d8%ac%d8%a7%d8%af%d8%a9-%d8%b5%d9%88%d9%81-77/",
+        "name": "سجادة صوف",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/01/Wool-Rug-01-IBTS90.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 2262,
+        "was": 3762,
+        "off": 40,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132148,
+        "path": "/ar/product/%d8%ba%d8%b7%d8%a7%d8%a1-%d9%88%d8%b3%d8%a7%d8%af%d8%a9-35/",
+        "name": "غطاء وسادة",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5050MRHC000005.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 132142,
+        "path": "/ar/product/%d8%ba%d8%b7%d8%a7%d8%a1-%d9%88%d8%b3%d8%a7%d8%af%d8%a9-32/",
+        "name": "غطاء وسادة",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/12/Cushion-Cover-01-IBTK5035MRHC000002.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 890,
+        "was": 900,
+        "off": 1,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     },
+     {
+      "label": "الإكسسوارات",
+      "ask": {"kind":"category","id":4326,"sort":"popular","per":8},
+      "to": "/ar/product-category/best-seller/fashion-summer/",
+      "items": [
+       {
+        "id": 148993,
+        "path": "/ar/product/%d8%a8%d9%86%d8%af%d8%a7%d9%86%d8%a9-%d8%b4%d8%b9%d8%b1-%d9%83%d8%b1%d9%88%d8%b4%d9%8a%d9%87-3/",
+        "name": "بندانة شعر كروشيه",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVMVC000003.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 808,
+        "off": 57,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148997,
+        "path": "/ar/product/%d8%a8%d9%86%d8%af%d8%a7%d9%86%d8%a9-%d8%b4%d8%b9%d8%b1-%d9%83%d8%b1%d9%88%d8%b4%d9%8a%d9%87-7/",
+        "name": "بندانة شعر كروشيه",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVWVC000007.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 731,
+        "off": 52,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148999,
+        "path": "/ar/product/%d8%a8%d9%86%d8%af%d8%a7%d9%86%d8%a9-%d8%b4%d8%b9%d8%b1-%d9%83%d8%b1%d9%88%d8%b4%d9%8a%d9%87-9/",
+        "name": "بندانة شعر كروشيه",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVBVC000009.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 430x490 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 777,
+        "off": 55,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 154156,
+        "path": "/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-%d9%83%d8%b1%d9%88%d8%b3-22/",
+        "name": "شنطة كروس",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Phone-bag-01-IBTCMB14.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 1050,
+        "was": 1270,
+        "off": 17,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 142102,
+        "path": "/ar/product/%d8%b4%d9%86%d8%b7%d8%a9-%d8%aa%d8%a7%d8%a8%d8%b3%d8%aa%d8%b1%d9%8a-2/",
+        "name": "شنطة تابستري",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/03/Tapestry-bag-01-IBTV1820MVFT000002.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 3335,
+        "was": 4335,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 148995,
+        "path": "/ar/product/%d8%a8%d9%86%d8%af%d8%a7%d9%86%d8%a9-%d8%b4%d8%b9%d8%b1-%d9%83%d8%b1%d9%88%d8%b4%d9%8a%d9%87-5/",
+        "name": "بندانة شعر كروشيه",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Crochet-Hair-Bandana-01-IBTVYVC000005.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 350,
+        "was": 731,
+        "off": 52,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147839,
+        "path": "/ar/product/%d8%b2%d8%b1%d8%a7%d9%81%d9%87-%d8%b1%d9%82%d8%a8%d8%a9-%d8%b7%d9%88%d9%8a%d9%84%d8%a9/",
+        "name": "زرافه رقبة طويلة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Giraffe-long-neck-01-IBTK30YKG000018.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 917,
+        "was": 1286,
+        "off": 29,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 147817,
+        "path": "/ar/product/%d8%b3%d9%8a%d8%af-%d8%b1%d9%82%d8%a8%d8%a9-%d8%b7%d9%88%d9%8a%d9%84%d8%a9-4/",
+        "name": "سيد رقبة طويلة",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/06/Sid-long-neck-boy-01-IBTK28BKS000007.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 750,
+        "was": 1143,
+        "off": 34,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     }
+    ],
+    "was": {"kicker":"مجموعات خصيصاً لك"}
+   },
+   {
+    "kind": "brands",
+    "kicker": "ستايل هاند ميد بتفاصيل تعكس الإبداع",
+    "title": "برانداتنا المميزة",
+    "logos": [
+     {"label":"Home Accessories","to":"/ar/brand/home-accessories/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-14.png","set":"248x150 64x39 190x115"}},
+     {"label":"Swingora","to":"/ar/brand/swingora/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-11.png","set":"248x150 64x39 190x115"}},
+     {"label":"Zigara","to":"/ar/brand/zigara/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-13.png","set":"248x150 64x39 190x115"}},
+     {"label":"Antikiano","to":"/ar/brand/antikiano/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-1.png","set":"248x150 64x39 190x115"}},
+     {"label":"FOFZ","to":"/ar/brand/fofz/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-6.png","set":"248x150 64x39 190x115"}},
+     {"label":"Decoro","to":"/ar/brand/decoro/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-8.png","set":"248x150 64x39 190x115"}},
+     {"label":"Sugar Crafts","to":"/ar/brand/sugar-crafts/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-7.png","set":"248x150 64x39 190x115"}},
+     {"label":"Lamsa","to":"/ar/brand/lamsa/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container.png","set":"248x150 64x39 190x115"}},
+     {"label":"Vanilla Handcrafts","to":"/ar/brand/vanilla-handecrafts/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-2.png","set":"248x150 64x39 190x115"}},
+     {"label":"Shababik","to":"/ar/brand/shababik/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-12.png","set":"248x150 64x39 190x115"}},
+     {"label":"Jungle","to":"/ar/brand/jungle/","pic":{"src":"https://ibtekr.club/wp-content/uploads/2025/11/Container-10.png","set":"248x150 64x39 190x115"}}
+    ],
+    "was": {"title":"براندتنا المميزة"}
+   },
+   {
+    "kind": "story",
+    "kicker": "الشغف يترجم إلى إبداع ملهم",
+    "title": "قصة نجاح حقيقية",
+    "heading": "قصة نجاح أنتيكيانو",
+    "words": [
+     "قمنا بتأسيس أنتيكيانو عام 2017 لنكون شركة رائدة في مجال الحرف اليدوية والمكرمية في الشرق الأوسط. ومن خلال العمل الجاد وفريق من الفنانين الموهوبين، أصبح هذا الحلم حقيقة الآن. إنها توفر مجموعة متنوعة من المنتجات المصنوعة يدويًا، بما في ذلك أكثر من 600 تصميم فريد من نوعه من المكرمية.",
+     "لقد عقدنا شراكة مع ابتكر لتقديم أعمالنا الفنية إلى جمهور أوسع معًا، نهدف إلى تمكين المبدعين الشباب ونشر حب الحرف اليدوية. وبما أن كل قطعة لها قصة ترويها، يواصل فريقنا المبدع النمو، لإثراء المشهد الفني العربي والسعي لتحقيق حلمنا الكبير مع ابتكر كلوب."
+    ],
+    "button": "تسوق أنتيكيانو",
+    "to": "/ar/antikiano-mini-store/",
+    "pic": {"src":"https://ibtekr.club/wp-content/uploads/2024/05/صبري.webp","set":"749x796 64x68 190x202 282x300 400x425 700x744"},
+    "was": {"kicker":"الشغف يتـرجم إلى إبداع ملهم"}
+   },
+   {
+    "kind": "products",
+    "title": "أشهر منتجات أنتيكيانو",
+    "button": "شاهد الكل",
+    "to": "/ar/brand/antikiano/",
+    "lists": [
+     {
+      "ask": {"kind":"brand","id":4347,"sort":"popular","per":8},
+      "to": "/ar/brand/antikiano/",
+      "items": [
+       {
+        "id": 75518,
+        "path": "/ar/product/%d8%b1%d9%8a%d8%b4%d8%a9-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9/",
+        "name": "ريشة مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2024/10/IBT1535BSMML000177.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 212,
+        "to": 236,
+        "choose": true,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 127529,
+        "path": "/ar/product/%d8%a3%d9%88%d8%b1%d8%a7%d9%82-%d8%b4%d8%ac%d8%b1-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-67/",
+        "name": "أوراق شجر مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/11/Dream-catcher-01-IBT2060OSMMD000049.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 787,
+        "was": 1787,
+        "off": 56,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 181923,
+        "path": "/ar/product/%d9%86%d8%ac%d9%81%d8%a9-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-%d8%a8%d8%b7%d8%a8%d9%82%d8%a7%d8%aa-%d8%b4%d8%b1%d9%91%d8%a7%d8%a8%d8%a7%d8%aa/",
+        "name": "نجفة مكرمية بطبقات شرّابات",
+        "image": "https://ibtekr.club/wp-content/uploads/2026/10/IBTANTCH009-BUR-1.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 14500,
+        "was": 18125,
+        "off": 20,
+        "choose": true,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 125116,
+        "path": "/ar/product/%d8%a3%d9%88%d8%b1%d8%a7%d9%82-%d8%b4%d8%ac%d8%b1-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-33/",
+        "name": "أوراق شجر مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/1-B0CSV14S7K.webp",
+        "set": "700x800 64x73 190x217 263x300 400x457 430x490",
+        "price": 902,
+        "was": 1902,
+        "off": 53,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 126800,
+        "path": "/ar/product/%d8%af%d9%8a%d9%83%d9%88%d8%b1%d8%a7%d8%aa-%d8%ad%d8%a7%d8%a6%d8%b7-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-73/",
+        "name": "ديكورات حائط مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/11/1-B0B7RGF13R.webp",
+        "set": "700x800 64x73 190x217 263x300 400x457 430x490",
+        "price": 1648,
+        "was": 2648,
+        "off": 38,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 124095,
+        "path": "/ar/product/%d8%a3%d9%88%d8%b1%d8%a7%d9%82-%d8%b4%d8%ac%d8%b1-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-29/",
+        "name": "أوراق شجر مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/Macrame-Feathers-01-IBTB0CPLRZCQG.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 953,
+        "was": 1953,
+        "off": 51,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 123983,
+        "path": "/ar/product/%d8%a3%d8%b1%d8%a8%d8%b7%d8%a9-%d8%a7%d9%84%d8%b3%d8%aa%d8%a7%d8%a6%d8%b1-31/",
+        "name": "أربطة الستائر",
+        "image": "https://ibtekr.club/wp-content/uploads/2025/10/1-B0CFKT7B3W.webp",
+        "set": "700x800 64x73 190x217 263x300 400x457",
+        "price": 319,
+        "was": 1319,
+        "off": 76,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       },
+       {
+        "id": 75753,
+        "path": "/ar/product/%d8%b1%d9%8a%d8%b4%d8%a9-%d9%85%d9%83%d8%b1%d9%85%d9%8a%d8%a9-2/",
+        "name": "ريشة مكرمية",
+        "image": "https://ibtekr.club/wp-content/uploads/2024/10/IBT1540BSMMW000085.webp",
+        "set": "1050x1200 64x73 190x217 263x300 400x457 700x800 768x878 877x1002",
+        "price": 280,
+        "was": 362,
+        "off": 23,
+        "choose": false,
+        "custom": false,
+        "stock": true
+       }
+      ]
+     }
+    ],
+    "was": {"title":"أشهر منتجات انتيكيانو"}
+   },
+   {
+    "kind": "club",
+    "lines": [
+     [{"text":"اكتشف"},{"text":"مجتمع","gold":true},{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-11-1-1.png.webp","set":"130x52"}},{"text":"ابتكر"}],
+     [{"text":"النادي","gold":true},{"text":"الأقوى"},{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-6.png.webp","set":"130x52"}},{"text":"من نوعه","gold":true}],
+     [{"pic":{"src":"https://ibtekr.club/wp-content/uploads/2024/06/pic-4.png.webp","set":"130x53"}},{"text":"في"},{"text":"الشرق الأوسط","gold":true}]
+    ],
+    "quote": "الحرف اليدوية ليست مجرد منتجات، بل هي قصص نرويها في كل قطعة نصنعها.",
+    "name": "صفوت كمال",
+    "role": "مؤسس ابتكر",
+    "face": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/image-9.webp","set":"95x95 64x64"},
+    "button": "انضم إلينا",
+    "to": "/ar/%d8%a7%d9%84%d8%b9%d8%b6%d9%88%d9%8a%d8%a9/",
+    "pic": {"src":"https://ibtekr.club/wp-content/uploads/2026/05/Rectangle-486.webp","set":"826x528 64x41 190x121 400x256 768x491"},
+    "was": {"quote":"الحرف اليدوية ليست مجرد منتجات، بل هى قصص نرويها فى كل قطعة نصنعها."}
+   },
+   {
+    "kind": "posts",
+    "title": "تعلّم أكثر، واربح أكثر",
+    "count": 3,
+    "button": "أكمل القراءة",
+    "items": [
+     {
+      "name": "كيف تزيّني صالونك بالماكراميه: دليلك الشامل لاختيار أجمل قطع الحائط",
+      "path": "/ar/%d9%83%d9%8a%d9%81-%d8%aa%d8%b2%d9%8a%d9%91%d9%86%d9%8a-%d8%b5%d8%a7%d9%84%d9%88%d9%86%d9%83-%d8%a8%d8%a7%d9%84%d9%85%d8%a7%d9%83%d8%b1%d8%a7%d9%85%d9%8a%d9%87-%d8%af%d9%84%d9%8a%d9%84%d9%83-%d8%a7/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/1.-How-to-Style-Your-Living-Room-with-Macrame-Wall-Decor.webp",
+       "set": "1482x1043 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-29",
+      "topic": {"label":"ديكور","to":"/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/"}
+     },
+     {
+      "name": "دليل الديكور البوهيمي: أجمل قطع الهاندميد لتحقيق الإطلالة البوهو في بيتك",
+      "path": "/ar/%d8%af%d9%84%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%8a%d9%83%d9%88%d8%b1-%d8%a7%d9%84%d8%a8%d9%88%d9%87%d9%8a%d9%85%d9%8a-%d8%a3%d8%ac%d9%85%d9%84-%d9%82%d8%b7%d8%b9-%d8%a7%d9%84%d9%87%d8%a7%d9%86%d8%af/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/2.-Bohemian-Home-Decor-Guide_-The-Best-Handmade-Pieces-for-a-Boho-Look.webp",
+       "set": "1482x1043 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-29",
+      "topic": {"label":"ديكور","to":"/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/"}
+     },
+     {
+      "name": "روستيك أم مينيماليست أم فينتاج؟ اكتشف أسلوب الديكور المناسب لشخصيتك",
+      "path": "/ar/%d8%b1%d9%88%d8%b3%d8%aa%d9%8a%d9%83-%d8%a3%d9%85-%d9%85%d9%8a%d9%86%d9%8a%d9%85%d8%a7%d9%84%d9%8a%d8%b3%d8%aa-%d8%a3%d9%85-%d9%81%d9%8a%d9%86%d8%aa%d8%a7%d8%ac%d8%9f-%d8%a7%d9%83%d8%aa%d8%b4%d9%81/",
+      "pic": {
+       "src": "https://ibtekr.club/wp-content/uploads/2026/04/3.-Rustic-vs.-Minimalist-vs.-Vintage_-Which-Home-Style-Suits-You_.webp",
+       "set": "1482x1043 64x45 190x134 400x282 768x541 877x617 1137x800"
+      },
+      "date": "2026-04-29",
+      "topic": {"label":"ديكور","to":"/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/"}
+     }
+    ],
+    "was": {"title":"تعلم اكثـر، واربح اكثـر"}
+   },
+   {
+    "kind": "photos",
+    "on": "wide",
+    "title": "شاهد الإنستجرام الخاص بنا",
+    "to": "https://www.instagram.com/ibtekr.club/",
+    "pics": [
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Cushions-Ar-300x300.webp","set":"300x300"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Lighting-Ar-300x300.webp","set":"300x300"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Macrame-Ar-300x300.webp","set":"300x300"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Wood-Art-Ar-300x300.webp","set":"300x300"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/stringArt-Ar-1-300x300.webp","set":"300x300"},
+     {"src":"https://ibtekr.club/wp-content/uploads/2024/10/Difference-Ar-300x300.webp","set":"300x300"}
+    ],
+    "was": {"title":"شاهد الانستجرام الخاص بنا"}
+   }
+  ]
+ },
+ "gone": [
+  "brand: https://ibtekr.club/shop/?filter_brand=la-cadena",
+  "brand: https://ibtekr.club/shop/?filter_brand=tbs",
+  "brand: https://ibtekr.club/ar/shop/?filter_brand=tbs",
+  "brand: https://ibtekr.club/ar/shop/?filter_brand=khoyot"
+ ]
+}

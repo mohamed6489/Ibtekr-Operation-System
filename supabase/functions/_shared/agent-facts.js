@@ -113,4 +113,12 @@ export function countFacts(d, today, nowMs) {
 }
 
 /** The store of the row «store» (0127): a platform without Dokan, or the single-seller mode = no makers. */
-export const singleOf = (st) => { const s = st && typeof st === 'object' ? st : {}; return s.mode === 'single' || s.dokan === false || s.dokan === 'false' || (!!s.platform && s.platform !== 'woo'); };
+// The same answer as `storeOf` in _shared/store/index.js: an unknown platform is WooCommerce, and `system` is the move day
+// (no Dokan, the makers still there) so only an explicit `single` makes it single.
+const STORE_PLATFORMS = ['woo', 'shopify', 'easyorders', 'system'];
+export const singleOf = (st) => {
+  const s = st && typeof st === 'object' ? st : {};
+  const platform = STORE_PLATFORMS.includes(s.platform) ? s.platform : 'woo';
+  if (platform === 'system') return s.mode === 'single';
+  return s.mode === 'single' || s.dokan === false || s.dokan === 'false' || platform !== 'woo';
+};

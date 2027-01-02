@@ -166,7 +166,7 @@
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
-import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
+import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, orNull, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
 import { BALANCE_STATUSES, makersOfOrder, readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { dokanWithdraw, mapWithdrawal } from '../_shared/dokan-withdraw.js';
@@ -176,11 +176,14 @@ import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
 import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupAgainOf, pickupMadeWaybills, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
+import { actOf } from '../_shared/store/acts.js';
 import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
 import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
+import { cleanHtml } from '../_shared/woo-products.js';
 import { readStatement, statementRows } from '../_shared/dokan-statement.js';
+import { makerMoneyActs } from '../_shared/maker-money.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
@@ -190,7 +193,7 @@ import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
-import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
+import { VENDOR_SYNC_COLUMNS, autoPullNewOrders, autoReleaseClosed, lettersOf, sizesOf, applyPushResult, mirrorGone, mirrorPayloads, mirrorVariationsOfProduct, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -202,7 +205,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['imagine_coupons', 'exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_pickup_again', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_pickup_again', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe', 'store_hub'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -212,6 +215,8 @@ const PRODUCT_BATCH_MAX = 100;
 // one run and 4 in the next — the long one took 145 of the 150 seconds a run has on a slow hour of the site, or was cut with nothing kept
 const ACCOUNTS_BATCH = 30;
 const STATEMENT_MAX_DAYS = 400;
+// SF-042: the actions that read and move the maker's money from our own book on `system`
+const MAKER_MONEY_ACTIONS = ['accounts', 'withdrawals', 'statement', 'withdraw_create', 'withdraw_approve', 'withdraw_reject', 'collect'];
 const STATEMENT_MAX_PAGES = 10;
 const STATES_PATH = 'wc/v3/data/countries/EG'; // a wc/ path: the WC keys authenticate it
 const CATEGORIES_PATH = 'wc/v3/products/categories';
@@ -241,6 +246,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
     if (action === 'imagine_coupons') return null; // «تخيّل»: an editor's save puts the whole-look coupons on the site (decision 16)
     if (action === 'bosta_rate') return null; // 0284: a customer's one ask is a person's (the customer-service panel) — the poke / the pull run bosta_rates
+    if (action === 'store_hub') return null; // SF-035: the hub's queue is the cron's and the trigger's, never a person's
     if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_pickup_again' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate' || action.startsWith('vendor_address_')) return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
     return !error && data === true ? 'system' : null;
@@ -334,6 +340,31 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     return !fields.some((f) => RATE_FIELDS.includes(f)) || (await perm('sensitive.commission')) ? 'member' : null;
   }
   return (await admin()) ? 'member' : null;
+}
+
+// SF-035: the hub's queue — the store orders that asked for a pull or a release, taken once. The trigger on
+// `shop_orders.hub_next` and the five-minute job both call it; the row is emptied after the run, so a second call does nothing.
+async function storeHub(run: Run) {
+  const { data: rows } = await run.db.from('shop_orders').select('order_id, hub_next')
+    .in('hub_next', ['pull', 'release']).limit(20);
+  const want = (rows ?? []) as Json[];
+  if (!want.length) return json(200, { action: 'store_hub', result: 'ok', pulled: 0, released: 0 });
+  const ids = want.map((r) => Number(r.order_id));
+  const { data: orders } = await run.db.from('orders').select('id, number, status').in('id', ids);
+  const { data: lines } = await run.db.from('order_items').select('id, order_id, sku').in('order_id', ids).eq('removed', false);
+  const mapped = (order: Json) => ({
+    order,
+    items: ((lines ?? []) as Json[]).filter((i) => Number(i.order_id) === Number(order.id))
+      .map((i) => ({ id: Number(i.id), sku: i.sku })),
+  });
+  const of = (kind: string) => ((orders ?? []) as Json[])
+    .filter((o) => want.some((r) => Number(r.order_id) === Number(o.id) && r.hub_next === kind)).map(mapped);
+  const ctx = await run.ctx();
+  const pull = of('pull'), release = of('release');
+  const pulled = pull.length ? await autoPullNewOrders(ctx, pull) : 0;
+  const released = release.length ? await autoReleaseClosed(ctx, release) : 0;
+  await run.db.from('shop_orders').update({ hub_next: null }).in('order_id', ids);
+  return json(200, { action: 'store_hub', result: 'ok', pulled, released });
 }
 
 // ---------------------------------------------------------------- pulls
@@ -486,13 +517,236 @@ async function healOrders(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>) {
 // The counts of the two extra pulls come back under ar / trash. Once an hour a stretch of the numbers' check comes after them.
 async function pullProducts(run: Run) {
   const ctx = await run.ctx();
+  // ميزانية واحدة لشغل المرآة كله في السحبة (60 ثانية): التعبئة — بما فيها طلبات تركيبات الـVariable — بعدها التركيبات اليومية، بعدها الكلمات
+  const sfDeadline = (ms(run.now()) ?? 0) + SF_BUDGET_MS;
+  (ctx as unknown as { sfDeadline?: number }).sfDeadline = sfDeadline;
   const write = async (page: Json[]) => { const r = await writeProducts(ctx, await movedProducts(ctx, page)); return { products: r.written.length, failed: r.failed }; };
   const en: Json = await cursorPull(run, 'products', 'wc/v3/products', {}, write);
   const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { lang: 'ar' }, write);
   const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { status: 'trash', lang: 'all' }, write);
   const { read: attrs } = await detailsBackfill(run);
+  const sf = await mirrorBackfill(run, sfDeadline);
+  const sfVars = await mirrorVariationsDaily(run, sfDeadline);
+  const sfTerms = await mirrorTermsDaily(run, sfDeadline);
+  const sfReviews = await mirrorReviewsDaily(run, sfDeadline);
   const check = en.done && ar.done && checkDue(run.now()) ? await hourlyCheck(run) : null;
-  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
+  // مرآة الموقع بتظهر في الرد بس لما يكون فيها حاجة: تشغيلة مالهاش شغل في المرآة زي ما هي بالحرف
+  const mirrorOut = { ...(sf.due || sf.read || sf.down ? { sf } : {}), ...(sfVars.skipped ? {} : { sf_vars: sfVars }), ...(sfTerms.skipped ? {} : { sf_terms: sfTerms }), ...(sfReviews.skipped ? {} : { sf_reviews: sfReviews }) };
+  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, ...mirrorOut, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
+}
+
+// SF-005: مرآة الموقع الجديد مرتين في اليوم — تركيبات كل منتج Variable (193 طلب، بالـcursor على التشغيلات: 60 منتج في التشغيلة
+// واللي بعده من اللي وقف عنده)، وكلمات الموقع (12 تصنيف × لغتين، ≈45 طلب) مرة في اليوم. الحالتين بيتخطّوا لو الميجريشن لسه
+// ما اتطبّقش، وما بيوقّفوش السحب.
+const SF_VAR_KEY = 'sf_variations_daily';
+const SF_TERMS_KEY = 'sf_terms_daily';
+const SF_REVIEWS_KEY = 'sf_reviews_daily';
+const SF_BUDGET_MS = 60_000; // ميزانية شغل المرآة كله في السحبة الواحدة (حد الـgateway 150 ثانية)
+const sfStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** هل جداول المرآة موجودة؟ قراية واحدة في التشغيلة: قبل الميجريشن كل حاجة زي النهارده، من غير طلبات زيادة ولا سطور خطأ. */
+async function mirrorReady(run: Run): Promise<boolean> {
+  const held = run as unknown as { sfReady?: boolean };
+  if (held.sfReady !== undefined) return held.sfReady;
+  try { const { error } = await run.db.from('sf_products').select('product_id').limit(1); held.sfReady = !error; } catch { held.sfReady = false; }
+  return held.sfReady;
+}
+const SF_VAR_BATCH = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function mirrorVariationsDaily(run: Run, deadline: number): Promise<Json> {
+  try {
+    if (!(await mirrorReady(run))) return { skipped: true }; // قبل الميجريشن: ولا طلب زيادة ولا سطر خطأ
+    const kept = await getState(run.db, SF_VAR_KEY);
+    const began = ms(run.now()) ?? 0;
+    if (kept.done && began - (ms(kept.done_at) ?? 0) < DAY_MS) return { skipped: true };
+    const from = kept.done ? 0 : Number(kept.after ?? 0);
+    const { data, error } = await run.db.from('products').select('id, type, lang').eq('type', 'variable').is('trashed_at', null).gt('id', from).order('id').limit(SF_VAR_BATCH);
+    if (error || !Array.isArray(data)) return { skipped: true };
+    const ctx = await run.ctx();
+    let n = 0; let last = from; let cut = false;
+    for (const r of data as Json[]) {
+      const id = wooId(r.id); if (id === null) continue;
+      if ((ms(run.now()) ?? 0) >= deadline) { cut = true; break; } // الوقت خلص: اللي ماتقراش لسه مطلوب، وبيرجع التشغيلة الجاية
+      try { n += await mirrorVariationsOfProduct(ctx, id, r.lang); } catch (e) { // منتج واحد بيرجع غلط مايوقفش الباقي
+        await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', entity_id: String(id), action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+      }
+      last = id;
+    }
+    // خلصت = آخر دفعة اتقرت لآخر رقم فيها، مش «الدفعة أقصر من الحد» (الوقت ممكن يقطعها في نصها)
+    const done = !cut && (data as Json[]).length < SF_VAR_BATCH;
+    await setState(run.db, SF_VAR_KEY, done ? { done: true, done_at: run.now(), after: 0 } : { done: false, after: last }, run.now());
+    if (n) await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', action: 'daily', result: 'ok', detail: { rows: n, after: last, done } });
+    return { rows: n, done };
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_variations', action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return { error: true };
+  }
+}
+
+// كلمات الموقع: القسم والبراند والتاج وخصايصه، باللغتين — كل كلمة سطر في sf_terms بلغتها وبـslug ونظيرها في اللغة التانية. تُقرا مرة
+// في اليوم: اللي اتغيّر بس بيتكتب، والكلمة اللي خرجت من لغتها بتتمسح من لغتها.
+// SF-014 §3: تقييمات المنتجات، المقبولة بس — الاسم الأول من غير اسم العيلة، والكلام من غير تاجات، ومفيش إيميل خالص.
+// اللي اتغيّر بس بيتكتب، والتقييم اللي مابقاش مقبول بيتمسح، ومابيتلمسش المخفي من اللوحة.
+async function mirrorReviewsDaily(run: Run, deadline: number): Promise<Json> {
+  try {
+    if (!(await mirrorReady(run))) return { skipped: true }; // قبل الميجريشن: زي النهارده بالحرف
+    const kept = await getState(run.db, SF_REVIEWS_KEY);
+    if (kept.last_run && (ms(run.now()) ?? 0) - (ms(kept.last_run) ?? 0) < DAY_MS) return { skipped: true };
+    const ctx = await run.ctx();
+    const now = run.now();
+    let rows = 0; let gone = 0; let failed = 0;
+    const got = new Map<string, Json>();
+    const read = ctx.woo.eachPage('wc/v3/products/reviews', { per_page: 100, status: 'approved' }, async (page: Json[]) => {
+      for (const r of page.filter(isObj)) {
+        const id = wooId(r.id); const pid = wooId(r.product_id); const rating = Number(r.rating);
+        if (id === null || pid === null || !Number.isInteger(rating) || rating < 1 || rating > 5) continue;
+        const who = lettersOf(sfStr(r.reviewer)).trim().split(/\s+/)[0] ?? '';
+        got.set(String(id), {
+          id, product_id: pid, rating,
+          words: orNull(cleanHtml(sfStr(r.review)).slice(0, 2000)),
+          name: orNull(who.slice(0, 40)),
+          day: /^\d{4}-\d{2}-\d{2}/.test(sfStr(r.date_created)) ? sfStr(r.date_created).slice(0, 10) : null,
+          updated_at: now,
+        });
+      }
+    });
+    try { if (!(await read).done) failed += 1; } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; }
+    if ((ms(run.now()) ?? 0) >= deadline) return { cut: true, read: got.size }; // الوقت خلص: مفيش كتابة نصّها، والتشغيلة الجاية بتقرا من الأول
+    const stored = new Map<string, Json>();
+    for (let i = 0, more = true; more; i += 1000) {
+      const { data: held, error } = await ctx.db.from('sf_reviews').select('id, rating, words, name, day').order('id').range(i, i + 999);
+      if (error) { failed += 1; break; }
+      for (const r of (held ?? []) as Json[]) stored.set(String(r.id), r);
+      more = (held ?? []).length === 1000;
+    }
+    const changed = [...got.values()].filter((r) => {
+      const h = stored.get(String(r.id));
+      return !h || h.rating !== r.rating || (h.words ?? null) !== (r.words ?? null)
+        || (h.name ?? null) !== (r.name ?? null) || (h.day ?? null) !== (r.day ?? null);
+    });
+    if (changed.length) {
+      const { error } = await ctx.db.from('sf_reviews').upsert(changed, { onConflict: 'id' });
+      if (error) failed += 1; else rows = changed.length;
+    }
+    const here = new Set(got.keys());
+    const left = [...stored.keys()].filter((k) => !here.has(k)).map(Number);
+    if (left.length) {
+      const { error } = await ctx.db.from('sf_reviews').delete().in('id', left);
+      if (error) failed += 1; else gone = left.length;
+    }
+    await setState(run.db, SF_REVIEWS_KEY, { last_run: now, rows, gone, failed }, now);
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_reviews', action: 'daily', result: failed ? 'error' : 'ok', detail: { read: got.size, rows, gone, failed } });
+    return { read: got.size, rows, gone, failed };
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_reviews', action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return { error: true };
+  }
+}
+
+async function mirrorTermsDaily(run: Run, deadline: number): Promise<Json> {
+  try {
+    if (!(await mirrorReady(run))) return { skipped: true }; // قبل الميجريشن: ولا طلب زيادة ولا سطر خطأ
+    const kept = await getState(run.db, SF_TERMS_KEY);
+    if (kept.last_run && (ms(run.now()) ?? 0) - (ms(kept.last_run) ?? 0) < DAY_MS) return { skipped: true };
+    const ctx = await run.ctx();
+    const paths: [string, string][] = [['product_cat', 'wc/v3/products/categories'], ['product_brand', 'wc/v3/products/brands'], ['product_tag', 'wc/v3/products/tags']];
+    const attrs = (await ctx.woo.get('wc/v3/products/attributes', { per_page: 100 })).data;
+    for (const a of (Array.isArray(attrs) ? attrs : []).filter(isObj)) {
+      const slug = sfStr(a.slug); const id = wooId(a.id);
+      if (slug && id !== null) paths.push([slug, `wc/v3/products/attributes/${id}/terms`]);
+    }
+    const now = run.now();
+    let rows = 0; let gone = 0; let failed = 0;
+    // منين نكمّل: (تصنيف، لغة) محفوظين، فوقف التشغيلة مايخليش الكلام يتقرا من الأول كل مرة
+    const from = Number(kept.at ?? 0); const fromLang = kept.lang === 'ar' ? 1 : 0;
+    let at = from; let langAt = fromLang;
+    for (; at < paths.length; at += 1) {
+      const [taxonomy, path] = paths[at];
+      for (; langAt < 2; langAt += 1) {
+        if ((ms(run.now()) ?? 0) >= deadline) { // الوقت خلص: المكان بيتحفظ، والباقي التشغيلة الجاية
+          await setState(run.db, SF_TERMS_KEY, { last_run: null, at, lang: langAt === 1 ? 'ar' : 'en', rows, gone, failed }, now);
+          await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: 'ok', detail: { at, lang: langAt, rows, gone, failed, cut: true } });
+          return { at, rows, gone, failed, cut: true };
+        }
+        const lang = langAt === 0 ? 'en' as const : 'ar' as const;
+        const got: Json[] = [];
+        const read = ctx.woo.eachPage(path, { per_page: 100, lang }, async (page: Json[]) => {
+          for (const t of page.filter(isObj)) {
+            const id = wooId(t.id); const name = lettersOf(t.name).trim(); const slug = sfStr(t.slug);
+            if (id === null || !name || !slug) continue;
+            got.push({ taxonomy, term_id: id, lang, name, slug, parent_id: wooId(t.parent),
+              twin_id: wooId(isObj(t.translations) ? t.translations[lang === 'ar' ? 'en' : 'ar'] : null),
+              image: isObj(t.image) ? orNull(t.image.src) : null, image_set: isObj(t.image) ? sizesOf(t.image) : null,
+              updated_at: now });
+          }
+        });
+        // قايمة الموقع رفضها (الـclient بيرمي WooError) أو ماخلصتش: مابيتكتبش ولا بيتمسح منها حاجة النهارده، والباقي بيكمّل
+        try { if (!(await read).done) { failed += 1; continue; } } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; continue; }
+        // اللي اتغيّر بس: اللي عندنا في نفس التصنيف واللغة، ألف في القراية (الـAPI مابيرجّعش أكتر، والتاجات قربت منها)
+        const stored = new Map<string, Json>(); let unread = false;
+        for (let i = 0, more = true; more; i += 1000) {
+          const { data: held, error: readErr } = await ctx.db.from('sf_terms').select('term_id, name, slug, parent_id, twin_id, image, image_set').eq('taxonomy', taxonomy).eq('lang', lang).order('term_id').range(i, i + 999);
+          if (readErr) { unread = true; break; }
+          for (const r of (held ?? []) as Json[]) stored.set(String(r.term_id), r);
+          more = (held ?? []).length === 1000;
+        }
+        if (unread) { failed += 1; continue; }
+        const changed = got.filter((r) => { const h = stored.get(String(r.term_id)); return !h || h.name !== r.name || h.slug !== r.slug || (h.parent_id ?? null) !== (r.parent_id ?? null) || (h.twin_id ?? null) !== (r.twin_id ?? null) || (h.image ?? null) !== (r.image ?? null) || (h.image_set ?? null) !== (r.image_set ?? null); });
+        if (changed.length) {
+          const { error } = await ctx.db.from('sf_terms').upsert(changed, { onConflict: 'taxonomy,term_id,lang' });
+          if (error) { failed += 1; continue; }
+          rows += changed.length;
+        }
+        // والكلمة اللي خرجت من لغتها: بأرقامها هي، من اللي قريته — مفيش «not in» بقايمة كل الأرقام، ومفيش طلب لو مفيش حاجة راحت
+        const here = new Set(got.map((r) => String(r.term_id)));
+        const left = [...stored.keys()].filter((k) => !here.has(k)).map(Number);
+        if (left.length) {
+          const { error: delErr } = await ctx.db.from('sf_terms').delete().eq('taxonomy', taxonomy).eq('lang', lang).in('term_id', left);
+          if (delErr) { failed += 1; continue; }
+          gone += left.length;
+        }
+      }
+      langAt = 0; // التصنيف اللي بعده من الأول: إنجليزي، وبعده عربي
+    }
+    await setState(run.db, SF_TERMS_KEY, { last_run: now, rows, gone, failed }, now);
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: failed ? 'error' : 'ok', detail: { taxonomies: paths.length, rows, gone, failed } });
+    return { taxonomies: paths.length, rows, gone, failed };
+  } catch (e) {
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'sf_terms', action: 'daily', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return { error: true };
+  }
+}
+
+// SF-005: الناقص في مرآة الموقع الجديد — sf_mirror_due(300) بتقول اللي مالوش صف أو إصداره على الموقع مختلف، وبيتقرا من الموقع
+// بـinclude (100 في الطلب)، وبيتكتب في الجداول الجديدة بس: من غير ولا كتابة على `products`، فمافيش إشارة 0104 للصفحات المفتوحة.
+// الميجريشن لسه ما اتطبّقش → الـrpc بيرجّع خطأ وبيتخطّى في سكوت (الكود ينشر قبل الميجريشن)، والموقع مش بيرد → down واللي بعده بكرة.
+const SF_BACKFILL = 300;
+async function mirrorBackfill(run: Run, deadline: number): Promise<{ due: number; read: number; down: boolean; gone?: number }> {
+  if (!(await mirrorReady(run))) return { due: 0, read: 0, down: false };
+  let due: Json[] = [];
+  try {
+    const { data, error } = await run.db.rpc('sf_mirror_due', { p_limit: SF_BACKFILL });
+    if (error || !Array.isArray(data)) return { due: 0, read: 0, down: false };
+    due = data as Json[];
+  } catch { return { due: 0, read: 0, down: false }; }
+  const ids = due.map((r: Json) => wooId(isObj(r) ? Object.values(r)[0] : r)).filter((x): x is number => x !== null);
+  if (!ids.length) return { due: 0, read: 0, down: false };
+  const ctx = await run.ctx();
+  let n = 0; const gone: number[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    if ((ms(run.now()) ?? 0) >= deadline) break; // الوقت خلص: الباقي في التشغيلة الجاية
+    let r: Json;
+    try { r = await ctx.woo.get('wc/v3/products', { include: ids.slice(i, i + 100).join(','), per_page: 100, status: 'any', lang: 'all' }); }
+    catch (e) { if (e instanceof WooError) return { due: ids.length, read: n, down: true }; throw e; }
+    if (!Array.isArray(r.data)) return { due: ids.length, read: n, down: true };
+    const page: Json[] = r.data.filter(isObj);
+    if (page.length) n += await mirrorPayloads(ctx, page);
+    // رقم الموقع مابقاش يعرفه: صف برقمه وإصداره بس، عشان مايتسألش عنه تاني
+    const got = new Set(page.map((p) => wooId(p.id)));
+    gone.push(...ids.slice(i, i + 100).filter((id) => !got.has(id)));
+  }
+  if (gone.length) await mirrorGone(ctx, gone);
+  return { due: ids.length, read: n, down: false, gone: gone.length };
 }
 
 // What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:
@@ -810,11 +1064,12 @@ async function subGone(run: Run, entry: Json, sid: number, extra: Json = {}) {
   return json(404, { error: 'sub_gone', sub: sid });
 }
 async function currentSubOrders(db: Db, id: number): Promise<SubRef[]> {
-  const { data: rows, error } = await db.from('sub_orders').select('id, woo_order_id, woo_status').eq('order_id', id);
+  const { data: rows, error } = await db.from('sub_orders').select('id, woo_order_id, woo_status, shop_no').eq('order_id', id);
   if (error) throw new Error(`sub_orders: ${error.message}`);
   const all: SubRef[] = [];
   for (const r of (rows ?? []) as Json[]) {
-    const woo = wooId(r.woo_order_id), status = typeof r.woo_status === 'string' ? r.woo_status : null;
+    // SF-035: an order of the new shop has no WooCommerce id — its sub-order's number is `shop_no`
+    const woo = wooId(r.woo_order_id) ?? wooId(r.shop_no), status = typeof r.woo_status === 'string' ? r.woo_status : null;
     if (woo !== null && woo !== id && status !== 'trash') all.push({ id: Number(r.id), woo, status });
   }
   if (!all.length) return [];
@@ -5048,7 +5303,30 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   // 0127: WooCommerce is no longer the store (the admin switched to another platform) — nothing here reaches it any more
   const store = STORE_FREE_ACTIONS.includes(action) ? null : await readStore(deps.db);
-  if (store && !wooActive(store)) return json(409, { error: 'store_off', action });
+  // SF-035: on the move day (`system`) every action has its own row in `_shared/store/acts.js`; another platform keeps the 409
+  const platform = store ? store.platform : 'woo';
+  if (store && !wooActive(store) && platform !== 'system') return json(409, { error: 'store_off', action });
+  const orderId = Number(args.id ?? args.order_id ?? 0);
+  let origin: string | null = null;
+  if (orderId > 0) {
+    const { data: row } = await deps.db.from('orders').select('origin').eq('id', orderId).maybeSingle();
+    origin = row && typeof (row as Json).origin === 'string' ? String((row as Json).origin) : null;
+  }
+  const act = actOf(action, { origin, platform });
+  if (act.error) return json(400, { error: act.error });
+  if (act.skipped) return json(200, { action, ...act.skipped });
+  // SF-042: on `system` the maker's accounts are the book's — same request and answer, the numbers from `mk_*` (0471)
+  if (platform === 'system' && MAKER_MONEY_ACTIONS.includes(action)) {
+    const book = { rpc: async (name: string, rpcArgs: Json) => {
+      const { data, error } = await deps.db.rpc(name, rpcArgs);
+      if (error) throw new Error(`${name}: ${error.message}`);
+      return data;
+    } };
+    const acts = makerMoneyActs({ db: book, now: new Date() });
+    const actFn = (acts as unknown as Record<string, (a: Json) => Promise<{ status: number; body: unknown }>>)[action];
+    const answer = await actFn(args);
+    return json(answer.status, answer.body);
+  }
   // single-seller mode (the plan 2026-11-17-stores-single.md T3): nothing of Dokan (stores, sub-orders, balances, withdrawals) is read or
   // written — skipped, not an error (the crons keep calling); the pages hide these actions anyway
   const single = !!store && isSingle(store);
@@ -5144,6 +5422,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'wp_updates') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await wpUpdates(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'inventory_push') return await inventoryPush(run, args);
     if (action === 'stock_push') return await stockPush(run, args);
+    if (action === 'store_hub') return await storeHub(run);
     if (action === 'collect') return json(200, { action, ...(await collectRun(run)) });
     if (action === 'product_duplicate') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await productDuplicate(run, args, deps.userDb && jwt ? deps.userDb(jwt) : null); }
     if (action === 'product_images_add') {

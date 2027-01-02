@@ -37,9 +37,9 @@
   'use strict';
   const PAGE = 1000, CAP = 5000, IDS = 200, SKUS = 100; // PostgREST max_rows; ids / skus per in.(…) keep the URL short
   const COLS = {
-    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at, came_back, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at, sold_on',
-    item: 'id, order_id, sub_order_id, product_id, sku, name, qty, total, vendor_id, status, expected_at, comment, ready_at, waybill, pulled, ret, store, removed, commission_rate, commission_fee, special, special_total, note_files',
-    sub: 'id, order_id, vendor_id, woo_order_id, woo_status',
+    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at, came_back, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at, sold_on, origin',
+    item: 'id, order_id, sub_order_id, product_id, sku, name, qty, total, vendor_id, status, expected_at, comment, ready_at, waybill, pulled, ret, store, removed, commission_rate, commission_fee, special, special_total, note_files, answers, variation_id',
+    sub: 'id, order_id, vendor_id, woo_order_id, shop_no, woo_status',
   };
   let orders = null; let archOn = false; let archCount = null; let archSt = 'idle'; let custom = new Map(); let vendorRows = []; let leads = new Map(); let images = {}; let links = {}; let states = new Map(); let statuses = []; let names = []; let channel = null; let gen = 0; let st = 'idle';
   const asked = new Set(); // skus already asked of products
@@ -88,7 +88,7 @@
   function sub(it, o, subById, vname, lk, origin) {
     const so = it.sub_order_id == null ? null : subById.get(String(it.sub_order_id)) || null;
     const vid = it.vendor_id || (so && so.vendor_id);
-    return { n: Number(it.id), itemId: String(it.id), sid: so && so.woo_order_id != null ? String(so.woo_order_id) : String(o.id), oid: String(o.id), prod: it.name || '', qty: Number(it.qty) || 0, tot: it.special_total != null ? Number(it.special_total) || 0 : Number(it.total) || 0, totSite: Number(it.total) || 0,
+    return { n: Number(it.id), ans: Array.isArray(it.answers) ? it.answers : [], itemId: String(it.id), sid: so && (so.woo_order_id ?? so.shop_no) != null ? String(so.woo_order_id ?? so.shop_no) : String(o.id), oid: String(o.id), prod: it.name || '', qty: Number(it.qty) || 0, tot: it.special_total != null ? Number(it.special_total) || 0 : Number(it.total) || 0, totSite: Number(it.total) || 0,
       // 0245: a special request (size · colour · price · pictures) — its price is the line's value in the system; the pictures on the maker's note
       special: it.special && typeof it.special === 'object' ? it.special : null, noteFiles: Array.isArray(it.note_files) ? it.note_files : [],
       raw: (so && so.woo_status) || o.woo_status || '', vendor: (vid && vname.get(String(vid))) || '', vendorId: vid ? String(vid) : null, cm: it.comment || '', ss: it.status || '', exp: it.expected_at || '', sku: it.sku || '', link: linkOf(it, lk, origin),
@@ -122,7 +122,7 @@
     return (rows || []).map((r) => {
       const id = String(r.id); const date = localDate(r.placed_at); const state = text(r.customer_state); const stateName = (state && text(sn.get(state))) || state;
       return { id, name: r.customer_name || '', phone: r.customer_phone || '', pay: r.payment_title || r.payment_method || '', payMethod: r.payment_method || '', date, st: r.status, cf: r.confirm, dep: Number(r.deposit) || 0, tot: Number(r.total) || 0,
-        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null, arch: !!r.archived_at, back: !!r.came_back, soldOn: r.sold_on ?? null, // 0329: «المتجر» — site · amazon · noon · jumia · etsy, and null when the column did not come back (no default: C4) // 0244: a «ملغي» order whose Bosta shipment came back counts as «مرتجع» (isBack); 0182: in the orders archive (read-only until taken out)
+        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null, arch: !!r.archived_at, origin: r.origin ?? null, back: !!r.came_back, soldOn: r.sold_on ?? null, // 0329: «المتجر» — site · amazon · noon · jumia · etsy, and null when the column did not come back (no default: C4) // 0244: a «ملغي» order whose Bosta shipment came back counts as «مرتجع» (isBack); 0182: in the orders archive (read-only until taken out)
         brate: { rate: r.bosta_rate == null ? null : Number(r.bosta_rate), state: r.bosta_rate_state || null, trend: r.bosta_rate_trend || null, at: r.bosta_rate_at || null }, // 0284: the customer's Bosta success rate the order took when it came (IBBostaRate draws it)
         ...(cu.get(id) ? { stc: cu.get(id) } : {}), // 0095: an added status «بتتحسب زي» its base (st stays the base)
         subs: grouped((lines.get(id) || []).map((it) => withLead(sub(it, r, subById, vname, lk, origin), it, vlead, pl))) };
@@ -234,6 +234,23 @@
     putShips(orders, snap.ships);
   }
   // opts.quiet (IBLive — 0104): a live re-read of a list that is already shown — no «loading» state, and a failed read keeps it
+  // SF-020: the customer's photos of the lines on the screen — one call per order, and the block draws them; a line with
+  // no photos is simply absent from the map, and a failed call leaves the screen as it was
+  async function photosOf(cl, list) {
+    const map = new Map();
+    const ids = (list || []).map((o) => Number(o.id)).filter((n) => Number.isSafeInteger(n)).slice(0, 40);
+    for (const id of ids) {
+      try {
+        const { data } = await cl.functions.invoke('store-photos', { body: { action: 'order_photos', order: id } });
+        for (const p of (data && data.photos) || []) {
+          if (p.line == null || !p.url) continue;
+          const k = String(p.line); if (!map.has(k)) map.set(k, []);
+          map.get(k).push({ id: String(p.id || ''), url: String(p.url) });
+        }
+      } catch (e) { /* this order's photos are not shown; nothing else changes */ }
+    }
+    return map;
+  }
   async function load(opts) {
     const cl = c();
     if (!cl || !uid()) return;
@@ -247,6 +264,7 @@
       if (snap) fromScreen(snap, wantOld); else await fromTables(cl, wantOld, g);
       setState('ready');
       const app = window.OrdersApp; if (app && app.hydrate) report(() => app.hydrate(data()));
+      if (app && app.photos) { const ph = await photosOf(cl, data() || []); report(() => app.photos(ph)); }
       notify(); // the bell and the dashboard read the orders
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
   }
@@ -1046,12 +1064,12 @@
       const live = items.filter((it) => !it.removed);
       const oids = [...new Set(live.map((it) => it.order_id).filter((x) => x != null))]; const sids = [...new Set(live.map((it) => it.sub_order_id).filter((x) => x != null))];
       const skus = [...new Set(live.map((it) => it.sku).filter((x) => x && !(x in images)))];
-      const [os, ss, ps] = await Promise.all([within(cl, 'orders_v', 'id, status, placed_at, cancel, ret', 'id', oids, IDS, g), within(cl, 'sub_orders', 'id, woo_order_id', 'id', sids, IDS, g),
+      const [os, ss, ps] = await Promise.all([within(cl, 'orders_v', 'id, status, placed_at, cancel, ret', 'id', oids, IDS, g), within(cl, 'sub_orders', 'id, woo_order_id, shop_no', 'id', sids, IDS, g),
         within(cl, 'products', 'sku, image_url, permalink, lang', 'sku', skus, SKUS, g).catch(() => [])]);
       keepAll(ps);
       const oBy = new Map(os.map((o) => [String(o.id), o])); const sBy = new Map(ss.map((x) => [String(x.id), x]));
       const rows = live.map((it) => { const o = oBy.get(String(it.order_id)); if (!o) return null; const so = it.sub_order_id != null ? sBy.get(String(it.sub_order_id)) : null; const d = local(o.placed_at);
-        return { oid: String(it.order_id), sid: so && so.woo_order_id != null ? String(so.woo_order_id) : String(it.order_id), prod: it.name || '', sku: it.sku || '', tot: Number(it.total) || 0, status: o.status, at: d ? ymd(d) : '',
+        return { oid: String(it.order_id), sid: so && (so.woo_order_id ?? so.shop_no) != null ? String(so.woo_order_id ?? so.shop_no) : String(it.order_id), prod: it.name || '', sku: it.sku || '', tot: Number(it.total) || 0, status: o.status, at: d ? ymd(d) : '',
           rate: numOrNull(it.commission_rate), fee: numOrNull(it.commission_fee), vendorId: it.vendor_id ? String(it.vendor_id) : null,
           reason: reasonOf(o.status, o, it) }; }).filter(Boolean); // rate / fee: the maker's share in the shared file (chat ش7); reason: the owner 22 Nov
       rows.sort((a, b) => Number(b.oid) - Number(a.oid) || Number(a.sid) - Number(b.sid));

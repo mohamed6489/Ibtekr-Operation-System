@@ -11,7 +11,8 @@ import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the sche
 import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 6: Bosta's Wednesday transfer reminders
 import { SHIP_STUCK_DAYS } from '../_shared/agent-facts.js'; // «حالة الشحن»: the «التتبع» tab's own «stuck»
-import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
+import { LIVE_FROM } from '../_shared/legacy.js';
+import { firstNameOf } from '../_shared/cs-wa.js'; // SF-035: the name of an order of the new shop comes from an open form // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
 import { conversationExtras, daysWord, makerExtras, memberExtras, minutesWord, productExtras, ticketExtras } from '../_shared/alert-extras.js'; // phase 6: every element's own variables
@@ -474,7 +475,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     }
     case 'orders.update': {
       if (st === 'new') return rows(await db.from('orders').select('id, number, customer_name, created_at, deleted_at').gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300))
-        .map((o) => ({ id: 'onew:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'أوردر جديد', line: 'أوردر جديد ' + ref(o), entity: 'orders/' + String(o.number ?? o.id) }));
+        .map((o) => ({ id: 'onew:' + o.id, name: firstNameOf(String(o.customer_name ?? '')), ref: ref(o), state: 'أوردر جديد', line: 'أوردر جديد ' + ref(o), entity: 'orders/' + String(o.number ?? o.id) }));
       if (st === 'delete') return rows(await db.from('orders').select('id, number, customer_name, deleted_at, delete_reason').gte('deleted_at', since).limit(300))
         .map((o) => ({ id: 'odel:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'اتمسح', line: 'اتمسح ' + ref(o) + (o.delete_reason ? ' — ' + String(o.delete_reason).slice(0, 80) : ''), entity: 'orders' }));
       return (await logSince(db, ['order.patch', 'order.status', 'order.confirm', 'order.edit', 'order.address'], since))

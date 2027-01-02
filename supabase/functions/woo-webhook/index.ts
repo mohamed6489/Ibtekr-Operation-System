@@ -23,7 +23,7 @@ import { logSync } from '../_shared/db.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { readStore, wooActive } from '../_shared/store/index.js';
 import { WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
-import { wooId, writeContext, writeOrders, writeProducts, writeSubOrders } from '../_shared/woo-write.js';
+import { mirrorVariation, wooId, writeContext, writeOrders, writeProducts, writeSubOrders } from '../_shared/woo-write.js';
 import { BALANCE_STATUSES, makersOfOrder, readBalances } from '../_shared/dokan-balances.js';
 
 // deno-lint-ignore no-explicit-any
@@ -121,6 +121,13 @@ async function orderDelivery(o: Body, deps: Deps): Promise<Status> {
   return 'ok';
 }
 
+// a variation's own delivery (product.updated, type 'variation', parent_id): its row in the storefront's mirror only — the variation is
+// not a product in `products`, and nothing else about it changes here (SF-005).
+async function variationDelivery(p: Body, deps: Deps): Promise<Status> {
+  const ctx = await writeContext({ db: deps.db, woo: wooApi(deps.env, deps.fetch), kind: 'webhook', now: deps.now });
+  return (await mirrorVariation(ctx, p)) ? 'ok' : 'ignored';
+}
+
 async function productDelivery(p: Body, deps: Deps): Promise<Status> {
   const ctx = await writeContext({ db: deps.db, woo: wooApi(deps.env, deps.fetch), kind: 'webhook', now: deps.now });
   const r = await writeProducts(ctx, [p]);
@@ -176,6 +183,7 @@ function dispatch(topic: string, body: unknown, deps: Deps): Promise<Status> {
   if (resource === 'order' && event === 'restored' && Array.isArray(body.line_items) && !isSubOrder(body)) return orderRestored(body, deps);
   if (resource === 'order' && Array.isArray(body.line_items)) return orderDelivery(body, deps);
   if (resource === 'product' && event !== 'deleted' && !('line_items' in body) && typeof body.name === 'string') return productDelivery(body, deps);
+  if (resource === 'product' && event !== 'deleted' && body.type === 'variation' && wooId(body.parent_id) !== null) return variationDelivery(body, deps);
   return Promise.resolve('ignored');
 }
 

@@ -190,10 +190,14 @@
   const urlGone = (path) => { const hit = path ? urls.get(path) : null; return !!(hit && hit.gone && Date.now() - hit.at < GONE_MS); };
 
   // ---------- woo-sync (decisions 7 / 8) ----------
+  // SF-040: the words, the categories, the brands and the styles are the system's own — same action, same request, same answer,
+  // and the screen does not change. The platform row arrives with the settings read, so it is asked for before the call.
+  const fnOf = () => (window.IBSettings && window.IBSettings.store().platform === 'system' ? 'store-catalog' : 'woo-sync');
   async function invoke(body) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (window.IBSettings && window.IBSettings.ensure) { try { await window.IBSettings.ensure(); } catch (e) { /* the default stands */ } }
     try {
-      const { data, error } = await cl.functions.invoke('woo-sync', { body });
+      const { data, error } = await cl.functions.invoke(fnOf(), { body });
       if (error || !data) {
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
@@ -222,6 +226,15 @@
     if (!r.ok) return r;
     if (r.body.result === 'skipped') return { ok: true, result: 'skipped', reason: r.body.reason || 'push_disabled' };
     return { ok: true, result: 'ok', id: Number(r.body.id) || null, url: typeof r.body.url === 'string' && r.body.url.startsWith('https://') ? r.body.url : null };
+  }
+  // SF-041 §5: نشر طقم على الموقع — `products.add` للجديد و`products.edit` للتعديل (الدالة بتسأل)، والقسم
+  // بيتحدد على السيرفر (فرع «العروض المجمعة») لو الطلب ماجابش قسم. → { ok, id } أو رفض بالسبب.
+  async function publishBundle(payload) {
+    const r = await invoke({ action: 'bundle_publish', ...payload });
+    if (!r.ok) return r;
+    const id = Number(r.body && r.body.id) || null;
+    if (id && window.IBProducts && window.IBProducts.refresh) quiet(() => window.IBProducts.refresh([id]));
+    return { ok: true, id };
   }
   // B4 (the owner, 11 Nov): a category's image (the page's square crop, a Blob) goes to woo-sync as base64 — the server checks the bytes
   const base64Of = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -351,7 +364,7 @@
     batches: () => batches.slice(), colors: () => colors.slice(), nextSerial: () => nextSerial,
     open, create, save, archive, bundles, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, urlGone, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
     siteBrands, loadBrands, brandDelete, brandsPlugin: () => brandsPlugin, // the site's brands («القوائم والحالات › براندات الموقع» — Safwat 21 Dec)
-    media, bytesOf, // the three flows (14 Nov)
+    media, bytesOf, publishBundle, // the three flows (14 Nov) · SF-041: نشر الطقم
     categoryGet, categoryUpdate, categoryDelete, categoryOrder, // B4 (11 Nov): the categories tab · categoryOrder: comments decision 56
   };
 })();

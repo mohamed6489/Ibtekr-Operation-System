@@ -169,15 +169,23 @@
     emit({ ids });
   }
 
-  // ---------- writes (woo-sync) ----------
+  // ---------- writes (woo-sync, or store-catalog on the system) ----------
+  // SF-025: the same actions, and the same request and answer, on the platform's own tables — the screen does not change
+  const productFn = () => (window.IBSettings && window.IBSettings.store().platform === 'system' ? 'store-catalog' : 'woo-sync');
   async function invoke(body) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    // SF-025: the platform row arrives with the settings read, and the product page opens before that read has happened —
+    // asking first is the difference between writing on our tables and writing on a site that is not there
+    if (window.IBSettings && window.IBSettings.ensure) { try { await window.IBSettings.ensure(); } catch (e) { /* the read failed: the default stands */ } }
     try {
-      const { data, error } = await cl.functions.invoke('woo-sync', { body });
+      const { data, error } = await cl.functions.invoke(productFn(), { body });
       if (error || !data) {
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
-        const reason = s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 409 ? 'no_translation' : s === 502 ? (b && b.error && b.error !== 'woo_error' ? 'refused' : 'woo_down') : 'network';
+        // SF-025: `404` = المنتج مش موجود عندنا (السيستم عارف)، و`502` = الموقع مردّش — الاتنين مايقرّوش زي بعض:
+        // واحد معناه «مش موجود» والتاني معناه «جرّب تاني»، ولو اتوحّدوا العضو يفتكر منتجه اتمسح
+        const reason = s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'gone' : s === 409 ? 'no_translation'
+          : s === 502 ? (b && b.error && b.error !== 'woo_error' ? 'refused' : 'woo_down') : 'network';
         return { ok: false, reason, field: b && b.field ? String(b.field) : null, error: b && b.error ? String(b.error) : null };
       }
       return { ok: true, body: data };

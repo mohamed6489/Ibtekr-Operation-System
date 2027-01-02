@@ -35,6 +35,8 @@ const GROUPS = [['the products, their bulk bar and the categories (28 Dec: «ا�
   ['the customers\' segments and the WhatsApp campaigns (22 Dec — 2026-12-22-campaign-safety.md: a segment, a campaign to its confirmation, its stop, the sending\'s switch, its number, «إعدادات منع الحظر»)', /^(seg|camp)\./],
   ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\.|^content\.gsc$/],
   ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
+  // SF-022: the store panel's own tour — a draft of «التواصل», seeing it, then publishing it
+  ['the store panel (SF-022: the shop itself — a draft, a preview, a publish)', /^shop\./],
   ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];
 test('every tour belongs to one of the walks below', async ({ page }) => {
   await setup(page); await signIn(page);

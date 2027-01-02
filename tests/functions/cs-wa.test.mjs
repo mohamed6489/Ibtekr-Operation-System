@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, firstNameOf, cairoDayStart, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, firstNameOf, cairoDayStart, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan, isCodeEcho } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -281,4 +281,15 @@ test('0305: the outbox read\'s default kind of threads is SEG_OF\'s', () => {
     else assert.equal(seg, 'customers', id + ': a default the SQL has no word for');
   }
   assert.match(m[0], /else 'customers' end;$/);
+});
+
+test('19.6 · our own sign-in code coming back is not a reply: its first line says it, in both languages', () => {
+  assert.equal(isCodeEcho('كود الدخول لابتكر: 482913 · بيخلص بعد 10 دقايق.'), true);
+  assert.equal(isCodeEcho('Your ibtekr sign-in code: 482913 · it ends in 10 minutes.'), true);
+  assert.equal(isCodeEcho('  كود الدخول لابتكر: 482913'), true, 'a leading space does not hide it');
+  assert.equal(isCodeEcho('بكام الشحن؟'), false);
+  assert.equal(isCodeEcho(''), false);
+  assert.equal(isCodeEcho(null), false);
+  // a message that merely mentions it later is a person talking, not the echo
+  assert.equal(isCodeEcho('وصلني كود الدخول لابتكر: 482913'), false);
 });

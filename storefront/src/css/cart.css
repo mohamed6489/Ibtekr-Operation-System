@@ -1,0 +1,227 @@
+/* The cart's page (SF-016): the three steps, the lines, and the money under them. The drawer takes the same lines in a
+   narrower column, so the line's own shape is written once and the drawer only changes the column's width. */
+.sf-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+.sf-step-now {
+  color: var(--color-text-default);
+  font-weight: 700;
+}
+/* the cart is a table of lines and a panel of money, not a column of prose: it takes the page's whole width */
+.sf-body:has(> [data-sf-cart]) {
+  max-inline-size: none;
+}
+.sf-cart {
+  display: grid;
+  gap: 24px;
+  inline-size: 100%;
+  justify-items: stretch;
+}
+.sf-cart-lines {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-cart-line {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "pic body acts cash"
+    "pic body say say";
+  gap: 8px 20px;
+  align-items: start;
+  padding-block: 20px;
+  border-block-start: 1px solid var(--color-border-default);
+}
+.sf-cart-pic {
+  grid-area: pic;
+  inline-size: 96px;
+  block-size: 120px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+.sf-cart-body {
+  grid-area: body;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.sf-cart-name {
+  display: flex;
+  align-items: center;
+  justify-self: stretch;
+  min-block-size: 44px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+.sf-cart-picked,
+.sf-cart-store,
+.sf-cart-eta,
+.sf-cart-wait {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.sf-cart-acts {
+  grid-area: acts;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sf-cart-qty {
+  inline-size: 88px;
+  min-block-size: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: inherit;
+  font: inherit;
+}
+.sf-cart-off,
+.sf-cart-back {
+  min-block-size: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sf-cart-cash {
+  grid-area: cash;
+  margin: 0;
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sf-cart-say {
+  grid-area: say;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 14px;
+}
+.sf-cart-total {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+}
+.sf-cart-sums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 16px;
+  margin: 0;
+}
+.sf-cart-sums dt,
+.sf-cart-sums dd {
+  margin: 0;
+}
+.sf-cart-sums dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.sf-sum-total {
+  font-weight: 700;
+  font-size: 20px;
+}
+/* the body's own link colour is more specific than a class, so the cart's button names its element */
+a.sf-cart-on {
+  justify-content: center;
+  /* the brand's ground with the page's own cream on it: the token reads green inside the cart's column */
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+.sf-btn-off {
+  opacity: .5;
+  pointer-events: none;
+}
+.sf-cart-empty-words {
+  color: var(--color-text-muted);
+}
+@media (min-width:1024px) {
+  .sf-cart {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+    gap: 40px;
+  }
+  .sf-cart-total {
+    position: sticky;
+    inset-block-start: 16px;
+  }
+}
+@media (max-width:819px) {
+  .sf-cart-line {
+    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-areas:
+      "pic body"
+      "acts cash"
+      "say say";
+  }
+  .sf-cart-pic {
+    inline-size: 72px;
+    block-size: 90px;
+  }
+  .sf-cart-acts {
+    justify-self: start;
+  }
+}
+/* the coupon box: a word the visitor types, and the shop's answer beside the code they wrote */
+.sf-cart-coupon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block: 16px;
+}
+.sf-cart-coupon-label {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+}
+.sf-cart-coupon-field {
+  min-block-size: 44px;
+  inline-size: min(240px, 100%);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: inherit;
+  font: inherit;
+}
+.sf-cart-coupon-go {
+  min-block-size: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-brand-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-brand-default);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* the sentence a screen reader hears: on the page for the reader, out of the way of the eye */
+.sf-cart-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

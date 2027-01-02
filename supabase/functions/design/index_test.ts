@@ -4,7 +4,7 @@
 // same product in Arabic and English. The fake database of ../_test/fakes.ts; no network.
 import { assertEquals, assertFalse, assertMatch } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
-import { storeSign } from '../_shared/design.js';
+import { cartOk, storeSign } from '../_shared/design.js';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const PAGE = 'https://design.ibtekr.club';
@@ -151,8 +151,10 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   assertEquals({ ...rest, lines: taken.lines.map(({ edit, priceSig, ...line }: any) => ({ ...line, edit: typeof edit, priceSig: /^[0-9a-f]{64}$/.test(priceSig) })) },
     // `image`: P7's line picture (the preview the page draws and uploads). This design has none yet, so the line carries null — the field is
     // in the payload because the cart shows the picture when there is one, and a test that left it out would not notice it going missing
-    { design: d.id, group: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, words: [], image: null,
-      lines: [{ design: d.id, group: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, words: [], image: null, edit: 'string', priceSig: true }] });
+    // `cart`: SF-037's design line. No `STORE_DESIGN_SECRET` in this test's shop, so the shop signs nothing and the line says so with null
+    // rather than with a broken token — the test below is the one with a key.
+    { design: d.id, group: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, words: [], image: null, cart: null,
+      lines: [{ design: d.id, group: d.id, no: 1001, key: 'v1', lang: 'ar', product: AR, variation: 555, price: 250, label: '', opts: {}, words: [], image: null, cart: null, edit: 'string', priceSig: true }] });
   assertEquals(db.row('designs', d.id).status, 'in_cart');
   assertEquals((await store({ action: 'cart_take', token: n })).body, { error: 'link' }, 'once');
   // the customer goes back and adds again: a new number, the old state stays
@@ -165,6 +167,80 @@ Deno.test('design: to the cart and back — the number works once, for ten minut
   await said(alone.page, e);
   assertEquals((await alone.page({ action: 'to_cart', id: e.id, token: e.token })).body, { error: 'not_linked' }, 'no store linked');
   assertEquals(alone.db.rows('design_links').length, 0);
+});
+
+Deno.test('design: the line carries its design signed for that product and that variation, and the shop’s own check says so', async () => {
+  const secret = 'k'.repeat(32);
+  const { page, store } = setup({ env: { STORE_DESIGN_SECRET: secret } });
+  const d = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555 })).body;
+  await said(page, d);
+  const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
+  const line = (await store({ action: 'cart_take', token: n })).body.lines[0];
+  assertEquals(line.cart, `${d.id}.${line.cart.split('.')[1]}`, 'the token names the design it belongs to');
+  assertEquals(await cartOk(secret, line.cart, line.product, line.variation), true, 'the shop accepts the line as it stands');
+  assertEquals(await cartOk(secret, line.cart, line.product, 556), false, 'another variation of the same product is not this line');
+  assertEquals(await cartOk(secret, line.cart, 9001, line.variation), false, 'another product is not this line');
+  assertEquals(await cartOk('another-secret-entirely-32-chars', line.cart, line.product, line.variation), false, 'another shop is not this line');
+  assertEquals(await cartOk('', line.cart, line.product, line.variation), false, 'a shop with no key verifies nothing');
+});
+
+Deno.test('design: a design goes back to the site it was started on, and a third address in the settings is never read', async () => {
+  const { db, page, store, rules, at } = setup();
+  // the shop's own two addresses, and a third that must never be used
+  rules.sites = { old: 'https://old.shop.test', new: 'https://new.shop.test', other: 'https://evil.test' };
+  const fresh = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555 })).body;
+  assertEquals(db.row('designs', fresh.id).site, 'old', 'a page that names no site is the old one');
+  const onNew = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555, site: 'new' })).body;
+  assertEquals(db.row('designs', onNew.id).site, 'new');
+  // anything else the page sends is still the old site: there is no third one
+  const strange = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555, site: 'https://evil.test' })).body;
+  assertEquals(db.row('designs', strange.id).site, 'old', 'the request cannot name an address');
+  for (const [one, host] of [[fresh, 'old.shop.test'], [onNew, 'new.shop.test'], [strange, 'old.shop.test']] as const) {
+    await said(page, one);
+    const url = (await page({ action: 'to_cart', id: one.id, token: one.token })).body.url;
+    assertEquals(new URL(url).host, host, 'the design returns to its own site');
+  }
+  // a shop with no `sites` at all answers what it always did: the linked store
+  const plain = setup();
+  const d = (await plain.page({ action: 'start', product: AR, lang: 'ar', variation: 555 })).body;
+  await said(plain.page, d);
+  const url = (await plain.page({ action: 'to_cart', id: d.id, token: d.token })).body.url;
+  assertEquals(new URL(url).host, 'shop.test', 'the linked store, when the settings name no address');
+});
+
+Deno.test('design: prices answers one number per design line, and names the ones the shop has to ask about', async () => {
+  const secret = 'k'.repeat(32);
+  const { db, page, store } = setup({ env: { STORE_DESIGN_SECRET: secret } });
+  const d = (await page({ action: 'start', product: AR, lang: 'ar', variation: 555 })).body;
+  await said(page, d);
+  const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
+  const line = (await store({ action: 'cart_take', token: n })).body.lines[0];
+  const ask = (one: any) => store({ action: 'prices', lines: [one] });
+  const one = { design: line.cart, product: line.product, variation: line.variation, qty: 1 };
+  assertEquals((await ask(one)).body, { ok: true, prices: { [d.id]: 250 }, gone: [], choose: [] }, 'the cart line, priced at the call');
+  // the same token on another variation is not this line: the shop asks the customer rather than pricing it
+  assertEquals((await ask({ ...one, variation: 556 })).body, { ok: true, prices: {}, gone: [], choose: [d.id] });
+  assertEquals((await ask({ ...one, design: `${d.id}.${'0'.repeat(64)}` })).body, { ok: true, prices: {}, gone: [], choose: [d.id] }, 'a forged token');
+  assertEquals((await ask({ ...one, product: 9001 })).body, { ok: true, prices: {}, gone: [], choose: [d.id] }, 'another product');
+  // a design that already went into an order is not for sale again
+  await db.from('designs').update({ order_id: 'IB-1' }).eq('id', d.id);
+  assertEquals((await ask(one)).body, { ok: true, prices: {}, gone: [d.id], choose: [] }, 'gone once it is ordered');
+});
+
+Deno.test('design: the new site comes in through the store door’s own line, and the WordPress line is a different door', async () => {
+  const secret = 'd'.repeat(32);
+  const { send, store, at } = setup({ env: { STORE_DOOR_SECRET: secret } });
+  const body = JSON.stringify({ action: 'prices', lines: [], site: 'new' });
+  const time = Math.floor(Date.parse(at.now) / 1000), id = 'req-new-1', ip = '41.33.7.9', session = '', device = '';
+  const sign = await (globalThis as any).IBStoreSign.signOf(secret, { time, id, action: 'prices', ip, session, device, body });
+  const headers = { 'x-store-action': 'prices', 'x-store-time': String(time), 'x-store-id': id, 'x-store-ip': ip,
+    'x-store-session': session, 'x-store-device': device, 'x-store-sign': sign };
+  assertEquals((await send(body, headers)).status, 200, 'the site’s own signed call is answered');
+  assertEquals((await send(body, { ...headers, 'x-store-sign': 'f'.repeat(64) })).status, 401, 'a forged line is refused');
+  assertEquals((await send(body, { ...headers, 'x-store-time': String(time - 300) })).status, 401, 'and one from five minutes ago');
+  assertEquals((await send(body, { ...headers, 'x-store-action': 'cart_take' })).status, 401, 'the line names its own action');
+  // the WordPress door keeps its own secret: the new site's secret is not a way through it
+  assertEquals((await store({ action: 'prices', lines: [] }, { secret })).status, 401, 'one door, one secret');
 });
 
 Deno.test('design: the store’s calls are signed — a customer, an old call or another secret gets nothing', async () => {

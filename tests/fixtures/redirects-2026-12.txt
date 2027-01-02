@@ -1,6 +1,6 @@
 # The redirect table of the new ibtekr.club (package storefront-0), taken 2026-12-28: the only addresses that answer 301, besides the rules (capitals, the last slash). Written by tools/storefront/links.mjs — never by hand.
 # First what the owner decided (questions 1 and 14), then the old addresses found inside the site's own pages. Rank Math's own table is still to be added: it can only be exported from the WordPress admin.
-# count: 76
+# count: 86
 # from	to	why
 /project-cat/accessories/	/product-category/decor/accessories/	the 2021 Projects archive
 /project-cat/decor/	/product-category/decor/	the 2021 Projects archive
@@ -78,3 +78,13 @@
 /product-category/stringart/nature/	/product-category/decor/tableau/	an old address the old site still opens, on 1 of its pages
 /product-category/tissue-holder/	/product-category/kitchen-ware/	an old address the old site still opens, on 148 of its pages
 /product-category/wall-decoration/tableau/	/product-category/decor/tableau/	the old site sends it on, on 148 of its pages
+/ar/category/%d8%af%d9%8a%d9%83%d9%88%d8%b1/	/ar/category/decoration-ar/	a topic the shop wrote twice, gathered into one
+/ar/category/%d8%a5%d9%84%d9%87%d8%a7%d9%85/	/ar/category/inspiration-ar/	a topic the shop wrote twice, gathered into one
+/freelancer/	/membership/	an address the old site kept for a page that has another one now
+/med-store-template/	/shop-by-brand/	an address the old site kept for a page that has another one now
+/vendor-onboarding/	/vendor-form/	an address the old site kept for a page that has another one now
+/fast-login/	/my-account/	an address the old site kept for a page that has another one now
+/carousel/	/shop-by-categorey/	an address the old site kept for a page that has another one now
+/ar/carousel-ar/	/ar/shop-by-categorey/	an address the old site kept for a page that has another one now
+/compare/	/shop/	an address the old site kept for a page that has another one now
+/ar/compare/	/ar/shop/	an address the old site kept for a page that has another one now

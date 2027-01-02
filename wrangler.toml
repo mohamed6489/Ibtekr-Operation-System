@@ -1,0 +1,21 @@
+# The shell as a Worker. No account number and no key here: the deploy is a person's, with their own login.
+name = "ibtekr-storefront"
+main = "storefront/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "storefront/public"
+binding = "ASSETS"
+
+# without this nothing is kept in front of a Worker, whatever its headers say (Workers Cache)
+[cache]
+enabled = true
+
+# the pictures (SF-026): a binding, no account number and no key here — the bucket is made by the person deploying
+[[r2_buckets]]
+binding = "PICTURES"
+bucket_name = "ibtekr-pictures"
+
+# SF-026: the old site's own address, so a picture it still has is fetched once and kept. A var of the Worker like SITE
+# and OPS — set with them, not here:
+#   OLD_SITE = "https://<the old site>"

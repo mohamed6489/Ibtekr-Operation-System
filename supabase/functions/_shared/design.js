@@ -50,6 +50,33 @@ export async function lineSign(secret, design, price) {
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`ibtekr-design.line.v1\n${String(design)}\n${Number(price)}`)));
 }
 
+/**
+ * SF-037 · a design's place in a cart line: `<design>.<signature>`, and the signature covers the design AND the product and
+ * variation it is being bought with — so a cheap design cannot ride a dear product, and the price itself is not in the
+ * line at all (the shop works it out at the call). The key is the shop's own `store-design`.
+ */
+export async function cartSign(secret, design, product, variation) {
+  // no key configured = the shop signs nothing, and says so by signing nothing: a caller that has not set the key must not
+  // fail the whole design flow with it
+  if (!String(secret ?? '').trim()) return '';
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(secret)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const v = variation === null || variation === undefined || variation === '' ? '' : String(Number(variation));
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`ibtekr-design.cart.v1\n${String(design)}\n${Number(product)}\n${v}`)));
+}
+
+/** The token as the line carries it. */
+export const cartToken = (design, signature) => `${String(design)}.${String(signature)}`;
+
+/** Whether a line's design token is this design, for this product and this variation. No secret = nothing verifies. */
+export async function cartOk(secret, token, product, variation) {
+  if (typeof secret !== 'string' || !secret.trim()) return false;
+  const at = String(token ?? '').indexOf('.');
+  if (at < 1) return false;
+  const design = String(token).slice(0, at), sig = String(token).slice(at + 1);
+  if (!isId(design) || !HEX64.test(sig)) return false;
+  return sameHash(await cartSign(secret, design, product, variation), sig);
+}
+
 /** Is this call the store's? No secret configured = nobody is. */
 export async function storeOk({ secret, time, sign, body, now }) {
   if (typeof secret !== 'string' || !secret.trim() || !/^\d{9,11}$/.test(String(time ?? '')) || !HEX64.test(String(sign ?? ''))) return false;

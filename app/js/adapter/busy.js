@@ -24,6 +24,9 @@
     accounts: 'بنحدّث حسابات Dokan…', categories: 'بنزامن الأقسام مع الموقع…', states: 'بنزامن المحافظات…', register_webhooks: 'بنسجّل الـ webhooks على الموقع…',
     carts: 'بنجيب السلل المتروكة…', probe_store: 'بنفحص الموقع…', probe_dokan: 'بنفحص Dokan…', probe_products: 'بنفحص المنتجات على الموقع…',
   };
+  // SF-042: على `system` مفيش «Dokan» — الدفتر بتاعنا (المنصة من إعدادات المتجر، زي mk_platform على السيرفر)
+  const plat = () => { try { const s = window.IBSettings && window.IBSettings.store ? window.IBSettings.store() : null; return (s && s.platform) || 'woo'; } catch (e) { return 'woo'; } };
+  const sysWord = (w) => String(w == null ? '' : w).replace(/حسابات Dokan/g, 'حساباتنا').replace(/Dokan/g, 'دفترنا');
   const ACTIONS = {
     'ai-content': { write: 'الذكاء الاصطناعي بيكتب…', studio: 'الذكاء الاصطناعي بيملا بيانات المنتجات…', prompts: 'الذكاء الاصطناعي بيكتب البرومبتات…', marketing: 'الذكاء الاصطناعي بيكتب…' },
     'ai-images': { generate: 'بنعمل الصورة…', create: 'بنعمل الصورة…', edit: 'بنعدّل الصورة…', campaign: 'بنعمل تصميم الكامبين…', campaign_edit: 'بنعدّل التصميم…',
@@ -46,7 +49,8 @@
   };
   const BY_FN = { 'woo-sync': 'بنكلّم الموقع…', 'ai-content': 'الذكاء الاصطناعي بيشتغل…', 'ai-images': 'بنجهّز الصور…', 'cs-channel': 'بنكلّم ماسنجر وإنستجرام…',
     'cs-whatsapp': 'بنكلّم واتساب…', 'cs-wa': 'بنكلّم واتساب…', 'cs-auto': 'بنشغّل الرد الآلي…', 'mkt-publish': 'بنكلّم المنصات…', 'mkt-ads': 'بنكلّم منصات الإعلانات…',
-    'settings-admin': 'بنحفظ الإعدادات…', 'team-admin': 'بنظبط حساب العضو…', notify: 'بنشغّل التنبيهات…' };
+    'settings-admin': 'بنحفظ الإعدادات…', 'team-admin': 'بنظبط حساب العضو…', notify: 'بنشغّل التنبيهات…',
+    'store-photos': 'بنجيب صور الزبون…' };
   // reads a page makes on its own (a status, a poll) and the chat panels with their own typing — never a pill. «map»: «العقل الذكي»
   // reads it again every 30 s and draws its own loading (Safwat 23 Dec — it said «بنحفظ الإعدادات…» right after a click, for a read)
   const SKIP = new Set(['status', 'wa_status', 'bridge_status', 'video_poll', 'assistant', 'buyer', 'probe', 'check', 'map']);
@@ -55,7 +59,7 @@
   function labelOf(fn, body) {
     const a = body && typeof body === 'object' && typeof body.action === 'string' ? body.action : '';
     if (SKIP.has(a)) return null;
-    if (fn === 'woo-sync') return WOO[a] || BY_FN[fn];
+    if (fn === 'woo-sync') { const w = WOO[a] || BY_FN[fn]; return plat() === 'system' ? sysWord(w) : w; }
     const per = ACTIONS[fn];
     if (per && per[a]) return per[a];
     return BY_FN[fn] || null;

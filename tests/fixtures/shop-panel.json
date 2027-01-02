@@ -1,0 +1,330 @@
+{
+  "page": "المتجر الإلكتروني",
+  "tabs": [
+    {
+      "id": "over",
+      "name": "نظرة عامة",
+      "cards": []
+    },
+    {
+      "id": "site",
+      "name": "الموقع",
+      "cards": [
+        {
+          "id": "home",
+          "name": "الهوم",
+          "line": "البانر والأقسام والمنتجات اللي الزائر بيشوفها أول ما يفتح",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "بانر",
+            "سلايدر",
+            "الصفحة الرئيسية",
+            "elementor"
+          ]
+        },
+        {
+          "id": "pages",
+          "name": "الصفحات والمقالات",
+          "line": "من نحن · الأسئلة · السياسات · مقالات المدونة. اعمل جديد أو انسخ من قديم",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "من نحن",
+            "صفحة",
+            "مقال",
+            "بلوج",
+            "blog",
+            "سياسة"
+          ]
+        },
+        {
+          "id": "collections",
+          "name": "المجموعات",
+          "line": "منتجات متجمّعة في صفحة لوحدها: بقاعدة أو بالإيد",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "مجموعة",
+            "collection",
+            "هدايا"
+          ]
+        },
+        {
+          "id": "frame",
+          "name": "الهيدر والفوتر",
+          "line": "سطر العرض · القايمة · قايمة الموبايل · الفوتر · لينكات السوشيال",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "القوايم",
+            "القوائم",
+            "منيو",
+            "menu",
+            "سطر العرض",
+            "فوتر",
+            "انستجرام"
+          ]
+        },
+        {
+          "id": "look",
+          "name": "الشكل",
+          "line": "الألوان والزراير واللوجو، وشكل صفحة القسم وصفحة المنتج",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "ألوان",
+            "زراير",
+            "اللوجو",
+            "المظهر",
+            "theme",
+            "شكل القسم"
+          ]
+        },
+        {
+          "id": "words",
+          "name": "كلام الموقع",
+          "line": "أي كلمة أو زرار مكتوب على الموقع، عربي وإنجليزي",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "النصوص",
+            "ترجمة",
+            "wpml",
+            "كلمة"
+          ]
+        },
+        {
+          "id": "pictures",
+          "name": "الصور",
+          "line": "صور الصفحات، والوصف اللي جوجل بيقراه لكل صورة",
+          "needs": "store.edit",
+          "saves": "now",
+          "old": [
+            "الوسائط",
+            "media",
+            "وصف الصورة",
+            "alt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sell",
+      "name": "البيع",
+      "cards": [
+        {
+          "id": "coupons",
+          "name": "الكوبونات",
+          "line": "أكواد الخصم وشروطها ومين استعملها، وخصم الأوردر الكبير",
+          "needs": "store.money",
+          "saves": "now",
+          "old": [
+            "كوبون",
+            "كود خصم",
+            "قسيمة",
+            "coupon",
+            "خصم الأوردر الكبير"
+          ]
+        },
+        {
+          "id": "shipping",
+          "name": "الشحن",
+          "line": "سعر كل منطقة، والشحن المجاني",
+          "needs": "store.money",
+          "saves": "draft",
+          "old": [
+            "توصيل",
+            "محافظة",
+            "شحن مجاني",
+            "shipping"
+          ]
+        },
+        {
+          "id": "payment",
+          "name": "الدفع وإتمام الطلب",
+          "line": "طرق الدفع · العربون · الخانات اللي الزبون بيملاها · الشروط والضمان",
+          "needs": "store.money",
+          "saves": "draft",
+          "old": [
+            "عربون",
+            "فيزا",
+            "كاش",
+            "checkout",
+            "الشروط",
+            "الضمان"
+          ]
+        },
+        {
+          "id": "options",
+          "name": "خيارات بفلوس",
+          "line": "اسم أو صورة أو مقاس الزبون بيكتبه على المنتج بزيادة",
+          "needs": "store.money",
+          "saves": "now",
+          "old": [
+            "خانات التخصيص",
+            "اسم على المنتج",
+            "add-ons"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "الإعدادات",
+      "cards": [
+        {
+          "id": "contact",
+          "name": "بيانات التواصل",
+          "line": "الواتساب والتليفون والإيميل والمواعيد",
+          "needs": "store.money",
+          "saves": "draft",
+          "old": [
+            "واتساب",
+            "تليفون",
+            "رقم",
+            "مواعيد",
+            "إيميل"
+          ]
+        },
+        {
+          "id": "messages",
+          "name": "رسايل الزبون",
+          "line": "اللي بيوصله لوحده، إيميل وواتساب: كود الدخول، والأوردر من أول ما يتسجّل لحد ما يوصل",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "إيميلات",
+            "كود الدخول",
+            "رسالة",
+            "email"
+          ]
+        },
+        {
+          "id": "forms",
+          "name": "الفورمز",
+          "line": "التواصل · طلب المساعدة · انضمام مبتكر: أسئلتها ومين بيستلمها",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "فورم",
+            "كلمنا",
+            "contact form"
+          ]
+        },
+        {
+          "id": "google",
+          "name": "ظهورنا في جوجل",
+          "line": "العنوان والسطرين اللي بيظهروا تحت اسمنا، واللينكات القديمة بتروح فين",
+          "needs": "store.edit",
+          "saves": "now",
+          "old": [
+            "سيو",
+            "seo",
+            "rank math",
+            "تحويل",
+            "redirect",
+            "404",
+            "عنوان جوجل"
+          ]
+        },
+        {
+          "id": "ads",
+          "name": "الإعلانات والقياس",
+          "line": "جوجل وميتا وتيك توك: أكواد الإعلانات، ومنتجاتنا عند كل منصة",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "بيكسل",
+            "pixel",
+            "فيد",
+            "feed",
+            "ميتا",
+            "فيسبوك",
+            "تيك توك",
+            "analytics"
+          ]
+        },
+        {
+          "id": "search",
+          "name": "البحث جوه الموقع",
+          "line": "كلمات بنفس المعنى، ومنتجات تطلع الأول",
+          "needs": "store.edit",
+          "saves": "draft",
+          "old": [
+            "مرادف",
+            "كلمات البحث",
+            "fibosearch"
+          ]
+        }
+      ]
+    }
+  ],
+  "signs": [
+    {
+      "word": "تقييم",
+      "name": "تقييمات المنتجات",
+      "at": "المنتجات › المنتج نفسه",
+      "to": "products-records"
+    },
+    {
+      "word": "جرّب سلة",
+      "name": "جرّب سلة",
+      "at": "البيع",
+      "to": "shop-sell"
+    },
+    {
+      "word": "سعر منتج",
+      "name": "سعر منتج",
+      "at": "المنتجات › سجل المنتجات",
+      "to": "products-records"
+    },
+    {
+      "word": "خامة",
+      "name": "الألوان والمقاسات والخامات",
+      "at": "المنتجات › الأقسام والخصايص",
+      "to": "products-cats"
+    },
+    {
+      "word": "أوردر قديم",
+      "name": "أوردرات الموقع القديم",
+      "at": "الأوردرات › الأرشيف",
+      "to": "orders"
+    }
+  ],
+  "gone": [
+    "terms",
+    "problems",
+    "styles",
+    "archive",
+    "choices"
+  ],
+  "moved": {
+    "shop-over": "shop",
+    "shop-look": "shop-look",
+    "shop-text-pages": "shop-pages",
+    "shop-text-collections": "shop-collections",
+    "shop-text-templates": "shop-look",
+    "shop-text-pictures": "shop-pictures",
+    "shop-text-menus": "shop-frame",
+    "shop-text-texts": "shop-words",
+    "shop-text-search": "shop-search",
+    "shop-sell-shipping": "shop-shipping",
+    "shop-sell-checkout": "shop-payment",
+    "shop-sell-coupons": "shop-coupons",
+    "shop-sell-fields": "shop-options",
+    "shop-sell-try": "shop-sell",
+    "shop-sell-reviews": "products-records",
+    "shop-reach-contact": "shop-contact",
+    "shop-reach-mails": "shop-messages",
+    "shop-reach-track": "shop-ads",
+    "shop-reach-feeds": "shop-ads",
+    "shop-reach-moves": "shop-google",
+    "shop-reach-google": "shop-google",
+    "shop-reach-forms": "shop-forms",
+    "terms": "products-cats",
+    "problems": "products-records",
+    "styles": "products-cats",
+    "archive": "orders"
+  }
+}

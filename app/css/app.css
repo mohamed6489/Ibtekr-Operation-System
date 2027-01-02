@@ -466,7 +466,8 @@ tr.total td{background:var(--color-bg-tint)!important;font-weight:600}
 }
 @media (max-width:767px){
   .app{grid-template-columns:1fr}.sidebar{display:none}
-  .main{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+  /* الشريط السفلي ثابت بارتفاع 64px: الهامش بيحجز ارتفاعه **وزيادة**، فآخر كنترول بيعدّي من فوقه بهامش مش بالصدفة */
+  .main{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px) + 16px)}
   .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:6;height:calc(64px + env(safe-area-inset-bottom,0px));padding:4px 4px env(safe-area-inset-bottom,0px);background:var(--color-bg-base);border-top:1px solid var(--color-border-subtle);box-shadow:0 -4px 16px rgba(46,42,27,.08)}
   .bn-item{flex:1 1 0;min-width:0;height:56px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--color-text-secondary);padding:0;border-radius:var(--radius-md)}
   .bn-item .pill{width:48px;height:28px;border-radius:14px;display:grid;place-items:center}

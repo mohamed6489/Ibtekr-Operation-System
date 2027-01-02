@@ -466,13 +466,15 @@
   // owner batch 14 Nov decision 15 («كل دور بيظهرله الحاجات اللي هو محتاجها فعلا لدوره»): a page whose view permission is N is out of
   // the menu, the bottom nav and its sheet, and any way in (a link, an alert, a typed hash) lands on the dashboard; the dashboard and
   // «ملفي» are everyone's. Before the member's rows load nothing is barred (the data is the RLS's either way).
-  const PAGE_PERM = { orders: 'orders.view', vendors: 'vendors.view', portal: 'vendors.view' /* «بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3) */, accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', bundles: 'products.view', /* B5 (29 Dec): the bundles' page — seen with the products' own key, no new one */ thirdparty: 'thirdparty.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
+  const PAGE_PERM = { archive: 'orders.view' /* SF-032: الأرشيف بيتفتح بصلاحية الأوردرات، والقراية نفسها بحارس is_admin */, styles: 'products.view' /* SF-031: شاشة الستايلات بتتفتح بصلاحية المنتجات */, choices: 'products.view' /* SF-041: شاشة التركيبات بتتفتح بصلاحية المنتجات */, problems: 'products.view' /* SF-041: «منتجات فيها مشكلة» بتتفتح بصلاحية المنتجات */, terms: 'products.view' /* SF-040: شاشة الكلمات بتتفتح بصلاحية المنتجات */, orders: 'orders.view', vendors: 'vendors.view', portal: 'vendors.view' /* «بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3) */, accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', bundles: 'products.view', shop: 'store.view', /* SF-022: the store panel is seen with its own key */ /* B5 (29 Dec): the bundles' page — seen with the products' own key, no new one */ thirdparty: 'thirdparty.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
   // the owner 16 Nov (ش30 — «يبقوا ظاهرين للادمنز و للحسابات»): «الموارد البشرية» opens for sensitive.salaries F too (its «المرتبات» tab)
   // 0120: «الذكاء الاصطناعي» opens for anyone who sees one assistant at least — each carries a page's «عرض» (the admin all)
   const AI_PERMS = ['marketing.view', 'inventory.view', 'cs.view', 'vendors.view', 'accounts.view', 'hr.view', 'orders.view', 'products.view', 'tickets.view', 'reports.view'];
   const barredAi = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && AI_PERMS.every((k) => rperm(k) === 'N');
-  // the plan 2026-11-17-stores-single.md decision 3: single-seller mode (IBSettings.single — the row «store») has no makers' page
-  const singleOn = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
+  // the plan 2026-11-17-stores-single.md decision 3: single-seller mode (IBSettings.single — the row «store») has no makers' page.
+  // SF-025: before the settings land the answer is «hidden», not «shown» — the shell draws at once and the makers' tab appears when the
+  // row says it is not single, so nothing a member should not see is drawn and then taken away (settingsLanded re-draws on ib:settings)
+  const singleOn = () => { const S = window.IBSettings; if (!S || !S.single) return true; if (S.loaded && !S.loaded()) return true; return !!S.single(); };
   // «تخيّل» (2026-12-23-imagine.md phase 3): the editors' page — imagine_can_edit() (IBImagineData asks it after sign-in; unknown = shown)
   const barredImagine = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && !!window.IBImagineData && window.IBImagineData.can() === false;
   // «البائع الذكي» (2026-12-26-smart-seller.md decisions 1 and 2): an editor of «تخيّل» edits it, anyone who sees the products reads it
@@ -522,7 +524,7 @@
   const isRec = (c) => !!D.RECOVERABLE && c === D.RECOVERABLE;
   const recDetails = () => { const r = recNow(); const m = (n) => num(D.formatMoney(n));
     return { title: 'مصاريف مستردة — ' + D.formatMoney(r.total) + ' ج.م', sub: 'دلوقتي · ' + num(r.rows.length + ' مبتكر'), summary: [{ label: 'الإجمالي', value: D.formatMoney(r.total) + ' ج.م' }, { label: 'مبتكرين', value: String(r.rows.length) }],
-      headers: ['المبتكر', 'عليه (عربون · مواصلات · أخرى)', 'رصيده على Dokan', 'صافيه', 'مصاريف مستردة'], rows: r.rows.map((x) => [x.name, m(x.open), x.dokan == null ? '—' : m(x.dokan), m(x.balance), m(x.amount)]),
+      headers: ['المبتكر', 'عليه (عربون · مواصلات · أخرى)', (window.IBSettings && window.IBSettings.store && window.IBSettings.store().platform === 'system' ? 'رصيده عندنا' : 'رصيده على Dokan'), 'صافيه', 'مصاريف مستردة'], rows: r.rows.map((x) => [x.name, m(x.open), x.dokan == null ? '—' : m(x.dokan), m(x.balance), m(x.amount)]),
       total: ['الإجمالي', m(r.rows.reduce((t, x) => t + x.open, 0)), '', '', m(r.total)], empty: 'مفيش مبتكر عليه حاجة رصيده مش مغطيها دلوقتي.',
       source: 'اللي اتدفع للمبتكر مقدّمًا (عربون أو مواصلات أو أخرى) ورصيده مش مغطيه لسه — أول ما رصيده يغطيه بيتشال من هنا ويتخصم من حسابه' }; };
   const accountsNow = () => D.deriveAccounts(SEED.accounts, store.accountMoves);
@@ -533,7 +535,7 @@
   const setNote = (n) => { state.note = n; offToast(accHere(), n); };
 
   // ---------- shell ----------
-  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['layers', 'العروض المجمعة', 'bundles'], ['brush', 'اعمل تصميمك', 'design'], ['store', 'الطرف التالت', 'thirdparty'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['msg', 'البائع الذكي', 'seller'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
+  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'],  /* SF-040: شاشة الكلمات — الخصايص اللي المنتجات بتتسمى بيها */ ['layers', 'العروض المجمعة', 'bundles'], ['sheet', 'الكلمات', 'terms'], ['alert', 'منتجات فيها مشكلة', 'problems'], ['brush', 'الستايلات', 'styles'] /* SF-031: شيت الستايلات — المراجعة قبل الكتابة */, ['archive', 'الأرشيف', 'archive'] /* SF-032: قراية بس، للأدمن */, /* SF-040 · SF-041: بعد «العروض المجمعة» عشان ترتيب صفوت (products ← bundles) مايتغيّرش */ ['store', 'المتجر الإلكتروني', 'shop'], /* SF-022: the shop itself — drafts, preview, publish */ ['brush', 'اعمل تصميمك', 'design'], ['store', 'الطرف التالت', 'thirdparty'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['msg', 'البائع الذكي', 'seller'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
   const soonTag = () => h('span', { class: 'soon' }, 'soon');
   // the owner 17 Nov («الهوية البصرية»): the menu as the admin set it — names, icons, order, the hidden ones out (IBSettings.menuOf on
   // settings_public().brand.menu); a hidden page leaves the menus only (its link and the permissions stay). NAV stays the pages' own.
@@ -6154,7 +6156,16 @@
     document.addEventListener('ib:directory', () => { const old = root.querySelector('.topbar .user'); if (old) old.replaceWith(SH.AccountMenu(goHome)); }); // header shows the signed-in member
     // decision 15: the menus follow the permissions; a page the member may not open (a hash typed before the rows landed) goes home
     const permsChanged = () => { navPerms(); if (barred(state.page)) { try { history.replaceState(null, '', '#dashboard'); } catch (e) { /* sandboxed */ } goNow('dashboard'); } };
-    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:imagine', permsChanged); document.addEventListener('ib:designs', (e) => { if (e.detail && e.detail.access) permsChanged(); }); /* «تخيّل»: who edits answered */ document.addEventListener('ib:settings', navPerms); navPerms();
+    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:imagine', permsChanged); document.addEventListener('ib:designs', (e) => { if (e.detail && e.detail.access) permsChanged(); }); /* «تخيّل»: who edits answered */ // the settings landed (or changed): the menus follow them, and so do the tabs that single-seller mode hides (SF-025 — before the row
+    // is read the makers' tabs are out; this is what puts them back for a store that has makers)
+    const settingsLanded = () => { navPerms(); if (state.page === 'accounts') render(); else if (state.page === 'reports') renderReports(); };
+    // SF-025: the shell draws before the settings are read, and the makers' tabs are decided by them — so they are out until the row
+    // says otherwise, and this is the read that lets them back in for a store that has makers. Once per page, no await on the draw.
+    let settingsAsked = false;
+    const askSettings = () => { if (settingsAsked || !window.IBSettings || !window.IBSettings.ensure) return; settingsAsked = true;
+      try { const p0 = window.IBSettings.ensure(); if (p0 && p0.catch) p0.catch(() => {}); } catch (e) { /* the tabs stay out */ } };
+    document.addEventListener('ib:directory', askSettings); // the member landed (a sign-in, a reload with a session)
+    document.addEventListener('ib:settings', settingsLanded); navPerms();
     if (!SH.isLoggedOut()) root.hidden = true;
     let gated = false;
     // a SIGNED_OUT this tab did not start (another tab signed out, or the server ended the session) must wipe memory too: reload as 21-shell.js signOut does
@@ -6175,6 +6186,7 @@
     if (view === null) {
       if (SH.isLoggedOut()) return; // routeLogin put a login view up (#login, #login-forgot, …)
       try { localStorage.setItem('ib.lastAct', String(Date.now())); } catch (e) { /* storage blocked */ }
+      askSettings(); // SF-025: the makers' tabs are decided by the settings' «store» row — read it now that the member is known
       root.hidden = false; if (needs2fa() && !/^(profile|login)/.test(location.hash.slice(1))) { twofaNote(); location.hash = 'profile-security'; } window.dispatchEvent(new HashChangeEvent('hashchange')); return;
     }
     if (view === 'login' && SH.isLoggedOut()) return;

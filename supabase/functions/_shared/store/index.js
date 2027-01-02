@@ -7,7 +7,7 @@
 // app/js/adapter/settings.js (STORE_* / storeOf) — tests/functions/store.test.mjs compares them. Pure.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-export const PLATFORMS = ['woo', 'shopify', 'easyorders'];
+export const PLATFORMS = ['woo', 'shopify', 'easyorders', 'system'];
 /** the platforms the system can run on today (the others are listed, not offered) */
 export const READY = ['woo'];
 export const MODES = ['marketplace', 'single'];
@@ -18,6 +18,8 @@ export const CAPS = {
   woo: { vendors: true, suborders: true, translations: true, seo: true, brands: true, media: true, carts: true, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
   shopify: { vendors: false, suborders: false, translations: false, seo: true, brands: true, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
   easyorders: { vendors: false, suborders: false, translations: false, seo: false, brands: false, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
+  // `system` = the move day: the shop as it is (makers, sub-orders, translations), with no WooCommerce behind it and no carts
+  system: { vendors: true, suborders: true, translations: true, seo: true, brands: true, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
 };
 
 /** The row «store» (or null) → { platform, mode, dokan, margin, caps } — unknown values fall back to how the system works today. */
@@ -25,7 +27,10 @@ export function storeOf(row) {
   const r = isObj(row) ? row : {};
   const platform = PLATFORMS.includes(r.platform) ? r.platform : 'woo';
   const dokan = platform === 'woo' && r.dokan !== false && r.dokan !== 'false';
-  const mode = dokan && r.mode !== 'single' ? 'marketplace' : 'single';
+  // `system` keeps the business it has (makers) with no Dokan behind it: the mode is what the row says
+  const mode = platform === 'system'
+    ? (r.mode === 'single' ? 'single' : 'marketplace')
+    : (dokan && r.mode !== 'single' ? 'marketplace' : 'single');
   const m = r.margin; // a JSON number only (as store_cfg in 0127)
   const margin = typeof m === 'number' && Number.isFinite(m) && m >= 0 && m <= 500 ? Math.round(m * 100) / 100 : MARGIN_DEFAULT;
   const caps = { ...CAPS[platform] };

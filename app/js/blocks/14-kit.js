@@ -12,6 +12,19 @@
   const setMe = (code) => { ME = code; window.IBKit.ME = code; };
   const money = (n) => D.formatMoney(n);
   const n0 = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  /**
+   * A count with its noun in Arabic. Arabic counts have five cases and they are not a preference: none, one, two,
+   * three to ten, and eleven and up. `say(3, {one:'مرة واحدة', two:'مرتين', few:'مرات', many:'مرة'})` is «3 مرات», and
+   * `say(11, …)` is «11 مرة» — the same noun the one case used. `zero` is the words for none.
+   */
+  const say = (n, f) => {
+    const v = Math.abs(Math.trunc(Number(n) || 0));
+    if (v === 0) return (f && f.zero) || 'مفيش';
+    if (v === 1) return f.one;
+    if (v === 2) return f.two;
+    if (v >= 3 && v <= 10) return n0(v) + ' ' + f.few;
+    return n0(v) + ' ' + f.many;
+  };
   const AR_MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const AR_DAY = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
   function dlabel(iso) { if (!iso) return '—'; const [y, m, d] = iso.split('-').map(Number); return d + ' ' + AR_MON[m - 1] + ' ' + y; }
@@ -1198,7 +1211,7 @@
   const chanList = (m) => (m && Array.isArray(m.chans) ? m.chans : []);
   const canChan = (m, id) => chanAll(m) || chanList(m).indexOf(id) > -1;
   const chanMembers = (id) => store.members.filter((m) => m.status !== 'invited' && canChan(m, id) && !chanAll(m));
-  window.IBKit = { chanAll, chanList, canChan, chanMembers, Bulk, FilterMenu, SortMenu, ActiveFilters, MultiPick, foldAr, autoFilter, xlsxExport, saveFile, sortableRows, Grip, sweepColumns, applyColumnPrefs, customizeColumns, withColumns, PanelButton, panelItems, panelHidden, panelSeed, panelList, panelWrite, customizePanel, PANEL_KPI_MAX, applyPanelPrefs, customizePanel, panelItems, StarPicker, TODAY, NOW_MIN, ME, setMe, money, n0, dlabel, dshort, dayName, hm, t12, hrs, daysBetween, AR_MON, Tag, PageHead, SubTabs, MainTabs, Section, TableSection, Switch, Checkbox, Radios, Accordion, RowMenu, Kv, Stat, Empty, Num, toast, busy, busyCount, form, confirm, field, two, req, store, member, team, stockNow, logEvent, notify, clockNow };
+  window.IBKit = { chanAll, chanList, canChan, chanMembers, Bulk, FilterMenu, SortMenu, ActiveFilters, MultiPick, foldAr, autoFilter, xlsxExport, saveFile, sortableRows, Grip, sweepColumns, applyColumnPrefs, customizeColumns, withColumns, PanelButton, panelItems, panelHidden, panelSeed, panelList, panelWrite, customizePanel, PANEL_KPI_MAX, applyPanelPrefs, customizePanel, panelItems, StarPicker, TODAY, NOW_MIN, ME, setMe, money, n0, say, dlabel, dshort, dayName, hm, t12, hrs, daysBetween, AR_MON, Tag, PageHead, SubTabs, MainTabs, Section, TableSection, Switch, Checkbox, Radios, Accordion, RowMenu, Kv, Stat, Empty, Num, toast, busy, busyCount, form, confirm, field, two, req, store, member, team, stockNow, logEvent, notify, clockNow };
 })();
 
 /* Quick actions (owner 27 Oct; phase 11 decision 23, from the v6 block 14): «إجراءات سريعة» = a named link to any page of the system,

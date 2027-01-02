@@ -20,8 +20,10 @@ const look = (id: string, extra: any = {}) => ({ id, title: 'لوك ' + id, room
   items: [{ id: 101, x: 40, y: 60 }], ...extra });
 const L1 = '00000000-0000-4000-8000-0000000000a1', L2 = '00000000-0000-4000-8000-0000000000a2', L3 = '00000000-0000-4000-8000-0000000000a3', L4 = '00000000-0000-4000-8000-0000000000a4';
 
-function setup(opts: { on?: boolean; busy?: boolean } = {}) {
+function setup(opts: { on?: boolean; busy?: boolean; perTag?: boolean } = {}) {
   const counts: any[] = []; const tags: string[] = [];
+  // SF-021 21.4: the limit as the function itself keeps it — one counter per salted caller, not one for the shop
+  const spent = new Map<string, number>();
   const db = fakeDb({
     vendors: [vendorRow(7)],
     products: [prod(101, { translation_ids: { ar: 201 } }), prod(201, { name: 'كنبة بامبو', lang: 'ar' }), prod(102), prod(103, { status: 'draft' }), prod(104, { stock_status: 'outofstock' })],
@@ -34,7 +36,12 @@ function setup(opts: { on?: boolean; busy?: boolean } = {}) {
     ],
   }, {
     rpc: {
-      imagine_rate_take: ({ p_tag }: any) => { tags.push(p_tag); return !opts.busy; },
+      imagine_rate_take: ({ p_tag, p_max }: any) => {
+        tags.push(p_tag);
+        if (!opts.perTag) return !opts.busy;
+        const n = (spent.get(p_tag) ?? 0) + 1; spent.set(p_tag, n);
+        return n <= Number(p_max);
+      },
       imagine_public: () => (opts.on === false ? { on: false } : CFG),
       imagine_count: (a: any) => { counts.push([a.p_kind, a.p_key]); return true; },
     },
@@ -45,7 +52,7 @@ function setup(opts: { on?: boolean; busy?: boolean } = {}) {
     const res = await handler(new Request('https://x/imagine', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify(body) }), deps as any);
     return { status: res.status, body: await res.json() };
   };
-  return { call, counts, tags };
+  return { call, counts, tags, spent };
 }
 
 Deno.test('imagine: off = on false, and nothing else answers', async () => {
@@ -344,6 +351,25 @@ Deno.test('imagine seller: ready in stock; a bad id 400; over the limit 429', as
   assertEquals((await sellerSetup().get('seller=abc')).status, 400);
   assertEquals((await sellerSetup({ busy: true }).get('seller=501')).status, 429);
   assertEquals((await sellerSetup().get('seller=999')).body.line, null); // not a product of the store
+});
+
+Deno.test('imagine 21.4: two visitors are two counters — one running out does not shut the door on the other', async () => {
+  const { call, spent } = setup({ perTag: true });
+  // the first visitor spends the allowance the function keeps for one caller
+  let allowed = 0;
+  for (let i = 0; i < 500; i += 1) {
+    const answer = await call({ action: 'config' }, '198.51.100.7');
+    if (answer.status === 429) break;
+    allowed += 1;
+  }
+  assert(allowed > 0, 'the first visitor was let in at least once');
+  const refused = await call({ action: 'config' }, '198.51.100.7');
+  assertEquals(refused.status, 429, 'and then the door closes on him');
+  // a different address is a different counter: it is let in while the first is still shut out
+  const other = await call({ action: 'config' }, '203.0.113.9');
+  assertEquals(other.status, 200);
+  assertEquals(spent.size, 2, 'two counters, one for each address, and the address itself is never the key');
+  for (const key of spent.keys()) assert(!key.includes('198.51.100.7') && !key.includes('203.0.113.9'), 'the key is a salted hash');
 });
 
 // the line's own audio (task 5 — `seller-voice` makes the file, the store plays this link): only a file of the exact words this answer carries, in

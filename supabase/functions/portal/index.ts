@@ -189,7 +189,7 @@ async function me(deps: Deps, who: Who) {
 
 async function orders(deps: Deps, who: Who) {
   const from = ordersFrom(deps.now()); const since = new Date(from + 'T00:00:00+03:00').toISOString(); // Cairo's midnight (its summer clock, the earlier of the two)
-  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000); // one read's most rows: his newest, never any 1000
+  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, shop_no, woo_status').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000); // one read's most rows: his newest, never any 1000
   const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000);
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
@@ -211,11 +211,36 @@ async function orders(deps: Deps, who: Who) {
   const govOf = new Map(ords.map((o: Json) => [String(o.number ?? o.id), o.customer_state ? stName.get(String(o.customer_state)) ?? null : null]));
   for (const r of rows) (r as Json).gov = govOf.get(String(r.order)) ?? null;
   await signFiles(deps, rows);
+  await signPhotos(deps, who, rows);
   return json(200, { result: 'ok', rows, since: from });
 }
 
 // 0245: the pictures of a special request and of the note — signed for an hour from the private bucket «order-files»; the maker gets
 // the links only (never a path), and a picture that does not sign is left out
+// SF-020: the customer's photos of each line — the maker's own lines only (the SQL says so with the token's vendor),
+// signed for an hour and as a download, from the private bucket «shop-uploads». A photo that does not sign is left out.
+async function signPhotos(deps: Deps, who: Who, rows: Json[]) {
+  const st = (deps.db as Json).storage;
+  const lines = rows.map((r: Json) => Number(r.id)).filter((n) => Number.isSafeInteger(n));
+  if (!lines.length || !st || typeof st.from !== 'function') return;
+  const { data } = await deps.db.rpc('shop_photos_lines', { p_lines: lines, p_vendor: who.vendor });
+  const photos = Array.isArray(data) ? data : [];
+  if (!photos.length) return;
+  const signed = new Map<string, string>();
+  try {
+    for (const photo of photos) {
+      const { data: one } = await st.from('shop-uploads').createSignedUrl(String(photo.path), 3600,
+        { download: String(photo.name || 'photo') });
+      if (one && one.signedUrl) signed.set(String(photo.id), String(one.signedUrl));
+    }
+  } catch (_e) { /* none signed — the lines go without photos */ }
+  for (const r of rows) {
+    const mine = photos.filter((p: Json) => Number(p.line) === Number(r.id))
+      .map((p: Json) => ({ id: String(p.id), url: signed.get(String(p.id)) })).filter((p: Json) => p.url);
+    if (mine.length) r.photos = mine;
+  }
+}
+
 async function signFiles(deps: Deps, rows: Json[]) {
   const paths = [...new Set(rows.flatMap((r: Json) => [...(r.specialFiles ?? []), ...(r.noteFiles ?? [])]))] as string[];
   const urls = new Map<string, string>();
@@ -470,11 +495,11 @@ async function ledger(deps: Deps, who: Who, args: Json) {
   const subs = [...new Set(statement.filter((r) => r.type === 'dokan_orders' && r.ref != null).map((r) => Number(r.ref)))];
   const orderOf = new Map<number, string>();
   for (let i = 0; i < subs.length; i += 200) {
-    const { data: so } = await deps.db.from('sub_orders').select('woo_order_id, order_id').eq('vendor_id', who.vendor).in('woo_order_id', subs.slice(i, i + 200));
+    const { data: so } = await deps.db.from('sub_orders').select('woo_order_id, shop_no, order_id').eq('vendor_id', who.vendor).in('woo_order_id', subs.slice(i, i + 200));
     const ids = [...new Set((Array.isArray(so) ? so : []).map((x: Json) => x.order_id))];
     const { data: os } = ids.length ? await deps.db.from('orders').select('id, number').in('id', ids) : { data: [] };
     const num = new Map((Array.isArray(os) ? os : []).map((o: Json) => [String(o.id), String(o.number ?? o.id)]));
-    for (const x of Array.isArray(so) ? so : []) orderOf.set(Number(x.woo_order_id), num.get(String(x.order_id)) ?? String(x.order_id));
+    for (const x of Array.isArray(so) ? so : []) orderOf.set(Number(x.woo_order_id ?? x.shop_no), num.get(String(x.order_id)) ?? String(x.order_id));
   }
   for (const r of statement) if (r.type === 'dokan_orders' && r.ref != null && !orderOf.has(Number(r.ref))) orderOf.set(Number(r.ref), String(r.ref)); // his own order on Dokan (no sub-order)
   const cashOf = new Map((Array.isArray(sets) ? sets : []).map((x: Json) => [Number(x.withdraw_id), Number(x.cash)]));

@@ -695,12 +695,14 @@
   // و الاوردرات الفرعية باعتبار انو المصنع او صاحب البراند»): «طريقة البيع» — the switch writes the row «store» right away (not the page's
   // draft), with a confirm that says what goes and that nothing is deleted; the system reloads so every page draws the new way. Locked on
   // «فردي» for a store without Dokan. The admin only (IBSettings.save refuses anyone else).
-  const PLATFORM_NAME = { woo: 'WooCommerce', shopify: 'Shopify', easyorders: 'EasyOrders' };
+  const PLATFORM_NAME = { woo: 'WooCommerce', shopify: 'Shopify', easyorders: 'EasyOrders', system: 'متجر ابتكر' };
   const STORE_SOON = ['shopify', 'easyorders'];
   const storeReady = (id) => { const SS = window.IBSettings; return !!(SS && SS.STORE_READY && SS.STORE_READY.includes(id)); };
   function sellSec() {
     const SS = window.IBSettings; if (!SS || !SS.store) return null;
-    const sto = SS.store(); const on = sto.mode === 'single'; const locked = !sto.dokan;
+    const sto = SS.store(); const on = sto.mode === 'single';
+    // SF-035: «يوم النقل» keeps the makers (Dokan is only gone as a site) — the switch stays usable there
+    const locked = sto.platform === 'shopify' || sto.platform === 'easyorders';
     // the owner 17 Nov («و كمان البيع الفردي … لو مخلصتوش»): the switch says «قريبًا» until single-seller mode is finished (IBSettings.SINGLE_READY)
     const ready = !!SS.SINGLE_READY;
     const apply = async (single) => {
@@ -718,11 +720,13 @@
     const sec = K.Section('طريقة البيع', [
       vrow('تفعيل البيع الفردي', locked ? 'المتجر المربوط (' + (PLATFORM_NAME[sto.platform] || sto.platform) + ') مالوش مبتكرين — السيستم شغّال لبايع واحد' : 'للمصنع أو صاحب البراند اللي بيبيع اللي بيصنعه: من غير مبتكرين ولا أوردرات فرعية', ctl),
       vrow('المتجر', 'المنصة اللي السيستم بيقرا منها الأوردرات والمنتجات وبيكتب عليها', h('div', { class: 'acts-inline', 'data-store-platforms': '' },
-        ['woo', 'shopify', 'easyorders'].map((id) => K.Tag(id === sto.platform ? 'success' : 'neutral', PLATFORM_NAME[id] + (id === sto.platform ? ' ✓' : storeReady(id) ? '' : ' · قريبًا'))))),
+        ['woo', 'shopify', 'easyorders', 'system'].map((id) => K.Tag(id === sto.platform ? 'success' : 'neutral',
+          PLATFORM_NAME[id] + (id === sto.platform ? ' ✓' : id === 'system' ? ' · يوم النقل' : storeReady(id) ? '' : ' · قريبًا'))))),
       // the margin (single mode): the studio's price = the cost + this markup — written on its own when the field is left
       on ? vrow('هامش الربح', 'سعر البيع في الاستوديو = التكلفة + الهامش ده (والخصم الوهمي زي ما هو)', h('div', { class: 'input', style: 'max-width:120px' }, h('input', { type: 'number', min: 0, max: 500, step: 1, dir: 'ltr', value: String(sto.margin), 'aria-label': 'هامش الربح %', 'data-store-margin': '',
         onChange: async (ev) => { const v = Number(ev.target.value); if (!Number.isFinite(v) || v < 0 || v > 500) { K.toast('الهامش من 0 لـ 500%', 'error'); return; } const r = await SS.save('store', { margin: Math.round(v * 100) / 100 }); if (!r.ok) { K.toast(r.message || 'ماتحفظش', 'error'); return; } LOGV('settings.store.margin', ''); K.toast('اتحفظ الهامش', 'success'); } }), h('span', { class: 'sfx' }, '%'))) : null].filter(Boolean),
-      null, { sub: on ? 'البيع الفردي شغّال' : 'البيع بالمبتكرين (WooCommerce + Dokan)', th: false, cols: false });
+      null, { sub: sto.platform === 'system' ? (on ? 'البيع الفردي شغّال' : 'البيع بالمبتكرين — من غير ووكومرس')
+        : (on ? 'البيع الفردي شغّال' : 'البيع بالمبتكرين (WooCommerce + Dokan)'), th: false, cols: false });
     if (sec && sec.setAttribute) sec.setAttribute('data-store-sec', on ? 'single' : 'marketplace');
     return sec;
   }
@@ -2214,7 +2218,7 @@
     etsy: 'Etsy — keystring و shared secret، وبعدهم «اربط Etsy» بـ OAuth. الاختبار بيقرا المحل (getMe)، ومستني Payoneer'};
   const CONN_OF = { woo: 'REST API', wa: 'Meta Cloud API / QR', messenger: 'OAuth', instagram: 'OAuth', tiktok: '—', ytchannel: '—', snapchat: '—', x: '—', threads: '—', linkedin: '—', pinterest: '—', telegram: '—', metaads: 'System User', googleads: 'OAuth', tiktokads: 'OAuth', magnific: 'API + MCP', higgsfield: 'API Key', github: 'Token', figma: 'Token', resend: 'API Key', shopify: 'Admin API', youtube: 'API Key', serpapi: 'API Key', fal: 'API Key', runway: 'API Key', kling: 'API Key', azure: 'API Key', cloudflare: 'API Key', amazon: 'LWA (OAuth)', jumia: 'OAuth', noon: 'Service account', etsy: 'OAuth 2.0 (PKCE)' };
   const FIELD_LABELS = { url: 'رابط الموقع / السيرفر', ck: 'Consumer key', cs: 'Consumer secret', wp_user: 'مستخدم WordPress (للصور)', wp_app_password: 'باسورد التطبيق (WordPress)', push: 'السماح بالكتابة على الموقع', key: 'مفتاح API', secret: 'السر (اختياري)', from: 'إيميل المرسل', base: 'رقم القاعدة (اختياري)', sheet: 'رقم الشيت (اختياري)', merchant: 'رقم التاجر (اختياري)', repo: 'الريبو owner/name (اختياري)', file: 'ملف Figma (اختياري)', token: 'التوكن (اختياري)', name: 'الاسم', conn: 'طريقة الربط', desc: 'بتستعمله في إيه؟', shop: 'دومين المتجر (xxx.myshopify.com)', region: 'المنطقة (زي westeurope أو uaenorth)', account_id: 'Account ID (من صفحة الحساب في Cloudflare)', lwa_id: 'LWA Client ID', lwa_secret: 'LWA Client Secret', refresh_token: 'Refresh token', client_id: 'Client ID', sa_json: 'ملف الـ service account (.json)', keystring: 'Keystring', shared_secret: 'Shared secret', access_token: 'Access token', user_id: 'رقم الحساب' };
-  const FIELDS_OF = { woo: ['url', 'ck', 'cs', 'wp_user', 'wp_app_password', 'push'], anthropic: ['key'], openai: ['key'], gemini: ['key'], elevenlabs: ['key'], higgsfield: ['key'], magnific_api: ['key'], resend: ['key', 'from'], airtable: ['key', 'base'], sheets: ['key', 'sheet'], paymob: ['key', 'merchant'], bosta: ['key'], n8n: ['url', 'key'], github: ['key', 'repo'], figma: ['key', 'file'], shopify: ['shop', 'key'], youtube: ['key'], serpapi: ['key'], fal: ['key'], runway: ['key'], kling: ['key'], azure: ['key', 'region'], cloudflare: ['account_id', 'token'], gsc: ['sa_json', 'site'], amazon: ['lwa_id', 'lwa_secret', 'refresh_token'], jumia: ['client_id', 'refresh_token'], noon: ['sa_json'], etsy: ['keystring', 'shared_secret', 'access_token', 'refresh_token', 'user_id'], mcp: ['name', 'url', 'token'], custom: ['name', 'conn', 'key', 'url', 'desc'] };
+  const FIELDS_OF = { woo: ['url', 'ck', 'cs', 'wp_user', 'wp_app_password', 'push'], anthropic: ['key'], openai: ['key'], gemini: ['key'], elevenlabs: ['key'], higgsfield: ['key'], magnific_api: ['key'], resend: ['key', 'from'], airtable: ['key', 'base'], sheets: ['key', 'sheet'], paymob: ['key', 'merchant'], bosta: ['key'], n8n: ['url', 'key'], github: ['key', 'repo'], figma: ['key', 'file'], meta_capi: ['key'], tiktok_events: ['key'], shopify: ['shop', 'key'], youtube: ['key'], serpapi: ['key'], fal: ['key'], runway: ['key'], kling: ['key'], azure: ['key', 'region'], cloudflare: ['account_id', 'token'], gsc: ['sa_json', 'site'], amazon: ['lwa_id', 'lwa_secret', 'refresh_token'], jumia: ['client_id', 'refresh_token'], noon: ['sa_json'], etsy: ['keystring', 'shared_secret', 'access_token', 'refresh_token', 'user_id'], mcp: ['name', 'url', 'token'], custom: ['name', 'conn', 'key', 'url', 'desc'] };
   // where a free key comes from (decision 3) — said in its popup
   const KEY_HOWTO = { youtube: 'المفتاح من Google Cloud Console: مشروع جديد ← فعّل «YouTube Data API v3» ← Credentials ← Create API key. مجاني — 10,000 وحدة في اليوم.',
     serpapi: 'المفتاح من serpapi.com: اعمل أكونت على الباقة المجانية ← Dashboard ← «Your Private API Key». المجاني 250 بحث في الشهر.',

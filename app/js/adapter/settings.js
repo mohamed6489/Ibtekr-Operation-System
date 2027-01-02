@@ -51,6 +51,7 @@
     ['الموارد البشرية', [['عرض', 'hr.view'], ['الحضور وبيانات الأعضاء', 'hr.edit'], ['الموافقات', 'hr.approve']]],
     ['التسويق', [['عرض', 'marketing.view'], ['إنشاء الكامبينات', 'marketing.create'], ['النشر', 'marketing.publish']]],
     ['الإعدادات', [['عرض', 'settings.view'], ['تعديل الفريق والربط', 'settings.team']]],
+    ['المتجر الإلكتروني', [['عرض', 'store.view'], ['الشكل والمحتوى', 'store.edit'], ['الفلوس والتواصل', 'store.money']]],
     ['بيانات حساسة', [['رؤية أرقام هواتف العملاء', 'sensitive.customer_phone', 1], ['رؤية الحساب البنكي للمبتكر', 'sensitive.vendor_bank', 1], ['تعديل نسب العمولة', 'sensitive.commission', 1], ['المرتبات', 'sensitive.salaries', 1]]],
   ]);
   const PERM_KEYS = PERMS.flatMap(([, rows]) => rows.map((r) => r[1]));
@@ -661,7 +662,7 @@
   // 0127 (the plan 2026-11-17-stores-single.md): the store's platform and how the business sells — the same rules as
   // supabase/functions/_shared/store/index.js (tests/functions/store.test.mjs compares them). The admin's own row «store» first, else
   // settings_public().store; no row = WooCommerce + Dokan (marketplace) as always. storeCaps() says what the pages may show.
-  const STORE_PLATFORMS = ['woo', 'shopify', 'easyorders'];
+  const STORE_PLATFORMS = ['woo', 'shopify', 'easyorders', 'system'];
   const STORE_READY = ['woo'];
   // single-seller mode is offered in «الإعدادات › عام» once it is finished (the owner 17 Nov: «قريبًا» until then); the row «store» still rules
   const SINGLE_READY = false;
@@ -669,20 +670,37 @@
     woo: { vendors: true, suborders: true, translations: true, seo: true, brands: true, media: true, carts: true, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
     shopify: { vendors: false, suborders: false, translations: false, seo: true, brands: true, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
     easyorders: { vendors: false, suborders: false, translations: false, seo: false, brands: false, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
+    system: { vendors: true, suborders: true, translations: true, seo: true, brands: true, media: true, carts: false, categories: true, variations: true, statusWrite: true, productWrite: true, studio: true },
   };
   function storeOf(row) {
     const r = row && typeof row === 'object' && !Array.isArray(row) ? row : {};
     const platform = STORE_PLATFORMS.includes(r.platform) ? r.platform : 'woo';
     const dokan = platform === 'woo' && r.dokan !== false && r.dokan !== 'false';
-    const mode = dokan && r.mode !== 'single' ? 'marketplace' : 'single';
+    // `system` keeps the makers with no Dokan behind it: the mode is what the row says
+    const mode = platform === 'system'
+      ? (r.mode === 'single' ? 'single' : 'marketplace')
+      : (dokan && r.mode !== 'single' ? 'marketplace' : 'single');
     const m = r.margin;
     const margin = typeof m === 'number' && Number.isFinite(m) && m >= 0 && m <= 500 ? Math.round(m * 100) / 100 : 30;
     const caps = Object.assign({}, STORE_CAPS[platform]);
     if (mode === 'single') { caps.vendors = false; caps.suborders = false; }
     return { platform, mode, dokan, margin, caps };
   }
-  const store = () => storeOf((data.sections && data.sections.store) || (data.public && data.public.store) || null);
-  const single = () => store().mode === 'single';
+  // SF-025 (rule 1-و): before the settings are read `store()` answers the default `woo`, and a page that picks a function from
+  // it calls the wrong one silently. Saying it out loud is the difference between a rule people remember and a rule the console
+  // enforces — one line per session, not one per call.
+  let storeWarned = false;
+  const store = () => {
+    if (!data.loaded && !storeWarned) {
+      storeWarned = true;
+      if (window.console && window.console.warn) window.console.warn('IBSettings.store() was read before ensure(): the platform falls back to woo');
+    }
+    return storeOf((data.sections && data.sections.store) || (data.public && data.public.store) || null);
+  };
+  // `single` is the menu flag, not a read that picks a function: the shell renders before the settings land (28-app.js accTabs /
+  // reportTabs / mlogTabs), shows the makers' tabs for a moment, and the `ib:settings` event takes them away. Reading it through
+  // `store()` would put a warning on every boot for a tab that comes and goes, and a warning that always fires is one nobody reads.
+  const single = () => storeOf((data.sections && data.sections.store) || (data.public && data.public.store) || null).mode === 'single';
   const storeCaps = () => store().caps;
   function weekStart() { const sg = section('general'); const g = (sg && sg.week ? sg : null) || (data.public && data.public.general) || sg || {}; const d = WEEK_DAYS[String(g.week || '').trim()]; return d === undefined ? 6 : d; }
   // the admin saves the lists (each 1–30 items of at most 60 characters, no repeats; «أخرى» is added last by the reader where it belongs)
@@ -970,7 +988,7 @@
     const sub = sl('sub').map((v) => [v, quiet(() => statusLabel('sub', v)) || v]);
     return { order: sl('order'), confirm: sl('confirm'), sub, makerLabel: ml, mood };
   }
-  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifNums, notifVarsOn, notifVarsAdd, waDefaults, waDefaultsSave, etaCfg, etaSave, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
+  window.IBSettings = { loaded: () => data.loaded === true, listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifNums, notifVarsOn, notifVarsAdd, waDefaults, waDefaultsSave, etaCfg, etaSave, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,
     links, setSecret, wooSet, testSecret, etsyStart, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
 })();

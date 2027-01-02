@@ -195,3 +195,36 @@ Deno.test('blog-publish: ping (OA-002) — the bridge’s version and languages,
   assertEquals((await ask(() => Response.json({}, { status: 401 }))).reason, 'auth');
   assertEquals((await ask(on, false, {})).reason, 'not_configured');
 });
+
+// SF-023 §4 · on a `system` site there is no WordPress to link: the article becomes a page document of ours, and the site
+// is never called. An absent `site_mode` keeps every other test in this file on the `woo` path, which is the point.
+Deno.test('blog-publish: on a system site the article becomes our own page and WordPress is never called', async () => {
+  const calls: string[] = [];
+  const one = (row: Json | null) => ({ select: () => one(row), eq: () => one(row), maybeSingle: () => Promise.resolve({ data: row, error: null }) });
+  const db: Json = {
+    calls,
+    from: (t: string) => { calls.push('from:' + t); return one(t === 'mkt_campaigns' ? camp() : t === 'settings' ? { data: { site_mode: 'system' } } : null); },
+    rpc: (name: string) => { calls.push('rpc:' + name); return Promise.resolve({ data: name === 'shop_page_put' ? { no: 1001, path: '/blog/title/', ar_path: '/ar/blog/title/' } : false, error: null }); },
+    storage: { from: () => ({ download: () => Promise.resolve({ data: null, error: { message: 'x' } }) }) },
+  };
+  const fetched: string[] = [];
+  const r = await handler(req({ action: 'post', campaign_id: 'c-1', piece_id: 'B1' }), deps(db, { publish: true }, ON, fetched));
+  const body = await r.json();
+  assertEquals(r.status, 200);
+  assertEquals(body.mode, 'system');
+  assertEquals(body.result, 'published');
+  assertEquals(body.path, '/blog/title/');
+  assertEquals(calls.includes('rpc:shop_page_put'), true);
+  assertEquals(fetched.length, 0); // no bridge, no WordPress, no cover upload
+});
+
+Deno.test('blog-publish: the same press with no site_mode goes to WordPress, not to our pages', async () => {
+  const calls: string[] = [];
+  const db = fakeDb(camp(), calls);
+  const fetched: string[] = [];
+  const r = await handler(req({ action: 'post', campaign_id: 'c-1', piece_id: 'B1' }), deps(db, { publish: true }, ON, fetched));
+  const body = await r.json();
+  assertEquals(calls.includes('rpc:shop_page_put'), false); // the system branch never ran
+  assertEquals(body.mode === 'system', false);
+  assertEquals(fetched.length > 0 || body.reason === 'bridge_missing', true); // it tried the site, as it always did
+});

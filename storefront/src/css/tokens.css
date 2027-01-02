@@ -1,0 +1,23 @@
+/* The system's colours and the shop's letters: the tokens are `:root` of app/css/app.css, written here by
+   tools/storefront/assets.mjs; the two fonts are the shell's own files. */
+__TOKENS__ @font-face {
+  font-family: Cairo;
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/_sf/__FONT_AR__") format("woff2");
+  unicode-range: U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFC;
+}
+@font-face {
+  font-family: Cairo;
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/_sf/__FONT_LAT__") format("woff2");
+  unicode-range: U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2122;
+}
+
+/* The shop's own addition: what lies behind the drawer and the panels it opens over. */
+:root {
+  --sf-scrim: rgba(46,42,27,.5);
+}

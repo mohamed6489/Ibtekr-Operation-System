@@ -4,6 +4,8 @@
 // campaign-safety.js's — 22 Dec). No I/O; tested from
 // node (tests/functions/cs-wa.test.mjs) and used by supabase/functions/cs-wa.
 
+import { CODE_HEAD } from './store-code.js';
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -277,4 +279,16 @@ export function sameSecret(given, want) {
   let diff = a.length ^ b.length;
   for (let i = 0; i < b.length; i++) diff |= b.charCodeAt(i) ^ (a.charCodeAt(i) || 0);
   return diff === 0;
+}
+
+// ---------------------------------------------------------------- the sign-in code (SF-019)
+/**
+ * Whether an outbound message is our own sign-in code coming back. The bridge remembers the ids it sent on the live
+ * socket; this covers a re-link and a second device, where the ids are new. The code message's first line says it, in
+ * both languages — nothing else the shop sends starts with it.
+ */
+export function isCodeEcho(text, heads = Object.values(CODE_HEAD)) {
+  const first = String(text == null ? '' : text).split('\n')[0].trim().toLowerCase();
+  if (!first) return false;
+  return heads.some((one) => first.startsWith(String(one).toLowerCase()));
 }

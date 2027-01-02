@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
 import { CAPS, PLATFORMS, READY, storeOf, isSingle, wooActive, STORE_FREE_ACTIONS } from '../../supabase/functions/_shared/store/index.js';
+import { singleOf } from '../../supabase/functions/_shared/agent-facts.js';
 // The store layer (plan 2026-11-17-stores-single.md T1, 0127): one platform at a time and how the business sells; the page's copy in
 // app/js/adapter/settings.js must give the same answers (the server's store_cfg in 0127 too — supabase/tests/rls_store_settings.sql).
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -53,4 +54,26 @@ test('IBSettings.store(): the admin row first, else settings_public().store, els
 
 test('woo-sync keeps the actions that never reach the store open', () => {
   assert.deepEqual(STORE_FREE_ACTIONS, ['thumbs', 'studio_sheet']);
+});
+
+test('35.8 · the system platform: makers stay, Dokan goes, carts off, and the copies agree on twelve rows', () => {
+  const rows = [null, {}, { platform: 'woo' }, { platform: 'woo', dokan: false }, { platform: 'woo', mode: 'single' },
+    { platform: 'shopify' }, { platform: 'easyorders' }, { platform: 'system' }, { platform: 'system', mode: 'single' },
+    { platform: 'system', dokan: true }, { platform: 'system', mode: 'marketplace', margin: 12.345 }, { platform: 'nope' }];
+  const S = page();
+  for (const row of rows) {
+    const server = storeOf(row);
+    assert.deepEqual(plain(S.storeOf(row)), server, 'the page and the server disagree on ' + JSON.stringify(row));
+    assert.equal(singleOf(row), server.mode === 'single', 'singleOf disagrees on ' + JSON.stringify(row));
+  }
+  assert.ok(PLATFORMS.includes('system'), 'the system platform is known');
+  assert.ok(!READY.includes('system'), 'nobody picks it from the page');
+  assert.equal(CAPS.system.carts, false, 'the system shop has no carts');
+  assert.equal(CAPS.system.vendors, true, 'the makers are still there');
+  assert.equal(storeOf({ platform: 'system' }).mode, 'marketplace');
+  assert.equal(storeOf({ platform: 'system' }).dokan, false);
+  assert.equal(wooActive({ platform: 'system' }), false, 'nothing reaches WooCommerce on the move day');
+  const sql = readFileSync('supabase/migrations/0459_shop_in_system.sql', 'utf8');
+  assert.match(sql, /'woo', 'shopify', 'easyorders', 'system'/, 'store_cfg knows the platform too');
+  assert.match(sql, /platform = 'system'/, 'and keeps the mode it is given');
 });

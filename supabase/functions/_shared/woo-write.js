@@ -56,6 +56,7 @@ import { DbError, logSync, selectIn, upsertRows } from './db.js';
 import { WooError, errorText } from './woo-api.js';
 import { AUTOPULL_LABEL, AUTOPULL_NOTE, FOR_SALE, RESERVED_STATUS, autoPullPlan } from './woo-inventory.js';
 import { sameValue } from './same-value.js';
+import { cleanHtml } from './woo-products.js';
 
 export const ORDER_COLUMNS = ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'customer_state',
   'payment_method', 'payment_title', 'status', 'status_custom', 'woo_status', 'total', 'currency', 'customer_note', 'note', 'placed_at', 'woo_updated_at',
@@ -502,9 +503,19 @@ async function flagRemovedLines(ctx, kept) {
  * → { written: [ids], skipped: n (before_start / draft / invalid / stale), conflicts: n, failed: n (refused rows) }.
  */
 export async function writeOrders(ctx, wooOrders) {
-  const parents = lastById(wooOrders.filter((o) => isObj(o) && !isSubOrder(o)));
+  let parents = lastById(wooOrders.filter((o) => isObj(o) && !isSubOrder(o)));
   const ids = parents.map((o) => wooId(o.id)).filter((id) => id !== null);
-  const stored = new Map((await selectIn(ctx.db, 'orders', 'id, status, status_custom, woo_status, woo_updated_at', 'id', ids)).map((r) => [Number(r.id), r]));
+  // SF-035 (35.3): an order of the new shop is never written over by the sync — its id lives in the same table
+  const stored = new Map((await selectIn(ctx.db, 'orders', 'id, status, status_custom, woo_status, woo_updated_at, origin', 'id', ids)).map((r) => [Number(r.id), r]));
+  const ours = parents.filter((o) => stored.get(wooId(o.id))?.origin === 'store');
+  if (ours.length) {
+    parents = parents.filter((o) => !ours.includes(o));
+    for (const o of ours) {
+      await log(ctx, { entity: 'order', entity_id: String(wooId(o.id)), action: 'write_orders', result: 'skipped',
+        detail: { reason: 'store_order', number: o.number ?? null } });
+    }
+    if (!parents.length) return { written: 0, items: 0, pulled: 0, released: 0, skipped: ours.length };
+  }
   const now = ctx.now();
   const mapped = await mapWithVendors(ctx, parents, (o) => {
     const row = stored.get(wooId(o.id));
@@ -551,7 +562,7 @@ export async function writeOrders(ctx, wooOrders) {
 // locks stock); a reservation is released again when the order closes without shipping (autoReleaseClosed)
 export const AUTOPULL_STATUSES = ['جاري التنفيذ', 'جاهز للشحن'];
 export const RELEASE_STATUSES = ['ملغي', 'فشل', 'استرجاع'];
-async function autoPullNewOrders(ctx, mappedNew) {
+export async function autoPullNewOrders(ctx, mappedNew) {
   const items = mappedNew.filter((m) => AUTOPULL_STATUSES.includes(m.order.status)).flatMap((m) => m.items.filter((i) => i.id !== null && typeof i.sku === 'string' && i.sku.trim()).map((i) => ({ ...i, order_number: m.order.number ?? null })));
   if (!items.length) return 0;
   try {
@@ -587,7 +598,7 @@ async function autoPullNewOrders(ctx, mappedNew) {
 
 // an order that closed without shipping (cancelled / failed / refunded) gives its automatic reservations back (settings
 // «inventory».autoRelease, on by default): a release move per automatic reserve not released yet, the line un-pulled, the lot «متاح»
-async function autoReleaseClosed(ctx, mappedUpdated) {
+export async function autoReleaseClosed(ctx, mappedUpdated) {
   const closed = mappedUpdated.filter((m) => RELEASE_STATUSES.includes(m.order.status));
   if (!closed.length) return 0;
   try {
@@ -814,6 +825,266 @@ export async function movedProducts(ctx, page) {
   return list.filter((p) => !sameVersion(held.get(wooId(p.id)), p));
 }
 
+// ---------------------------------------------------------------- the storefront's mirror (SF-005, 0450)
+
+// المرآة بتتكتب من الـpayload اللي في الإيد، مش بطلب زيادة: سطر لكل منتج برقمه زي ما الموقع بيعدّه (كل لغة منتج برقمها، فمفيش عمود لغة).
+// الوصفين بعد التنضيف، وعنوان ووصف SEO، و«القسم المختار» من chosen_product_cat بترتيبه، والتاجات بالاسم، وكلاس الشحن، والخصايص
+// بترتيبها، وdefault_attributes بالـslug، وhas_addons، وcatalog_visibility، وsold_individually، وإصدار المنتج.
+const metaOf = (p) => new Map((isObj(p) && Array.isArray(p.meta_data) ? p.meta_data : []).filter(isObj).map((m) => [m.key, m.value]));
+const metaStr = (meta, key) => { const v = meta.get(key); return typeof v === 'string' && v.trim() !== '' ? v.trim() : null; };
+// الاسم بييجي من ووكومرس متكوّد للـHTML («WOOD &amp; ROPE»): المرآة بتشيله بحروفه، والصفحة بتكوّده مرة وهي بتكتبه. مرة واحدة من غير لفّة تانية.
+const SIGNS = { amp: '&', '#38': '&', quot: '"', '#34': '"', apos: "'", '#39': "'", '#8211': '–', ndash: '–', '#8217': '’', rsquo: '’', '#215': '×', times: '×', nbsp: ' ', '#160': ' ' };
+export const lettersOf = (v) => str(v).replace(/&(#?[a-z0-9]{2,6});/gi, (whole, code) => SIGNS[code.toLowerCase().replace(/^#0+/, '#')] ?? whole);
+const attrRowsOf = (p) => (Array.isArray(p.attributes) ? p.attributes : []).filter(isObj).map((a) => ({
+  slug: str(a.slug) || null, name: lettersOf(a.name) || null,
+  values: (Array.isArray(a.options) ? a.options : []).map((o) => lettersOf(o)).filter(Boolean), variation: a.variation === true }));
+const slugById = (p) => new Map((Array.isArray(p.attributes) ? p.attributes : []).filter(isObj).map((a) => [wooId(a.id), str(a.slug)]).filter(([, slug]) => slug));
+const defaultAttrsOf = (p) => {
+  const byId = slugById(p);
+  const out = {};
+  for (const a of (Array.isArray(p.default_attributes) ? p.default_attributes : []).filter(isObj)) {
+    const k = byId.get(wooId(a.id)) || str(a.slug) || str(a.name); // بالـslug من الخصايص، وبالاسم لو خصيصة مش معروفة
+    if (k && typeof a.option === 'string' && a.option.trim() !== '') out[k] = lettersOf(a.option).trim();
+  }
+  return out;
+};
+/** «القسم المختار»: `chosen_product_cat` في meta، بترتيبه — مش كل أقسام المنتج. */
+const chosenOf = (meta) => {
+  const v = meta.get('chosen_product_cat');
+  const list = Array.isArray(v) ? v : typeof v === 'string' && v.trim() !== '' ? v.split(',') : [];
+  return list.map((x) => wooId(x)).filter((x) => x !== null);
+};
+/**
+ * The sizes of one picture, as the page wants them: `WxH WxH …`, the picture's own first.
+ * ووكومرس مابيبعتش مقاسات مع صورة المنتج؛ لو الـpayload جاب `sizes` (نسخ الميديا) أو `srcset` بيتحوّلوا،
+ * وغير كده `null` — والصفحة بتعرض الصورة زي ما هي من غير `srcset` بدل ما تخترع مقاسات مش موجودة.
+ */
+export const sizesOf = (image) => {
+  const sizes = isObj(image.sizes) ? Object.values(image.sizes).filter(isObj) : [];
+  const wh = sizes.map((x) => (Number.isFinite(Number(x.width)) && Number.isFinite(Number(x.height))
+    ? `${Number(x.width)}x${Number(x.height)}` : null)).filter(Boolean);
+  if (wh.length) return wh.join(' ');
+  const srcset = Array.isArray(image.srcset) ? image.srcset.join(' ') : str(image.srcset);
+  return /^\d+x\d+(\s+\d+x\d+)*$/.test(srcset) ? srcset : null;
+};
+/** The product's pictures with their sizes and their alt text, in the site's order. */
+const picturesOf = (p) => (Array.isArray(p.images) ? p.images : []).filter(isObj)
+  .map((i) => ({ src: orNull(i.src), set: sizesOf(i), alt: orNull(lettersOf(i.alt)) }))
+  .filter((x) => x.src);
+
+/** A variation's row of the mirror, from its own payload: the picture from its object, and the choice by the attribute's slug. */
+const variationRow = (v, productId) => {
+  const id = wooId(isObj(v) ? v.id : null);
+  if (id === null) return null;
+  const opts = {};
+  for (const a of (Array.isArray(v.attributes) ? v.attributes : []).filter(isObj)) {
+    const k = str(a.slug) || str(a.name);
+    if (k && typeof a.option === 'string' && a.option.trim() !== '') opts[k] = lettersOf(a.option).trim();
+  }
+  return { variation_id: id, product_id: productId, sku: orNull(v.sku), regular_price: num(v.regular_price), sale_price: num(v.sale_price),
+    price: num(v.price), manage_stock: boolOrNull(v.manage_stock), stock_quantity: intOrNull(v.stock_quantity), stock_status: orNull(v.stock_status),
+    image_url: isObj(v.image) ? orNull(v.image.src) : null, options: opts, woo_modified_at: gmtIso(v.date_modified_gmt) };
+};
+/** هل جداول المرآة موجودة؟ قراية واحدة في التشغيلة: قبل الميجريشن السحب والـwebhook زي النهارده بالحرف.
+ *  ومن SF-014 الصور كمان: عمود `pictures` مش موجود = المرآة بتتخطّى من غير غلط. */
+export async function mirrorReady(ctx) {
+  if (ctx.sfMirror !== undefined) return ctx.sfMirror;
+  try {
+    const { error } = await ctx.db.from('sf_products').select('product_id, pictures').limit(1);
+    ctx.sfMirror = !error;
+  } catch { ctx.sfMirror = false; }
+  return ctx.sfMirror;
+}
+/** The payloads → the mirror's rows, one per product as the site numbers it. Nothing is written. */
+export function mirrorRowsOf(ctx, list, only = null) {
+  const ok = only ? new Set(only.map(String)) : null;
+  const rows = new Map();
+  for (const p of list) {
+    const id = wooId(isObj(p) ? p.id : null);
+    if (id === null || (ok && !ok.has(String(id)))) continue;
+    const meta = metaOf(p);
+    rows.set(id, {
+      product_id: id,
+      short_description: cleanHtml(p.short_description),
+      description: cleanHtml(p.description),
+      seo_title: metaStr(meta, 'rank_math_title'),
+      seo_description: metaStr(meta, 'rank_math_description'),
+      chosen_categories: chosenOf(meta),
+      tags: (Array.isArray(p.tags) ? p.tags : []).filter(isObj).map((t) => lettersOf(t.name).trim()).filter(Boolean),
+      shipping_class: orNull(p.shipping_class),
+      attributes: attrRowsOf(p),
+      default_attributes: defaultAttrsOf(p),
+      has_addons: String(meta.get('_pewc_has_extra_fields') ?? '') === 'yes',
+      catalog_visibility: orNull(p.catalog_visibility),
+      sold_individually: p.sold_individually === true,
+      pictures: picturesOf(p),
+      woo_modified_at: gmtIso(p.date_modified_gmt),
+      updated_at: ctx.now(),
+    });
+  }
+  return rows;
+}
+/** The versions the mirror already holds, one read: a product whose row is of the same version is not written again. */
+async function mirrorHeld(ctx, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await ctx.db.from('sf_products').select('product_id, woo_modified_at').in('product_id', ids.slice(i, i + 100));
+    if (error) throw new DbError('sf_products', error);
+    for (const r of data ?? []) out.set(String(r.product_id), r.woo_modified_at ?? null);
+  }
+  return out;
+}
+/** The rows that are not held at their version: the same webhook twice writes nothing and asks nothing. */
+async function mirrorChanged(ctx, rows) {
+  const held = await mirrorHeld(ctx, [...rows.keys()]);
+  const out = new Map();
+  for (const [id, row] of rows) if (!held.has(String(id)) || ms(held.get(String(id))) !== ms(row.woo_modified_at)) out.set(id, row); // اللي مالوش صف يتكتب، حتى لو التاريخين فاضيين
+  return out;
+}
+/**
+ * One product's variations as the site lists them — every page — then the rows written and the ones the site no longer lists deleted.
+ * A page the site refuses throws (nothing is deleted, and the product's own row is not written: the next run asks again).
+ * → rows written.
+ */
+export async function mirrorVariationsOf(ctx, productId, data) {
+  const id = wooId(productId);
+  if (id === null) return 0;
+  const vars = (Array.isArray(data) ? data : []).map((v) => variationRow(v, id)).filter(Boolean);
+  // اللي عندنا: قراية واحدة، والكتابة للي اتغيّر، والمسح لللي راح بس (ومفيش مسح لو مفيش حاجة مقروءة)
+  const { data: held, error } = await ctx.db.from('sf_variations').select('variation_id, product_id, sku, regular_price, sale_price, price, manage_stock, stock_quantity, stock_status, image_url, options, woo_modified_at').eq('product_id', id);
+  if (error) throw new DbError('sf_variations', error);
+  const stored = new Map((held ?? []).map((r) => [String(r.variation_id), r]));
+  const changed = vars.filter((v) => { const h = stored.get(String(v.variation_id)); return !h || Object.keys(v).some((k) => k !== 'updated_at' && !sameValue(v[k], h[k])); });
+  const gone = [...stored.keys()].filter((k) => !vars.some((v) => String(v.variation_id) === k)).map(Number);
+  if (gone.length) {
+    const { error: delErr } = await ctx.db.from('sf_variations').delete().eq('product_id', id).in('variation_id', gone);
+    if (delErr) throw new DbError('sf_variations', delErr);
+  }
+  if (!changed.length) return 0;
+  const { bad } = await save(ctx, 'sf_variations', changed, 'variation_id');
+  return changed.length - bad.size;
+}
+/**
+ * A written variable product's variations: every page of them, one after the other, asked in the product's own language (`lang`). The site
+ * (WPML) lists an Arabic product's variations only to a question in Arabic — with no language it answers none, or another copy's — and names
+ * each choice in the language it was asked in. `named`: the numbers the product's own payload gives, so an empty list is not taken for «it
+ * has none». → rows written.
+ */
+export async function mirrorVariationsOfProduct(ctx, productId, lang = null, named = null) {
+  const pages = [];
+  const res = await ctx.woo.eachPage(`wc/v3/products/${productId}/variations`, { per_page: 100, lang: /^[a-z]{2}$/.test(str(lang)) ? str(lang) : 'all' }, async (page) => { pages.push(...page.filter(isObj)); });
+
+  if (!res.done) throw new Error('woo-write: the variations of ' + String(productId) + ' were not all read'); // a page refused: nothing is deleted, and the product waits for the next run
+  if (!pages.length && Array.isArray(named) && named.length) throw new Error('woo-write: ' + String(productId) + ' names ' + String(named.length) + ' variations and the site lists none');
+  return mirrorVariationsOf(ctx, productId, pages);
+}
+/**
+ * The changed rows → the mirror. The plain products go in one write; every variable product then goes alone (its variations, then its
+ * own row) in a try of its own, so one the site refuses holds back only itself.
+ * → { rows, variations }.
+ */
+async function mirrorWrite(ctx, changed, list) {
+  const out = { rows: 0, variations: 0 };
+  if (!changed.size) return out;
+  const plain = new Map(); const variable = new Map();
+  for (const [id, row] of changed) {
+    const p = list.find((x) => wooId(isObj(x) ? x.id : null) === id);
+    if (p && str(p.type) === 'variable') variable.set(id, [row, p]); else plain.set(id, row);
+  }
+  try {
+    if (plain.size) { const { bad } = await save(ctx, 'sf_products', [...plain.values()], 'product_id'); out.rows += plain.size - bad.size; }
+  } catch (e) {
+    await log(ctx, { entity: 'sf_products', entity_id: null, action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+  }
+  for (const [id, [row, p]] of variable) {
+    // ميزانية السحبة: الوقت خلص = نقف، واللي ماتكتبش لسه مطلوب فبيرجع التشغيلة الجاية
+    if (ctx.sfDeadline && (ms(ctx.now()) ?? 0) >= ctx.sfDeadline) break;
+    try {
+      out.variations += await mirrorVariationsOfProduct(ctx, id, p.lang, p.variations); // التركيبات قبل صفه: لو وقعت، الإصدار القديم بيفضل
+      const { bad } = await save(ctx, 'sf_products', [row], 'product_id');
+      if (!bad.size) out.rows += 1;
+    } catch (e) {
+      await log(ctx, { entity: 'sf_products', entity_id: String(id), action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+    }
+  }
+  return out;
+}
+
+/**
+ * writeProducts' rows → the mirror (SF-005). Never fails the product: the rows are already written, and an error here is one
+ * woo_sync_log line and nothing else (the webhook still answers 200). The tables missing (the code before the migration) → skipped
+ * in silence. A product at a version the mirror holds → no write and no question for its variations.
+ * → { rows, variations }.
+ */
+export async function mirrorProducts(ctx, list, written) {
+  if (!Array.isArray(list) || !list.length || !Array.isArray(written) || !written.length) return { rows: 0, variations: 0 };
+  if (!(await mirrorReady(ctx))) return { rows: 0, variations: 0 };
+  const changed = await mirrorChanged(ctx, mirrorRowsOf(ctx, list, written)).catch(async (e) => {
+    await log(ctx, { entity: 'sf_products', entity_id: null, action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+    return new Map();
+  });
+  return mirrorWrite(ctx, changed, list);
+}
+
+/** The mirror's rows for the payloads at hand — the storefront's own backfill (sf_mirror_due): never `products`. A product the mirror
+ *  holds at its version is not written again, and one whose variations the site refuses holds back only itself. → rows written. */
+export async function mirrorPayloads(ctx, list) {
+  if (!Array.isArray(list) || !list.length || !(await mirrorReady(ctx))) return 0;
+  const changed = await mirrorChanged(ctx, mirrorRowsOf(ctx, list)).catch(async (e) => {
+    await log(ctx, { entity: 'sf_products', entity_id: null, action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+    return new Map();
+  });
+  return (await mirrorWrite(ctx, changed, list)).rows;
+}
+
+/** The numbers the site no longer answers for: a row with its number and its version only, so `sf_mirror_due` stops asking.
+ *  → rows written. */
+export async function mirrorGone(ctx, ids) {
+  const list = (Array.isArray(ids) ? ids : []).filter((x) => wooId(x) !== null);
+  if (!list.length || !(await mirrorReady(ctx))) return 0;
+  try {
+    const versions = new Map();
+    for (let i = 0; i < list.length; i += 100) {
+      const { data, error } = await ctx.db.from('products').select('id, woo_modified_at').in('id', list.slice(i, i + 100));
+      if (error) throw new DbError('products', error);
+      for (const r of data ?? []) versions.set(String(r.id), r.woo_modified_at ?? null);
+    }
+    const rows = list.filter((id) => versions.has(String(id))).map((id) => ({ product_id: wooId(id), woo_modified_at: versions.get(String(id)), updated_at: ctx.now() }));
+    if (!rows.length) return 0;
+    const { bad } = await save(ctx, 'sf_products', rows, 'product_id');
+    return rows.length - bad.size;
+  } catch (e) {
+    await log(ctx, { entity: 'sf_products', entity_id: null, action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+    return 0;
+  }
+}
+
+/** A variation delivery (product.updated with type 'variation'): its row in sf_variations only, and only if its product is here.
+ *  → true when written. */
+export async function mirrorVariation(ctx, v) {
+  const parent = wooId(isObj(v) ? v.parent_id : null);
+  const row = parent === null ? null : variationRow(v, parent);
+  if (!row || !(await mirrorReady(ctx))) return false;
+  try {
+    // the product the variation hangs on may not have arrived yet (its own delivery comes after): then this one waits, without a word
+    const { data, error } = await ctx.db.from('products').select('id').eq('id', parent).limit(1);
+    if (error) throw new DbError('products', error);
+    if (!Array.isArray(data) || !data.length) return false;
+    // نفس التركيبة وصلت مرتين: المتخزّن زيها = مفيش كتابة
+    const { data: held, error: readErr } = await ctx.db.from('sf_variations').select('variation_id, product_id, sku, regular_price, sale_price, price, manage_stock, stock_quantity, stock_status, image_url, options, woo_modified_at').eq('variation_id', row.variation_id).limit(1);
+    if (readErr) throw new DbError('sf_variations', readErr);
+    const was = Array.isArray(held) && held.length ? held[0] : null;
+    if (was && Object.keys(row).every((k) => k === 'updated_at' || k === 'variation_id' || sameValue(row[k], was[k]))) return false;
+    const { bad } = await save(ctx, 'sf_variations', [row], 'variation_id');
+    return !bad.size;
+  } catch (e) {
+    ctx.sfMirror = false;
+    await log(ctx, { entity: 'sf_variations', entity_id: String(row.variation_id), action: 'upsert', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } });
+    return false;
+  }
+}
+
 /** Products → products (upsert on id). → { written: [ids], skipped: n, failed: n (refused rows) }. */
 export async function writeProducts(ctx, wooProducts) {
   const list = lastById(wooProducts.filter(isObj));
@@ -821,6 +1092,7 @@ export async function writeProducts(ctx, wooProducts) {
   const rows = mapped.filter((m) => !m.skipped).map((m) => m.product);
   const { bad } = await save(ctx, 'products', rows, 'id');
   const written = rows.map((r) => r.id).filter((id) => !bad.has(String(id)));
+  await mirrorProducts(ctx, list, written); // SF-005: المرآة بعد ما المنتج اتكتب — مابتوقّفوش ولا بترجّع خطأ
   // phase 5 (decision 12): the product's own Dokan commission, one row per written product (rate null = none)
   const byId = new Map(list.map((p) => [wooId(p.id), p]));
   if (written.length) await save(ctx, 'product_commissions', written.map((id) => ({ product_id: id, ...productCommission(byId.get(id)), updated_at: ctx.now() })), 'product_id');

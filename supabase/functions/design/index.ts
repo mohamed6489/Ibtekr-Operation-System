@@ -29,7 +29,8 @@
 //   400 'doc' / 'args' · 401 'signature' · 403 'origin' / 'off' / 'site' / 'turnstile' · 404 'product' / 'design' / 'link'
 //   409 'locked' / 'version' / 'variation' / 'photos' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
+import { doorOf } from '../_shared/store-door.js';
+import { cartOk, cartSign, cartToken, CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, lineSign, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { MAX_PHOTOS, answersAt, askedOf, cartLines, cleanDoc, cleanNotes, configOf, variantsOver } from '../_shared/design-doc.js';
 import { designText } from '../_shared/design-msg.js';
 import { called, linkFor, orderMail, pageUrl, sayDesign } from '../_shared/design-tell.ts';
@@ -45,7 +46,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch; userId?: (jwt: string) => Promise<string | null>; userDb?: (jwt: string) => Db };
 
-const STORE = ['products', 'cart_take', 'lock', 'vendor_files'];
+const STORE = ['products', 'cart_take', 'prices', 'lock', 'vendor_files'];
 // the review's popup in the system (a member's own JWT, from the system's own address): design_can('review') answers for each call
 const MEMBER = ['team_open', 'team_ways', 'team_send', 'font_google'];
 const DEFAULT_APP = 'https://operation-system.ibtekr.club';
@@ -89,7 +90,7 @@ const fail = (what: string, error: unknown): never => { throw new Error(what + '
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, price, preview_path, order_id, wait, asked, opened_at, copied_from, viewed_at, rule';
+const DESIGN = 'id, no, design_product_id, variation_id, variant_group, variant_key, lang, site, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, confirmed_at, notes, price, preview_path, order_id, wait, asked, opened_at, copied_from, viewed_at, rule';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -279,7 +280,10 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
   } else if (args.multi === true) variantGroup = crypto.randomUUID();
   const token = newToken();
   const { data, error: e } = await db.from('designs')
-    .insert({ design_product_id: dp, variation_id: variation, variant_group: variantGroup, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null })
+    .insert({ design_product_id: dp, variation_id: variation, variant_group: variantGroup, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null,
+      // SF-037 §2: which site the customer started from. Anything but the new site's own word is the old one, and the empty case is
+      // the old one too — a page that does not send it is the site that was here first
+      site: args.site === 'new' ? 'new' : 'old' })
     .select('id, no').single();
   if (e) fail('designs', e);
   // the page opens on this answer alone (REVIEW: the load speed): the start carries what `load` carries for a brand-new design and
@@ -821,6 +825,19 @@ function confirmedNow(d: Json): boolean {
   return Number.isFinite(confirmed) && confirmed >= (Number(d.doc_version) || 0);
 }
 
+/**
+ * The address a design goes back to (SF-037 §2, 37.3): the settings' own `sites` for the site the design was started from, and
+ * the linked store when that key is not there. The address never comes from the request — the design's row says which site it
+ * was made on, and only `old` and `new` are read: a third entry in `sites` is not a way in.
+ */
+function storeOf(env: Deps['env'], rules: Json, site: unknown): string {
+  const sites = isObj(rules?.sites) ? rules.sites : {};
+  const key = site === 'new' ? 'new' : 'old';
+  const one = typeof sites[key] === 'string' && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(sites[key].replace(/\/+$/, '')) ? sites[key].replace(/\/+$/, '') : '';
+  const fallback = key === 'new' ? String(env.SITE_URL ?? '') : '';
+  return one || fallback || String(env.WOO_URL ?? '');
+}
+
 async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   const p = d && await productOf(db, d.design_product_id);
@@ -857,7 +874,8 @@ async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
     }
   }
   const token = newToken();
-  const url = cartUrl(env.WOO_URL, (await shown(db, p, d.lang)).permalink, token);
+  // the site the design was started from, not the site that asks now (37.3)
+  const url = cartUrl(storeOf(env, await rulesOf(db), d.site), (await shown(db, p, d.lang)).permalink, token);
   if (!url) return [503, { error: 'not_linked' }];
   const { error } = await db.from('design_links').insert({ hash: await tokenHash(token), design_id: d.id, kind: 'cart', expires_at: new Date(Date.parse(now()) + CART_MINUTES * 60_000).toISOString() });
   if (error) fail('design_links', error);
@@ -916,13 +934,51 @@ async function cartTake({ db, env, now }: Deps, args: Json): Promise<Answer> {
     // worked out now, for every line: a line whose design was changed from the cart has other choices than the day its row was made
     const price = priceOf(p, fields, opts) + await extraPriceOf(db, row);
     const lang = row.lang ?? d.lang;
-    lines.push({ design: row.id, group: String(group), no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: productIn(p, lang),
-      variation: row.variation_id ?? d.variation_id ?? null, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
+    // SF-037: the new site's cart line carries the design AND the product and variation it rides, signed with the shop's
+    // `store-design` — the price stays out of the line, because the shop works it out at the call
+    const rideProduct = productIn(p, lang), rideVariation = row.variation_id ?? d.variation_id ?? null;
+    const cartSig = await cartSign(env.STORE_DESIGN_SECRET ?? '', row.id, rideProduct, rideVariation);
+    lines.push({ design: row.id, group: String(group), no: Number(row.no), key: row.variant_key ?? 'v1', lang, product: rideProduct,
+      variation: rideVariation, price, priceSig: await lineSign(env.WOO_WEBHOOK_SECRET ?? '', row.id, price),
+      cart: cartSig ? cartToken(row.id, cartSig) : null,
       opts, words: wordsOf(fields, opts), label: labelOf(fields, opts, lang), image: await previewUrlOf(db, row),
       // the page that opens it is the product's own page, so the link carries the product and the language with the number
       edit: `${env.DESIGN_PAGE || PAGE}/?edit=${editToken}&product=${productIn(p, lang)}&lang=${lang}` });
   }
   return [200, { ...lines[0], lines }];
+}
+
+/**
+ * `prices` — the cart's design lines, priced at the call (SF-037 §2). One call for the whole cart, the same `priceOf` and
+ * `extraPriceOf` the cart's own `cart_take` uses, so a line is worth the same in the cart and in the order. Each line carries
+ * its own signed design; a line whose token is not this design on this product and this variation is `choose` (the shop asks
+ * the customer to open the design), one whose design is locked, ordered or gone is `gone`, and the rest answer a number.
+ * Nothing here trusts a price from the ask: the number is worked out from the rows.
+ */
+async function prices({ db, env }: Deps, args: Json): Promise<Answer> {
+  const secret = env.STORE_DESIGN_SECRET ?? '';
+  const list = Array.isArray(args.lines) ? args.lines.slice(0, 30) : [];
+  const numbers: Record<string, number> = {};
+  const gone: string[] = [], choose: string[] = [];
+  for (const one of list) {
+    if (!isObj(one)) continue;
+    const token = typeof one.design === 'string' ? one.design : '';
+    const at = token.indexOf('.');
+    const id = at > 0 ? token.slice(0, at) : '';
+    const product = Number(one.product);
+    const variation = one.variation === null || one.variation === undefined || one.variation === '' ? null : Number(one.variation);
+    // a token that is not this design for this product and this variation: the line is not the shop's to price
+    if (!isId(id) || !(await cartOk(secret, token, product, variation))) { if (isId(id)) choose.push(id); continue; }
+    const d = await oneOf(db, 'designs', DESIGN, 'id', id);
+    const p = d && await productOf(db, d.design_product_id);
+    if (!d || !p || d.locked_at || d.order_id) { gone.push(id); continue; }
+    // a design changed after the customer's sentence is not the one they agreed to: the shop asks again
+    if (!confirmedNow(d)) { choose.push(id); continue; }
+    const opts = (Array.isArray(d.doc?.variants) && d.doc.variants[0]?.opts) || {};
+    const fields = (await shapeOf(db, d.design_product_id))?.fields as Json;
+    numbers[id] = priceOf(p, fields, opts) + await extraPriceOf(db, d);
+  }
+  return [200, { ok: true, prices: numbers, gone, choose }];
 }
 
 // ---------------------------------------------------------------- the customer's approval of the team's edit
@@ -1098,10 +1154,19 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const action = isObj(args) ? String(args.action ?? '') : '';
   try {
     if (STORE.includes(action)) {
-      if (!await storeOk({ secret: deps.env.WOO_WEBHOOK_SECRET, time: req.headers.get('x-ibtekr-time'), sign: req.headers.get('x-ibtekr-sign'), body: raw, now: deps.now() })) return json(401, { error: 'signature' });
-      // the site in the signed body must be the linked one: a copy of the site with the same secret does not speak in its name
-      if (!siteOk(deps.env, args.site)) return json(403, { error: 'site' });
-      return json(...(action === 'products' ? await products(deps) : action === 'cart_take' ? await cartTake(deps, args) : action === 'vendor_files' ? await vendorFiles(deps, args) : await lock(deps, args)));
+      const oldSign = req.headers.get('x-ibtekr-sign');
+      if (oldSign) {
+        // the WordPress site's own signature (SF-017): its two headers, and the site named in the signed body must be the linked one
+        if (!await storeOk({ secret: deps.env.WOO_WEBHOOK_SECRET, time: req.headers.get('x-ibtekr-time'), sign: oldSign, body: raw, now: deps.now() })) return json(401, { error: 'signature' });
+        // a copy of the site with the same secret does not speak in its name
+        if (!siteOk(deps.env, args.site)) return json(403, { error: 'site' });
+      } else {
+        // the new site's own signature (SF-037 §2; contract §3.2): the store door's line and headers, the store's own secret, and
+        // no site row to name — the call comes from the shop's server, not from a page. The old one is removed after the move.
+        const door = await doorOf(req, { secret: deps.env.STORE_DOOR_SECRET ?? '', now: Math.floor(Date.parse(deps.now()) / 1000), body: raw, action }) as { ok: boolean; status?: number; error?: string };
+        if (!door.ok) return json(door.status ?? 401, { error: door.error ?? 'signature' });
+      }
+      return json(...(action === 'products' ? await products(deps) : action === 'cart_take' ? await cartTake(deps, args) : action === 'prices' ? await prices(deps, args) : action === 'vendor_files' ? await vendorFiles(deps, args) : await lock(deps, args)));
     }
     if (MEMBER.includes(action)) return json(...(team ? await member(deps, req, action, args) : [403, { error: 'origin' }] as Answer));
     if (!CUSTOMER.includes(action)) return json(400, { error: 'unknown_action' });

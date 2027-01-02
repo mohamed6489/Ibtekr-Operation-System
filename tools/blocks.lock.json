@@ -53,7 +53,7 @@
   },
   "14-kit.js": {
     "prototype": "2a924af8c731555a02958f802f051efe4ef180be78d65a0f3340b342a064e432",
-    "current": "00d2404a2acac2e7c5adcc9a656309401fe69f61052564d0f17df749e604278c"
+    "current": "41498427dd8e9d63092cbbf68ccad4599ca2f68b6cd031a45957dee6d73a364a"
   },
   "15-page-hr.js": {
     "prototype": "ee600dbb6d1a699847ee0528e7454c3bc857f4801989b1cf85cdba72aa135d76",
@@ -65,7 +65,7 @@
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
-    "current": "92118bde17e303d9446174cac1f29c98bba0d8f4c91c2de7c656dcc9c0c70ee1"
+    "current": "f7af82bad7b9fba30ba7905e31b431aecf747b407c5eac5088b3682db0ac33f8"
   },
   "18-page-profile.js": {
     "prototype": "218eb74e001b3e909a563499cdd2d929b1893e93d86d81f9039603b34dbdaa8a",
@@ -109,10 +109,10 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "830147008a780e98a4e60b5f5c57767e70e394a3294999c9bfd65fd19875207c"
+    "current": "fbf464b4a7ff404a273cf5b8cb8c01dd294c8f2eccb003504f323b50200e6f6a"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",
-    "current": "6c1e9e322c34e08b792d4133c1ffbd815d0450212961bd15f590b0dd29de155d"
+    "current": "f0d7efa2eec69253e09c277ea4cb880cc7ea9dd422e4b7ad6ced580d4723e423"
   }
 }

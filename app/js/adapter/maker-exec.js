@@ -62,7 +62,9 @@
   async function resume(vid) {
     const cl = c(); if (!cl) return no('network', 'مافيش اتصال'); if (!canResume()) return no('forbidden', 'محتاج صلاحية تعديل المبتكرين أو المنتجات');
     try {
-      const { data: body, error } = await cl.functions.invoke('woo-sync', { body: { action: 'exec_resume', vendor_id: String(vid) } });
+      if (window.IBSettings && window.IBSettings.ensure) { try { await window.IBSettings.ensure(); } catch (e) { /* the read failed: the default stands */ } }
+      const fn = window.IBSettings && window.IBSettings.store().platform === 'system' ? 'store-catalog' : 'woo-sync';
+      const { data: body, error } = await cl.functions.invoke(fn, { body: { action: 'exec_resume', vendor_id: String(vid) } });
       if (error || !body) {
         const st = error && error.context && error.context.status;
         return no(st === 409 ? 'not_paused' : st === 401 ? 'forbidden' : 'network', st === 409 ? 'منتجاته مش مقفولة' : st === 401 ? 'محتاج صلاحية تعديل المبتكرين أو المنتجات' : 'ماقدرتش أرجّع المنتجات — جرّب تاني');

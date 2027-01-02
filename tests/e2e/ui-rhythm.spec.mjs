@@ -20,7 +20,7 @@ const MORE = { ...MORE_2B, tracking: [
 // the side menu's pages and «ملفي», and every section of «الإعدادات» (each its own address, its own tabs)
 const SETTINGS = ['general', 'team', 'integrations', 'ai', 'hr', 'makers', 'inventory', 'notifications', 'lists', 'payments', 'activity', 'security', 'docs', 'brand', 'data', 'quick'].map((x) => 'settings-' + x);
 // an address with a «-» is a screen of its own inside a page (a settings section, «الطرف التالت»'s shop with its three tabs — 0329)
-const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory', 'thirdparty', 'thirdparty-amazon-products'], ['products', 'bundles', 'bundles-cats', 'design', 'cs', 'autoreply'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
+const GROUPS = [['dashboard', 'orders', 'vendors'], ['portal', 'accounts', 'inventory', 'thirdparty', 'thirdparty-amazon-products'], ['products', 'bundles', 'bundles-cats', 'design', 'cs', 'autoreply', 'shop'], ['tickets', 'reports', 'seller'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile'],
   SETTINGS.slice(0, 8), SETTINGS.slice(8)];
 const fmt = (f) => f.rule + ' · ' + f.at + ' · ' + f.where + ' — ' + f.what + (process.env.UI_AUDIT_DBG && f.dbg ? '\n      ' + f.dbg : '');
 // a desktop with a mouse, a tablet and a phone with a finger (their touch rules — mobile.css — only answer a coarse pointer);

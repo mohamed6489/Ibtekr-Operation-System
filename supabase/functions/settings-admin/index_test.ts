@@ -293,3 +293,137 @@ Deno.test('Etsy (T1 review): the redirect is the app\'s own page, the state is n
   for (const s of [KS, SS, ACCESS, REFRESH]) assert(!txt.includes(s), 'nothing of the link outside Vault: ' + s);
   assertEquals((await call(deps, { action: 'etsy_callback', code: 'c0de', state, redirect: own })).res.status, 400); // a state is spent once
 });
+
+// SF-023 §4: on a `system` site the approved change is written into the page's own document — by its number, through
+// `shop_page_put` — and no request leaves the building. On `woo` the same call still stops at the site's own switch.
+const SYS_PROPOSAL = { id: '00000000-0000-4000-8000-0000000000b1', kind: 'seo_title', entity_type: 'page', entity_id: '/about-us', change: { value: 'About us — Ibtekr' }, status: 'approved' };
+function sysSetup(mode: string | null) {
+  const put: any[] = []; const applied: any[] = [];
+  const settings = mode ? [{ section: 'site', data: { site_mode: mode } }, { section: 'integrations', data: {} }] : [{ section: 'integrations', data: {} }];
+  const db = fakeDb({
+    settings,
+    profiles: [{ id: ADMIN, name: 'أدمن', email: 'a@x.test', phone: '01000000001', role_id: 'admin', status: 'active' }],
+    ai_proposals: [{ ...SYS_PROPOSAL }],
+    sf_pages: [{ path: '/about-us', ref: 1002, lang: 'en', kind: 'page' }],
+    shop_docs: [{ kind: 'page', key: '1002', live: { both: { path: '/about-us' }, en: { title: 'About us', blocks: [] } }, draft: null, version: 3 }],
+  }, { mirror: true, rpc: { shop_page_put: (a: any) => { put.push(a); return null; }, ai_proposal_applied: (a: any) => { applied.push(a); return null; } } });
+  const calls: string[] = [];
+  const fetchFn = async (url: string) => { calls.push(url); return new Response('{}', { status: 200 }); };
+  // SF-025: the page's write goes through the member's own client too (`shop_page_put` asks for `store.edit` on his permission)
+  const deps = { env: { ...ENV }, db, fetch: fetchFn as unknown as typeof fetch, now: () => NOW,
+    userDb: () => fakeDb({}, { rpc: { is_admin: () => true, shop_page_put: (a: any) => { put.push(a); return null; } } }),
+    userId: async () => ADMIN, auth: { ban: async () => null } };
+  return { deps, put, applied, calls };
+}
+
+Deno.test('proposal_apply on `system`: the page\'s own document, and no request to a site', async () => {
+  const { deps, put, applied, calls } = sysSetup('system');
+  const { res, body } = await call(deps, { action: 'proposal_apply', id: SYS_PROPOSAL.id });
+  assertEquals(res.status, 200, JSON.stringify(body));
+  assertEquals(body, { ok: true, status: 200, error: null });
+  assertEquals(calls, [], 'no request leaves the building on a system site');
+  assertEquals(put.length, 1);
+  assertEquals(put[0].p_publish, true);
+  assertEquals(put[0].p.no, 1002, 'the document is written by the page number, not the address');
+  assertEquals(put[0].p.en.title, 'About us — Ibtekr');
+  assertEquals(put[0].p.en.blocks, [], 'the rest of the page is carried over untouched');
+  assertEquals(put[0].p.both.path, '/about-us');
+  assertEquals(put[0].p_by, 'proposal:' + SYS_PROPOSAL.id);
+  assertEquals(applied, [{ p_id: SYS_PROPOSAL.id, p_ok: true, p_note: 'applied' }]);
+});
+
+Deno.test('proposal_apply without a mode, and with `woo`: the site\'s switch still stops it, and nothing is written', async () => {
+  for (const mode of [null, 'woo']) {
+    const { deps, put, calls } = sysSetup(mode);
+    const { res, body } = await call(deps, { action: 'proposal_apply', id: SYS_PROPOSAL.id });
+    assertEquals(res.status, 409, JSON.stringify(body));
+    assertEquals(body, { error: 'push_off' }, 'absent means woo, and woo has no switch on');
+    assertEquals(put, []);
+    assertEquals(calls, []);
+  }
+});
+
+// SF-025 §2: on a `system` site an approved SEO change for a *product* is written into the product itself through
+// `shop_product_write`, and no request leaves the building.
+const SYS_PRODUCT_PROPOSAL = { id: '00000000-0000-4000-8000-0000000000b2', kind: 'seo_title', entity_type: 'product', entity_id: '100000042', change: { value: 'Clutch bag — Ibtekr' }, status: 'approved' };
+
+Deno.test('proposal_apply on `system` for a product: written into the product, not the page, and no request to a site', async () => {
+  const writes: any[] = []; const applied: any[] = [];
+  const doc = { id: 100000042, modified: '2027-01-01T00:00:00+00:00', vendor_id: null,
+    fields: { name: 'Clutch', sku: 'IBT-1', seo_title: '', seo_description: '', regular_price: 500 },
+    ar: { id: 100000043, name: 'شنطة', seo_title: '' }, variations: [{ id: 100000050, options: { Size: 'M' }, regular_price: 500 }] };
+  const db = fakeDb({
+    settings: [{ section: 'site', data: { site_mode: 'system' } }, { section: 'integrations', data: {} }],
+    profiles: [{ id: ADMIN, name: 'أدمن', email: 'a@x.test', phone: '01000000001', role_id: 'admin', status: 'active' }],
+    ai_proposals: [{ ...SYS_PRODUCT_PROPOSAL }],
+  }, { mirror: true, rpc: {
+    shop_product_doc: () => doc,
+    shop_product_write: (a: any) => { writes.push(a); return { ok: true, id: 100000042, ar_id: 100000043, wrote: true, status: 'publish' }; },
+    ai_proposal_applied: (a: any) => { applied.push(a); return null; },
+  } });
+  const calls: string[] = [];
+  const fetchFn = async (url: string) => { calls.push(url); return new Response('{}', { status: 200 }); };
+  const deps = { env: { ...ENV }, db, fetch: fetchFn as unknown as typeof fetch, now: () => NOW,
+    userDb: () => fakeDb({}, { rpc: {
+      is_admin: () => true,
+      shop_product_doc: () => doc,
+      shop_product_write: (a: any) => { writes.push(a); return { ok: true, id: 100000042, ar_id: 100000043, wrote: true, status: 'publish' }; },
+    } }), userId: async () => ADMIN, auth: { ban: async () => null } };
+  const { res, body } = await call(deps, { action: 'proposal_apply', id: SYS_PRODUCT_PROPOSAL.id });
+  assertEquals(res.status, 200, JSON.stringify(body));
+  assertEquals(calls, [], 'no request leaves the building on a system site');
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].p.id, 100000042);
+  assertEquals(writes[0].p.fields.seo_title, 'Clutch bag — Ibtekr');
+  assertEquals(writes[0].p.fields.name, 'Clutch', 'the rest of the product is carried over untouched');
+  assertEquals(writes[0].p.variations.length, 1, 'the variations travel with the write');
+  assertEquals(writes[0].p_seen, doc.modified, 'the save is measured against the version the proposal read');
+  assertEquals(applied, [{ p_id: SYS_PRODUCT_PROPOSAL.id, p_ok: true, p_note: 'applied' }]);
+});
+
+Deno.test('proposal_apply on `system` for a product that is not there: refused, and nothing written', async () => {
+  const writes: any[] = [];
+  const db = fakeDb({
+    settings: [{ section: 'site', data: { site_mode: 'system' } }, { section: 'integrations', data: {} }],
+    profiles: [{ id: ADMIN, name: 'أدمن', email: 'a@x.test', phone: '01000000001', role_id: 'admin', status: 'active' }],
+    ai_proposals: [{ ...SYS_PRODUCT_PROPOSAL }],
+  }, { mirror: true, rpc: {
+    shop_product_doc: () => null,
+    shop_product_write: (a: any) => { writes.push(a); return null; },
+    ai_proposal_applied: () => null,
+  } });
+  const deps = { env: { ...ENV }, db, fetch: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
+    now: () => NOW, userDb: () => fakeDb({}, { rpc: { is_admin: () => true, shop_product_doc: () => null, shop_product_write: (a: any) => { writes.push(a); return null; } } }),
+    userId: async () => ADMIN, auth: { ban: async () => null } };
+  const { res, body } = await call(deps, { action: 'proposal_apply', id: SYS_PRODUCT_PROPOSAL.id });
+  assertEquals(res.status, 200);
+  assertEquals(body, { ok: false, status: null, error: 'no_product' });
+  assertEquals(writes, []);
+});
+
+// SF-025 §2 / 25.3: approving a settings proposal is not a licence to change a product. The write goes through the
+// member's own client, so the database's `products.edit` check is his — and a member without it writes nothing.
+Deno.test('proposal_apply on `system` for a product: a member without the product permission is refused, and nothing is written', async () => {
+  const writes: any[] = []; const applied: any[] = [];
+  const db = fakeDb({
+    settings: [{ section: 'site', data: { site_mode: 'system' } }, { section: 'integrations', data: {} }],
+    profiles: [{ id: ADMIN, name: 'أدمن', email: 'a@x.test', phone: '01000000001', role_id: 'admin', status: 'active' }],
+    ai_proposals: [{ ...SYS_PRODUCT_PROPOSAL }],
+  }, { mirror: true, rpc: { ai_proposal_applied: (a: any) => { applied.push(a); return null; } } });
+  const doc = { id: 100000042, modified: '2027-01-01T00:00:00+00:00', fields: { name: 'Clutch' }, ar: {}, variations: [], vendor_id: null };
+  const deps = { env: { ...ENV }, db, fetch: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
+    now: () => NOW, userId: async () => ADMIN, auth: { ban: async () => null },
+    // the member's own client: he reads the product, and the write is refused by the database for want of products.edit
+    // the fake plays a database error when the rpc throws with a SQLSTATE, which is what `raise exception … using errcode` does
+    userDb: () => fakeDb({}, { rpc: {
+      is_admin: () => true, shop_product_doc: () => doc,
+      shop_product_write: (a: any) => { writes.push(a); const e = new Error('no permission: products.edit') as Error & { code?: string }; e.code = '42501'; throw e; },
+    } }) };
+  const { res, body } = await call(deps, { action: 'proposal_apply', id: SYS_PRODUCT_PROPOSAL.id });
+  assertEquals(res.status, 200);
+  assertEquals(body, { ok: false, status: null, error: '42501' });
+  // the call went to the database and was refused there — which is the point: the check is the database's, on the member's own client
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].p.id, 100000042);
+  assertEquals(applied, [{ p_id: SYS_PRODUCT_PROPOSAL.id, p_ok: false, p_note: '42501' }], 'the proposal is marked as not applied');
+});

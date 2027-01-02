@@ -32,6 +32,7 @@
 
   // ---------------- messages ----------------
   const MSG = { forbidden: 'مش مسموحلك تعمل ده', invalid: 'في قيمة مش مقبولة', no_translation: 'المنتج ده ملوش ترجمة عربي على الموقع', no_store: 'المبتكر ده ملوش متجر على الموقع', woo_down: 'الموقع مش بيرد دلوقتي — جرّب كمان شوية',
+    gone: 'المنتج ده مش موجود — يمكن حد مسحه',
     network: 'في مشكلة في الاتصال — جرّب تاني', push_disabled: 'الكتابة على الموقع مقفولة دلوقتي — مافيش حاجة اتغيرت', busy: 'استنى العملية اللي قبلها تخلص' };
   const FIELD = { name: 'الاسم', sku: 'SKU', status: 'الحالة', regular_price: 'السعر قبل الخصم', sale_price: 'سعر البيع', stock_quantity: 'المخزون', low_stock_amount: 'التنبيه', weight: 'الوزن',
     short_description: 'الوصف القصير', description: 'الوصف', categories: 'الأقسام', brands: 'البراند', images: 'الصور' };
@@ -1983,7 +1984,9 @@
         ...(lv.sku && PR().stockOf && PR().stockOf(lv.sku).sync ? [h('span', { class: 't-small help', 'data-vv-synced': '' }, 'من «الجاهز فعلًا»'), '—', Tag('info', 'بيسمع على الموقع')]
           : [v.onDemand ? '—' : U.TextInput({ id: 'vv-q' + i, label: '', value: v.qty, inputmode: 'numeric', disabled: dis, onInput: upd('qty') }), K.Switch({ id: 'vv-d' + i, label: 'حسب الطلب', checked: v.onDemand, disabled: dis, onChange: (x) => { v.onDemand = x; R(); } }), Tag(STOCK_TONE[ss], ss)])]); });
     const headers = ['التركيبة', 'SKU'].concat(params ? ['سعر المبتكر'] : [], ['قبل الخصم', 'سعر البيع', 'المخزون', 'حسب الطلب', 'الحالة']);
-    return Card('التركيبات (' + vs.length + ')', 'السعر والمخزون بيتحدثوا على ووكومرس أول ما تحفظ. إضافة أو شيل تركيبة مع الاستوديو.', [
+    // SF-025: على `system` مفيش ووكومرس تتحكي عنه — نفس الجملة من غير اسمه
+    return Card('التركيبات (' + vs.length + ')', (window.IBSettings && window.IBSettings.store().platform === 'system'
+      ? 'السعر والمخزون بيتحدثوا أول ما تحفظ.' : 'السعر والمخزون بيتحدثوا على ووكومرس أول ما تحفظ.') + ' إضافة أو شيل تركيبة مع الاستوديو.', [
       params ? h('div', { class: 'pe-calc', 'data-vcalc': '' }, h('p', { class: 't-small help pe-formula' }, 'اكتب سعر المبتكر قدام التركيبة والسعرين بيتحسبوا لوحدهم. ' + calcHelp(params))) : null,
       U.Table({ cls: 'dt', headers, rows })]);
   }

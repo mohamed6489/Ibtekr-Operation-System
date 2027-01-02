@@ -194,7 +194,8 @@ test('cleanStudio: the site\'s categories (3 at most), sku_colors codes, plain s
 test('studio attrs + translate: the material and the style in both languages; the English name and description from the Arabic ones', () => {
   const id = '0b6f2f5e-1d2c-4a8b-9e3f-000000000001';
   assert.deepEqual(parseStudio({ batch_id: id, index: 0, want: ['translate', 'attrs'] }).req.want, ['attrs', 'translate']);
-  assert.deepEqual(studioSchema(['attrs']).required, ['material', 'materialAr', 'style', 'styleAr']);
+  // SF-031: the answer names one to three styles (`styles`), not a single `style`
+  assert.deepEqual(studioSchema(['attrs']).required, ['material', 'materialAr', 'styles', 'styleAr']);
   assert.deepEqual(studioSchema(['translate']).required, ['nameEn', 'shortDesc']);
   const item = { nameEn: 'Old Name', nameAr: 'كرسي خيزران', shortDesc: '', shortDescAr: 'كرسي من الخيزران بقماش بوكليه.' };
   const p = studioRequest(item, { ...CTX, want: ['translate'], brand: 'Zana', cats: CATS, colors: COLORS });
@@ -335,7 +336,7 @@ test('the shop\'s styles: the list the page sends is short plain names only; the
   assert.equal(parseStudio({ ...base, styles: [{ en: '<i>' }] }).field, 'styles');
   // the ask: the shop's names, and «exactly one of these» — only when the style is asked for
   const ask = (want, styles) => studioRequest({ nameEn: 'Lamp' }, { model: 'm', effort: 'low', want, brand: 'B', cats: [], colors: [], styles }).messages[0].content.at(-1).text;
-  assert.match(ask(['attrs'], SHOP), /Shop styles: Boho, Wabi Sabi, Mid-Century\./); assert.match(ask(['attrs'], SHOP), /exactly one of these shop styles/);
+  assert.match(ask(['attrs'], SHOP), /Shop styles: Boho, Wabi Sabi, Mid-Century\./); assert.match(ask(['attrs'], SHOP), /one to three of these shop styles/);
   assert.doesNotMatch(ask(['attrs'], []), /Shop styles/); assert.doesNotMatch(ask(['desc'], SHOP), /Shop styles/);
   // the answer
   assert.deepEqual(styleOf(SHOP, 'boho', ''), SHOP[0]); assert.deepEqual(styleOf(SHOP, '', 'بوهو'), SHOP[0]); assert.deepEqual(styleOf(SHOP, 'mid century', ''), SHOP[2]); assert.equal(styleOf(SHOP, 'Modern', 'مودرن'), null);

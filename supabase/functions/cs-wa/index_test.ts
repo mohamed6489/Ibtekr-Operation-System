@@ -6,6 +6,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 import { campaignRpcs } from '../_test/campaign-rpcs.ts';
+import { CODE_MINUTES, messageOf, sealOf, wordHashOf } from '../_shared/store-code.js';
 
 const SECRET = 'b'.repeat(40);
 const ADMIN = '00000000-0000-4000-8000-0000000000d1';
@@ -1113,3 +1114,110 @@ Deno.test('decision 30 (0305): the outbox takes the one call\'s rows only when i
   const reads = seen(db, from);
   assert(reads.includes('select cs_conversations') && reads.includes('select cs_messages'), 'the separate reads: ' + reads.join(', '));
 }));
+
+// ---------------------------------------------------------------- the sign-in code (SF-019)
+const SHOP_CODE = 'c'.repeat(32);
+const SHOP_SEAL = 's'.repeat(32);
+const ROW_ID = '11111111-1111-1111-1111-111111111111';
+
+/**
+ * The shop's four functions, added to a test's database; every call is written down. An answer comes wrapped as the
+ * client's own `{ data, error }`, because cs-wa reads `data` — a bare value here would pass a test the function fails.
+ */
+function withShop(base: { db: any; deps: any }, answers: Record<string, (args: any) => unknown> = {}) {
+  const inner = base.db.rpc;
+  const calls: string[] = [];
+  base.db.rpc = async (name: string, args: any) => {
+    if (name.startsWith('shop_code')) calls.push(name);
+    if (name in answers) return { data: answers[name](args), error: null };
+    return inner(name, args);
+  };
+  base.deps.env.STORE_CODE_SECRET = SHOP_CODE;
+  base.deps.env.STORE_SEAL_SECRET = SHOP_SEAL;
+  return { ...base, calls };
+}
+
+/** A code as it waits in its row: sealed, and only the seal says what it is. */
+const sealedOf = (code: string) => sealOf(SHOP_SEAL, ROW_ID, code);
+
+Deno.test('19.3 · codes: a waiting row is claimed and its text built now; a row with no phone fails', async () => {
+  const base = setup();
+  const sealed = await sealedOf('482913');
+  const sent: any[] = [];
+  const shop = withShop(base, {
+    shop_code_claim: () => [
+      { id: ROW_ID, phone: '01012345678', sealed, lang: 'ar' },
+      { id: '22222222-2222-2222-2222-222222222222', phone: null, sealed, lang: 'en' },
+    ],
+    shop_code_sent: (args) => {
+      sent.push(args);
+      return true;
+    },
+  });
+  const { res, body } = await bridge(shop.deps, { action: 'codes', channel: 'wa1' });
+  assertEquals(res.status, 200);
+  assertEquals(body.items.length, 1, 'the row with no phone is not sent');
+  assertEquals(body.items[0].id, ROW_ID);
+  assertEquals(body.items[0].jid, '201012345678@s.whatsapp.net');
+  assertEquals(body.items[0].text, messageOf('ar', '482913'), 'the code is opened from its seal');
+  assertEquals(sent.length, 1, 'the failed row is told as failed');
+  assertEquals(sent[0].p_ok, false);
+  assertEquals(sent[0].p_channel, 'wa1');
+});
+
+Deno.test('19.3 · code_sent: sent or failed, on the number that asked', async () => {
+  const base = setup();
+  const sent: any[] = [];
+  const shop = withShop(base, {
+    shop_code_sent: (args) => {
+      sent.push(args);
+      return true;
+    },
+  });
+  const { body } = await bridge(shop.deps, { action: 'code_sent', channel: 'wa1', id: ROW_ID, ok: true });
+  assertEquals(body.result, 'ok');
+  assertEquals([sent[0].p_id, sent[0].p_ok, sent[0].p_channel], [ROW_ID, true, 'wa1']);
+  const bad = await bridge(shop.deps, { action: 'code_sent', channel: 'wa1', id: 'nope', ok: true });
+  assertEquals(bad.res.status, 400);
+});
+
+Deno.test('19.2 · «دخول» from the same phone makes a code and opens nothing; from another phone, nothing', async () => {
+  const base = setup();
+  const word = 'ABCDEFGH';
+  const wordHash = await wordHashOf(SHOP_CODE, word);
+  const wordCalls: any[] = [];
+  const shop = withShop(base, {
+    shop_code_asked: (args) => {
+      assertEquals(args.p_word_hash, wordHash, 'the word is hashed, never stored as itself');
+      return { id: ROW_ID, phone: '01012345678', phone_tag: 't', lang: 'ar' };
+    },
+    shop_code_word: (args) => {
+      wordCalls.push(args);
+      return ROW_ID;
+    },
+  });
+  const ev = { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0W1', name: 'نهى', at: 1762000000 };
+  const mine = await bridge(shop.deps, { ...ev, text: 'دخول ' + word });
+  assertEquals(mine.body.result, 'ok');
+  assertEquals(mine.body.reason, 'word');
+  assertEquals(wordCalls.length, 1, 'one code for one word');
+  assertEquals(wordCalls[0].p_minutes, CODE_MINUTES);
+  assertEquals(base.db.rows('cs_customers').length, 0, 'no customer is made from a login');
+  assertEquals(base.db.rows('cs_messages').length, 0, 'nothing reaches the inbox');
+  const otherJid = '201099999999@s.whatsapp.net';
+  const other = await bridge(shop.deps, { ...ev, jid: otherJid, id: '3EB0W2', text: 'دخول ' + word });
+  assertEquals(other.body.reason, 'other_phone');
+  assertEquals(wordCalls.length, 1, 'a forwarded word makes no code for whoever forwarded it');
+});
+
+Deno.test('19.6 · our own code coming back is not a message: no thread, no inbox row', async () => {
+  const base = setup();
+  const shop = withShop(base);
+  const text = messageOf('ar', '482913');
+  const echo = await bridge(shop.deps, {
+    action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0E1', fromMe: true, text, at: 1762000000,
+  });
+  assertEquals(echo.body.reason, 'code_echo');
+  assertEquals(base.db.rows('cs_messages').length, 0);
+  assertEquals(base.db.rows('cs_conversations').length, 0);
+});

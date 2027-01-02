@@ -1,0 +1,125 @@
+{
+ "source": "the old site's product pages, read 29 December 2026",
+ "fields": {
+  "size": {
+   "kind": "size",
+   "required": false,
+   "label": {
+    "en": "Add your size (optional)",
+    "ar": "أضف الأبعاد (اختياري)"
+   },
+   "parts": {
+    "length": {
+     "label": {
+      "en": "Length (cm)",
+      "ar": "الطول (سم)"
+     },
+     "least": 1,
+     "most": 2000,
+     "step": 1
+    },
+    "width": {
+     "label": {
+      "en": "Width (cm)",
+      "ar": "العرض (سم)"
+     },
+     "least": 1,
+     "most": 300,
+     "step": 1
+    }
+   },
+   "price": {
+    "kind": "area",
+    "meter": 1235
+   }
+  },
+  "name": {
+   "kind": "text",
+   "required": true,
+   "label": {
+    "en": "Write your name",
+    "ar": "اكتب اسمك"
+   },
+   "least": 1,
+   "most": 10,
+   "price": {
+    "kind": "none"
+   },
+   "note": {
+    "en": "A 50% deposit is required to confirm the order.",
+    "ar": "مطلوب عربون 50% لتأكيد الطلب."
+   }
+  },
+  "photo": {
+   "kind": "photos",
+   "required": true,
+   "label": {
+    "en": "Upload your photos",
+    "ar": "ارفع الصور"
+   },
+   "least": 1,
+   "most": 5,
+   "price": {
+    "kind": "none"
+   },
+   "note": {
+    "en": "A 50% deposit is required to confirm the order.",
+    "ar": "مطلوب عربون 50% لتأكيد الطلب."
+   }
+  }
+ },
+ "on": {
+  "size": {
+   "products": [137924, 137932, 161177, 161179, 161181, 161183, 161185, 167528, 167533, 167538, 167543, 167548, 167553, 167558, 167563, 167568, 167573, 167578, 167583, 167588, 167593, 167598, 167603, 167613, 167618, 167623, 167633, 167643, 167648, 167653, 167658, 167673]
+  },
+  "name": {
+   "categories": [5673, 5674],
+   "products": [113770, 113855]
+  },
+  "photo": {
+   "categories": [5672, 5675]
+  }
+ },
+ "area": [
+  {
+   "length": 100,
+   "width": 100,
+   "unit": 1235
+  },
+  {
+   "length": 100,
+   "width": 150,
+   "unit": 1853
+  },
+  {
+   "length": 60,
+   "width": 90,
+   "unit": 667
+  },
+  {
+   "length": 250,
+   "width": 300,
+   "unit": 9263
+  },
+  {
+   "length": 1,
+   "width": 1,
+   "unit": 0
+  },
+  {
+   "length": 33,
+   "width": 77,
+   "unit": 314
+  },
+  {
+   "length": 180,
+   "width": 240,
+   "unit": 5335
+  },
+  {
+   "length": 400,
+   "width": 300,
+   "unit": 14820
+  }
+ ]
+}

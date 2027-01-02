@@ -15,6 +15,7 @@
 //            WPML does not link post translations over REST, and Rank Math's meta is not exposed there either.
 //            mkt_blog_posts keeps what came back: each version's post id, link, status, and the cover's media id.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { modeOf, isSystem, pageDocOf } from '../_shared/blog-mode.js';
 import { withVault } from '../_shared/secrets.js';
 import '../_shared/blog.js';
 
@@ -147,7 +148,49 @@ async function catsOf(deps: Deps, site: Site) {
 
 const VERSION: Record<string, string> = { ar: 'النسخة العربي', en: 'النسخة الإنجليزي' };
 
+/**
+ * SF-023 §4 · the blog on a `system` site: no WordPress to link, so the article becomes a page document of ours
+ * (`shop_page_put_job` — the unattended door, SF-025) and the push/link checks below never run. The mode is one setting, `site_mode`, and **absent means
+ * `woo`** — so a site that has not been switched over behaves exactly as it did before this package.
+ */
+async function modeIn(deps: Deps): Promise<string> {
+  try {
+    const { data } = await deps.db.from('settings').select('data').eq('section', 'site').maybeSingle();
+    return modeOf(data);
+  } catch (e) {
+    return 'woo'; // a settings read that fails is not a reason to change where an article goes
+  }
+}
+
+/** One article, written into our own pages. The same guards the WordPress path runs: a real campaign, a real piece, approved. */
+async function systemArticle(deps: Deps, who: Who, args: Json) {
+  const campaignId = str(args.campaign_id, 60);
+  const pieceId = str(args.piece_id, 20);
+  if (!campaignId || !pieceId) return json(400, { result: 'error', reason: 'invalid', message: 'مفيش كامبين أو قطعة' });
+  const { data: camp, error } = await deps.db.from('mkt_campaigns').select('id, state, archived_at, test_used').eq('id', campaignId).maybeSingle();
+  if (error || !camp) return json(404, { result: 'error', reason: 'missing', message: 'الكامبين دي مش موجودة' });
+  if (camp.archived_at) return json(409, { result: 'error', reason: 'missing', message: 'الكامبين دي في الأرشيف' });
+  if (camp.test_used === true || (isObj(camp.state) && camp.state.test === true)) {
+    return json(409, { result: 'error', reason: 'test', message: 'دي كامبين تجربة — التجربة مابتنشرش على الموقع' });
+  }
+  const pieces = isObj(camp.state) && Array.isArray(camp.state.pieces) ? camp.state.pieces : [];
+  const piece = pieces.find((p: unknown) => isObj(p) && p.id === pieceId);
+  if (!isObj(piece) || piece.kind !== 'مقال') return json(400, { result: 'error', reason: 'invalid', message: 'القطعة دي مش مقال في الكامبين' });
+  if (piece.approved !== true) return json(409, { result: 'error', reason: 'not_approved', message: 'المقال لازم يكون متوافق عليه قبل النشر' });
+  const day = str((piece as Json).day, 10), topic = str((piece as Json).topic, 40);
+  const doc = pageDocOf(piece, { no: null, day, topic }) as Record<string, any>;
+  if (!doc.en?.title && !doc.ar?.title) return json(400, { result: 'error', reason: 'invalid', message: 'المقال مفيش فيه عنوان' });
+  const { data, error: putError } = await deps.db.rpc('shop_page_put_job', {
+    p: doc, p_by: who.uid || 'assistant', p_publish: args.publish !== false,
+  });
+  if (putError) return json(500, { result: 'error', reason: 'failed', message: 'مقدرناش نكتب الصفحة' });
+  return json(200, { result: args.publish === false ? 'draft' : 'published', mode: 'system', page: data, path: doc.both.path });
+}
+
 async function postArticle(deps: Deps, who: Who, args: Json) {
+  // SF-023 §4: the system branch runs before the site's own settings and before the push/link checks — there is no
+  // WordPress on a system site to link to, and an unlinked one must not stop an article from landing on /blog/.
+  if (isSystem(await modeIn(deps))) return systemArticle(deps, who, args);
   const site = siteOf(deps);
   if (!site) return json(503, { result: 'error', reason: 'not_configured', message: 'الموقع ومستخدم ووردبريس وباسورد التطبيق مش مظبوطين — الإعدادات › الربط بالمنصات' });
   if (!site.push) return json(200, { result: 'skipped', reason: 'push_disabled' });

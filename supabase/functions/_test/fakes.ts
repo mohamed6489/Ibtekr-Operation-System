@@ -15,6 +15,13 @@ type Row = Record<string, any>;
 type DbErr = { code: string; message: string; details?: string };
 
 const COLUMNS: Record<string, string[]> = {
+  // the storefront's mirror (SF-005, 0450): there only when a test asks for it — fakeDb(seed, { mirror: true }); without it the code meets a
+  // database the migration has not reached yet, which is what every older test runs on
+  sf_products: ['product_id', 'short_description', 'description', 'seo_title', 'seo_description', 'chosen_categories', 'tags', 'shipping_class', 'attributes', 'default_attributes', 'has_addons', 'catalog_visibility', 'sold_individually', 'woo_modified_at', 'updated_at'],
+  sf_variations: ['variation_id', 'product_id', 'sku', 'regular_price', 'sale_price', 'price', 'manage_stock', 'stock_quantity', 'stock_status', 'image_url', 'options', 'woo_modified_at', 'updated_at'],
+  sf_terms: ['taxonomy', 'term_id', 'lang', 'name', 'slug', 'parent_id', 'twin_id', 'updated_at'],
+  sf_pages: ['path', 'kind', 'lang', 'ref', 'name', 'title', 'description', 'heading', 'image', 'other', 'blocks', 'open', 'updated_at'], // 0482 (a page and its twin)
+  shop_docs: ['kind', 'key', 'live', 'live_at', 'live_by', 'draft', 'draft_at', 'draft_by', 'version'], // 0478/0482 (the document a page is drawn from)
   status_map: ['id', 'system_status', 'woo_status', 'direction', 'sort', 'base'], // 0095: base
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at',
     'legal_name', 'category', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
@@ -29,6 +36,7 @@ const COLUMNS: Record<string, string[]> = {
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'updated_at', 'ar_id'], // image_url: 0088 · menu_order: 0108 · ar_id: 0121
   woo_brands: ['id', 'name', 'slug', 'parent_id', 'updated_at'], // 0021 (phase 5)
   product_commissions: ['product_id', 'rate', 'type', 'fee', 'updated_at'], // 0021 (phase 5, decision 12)
+  site_rates: ['since', 'rate', 'flat', 'set_by', 'created_at'], // 0452 (SF-007): the site's own rate from a day
   // 0011 + 0017 (phase 3.5): the five Dokan bank columns
   vendor_bank: ['vendor_id', 'method', 'bank_name', 'holder', 'iban', 'wallet', 'updated_by', 'updated_at', 'account_number', 'account_type', 'bank_address', 'routing_number', 'swift'],
   vendor_labels: ['id', 'name', 'sort', 'created_by', 'created_at'], // 0178 «حالة المتابعة»
@@ -52,7 +60,7 @@ const COLUMNS: Record<string, string[]> = {
     'print', 'ink', 'tools', 'copy', 'multi', 'gate', 'pages', 'photos', 'letters', 'safe', 'dpi', 'fields', 'name_buttons', 'mug', 'ai', 'ink_note', 'opts', 'layout', 'card_mm', 'threads', 'draw', 'name_box', 'gone_at', 'fresh_at', 'file', 'turn', 'faces', 'note', 'scene', 'frame'], // 0334 (the shapes) + 0336 + 0337 + 0338 + 0342 + 0349
   designs: ['ai_n', 'viewed_at', 'rule', 'told', 'id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
     'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes', 'variant_group', 'lines', 'variant_key', 'price', 'cart_at',
-    'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version', 'print_files', 'print_version', 'got_at', 'printed_at', 'wait', 'asked', 'sent', 'sent_at', 'opened_at', 'prev_doc'], // 0331 (the editor) + 0334 + 0339 + 0341 + 0343/0344 (the preview and the print file)
+    'site', 'preview_path', 'status_at', 'print_path', 'print_w', 'print_h', 'approved_by', 'approved_at', 'approved_version', 'print_files', 'print_version', 'got_at', 'printed_at', 'wait', 'asked', 'sent', 'sent_at', 'opened_at', 'prev_doc'], // 0331 (the editor) + 0334 + 0339 + 0341 + 0343/0344 (the preview and the print file)
   design_events: ['id', 'design_id', 'at', 'what', 'who'], // 0345
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at', 'opt', 'opt_value', 'first_template', 'page_key', 'question', 'off', 'gone_at', 'pic', 'pic_w', 'pic_h', 'pic_dark'], // 0331 + 0334 + 0335 + 0349
@@ -225,6 +233,7 @@ const SERIAL: Record<string, 'int' | 'uuid'> = { design_events: 'int', designs: 
 const UNIQUE: Record<string, string[][]> = {
   design_products: [['id'], ['product_id']], designs: [['id'], ['token_hash'], ['order_item_id']], design_links: [['hash']], // 0330
   design_assets: [['id'], ['design_id', 'storage_path']], design_rate: [['key', 'action', 'window_at']], design_product_templates: [['design_product_id', 'template_id']], // 0331
+  sf_products: [['product_id']], sf_variations: [['variation_id']], sf_terms: [['taxonomy', 'term_id', 'lang']],
   seller_voice: [['product_id', 'lang']], // 0316
   vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
@@ -239,6 +248,7 @@ const UNIQUE: Record<string, string[][]> = {
   notif_ext_out: [['id']], alert_reads: [['alert_id', 'user_id']], alert_state: [['source_key', 'entity_id', 'target']], tickets: [['id']], hr_requests: [['id']], hr_overtime: [['id']], hr_meetings: [['id']], hr_payroll: [['month']], inv_consolidations: [['id']], acc_expenses: [['id']], company_docs: [['id']],
 };
 const NOT_NULL: Record<string, string[]> = {
+  sf_products: ['product_id'], sf_variations: ['variation_id', 'product_id'], sf_terms: ['taxonomy', 'term_id', 'lang', 'name', 'slug'],
   seller_voice: ['product_id', 'lang', 'text_hash', 'voice', 'path', 'chars'], // 0316
   status_map: ['system_status'], vendors: ['name', 'aliases', 'status'], products: ['name'],
   orders: ['number', 'customer_name', 'status', 'confirm', 'deposit', 'total', 'placed_at'],
@@ -273,6 +283,7 @@ const RANGE: Record<string, Record<string, [number, number]>> = {
 };
 // [column, referenced table, referenced column]
 const FK: Record<string, [string, string, string][]> = {
+  sf_products: [['product_id', 'products', 'id']], sf_variations: [['product_id', 'products', 'id']],
   orders: [['status', 'status_map', 'system_status']],
   products: [['vendor_id', 'vendors', 'id']],
   vendor_rates: [['vendor_id', 'vendors', 'id']], vendor_category_rates: [['vendor_id', 'vendors', 'id']], vendor_bank: [['vendor_id', 'vendors', 'id']],
@@ -287,7 +298,7 @@ const colsOf = (spec: string) => spec.split(',').map((c) => c.trim()).filter(Boo
 
 export type Call = { table?: string; op: string; columns?: string; rows?: Row[]; patch?: Row; filters?: unknown[]; onConflict?: string; returning?: string | null; name?: string; args?: unknown; error?: DbErr | null };
 
-export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number } = {}) {
+export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number; mirror?: boolean } = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.keys(COLUMNS).map((t) => [t, []]));
   const calls: Call[] = [];
   let serial = 1000;
@@ -326,7 +337,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
   }
 
   function checkColumns(table: string, names: string[]): DbErr | null {
-    if (!COLUMNS[table]) return err('42P01', `relation "public.${table}" does not exist`);
+    if (!COLUMNS[table] || (table.startsWith('sf_') && !opts.mirror)) return err('42P01', `relation "public.${table}" does not exist`);
     const bad = names.find((c) => c !== '*' && !COLUMNS[table].includes(c));
     return bad ? err('42703', `column "${bad}" of relation "${table}" does not exist`) : null;
   }
@@ -424,7 +435,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       upsert(rows: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) { q.op = 'upsert'; q.rows = Array.isArray(rows) ? rows : [rows]; q.onConflict = o.onConflict ?? 'id'; q.ignore = !!o.ignoreDuplicates; return b; },
       update(patch: Row) { q.op = 'update'; q.patch = patch; return b; },
       // B4: the one delete a function makes — a category gone from the site leaves the mirror (woo-sync category_delete)
-      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses' && table !== 'design_assets') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; }, // 0331: an upload that was not a picture lets go of its own row
+      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses' && table !== 'design_assets' && table !== 'sf_variations' && table !== 'sf_terms') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; }, // 0331: an upload that was not a picture lets go of its own row
       eq(col: string, v: unknown) { q.filters.push(['eq', col, v]); return b; },
       in(col: string, v: unknown[]) { q.filters.push(['in', col, v]); return b; },
       is(col: string, v: unknown) { q.filters.push(['is', col, v]); return b; },

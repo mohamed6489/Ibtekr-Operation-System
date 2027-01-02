@@ -1,0 +1,905 @@
+{
+ "makers": [
+  {
+   "id": "11111111-1111-4111-8111-111111111111",
+   "name": "Maker One",
+   "days": 9
+  },
+  {
+   "id": "22222222-2222-4222-8222-222222222222",
+   "name": "Maker Two",
+   "days": 14
+  },
+  {
+   "id": "33333333-3333-4333-8333-333333333333",
+   "name": "Maker Three",
+   "days": 21
+  }
+ ],
+ "categories": [
+  {
+   "id": 10,
+   "name": "Decor",
+   "parent": null
+  },
+  {
+   "id": 11,
+   "name": "Lighting",
+   "parent": 10
+  },
+  {
+   "id": 12,
+   "name": "Macrame",
+   "parent": 10
+  },
+  {
+   "id": 13,
+   "name": "Mirror",
+   "parent": 10
+  },
+  {
+   "id": 14,
+   "name": "Furniture",
+   "parent": null
+  },
+  {
+   "id": 15,
+   "name": "Chairs",
+   "parent": 14
+  },
+  {
+   "id": 16,
+   "name": "Tables",
+   "parent": 14
+  },
+  {
+   "id": 17,
+   "name": "Gifts",
+   "parent": null
+  }
+ ],
+ "products": [
+  {
+   "id": 101,
+   "name": "Lamp",
+   "slug": "lamp",
+   "price": 2650,
+   "regular_price": 3050,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    11
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Lamp بالعربي",
+   "variations": []
+  },
+  {
+   "id": 102,
+   "name": "Chair",
+   "slug": "chair",
+   "price": 4999,
+   "regular_price": 4999,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    12
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [
+    "name",
+    "size"
+   ],
+   "ar": "Chair بالعربي",
+   "variations": []
+  },
+  {
+   "id": 103,
+   "name": "Sofa",
+   "slug": "sofa",
+   "price": 21000,
+   "regular_price": 21000,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    13
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Sofa بالعربي",
+   "variations": []
+  },
+  {
+   "id": 104,
+   "name": "Mirror",
+   "slug": "mirror",
+   "price": 1500,
+   "regular_price": 1500,
+   "kind": "variable",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    14
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Mirror بالعربي",
+   "variations": [
+    {
+     "id": 1041,
+     "sku": "SKU-104-1",
+     "price": 1500,
+     "stock": "instock",
+     "qty": 4,
+     "options": {
+      "pa_color": "beige"
+     }
+    },
+    {
+     "id": 1042,
+     "sku": "SKU-104-2",
+     "price": 1800,
+     "stock": "out",
+     "qty": 0,
+     "options": {
+      "pa_color": "black"
+     }
+    }
+   ]
+  },
+  {
+   "id": 105,
+   "name": "Vase",
+   "slug": "vase",
+   "price": 890,
+   "regular_price": 1290,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    15
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Vase بالعربي",
+   "variations": []
+  },
+  {
+   "id": 106,
+   "name": "Rug",
+   "slug": "rug",
+   "price": 3200,
+   "regular_price": 3200,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    16
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": true,
+   "no_price": false,
+   "fields": [],
+   "ar": "Rug بالعربي",
+   "variations": []
+  },
+  {
+   "id": 107,
+   "name": "Basket",
+   "slug": "basket",
+   "price": 450,
+   "regular_price": 450,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    17
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Basket بالعربي",
+   "variations": []
+  },
+  {
+   "id": 108,
+   "name": "Candle",
+   "slug": "candle",
+   "price": 300,
+   "regular_price": 300,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    11
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [
+    "name",
+    "size"
+   ],
+   "ar": "Candle بالعربي",
+   "variations": []
+  },
+  {
+   "id": 109,
+   "name": "Frame",
+   "slug": "frame",
+   "price": 750,
+   "regular_price": 1150,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    12
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Frame بالعربي",
+   "variations": []
+  },
+  {
+   "id": 110,
+   "name": "Tray",
+   "slug": "tray",
+   "price": 1200,
+   "regular_price": 1200,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    13
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": true,
+   "fields": [],
+   "ar": "Tray بالعربي",
+   "variations": []
+  },
+  {
+   "id": 111,
+   "name": "Stool",
+   "slug": "stool",
+   "price": 2650,
+   "regular_price": 2650,
+   "kind": "variable",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    14
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Stool بالعربي",
+   "variations": [
+    {
+     "id": 1111,
+     "sku": "SKU-111-1",
+     "price": 2650,
+     "stock": "instock",
+     "qty": 4,
+     "options": {
+      "pa_color": "beige"
+     }
+    },
+    {
+     "id": 1112,
+     "sku": "SKU-111-2",
+     "price": 2950,
+     "stock": "out",
+     "qty": 0,
+     "options": {
+      "pa_color": "black"
+     }
+    }
+   ]
+  },
+  {
+   "id": 112,
+   "name": "Bench",
+   "slug": "bench",
+   "price": 4999,
+   "regular_price": 4999,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    15
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Bench بالعربي",
+   "variations": []
+  },
+  {
+   "id": 113,
+   "name": "Shelf",
+   "slug": "shelf",
+   "price": 21000,
+   "regular_price": 21400,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    16
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Shelf بالعربي",
+   "variations": []
+  },
+  {
+   "id": 114,
+   "name": "Hook",
+   "slug": "hook",
+   "price": 1500,
+   "regular_price": 1500,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    17
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [
+    "name",
+    "size"
+   ],
+   "ar": "Hook بالعربي",
+   "variations": []
+  },
+  {
+   "id": 115,
+   "name": "Mug",
+   "slug": "mug",
+   "price": 890,
+   "regular_price": 890,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    11
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Mug بالعربي",
+   "variations": []
+  },
+  {
+   "id": 116,
+   "name": "Bowl",
+   "slug": "bowl",
+   "price": 3200,
+   "regular_price": 3200,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    12
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Bowl بالعربي",
+   "variations": []
+  },
+  {
+   "id": 117,
+   "name": "Plate",
+   "slug": "plate",
+   "price": 450,
+   "regular_price": 850,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    13
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": true,
+   "no_price": false,
+   "fields": [],
+   "ar": "Plate بالعربي",
+   "variations": []
+  },
+  {
+   "id": 118,
+   "name": "Towel",
+   "slug": "towel",
+   "price": 300,
+   "regular_price": 300,
+   "kind": "variable",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    14
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Towel بالعربي",
+   "variations": [
+    {
+     "id": 1181,
+     "sku": "SKU-118-1",
+     "price": 300,
+     "stock": "instock",
+     "qty": 4,
+     "options": {
+      "pa_color": "beige"
+     }
+    },
+    {
+     "id": 1182,
+     "sku": "SKU-118-2",
+     "price": 600,
+     "stock": "out",
+     "qty": 0,
+     "options": {
+      "pa_color": "black"
+     }
+    }
+   ]
+  },
+  {
+   "id": 119,
+   "name": "Cushion",
+   "slug": "cushion",
+   "price": 750,
+   "regular_price": 750,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    15
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Cushion بالعربي",
+   "variations": []
+  },
+  {
+   "id": 120,
+   "name": "Clock",
+   "slug": "clock",
+   "price": 1200,
+   "regular_price": 1200,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    16
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [
+    "name",
+    "size"
+   ],
+   "ar": "Clock بالعربي",
+   "variations": []
+  },
+  {
+   "id": 121,
+   "name": "Planter",
+   "slug": "planter",
+   "price": 2650,
+   "regular_price": 3050,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    17
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Planter بالعربي",
+   "variations": []
+  },
+  {
+   "id": 122,
+   "name": "Hanger",
+   "slug": "hanger",
+   "price": 4999,
+   "regular_price": 4999,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    11
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Hanger بالعربي",
+   "variations": []
+  },
+  {
+   "id": 123,
+   "name": "Box",
+   "slug": "box",
+   "price": 21000,
+   "regular_price": 21000,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    12
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": true,
+   "fields": [],
+   "ar": "Box بالعربي",
+   "variations": []
+  },
+  {
+   "id": 124,
+   "name": "Coaster",
+   "slug": "coaster",
+   "price": 1500,
+   "regular_price": 1500,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    13
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Coaster بالعربي",
+   "variations": []
+  },
+  {
+   "id": 125,
+   "name": "Runner",
+   "slug": "runner",
+   "price": 890,
+   "regular_price": 1290,
+   "kind": "variable",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    14
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Runner بالعربي",
+   "variations": [
+    {
+     "id": 1251,
+     "sku": "SKU-125-1",
+     "price": 890,
+     "stock": "instock",
+     "qty": 4,
+     "options": {
+      "pa_color": "beige"
+     }
+    },
+    {
+     "id": 1252,
+     "sku": "SKU-125-2",
+     "price": 1190,
+     "stock": "out",
+     "qty": 0,
+     "options": {
+      "pa_color": "black"
+     }
+    }
+   ]
+  },
+  {
+   "id": 126,
+   "name": "Pouf",
+   "slug": "pouf",
+   "price": 3200,
+   "regular_price": 3200,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    15
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 1,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [
+    "name",
+    "size"
+   ],
+   "ar": "Pouf بالعربي",
+   "variations": []
+  },
+  {
+   "id": 127,
+   "name": "Desk",
+   "slug": "desk",
+   "price": 450,
+   "regular_price": 450,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    16
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 2,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Desk بالعربي",
+   "variations": []
+  },
+  {
+   "id": 128,
+   "name": "Jar",
+   "slug": "jar",
+   "price": 300,
+   "regular_price": 300,
+   "kind": "simple",
+   "vendor": "11111111-1111-4111-8111-111111111111",
+   "cats": [
+    17
+   ],
+   "class": "plain",
+   "stock": {
+    "manage": true,
+    "qty": 3,
+    "backorders": "no"
+   },
+   "sold_out": true,
+   "no_price": false,
+   "fields": [],
+   "ar": "Jar بالعربي",
+   "variations": []
+  },
+  {
+   "id": 129,
+   "name": "Stand",
+   "slug": "stand",
+   "price": 750,
+   "regular_price": 1150,
+   "kind": "simple",
+   "vendor": "22222222-2222-4222-8222-222222222222",
+   "cats": [
+    11
+   ],
+   "class": "fragile",
+   "stock": {
+    "manage": true,
+    "qty": 4,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Stand بالعربي",
+   "variations": []
+  },
+  {
+   "id": 130,
+   "name": "Bunting",
+   "slug": "bunting",
+   "price": 1200,
+   "regular_price": 1200,
+   "kind": "simple",
+   "vendor": "33333333-3333-4333-8333-333333333333",
+   "cats": [
+    12
+   ],
+   "class": "heavy",
+   "stock": {
+    "manage": true,
+    "qty": 5,
+    "backorders": "no"
+   },
+   "sold_out": false,
+   "no_price": false,
+   "fields": [],
+   "ar": "Bunting بالعربي",
+   "variations": []
+  }
+ ],
+ "coupons": {
+  "TEN": {
+   "kind": "percent",
+   "amount": 10
+  },
+  "FIFTY": {
+   "kind": "cart",
+   "amount": 50
+  },
+  "GONE": {
+   "kind": "percent",
+   "amount": 5,
+   "ends_at": "2020-01-01T00:00:00Z"
+  }
+ },
+ "ship": {
+  "zones": [
+   {
+    "key": "cairo",
+    "name": "Cairo",
+    "states": [
+     "EG-01",
+     "EG-25"
+    ],
+    "cost": 150,
+    "days": 2,
+    "kinds": [
+     "plain",
+     "fragile",
+     "heavy"
+    ]
+   },
+   {
+    "key": "alex",
+    "name": "Alexandria",
+    "states": [
+     "EG-02"
+    ],
+    "cost": 200,
+    "days": 3,
+    "kinds": [
+     "plain",
+     "fragile",
+     "heavy"
+    ]
+   }
+  ],
+  "free": {
+   "open": false,
+   "from": 20000,
+   "before_discount": true
+  }
+ }
+}

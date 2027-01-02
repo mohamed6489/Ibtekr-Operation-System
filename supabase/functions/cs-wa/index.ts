@@ -33,7 +33,10 @@
 //   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { deletedPlan, parseDeleted, revokePlan, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, parseHistory, parseInbound, parseMedia, parseState, sameSecret } from '../_shared/cs-wa.js';
+import {
+  askWordIn, codeOf, codeHashOf, CODE_MINUTES, messageOf, openOf, sealOf, wordHashOf,
+} from '../_shared/store-code.js';
+import { deletedPlan, parseDeleted, revokePlan, isCodeEcho, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, parseHistory, parseInbound, parseMedia, parseState, sameSecret } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
 import { REPLY_DAYS, RUNNING, SCHEDULED, UNCERTAIN, answered, carries, factsOf, figures, gate, holdBack, lostClaim, markAnswered, optOut, rules, safetyOf, stopFor } from '../_shared/campaign-run.ts';
 
@@ -43,7 +46,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'media', 'history', 'receipt', 'outbox', 'sent', 'deleted', 'revoked', 'campaign_next', 'campaign_result'];
+const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'codes', 'code_sent', 'media', 'history', 'receipt', 'outbox', 'sent', 'deleted', 'revoked', 'campaign_next', 'campaign_result'];
 const ADMIN = ['wa_status', 'wa_logout', 'wa_history'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -329,10 +332,82 @@ async function campaignBefore(deps: Deps, convId: string, channel: string, r: Js
   const { error } = await deps.db.from('cs_messages').insert(campaignRow(convId, await campaignWords(deps, k, customer), r.wa_id ?? null, String(r.at), String(k.id), Number(r.id), 'read'));
   if (error && error.code !== '23505') fail('cs_messages', error);
 }
+// ---------------------------------------------------------------- the sign-in code (SF-019 — the shop's login)
+// A word that comes back («دخول <الكلمة>») is answered by a new code on the same row, and the codes' loop sends it to
+// that number — one reply per word, and the message opens no thread, no customer and no inbox row. Our own code coming
+// back is not a reply at all: it is dropped here, the way the bridge drops it by id.
+
+/** The shop's two secrets for the codes, or null: without them nothing is claimed and nothing is unsealed. */
+function codeSecrets(deps: Deps): { secret: string; seal: string } | null {
+  const secret = (deps.env.STORE_CODE_SECRET ?? '').trim();
+  const seal = (deps.env.STORE_SEAL_SECRET ?? '').trim();
+  return secret && seal ? { secret, seal } : null;
+}
+
+/** «دخول <الكلمة>»: a new code on the row that word belongs to, when the number asking is the row's own. */
+async function answerWord(deps: Deps, ev: { phone: string | null; text: string }, word: string): Promise<Response> {
+  const keys = codeSecrets(deps);
+  if (!keys) return json(200, { result: 'ignored', reason: 'no_secret' });
+  const wordHash = await wordHashOf(keys.secret, word);
+  const { data: row } = await deps.db.rpc('shop_code_asked', { p_word_hash: wordHash });
+  if (!isObj(row)) return json(200, { result: 'ignored', reason: 'no_word' });
+  // the ask only answers its own number: a word forwarded to someone else's chat makes no code for them
+  if (normPhone(row.phone) !== normPhone(ev.phone)) return json(200, { result: 'ignored', reason: 'other_phone' });
+  const code = codeOf();
+  await deps.db.rpc('shop_code_word', {
+    p_word_hash: wordHash,
+    p_code_hash: await codeHashOf(keys.secret, row.id, code),
+    p_sealed: await sealOf(keys.seal, row.id, code),
+    p_minutes: CODE_MINUTES,
+  });
+  return json(200, { result: 'ok', reason: 'word' });
+}
+
+/** One claimed row as the bridge takes it: the code opened from its seal and the text built now, never stored. */
+async function codeItemOf(keys: { seal: string }, row: Json): Promise<Json | null> {
+  const code = await openOf(keys.seal, row.id, row.sealed);
+  const jid = jidOfPhone(row.phone);
+  if (!code || !jid) return null;
+  return { id: row.id, jid, text: messageOf(row.lang === 'ar' ? 'ar' : 'en', code) };
+}
+
+/** The codes a number waits for: each row is claimed here, and a row that cannot be opened is told failed. */
+async function onCodes(deps: Deps, body: Json) {
+  const num = await numberRow(deps, body.channel);
+  if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  const keys = codeSecrets(deps);
+  if (num.kind !== 'qr' || !keys) return json(200, { result: 'ok', items: [] });
+  const { data } = await deps.db.rpc('shop_code_claim', { p_most: 5 });
+  const items: Json[] = [];
+  for (const row of Array.isArray(data) ? data : []) {
+    const item = await codeItemOf(keys, row);
+    if (!item) {
+      await deps.db.rpc('shop_code_sent', { p_id: row.id, p_ok: false, p_channel: num.id });
+      continue;
+    }
+    items.push(item);
+  }
+  return json(200, { result: 'ok', items });
+}
+
+/** How one code ended: sent, or failed — and the sealed code is dropped either way. */
+async function onCodeSent(deps: Deps, body: Json) {
+  const id = typeof body.id === 'string' && /^[0-9a-f-]{36}$/.test(body.id) ? body.id : null;
+  if (!id) return json(400, { error: 'bad_request', field: 'id' });
+  const num = await numberRow(deps, body.channel);
+  await deps.db.rpc('shop_code_sent', { p_id: id, p_ok: body.ok === true, p_channel: num ? num.id : null });
+  return json(200, { result: 'ok' });
+}
+
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
+  // our own sign-in code coming back is not a message: no thread, no inbox row (SF-019)
+  if (ev.fromMe && isCodeEcho(ev.text)) return json(200, { result: 'ignored', reason: 'code_echo' });
+  // «دخول <الكلمة>» is caught before anything is looked up: it opens nothing, and it is answered once per word
+  const loginWord = ev.fromMe ? null : askWordIn(ev.text);
+  if (loginWord && ev.phone) return await answerWord(deps, ev, loginWord);
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: Thread; let customerId: string | null = null;
   // a customers' number: the customer, his thread and whether a campaign reached him, in one call (decision 30 — 0305); undefined =
@@ -757,6 +832,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (action === 'poke') return await onPoke(deps, b);
       if (action === 'state') return await onState(deps, b);
       if (action === 'inbound') return await onInbound(deps, b);
+      if (action === 'codes') return await onCodes(deps, b);
+      if (action === 'code_sent') return await onCodeSent(deps, b);
       if (action === 'media') return await onMedia(deps, b);
       if (action === 'history') return await onHistory(deps, b);
       if (action === 'receipt') return await onReceipt(deps, b);

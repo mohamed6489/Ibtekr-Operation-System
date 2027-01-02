@@ -1,0 +1,387 @@
+/* The blocks of a page after the home (SF-013): the words of an old page, one thing on offer, a list of points, the
+   people, a picture with spots, a video, quotes, questions and a form. The page keeps the shop's own shapes: the
+   width of a block is the width of the shell, and every block stands on the ground the home stands on. */
+/* ---------- the band over a blog page and an article: gold on the brand's green, at the size B4 asks ---------- */
+/* the band's own height comes from the search screen's band, which puts its word at the bottom of it; here the word
+   stands in the middle, so a wide screen does not leave it hanging off the lower edge */
+.sf-band-posts,
+.sf-band-post {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding-block: 24px;
+}
+/* an article's band is a strip, not a title band: one link to the blog, so it hugs it instead of taking the search
+   screen's 180px, and it runs the whole width of the screen, so its words keep the page's own edge */
+.sf-band-post {
+  min-block-size: 0;
+  padding: 10px 16px;
+}
+/* the way home is a small line above the heading, not a word on the heading's own line */
+.sf-band-posts .sf-band-home,
+.sf-band-post .sf-band-home {
+  font-size: 14px;
+  color: var(--color-text-on-brand);
+  text-decoration: none;
+}
+.sf-band-posts .sf-band-h,
+.sf-band-post .sf-band-h {
+  font-size: 36px;
+  color: var(--color-text-gold);
+}
+@media (min-width:1024px) {
+  .sf-band-posts .sf-band-h,
+  .sf-band-post .sf-band-h {
+    font-size: 60px;
+  }
+}
+/* ---------- words ---------- */
+.sf-prose,
+.sf-feature,
+.sf-points,
+.sf-team,
+.sf-look,
+.sf-video,
+.sf-quotes,
+.sf-faq,
+.sf-form {
+  padding-block: 32px;
+}
+.sf-rich {
+  max-inline-size: 72ch;
+  line-height: 1.75;
+}
+.sf-rich > :first-child {
+  margin-block-start: 0;
+}
+.sf-rich img {
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: 12px;
+}
+/* ---------- one thing on offer ---------- */
+.sf-feature-in {
+  display: grid;
+  gap: 16px;
+}
+.sf-price {
+  font-weight: 700;
+}
+.sf-was {
+  margin-inline-start: 8px;
+  opacity: .65;
+  font-weight: 400;
+}
+/* ---------- points ---------- */
+.sf-points-in,
+.sf-team-in,
+.sf-quotes-in {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-point-n {
+  display: block;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.sf-point-h,
+.sf-person-n {
+  margin: 4px 0;
+  font-size: 1rem;
+}
+/* ---------- the people ---------- */
+.sf-person img {
+  border-radius: 50%;
+}
+/* ---------- a picture with spots ---------- */
+.sf-look-pic {
+  position: relative;
+  display: block;
+}
+.sf-spot {
+  position: absolute;
+  display: block;
+  inline-size: 44px;
+  block-size: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+}
+.sf-spot-d {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* ---------- a video ---------- */
+.sf-video-a {
+  position: relative;
+  display: block;
+}
+.sf-play {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 64px;
+  block-size: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  background: var(--sf-scrim);
+}
+/* ---------- questions ---------- */
+.sf-q-s {
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.sf-faq-h {
+  margin-block: 24px 8px;
+  font-size: 1.0625rem;
+}
+/* ---------- a form ---------- */
+.sf-form-in {
+  max-inline-size: 560px;
+}
+.sf-f {
+  margin-block: 0 16px;
+}
+.sf-f-label {
+  display: block;
+  margin-block-end: 6px;
+}
+.sf-f-in {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+}
+/* ---------- where a spot stands: its stored percent, to the nearest five ---------- */
+.sf-x-0 {}
+.sf-x-5 {
+  inset-inline-start: 5%;
+}
+.sf-x-10 {
+  inset-inline-start: 10%;
+}
+.sf-x-15 {
+  inset-inline-start: 15%;
+}
+.sf-x-20 {
+  inset-inline-start: 20%;
+}
+.sf-x-25 {
+  inset-inline-start: 25%;
+}
+.sf-x-30 {
+  inset-inline-start: 30%;
+}
+.sf-x-35 {
+  inset-inline-start: 35%;
+}
+.sf-x-40 {
+  inset-inline-start: 40%;
+}
+.sf-x-45 {
+  inset-inline-start: 45%;
+}
+.sf-x-50 {
+  inset-inline-start: 50%;
+}
+.sf-x-55 {
+  inset-inline-start: 55%;
+}
+.sf-x-60 {
+  inset-inline-start: 60%;
+}
+.sf-x-65 {
+  inset-inline-start: 65%;
+}
+.sf-x-70 {
+  inset-inline-start: 70%;
+}
+.sf-x-75 {
+  inset-inline-start: 75%;
+}
+.sf-x-80 {
+  inset-inline-start: 80%;
+}
+.sf-x-85 {
+  inset-inline-start: 85%;
+}
+.sf-x-90 {
+  inset-inline-start: 90%;
+}
+.sf-x-95 {
+  inset-inline-start: 95%;
+}
+.sf-y-0 {
+  top: 0%;
+}
+.sf-y-5 {
+  top: 5%;
+}
+.sf-y-10 {
+  top: 10%;
+}
+.sf-y-15 {
+  top: 15%;
+}
+.sf-y-20 {
+  top: 20%;
+}
+.sf-y-25 {
+  top: 25%;
+}
+.sf-y-30 {
+  top: 30%;
+}
+.sf-y-35 {
+  top: 35%;
+}
+.sf-y-40 {
+  top: 40%;
+}
+.sf-y-45 {
+  top: 45%;
+}
+.sf-y-50 {
+  top: 50%;
+}
+.sf-y-55 {
+  top: 55%;
+}
+.sf-y-60 {
+  top: 60%;
+}
+.sf-y-65 {
+  top: 65%;
+}
+.sf-y-70 {
+  top: 70%;
+}
+.sf-y-75 {
+  top: 75%;
+}
+.sf-y-80 {
+  top: 80%;
+}
+.sf-y-85 {
+  top: 85%;
+}
+.sf-y-90 {
+  top: 90%;
+}
+.sf-y-95 {
+  top: 95%;
+}
+@media (min-width:820px) {
+  .sf-feature-in {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 32px;
+  }
+  .sf-points-in,
+  .sf-team-in {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+/* ---------- the pager of the blog: every number a finger can hit ---------- */
+.sf-pager a,
+.sf-pager span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 8px;
+}
+/* ---------- the ways on under a card: a finger's size, and never wider than the card ---------- */
+.sf-post-name,
+.sf-post-name a {
+  overflow-wrap: anywhere;
+  max-inline-size: 100%;
+}
+.sf-post-name a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+.sf-post-more {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+}
+/* ---------- the blog's cards: a picture, the day and the topic on it, the title and the way in ---------- */
+.sf-posts {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-post-card {
+  display: block;
+}
+.sf-post-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.sf-post-frame > a,
+.sf-post-frame picture {
+  display: block;
+}
+.sf-post-pic {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.sf-post-pic-none {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--color-brand-subtle-bg);
+}
+.sf-post-day,
+.sf-post-topic {
+  display: inline-block;
+  margin: 8px 8px 0 0;
+  font-size: .875rem;
+}
+.sf-post-meta {
+  margin: 4px 0;
+  font-size: .875rem;
+  color: var(--color-text-secondary);
+}
+.sf-post-name {
+  margin: 4px 0 8px;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+@media (min-width:769px) {
+  .sf-post-card .sf-post-in {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+  .sf-post-card .sf-post-frame {
+    grid-row: 1 / span 4;
+  }
+  .sf-post-card .sf-post-meta,
+  .sf-post-card .sf-post-name,
+  .sf-post-card .sf-post-more {
+    grid-column: 2;
+  }
+}

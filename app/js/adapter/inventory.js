@@ -125,7 +125,7 @@
         rows(cl.from('order_items').select(ITEM_COLS + ', removed, pulled').in('order_id', looseIds)).catch(() => [])]) : [[], []];
       looseItems.forEach((i) => { if (!items.some((x) => String(x.id) === String(i.id))) items.push(i); });
       const subIds = [...new Set(items.map((i) => i.sub_order_id).filter((x) => x != null))];
-      const subs = subIds.length ? await rows(cl.from('sub_orders').select('id, woo_order_id').in('id', subIds)).catch(() => []) : [];
+      const subs = subIds.length ? await rows(cl.from('sub_orders').select('id, woo_order_id, shop_no').in('id', subIds)).catch(() => []) : [];
       const orderIds = [...new Set(cons.map((x) => x.order_id).concat(looseIds))];
       const orders = orderIds.length ? await rows(cl.from('orders_v').select('id, customer_name, status').in('id', orderIds)) : [];
       const open = counts.find((x) => x.status === 'open') || null;
@@ -145,7 +145,7 @@
       }
       if (g !== gen) return { ok: false, reason: 'stale' };
       media = found;
-      const itemOf = new Map(items.map((i) => [String(i.id), i])); const wooOf = new Map(subs.map((x) => [String(x.id), x.woo_order_id]));
+      const itemOf = new Map(items.map((i) => [String(i.id), i])); const wooOf = new Map(subs.map((x) => [String(x.id), x.woo_order_id ?? x.shop_no]));
       const sidOf = (id) => { const i = itemOf.get(String(id)); if (!i) return String(id); const w = i.sub_order_id != null ? wooOf.get(String(i.sub_order_id)) : null; return w != null ? String(w) : String(i.order_id); };
       const stock = lots.map((r) => toStock(r, sidOf)); const byKey = new Map(stock.map((l) => [l.key, l]));
       const ledger = moves.map((m) => toMove(m, byKey));

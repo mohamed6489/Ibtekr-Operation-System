@@ -1,0 +1,134 @@
+/* The drawer a phone opens: the shop's lists, one over the other. */
+/* ---------- the drawer ---------- */
+.sf-drawer {
+  overscroll-behavior: contain;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: min(88vw,360px);
+  max-inline-size: none;
+  max-block-size: none;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  display: none;
+  flex-direction: column;
+  overflow: auto;
+  z-index: 60;
+}
+.sf-drawer[open] {
+  display: flex;
+}
+.sf-drawer::backdrop {
+  background: var(--sf-scrim);
+}
+.sf-drawer-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+.sf-drawer-h .sf-logo img {
+  inline-size: 120px;
+  block-size: 20px;
+}
+.sf-drawer-b {
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* not a flex column: it presses open lists flat to make them fit, one over the other */
+.sf-drow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 48px;
+  padding-inline: 4px;
+  border-block-end: 1px solid var(--color-border-subtle);
+  background: none;
+  border-inline: 0;
+  border-block-start: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: var(--color-text-primary);
+  text-align: start;
+  cursor: pointer;
+  list-style: none;
+}
+.sf-dgroup {
+  display: block;
+  padding-inline: 0;
+}
+.sf-dgroup > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 48px;
+  padding-inline: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.sf-dgroup > summary::-webkit-details-marker {
+  display: none;
+}
+.sf-dgroup > summary .ic {
+  transition: rotate .18s ease;
+}
+.sf-dgroup[open] > summary {
+  color: var(--color-brand-default);
+}
+.sf-dgroup[open] > summary .ic {
+  rotate: 90deg;
+}
+[dir=rtl] .sf-dgroup[open] > summary .ic {
+  rotate: -90deg;
+}
+.sf-drow .ic {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--color-text-secondary);
+}
+.sf-drow:hover {
+  color: var(--color-brand-default);
+}
+.sf-turn {
+  justify-content: flex-start;
+  gap: 10px;
+  text-transform: none;
+  font-weight: 600;
+  font-size: 15px;
+}
+.sf-dkids {
+  padding-block-end: 8px;
+}
+.sf-dkid {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 16px 4px;
+  font-size: 15px;
+  letter-spacing: 0;
+  color: var(--color-text-primary);
+  text-transform: none;
+  font-weight: 500;
+}
+.sf-dkid:hover {
+  color: var(--color-brand-default);
+}
+.sf-dkid-own {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sf-dkid-h {
+  font-weight: 700;
+  color: var(--color-brand-default);
+}

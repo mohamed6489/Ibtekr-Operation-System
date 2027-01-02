@@ -5936,3 +5936,48 @@ Deno.test('product_save on a slow site: the write is found on the site, not sent
   const r = await call(deps, { action: 'product_save', id: 501, fields: { status: 'draft', regular_price: '900' } }, { jwt: 'jwt-pedit' });
   assertEquals([r.res.status, r.body.result, r.body.ar_failed, woo.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/501')).length], [200, 'ok', true, 1]);
 });
+
+// SF-031 §3 — the styles on the site's own attribute: the product and its Arabic twin, every other attribute as it was,
+// and `staging_only` refusing the whole batch **before any write** on a site that is not `https://stage.`
+Deno.test('SF-031 products_batch styles: pa_style on the product and its Arabic twin; a site that is not stage. refuses staging_only with nothing written', async () => {
+  const routes = {
+    'GET wc/v3/products/attributes': { body: [{ id: 14, slug: 'pa_style' }] },
+    'POST wc/v3/products/batch': (c: any) => ({ body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, {
+      attributes: [{ id: 12, name: 'Color', options: ['Red'], visible: true, variation: false }] })) } }),
+    'GET wc/v3/products/601': { body: wooProduct(601, 44, { lang: 'ar', attributes: [{ id: 12, name: 'اللون', options: ['أحمر'], visible: true, variation: false }] }) },
+    'PUT wc/v3/products/501': { body: wooProduct(501, 44) },
+    'PUT wc/v3/products/601': { body: wooProduct(601, 44) },
+  };
+  const stage = { ...PUSH_ON, WOO_URL: 'https://stage.woo.test' };
+  const { woo, deps } = setup({ seed: prodSeed, routes, env: stage });
+  const { res, body } = await call(deps, { action: 'products_batch', staging_only: true,
+    update: [{ id: 501, styles: ['Rustic', 'Modern'], styles_ar: ['روستيك', 'عصري'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals(res.status, 200);
+  assertEquals(body.style_attr, 'ok');
+  // the product: pa_style with the two names, and the colour attribute it already had is still there
+  const enPut = woo.calls.find((c) => c.method === 'PUT' && c.path === 'wc/v3/products/501');
+  assertEquals(enPut?.body?.attributes, [
+    { id: 12, position: 0, visible: true, variation: false, options: ['Red'] },
+    { id: 14, position: 1, visible: true, variation: false, options: ['Rustic', 'Modern'] },
+  ]);
+  // the Arabic twin: the same styles in Arabic, and its own colour kept
+  const arPut = woo.calls.find((c) => c.method === 'PUT' && c.path === 'wc/v3/products/601');
+  assertEquals(arPut?.body?.attributes?.at(-1), { id: 14, position: 1, visible: true, variation: false, options: ['روستيك', 'عصري'] });
+  assertEquals(arPut?.body?.attributes?.[0]?.options, ['أحمر']);
+
+  // a site that is not stage.: the whole batch is refused and the site is not called once
+  const live = setup({ seed: prodSeed, routes, env: ENV });
+  const before = live.woo.calls.length;
+  const refused = await call(live.deps, { action: 'products_batch', staging_only: true, update: [{ id: 501, styles: ['Rustic'] }] }, { jwt: 'jwt-pedit' });
+  assertEquals(refused.res.status, 409);
+  assertEquals(refused.body.error, 'staging_only');
+  assertEquals(live.woo.calls.length, before, 'a refused batch wrote nothing');
+
+  // a fourth style, or an empty one, is a bad field — refused before any write
+  for (const bad of [{ styles: ['a', 'b', 'c', 'd'] }, { styles: ' , ' }]) {
+    const again = setup({ seed: prodSeed, routes, env: stage });
+    const n = again.woo.calls.length;
+    assertEquals((await call(again.deps, { action: 'products_batch', update: [{ id: 501, ...bad }] }, { jwt: 'jwt-pedit' })).res.status, 400, JSON.stringify(bad));
+    assertEquals(again.woo.calls.length, n);
+  }
+});

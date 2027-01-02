@@ -330,8 +330,11 @@ export function pokeOf(payload) {
   if (t) return { test: t[1] };
   if (ch === 'n') return { numbers: true };
   if (ch === 'c') return { campaign: null };
-  const k = /^([cs]):(.+)$/.exec(ch);
-  if (k && isNumberId(k[2])) return k[1] === 'c' ? { campaign: k[2] } : { state: k[2] };
+  const k = /^([csk]):(.+)$/.exec(ch);
+  if (k && isNumberId(k[2])) {
+    if (k[1] === 'k') return { codes: k[2] }; // a sign-in code waits (SF-019): its own line, not behind the inbox
+    return k[1] === 'c' ? { campaign: k[2] } : { state: k[2] };
+  }
   return null;
 }
 /** a wait that a poke ends early: wait(ms) → 'poke' | 'time'; a poke that came while nobody waited ends the next wait at once */
@@ -373,3 +376,64 @@ export const numbersWaitMs = (instant) => (instant ? IDLE_MS : 60000);
 /** the periodic ask found a member's reply that no poke announced: the line missed it — trust it no more until it proves itself */
 export const missedPoke = ({ why, instant, got, items }) => why === 'time' && instant === true && !got && Array.isArray(items) && items.some((m) => m && !m.auto);
 
+
+// ---------------------------------------------------------------- the sign-in codes (SF-019 — the shop's login by WhatsApp)
+// A code is a person waiting at the page, so it does not queue behind the inbox: its own loop, woken by the database's
+// `k:<number>` poke, and 3 s at most between one code and the next. Without a poke the loop still asks every 15 s — a
+// poke that never came must not leave a code unsent.
+
+/** The gap between one code and the next: the contract's 3 s, not the inbox's 20–45 s pause. */
+export const CODE_GAP_MS = 3000;
+
+/** How long the codes' loop waits: a second after something came, 15 s when nothing did. */
+export const codeWaitMs = (got) => (got ? 1000 : 15000);
+
+/**
+ * The ids of the code messages this bridge sent: their echo comes back as an outbound message and is never told as
+ * inbound or history (the other half of the guard is cs-wa's, by the message's own first line). Kept to the last
+ * `max`, oldest out.
+ */
+export function codeIdsOf(max = 200) {
+  const seen = new Set();
+  const add = (id) => {
+    if (!id) return;
+    seen.add(String(id));
+    while (seen.size > max) seen.delete(seen.values().next().value);
+  };
+  return { add, has: (id) => Boolean(id) && seen.has(String(id)), get size() { return seen.size; } };
+}
+
+/**
+ * One turn of the codes' line: claim what waits, send each one, and tell cs-wa how it ended. It asks `codes` and nothing
+ * else — the inbox's queued messages are not in its way, which is the whole point of the separate loop (SF-019). `send`
+ * is the socket's own `sendMessage`, `sleep` the pause between two codes (3 s at most, CODE_GAP_MS).
+ */
+export async function codeTurnOf({ call, send, channel, sleep = async () => {}, remember = () => {} }) {
+  const { items = [] } = await call('codes', { channel });
+  const out = { sent: 0, failed: 0 };
+  for (const m of items) {
+    if (!m.jid || isHiddenJid(m.jid)) {
+      await call('code_sent', codeSentOf(m, false, null, 'no_phone')).catch(() => {});
+      out.failed += 1;
+      continue;
+    }
+    try {
+      const made = await send(m.jid, { text: m.text });
+      const id = made && made.key ? made.key.id : null;
+      remember(id); // its echo comes back as our own message: remembered, never told as inbound
+      await call('code_sent', codeSentOf(m, true, id));
+      out.sent += 1;
+    } catch (error) {
+      const why = error && error.message === 'not_on_whatsapp' ? 'not_on_whatsapp' : 'send_failed';
+      await call('code_sent', codeSentOf(m, false, null, why)).catch(() => {});
+      out.failed += 1;
+    }
+    await sleep(CODE_GAP_MS);
+  }
+  return out;
+}
+
+/** How one code ended, as cs-wa's `code_sent` takes it: sent with WhatsApp's id, or the word that stopped it. */
+export const codeSentOf = (item, ok, waId = null, error = null) => (ok
+  ? { action: 'code_sent', id: item.id, ok: true, wa_id: waId || null }
+  : { action: 'code_sent', id: item.id, ok: false, error: error || 'send_failed' });

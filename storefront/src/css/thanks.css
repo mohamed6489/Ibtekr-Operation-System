@@ -1,0 +1,104 @@
+/* The thanks page (SF-018): the thanks and the number first, then what happens now, then the order and the address. */
+.sf-thanks [hidden] {
+  display: none;
+}
+.sf-thanks {
+  display: grid;
+  gap: 18px;
+  inline-size: 100%;
+}
+.sf-thanks-hello {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.sf-thanks-number {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.sf-number-value {
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+}
+.sf-thanks-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-thanks-step {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+}
+.sf-step-when {
+  color: var(--color-text-secondary);
+}
+.sf-thanks-lines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-thanks-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: baseline;
+}
+.sf-thanks-sums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin: 0;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--color-border-default);
+}
+.sf-thanks-sums dd {
+  margin: 0;
+}
+
+/* the photos of an answer: a row of pictures big enough to recognise, on a line of their own under the label */
+.sf-answer-photos-cell {
+  grid-column: 1 / -1;
+}
+.sf-answer-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .25rem;
+}
+.sf-answer-photo-link {
+  display: block;
+  line-height: 0;
+}
+.sf-answer-photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: .5rem;
+  background: var(--color-surface-alt);
+}
+
+/* the answers of an order's line: the field's label and what was given, under the line */
+.sf-line-answers {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .25rem .75rem;
+  margin: .5rem 0 0;
+  font-size: .9rem;
+}
+.sf-line-answers dt {
+  color: var(--color-text-secondary);
+}
+.sf-line-answers dd {
+  margin: 0;
+}

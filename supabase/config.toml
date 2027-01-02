@@ -62,3 +62,24 @@ verify_jwt = false
 
 [functions.thirdparty]
 verify_jwt = false
+
+[functions.store-catalog]
+verify_jwt = false
+
+[functions.store-checkout]
+verify_jwt = false
+
+[functions.store-account]
+verify_jwt = false
+
+[functions.store-upload]
+verify_jwt = false
+
+[functions.store-photos]
+verify_jwt = false
+
+[functions.store-events]
+verify_jwt = false
+
+[functions.store-forms]
+verify_jwt = false

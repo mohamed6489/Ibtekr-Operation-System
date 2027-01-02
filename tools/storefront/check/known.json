@@ -1,0 +1,257 @@
+{
+ "storefront/lib/route.js": {
+  "F5": 18,
+  "F2": 5
+ },
+ "storefront/lib/search-words.js": {
+  "F1": 9,
+  "F5": 16,
+  "F2": 1,
+  "F4": 1
+ },
+ "storefront/lib/shipping.js": {
+  "F1": 1,
+  "F5": 5,
+  "F4": 3
+ },
+ "storefront/src/shell.js": {
+  "F6": 27,
+  "F5": 22,
+  "O5": 1
+ },
+ "storefront/src/storefront.css": {
+  "F1": 46,
+  "F13": 4
+ },
+ "storefront/ui/assets.js": {
+  "F8": 1
+ },
+ "storefront/ui/escape.js": {
+  "F5": 4,
+  "F8": 1
+ },
+ "storefront/ui/head.js": {
+  "F1": 1,
+  "F5": 1,
+  "F2": 1,
+  "F8": 1,
+  "G1": 4
+ },
+ "storefront/ui/icons.js": {
+  "F1": 4,
+  "F5": 1,
+  "F8": 1,
+  "G1": 6
+ },
+ "storefront/ui/shell.js": {
+  "F1": 1,
+  "F5": 23,
+  "F2": 1,
+  "F8": 1,
+  "G1": 19,
+  "O5": 25
+ },
+ "storefront/worker.js": {
+  "F1": 1,
+  "F5": 7,
+  "F2": 2,
+  "F4": 3,
+  "F8": 1
+ },
+ "supabase/functions/_shared/maker-ledger.js": {
+  "F1": 46,
+  "F3": 13,
+  "F5": 27,
+  "F2": 7,
+  "F4": 3
+ },
+ "supabase/functions/_shared/route.js": {
+  "F5": 18,
+  "F2": 5
+ },
+ "supabase/functions/_shared/search-words.js": {
+  "F1": 9,
+  "F5": 16,
+  "F2": 1,
+  "F4": 1
+ },
+ "supabase/functions/_shared/shipping.js": {
+  "F1": 1,
+  "F5": 5,
+  "F4": 3
+ },
+ "supabase/migrations/0450_storefront_mirror.sql": {
+  "F1": 1
+ },
+ "tests/e2e/store-single.spec.mjs": {
+  "F1": 11,
+  "F3": 9,
+  "F5": 4
+ },
+ "tests/e2e/storefront-shell.spec.mjs": {
+  "F1": 13,
+  "O2": 1,
+  "F5": 52,
+  "F4": 2,
+  "F2": 1,
+  "Q4": 14
+ },
+ "tests/storefront/route-links.test.mjs": {
+  "F1": 4,
+  "F5": 21
+ },
+ "tests/storefront/search-names.test.mjs": {
+  "F1": 2,
+  "F5": 13
+ },
+ "tests/storefront/search-words.test.mjs": {
+  "F1": 1,
+  "F5": 11
+ },
+ "tests/storefront/shell-pages.test.mjs": {
+  "F1": 10,
+  "O2": 1,
+  "F5": 47,
+  "F4": 3
+ },
+ "tests/storefront/shipping.test.mjs": {
+  "F5": 6
+ },
+ "tests/tools/storefront-archive.test.mjs": {
+  "F1": 2,
+  "F2": 1,
+  "F5": 7
+ },
+ "tests/tools/storefront-golden.test.mjs": {
+  "F1": 5,
+  "F5": 14,
+  "F4": 2,
+  "F2": 1
+ },
+ "tests/tools/storefront-home.test.mjs": {
+  "F1": 4,
+  "F5": 14,
+  "F2": 2,
+  "F4": 1
+ },
+ "tests/tools/storefront-links.test.mjs": {
+  "F1": 6,
+  "F5": 1,
+  "F2": 1
+ },
+ "tests/tools/storefront-old-site.test.mjs": {
+  "F1": 1,
+  "F5": 10
+ },
+ "tests/tools/storefront-shell.test.mjs": {
+  "F1": 3,
+  "F5": 4,
+  "F2": 2
+ },
+ "tests/tools/storefront-shipping.test.mjs": {
+  "F1": 1
+ },
+ "tools/storefront/assets.mjs": {
+  "F5": 1,
+  "F8": 1
+ },
+ "tools/storefront/dokan/build.mjs": {
+  "F5": 1
+ },
+ "tools/storefront/dokan/cases.mjs": {
+  "O2": 1,
+  "F5": 1,
+  "F8": 1
+ },
+ "tools/storefront/dokan/staging.mjs": {
+  "F5": 7,
+  "F2": 2,
+  "F4": 1
+ },
+ "tools/storefront/guest.mjs": {
+  "F1": 2,
+  "F5": 3,
+  "F2": 2,
+  "F8": 1
+ },
+ "tools/storefront/home.mjs": {
+  "O2": 1,
+  "F5": 40,
+  "F2": 5,
+  "F4": 3,
+  "C7": 1
+ },
+ "tools/storefront/links-core.mjs": {
+  "O2": 1,
+  "F5": 14,
+  "F2": 5,
+  "F4": 2,
+  "F8": 9,
+  "F10": 1
+ },
+ "tools/storefront/links.mjs": {
+  "F1": 13,
+  "O2": 1,
+  "F5": 25,
+  "F2": 7,
+  "F4": 2,
+  "C7": 1
+ },
+ "tools/storefront/pages.mjs": {
+  "F1": 2,
+  "F5": 7,
+  "F8": 3,
+  "G1": 6
+ },
+ "tools/storefront/perf.mjs": {
+  "F1": 2,
+  "F5": 8,
+  "F2": 3,
+  "F8": 1
+ },
+ "tools/storefront/real/storage.sql": {
+  "G15": 4
+ },
+ "tools/storefront/search.mjs": {
+  "F1": 2,
+  "F5": 7,
+  "F8": 1,
+  "C7": 1
+ },
+ "tools/storefront/serve.mjs": {
+  "F2": 1,
+  "F5": 3,
+  "F4": 4
+ },
+ "tools/storefront/shell.mjs": {
+  "O2": 1,
+  "F5": 20,
+  "F4": 1,
+  "F2": 4,
+  "F8": 1,
+  "C7": 1,
+  "O7": 1
+ },
+ "tools/storefront/shipping/build.mjs": {
+  "F1": 4,
+  "F5": 2
+ },
+ "tools/storefront/shots.mjs": {
+  "F1": 1,
+  "F5": 7,
+  "F2": 1
+ },
+ "tools/storefront/titles.mjs": {
+  "F5": 6,
+  "F2": 1,
+  "F8": 3,
+  "G1": 1,
+  "C7": 1
+ },
+ "tools/storefront/twins.mjs": {
+  "F5": 3,
+  "F2": 1,
+  "F8": 2,
+  "C7": 1
+ }
+}

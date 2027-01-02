@@ -31,7 +31,9 @@
   async function site(body) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
-      const { data, error } = await quietly(cl.functions.invoke('woo-sync', { body })); if (!error && data) return { ok: true, data };
+      if (window.IBSettings && window.IBSettings.ensure) { try { await window.IBSettings.ensure(); } catch (e) { /* the read failed: the default stands */ } }
+      const fn = window.IBSettings && window.IBSettings.store().platform === 'system' ? 'store-catalog' : 'woo-sync';
+      const { data, error } = await quietly(cl.functions.invoke(fn, { body })); if (!error && data) return { ok: true, data };
       const s = error && error.context && error.context.status; return { ok: false, reason: s === 401 || s === 403 ? 'forbidden' : s === 502 ? 'woo_down' : 'network' };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }

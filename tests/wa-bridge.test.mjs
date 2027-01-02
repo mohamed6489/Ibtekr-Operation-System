@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { revokedOf, deletedOf, revokeKey, replayedAtLink, FRESH_LINK_MS, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf, lookupOf } from '../services/wa-bridge/src/logic.js';
+import { revokedOf, deletedOf, revokeKey, replayedAtLink, FRESH_LINK_MS, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf, lookupOf, codeIdsOf, codeSentOf, codeTurnOf, codeWaitMs, CODE_GAP_MS } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -591,4 +591,79 @@ test('19 Dec: «delete for me» right after a new link is the phone\'s old ones 
   assert.match(main, /replayedAtLink\(st\.linkedNew, Date\.now\(\)\)/, 'asked before a «for me» deletion is told');
   // a «delete for everyone» is a message of its own, never replayed by the first sync: told at once, new link or not
   assert.doesNotMatch(main.split("sock.ev.on('messages.update'")[1].split("sock.ev.on('messages.delete'")[0], /replayedAtLink/);
+});
+
+// ---------------------------------------------------------------- the sign-in codes (SF-019)
+test('19.3 · a code has its own line: the k: poke wakes it, and two codes are 3 s apart at most', () => {
+  assert.deepEqual(pokeOf({ ch: 'k:wa1' }), { codes: 'wa1' });
+  assert.equal(pokeOf({ ch: 'k:not-a-number' }), null);
+  assert.deepEqual(pokeOf({ ch: 'c:wa1' }), { campaign: 'wa1' }, 'the campaign poke still reads as one');
+  assert.deepEqual(pokeOf({ ch: 's:wa2' }), { state: 'wa2' });
+  assert.ok(CODE_GAP_MS <= 3000, 'the gap between two codes is 3 s at most');
+  assert.ok(codeWaitMs(true) < codeWaitMs(false), 'with something in hand the loop comes back sooner');
+  assert.equal(codeWaitMs(false), 15000, 'a poke that never came leaves the code at most 15 s waiting');
+});
+
+test('19.6 · the echo of a code is remembered by its message id, and the memory is capped', () => {
+  const ids = codeIdsOf(3);
+  for (const one of ['A', 'B', 'C']) ids.add(one);
+  assert.equal(ids.has('B'), true);
+  ids.add('D');
+  assert.equal(ids.size, 3);
+  assert.equal(ids.has('A'), false, 'the oldest went, so the memory cannot grow without end');
+  assert.equal(ids.has(null), false);
+  assert.equal(codeIdsOf().has('x'), false);
+});
+
+test('19.6 · how a code ended, as cs-wa takes it', () => {
+  assert.deepEqual(codeSentOf({ id: 'c1' }, true, '3EB0'), { action: 'code_sent', id: 'c1', ok: true, wa_id: '3EB0' });
+  assert.deepEqual(codeSentOf({ id: 'c1' }, false), { action: 'code_sent', id: 'c1', ok: false, error: 'send_failed' });
+  assert.deepEqual(codeSentOf({ id: 'c1' }, false, null, 'no_phone'),
+    { action: 'code_sent', id: 'c1', ok: false, error: 'no_phone' });
+});
+
+test('19.3 · a code goes out while five automatic messages wait, and two codes are 3 s apart', async () => {
+  const asked = [];
+  const gaps = [];
+  const remembered = [];
+  const items = [{ id: 'c1', jid: '201012345678@s.whatsapp.net', text: 'code one' },
+    { id: 'c2', jid: '201012345679@s.whatsapp.net', text: 'code two' }];
+  const turn = await codeTurnOf({
+    channel: 'wa1',
+    // the inbox has five automatic messages waiting: the codes' line never asks for them
+    call: async (action, body) => {
+      asked.push([action, body]);
+      if (action === 'codes') return { items };
+      return { result: 'ok' };
+    },
+    send: async () => ({ key: { id: '3EB0' + remembered.length } }),
+    sleep: async (ms) => gaps.push(ms),
+    remember: (id) => remembered.push(id),
+  });
+  assert.deepEqual(turn, { sent: 2, failed: 0 });
+  assert.deepEqual(asked.map((one) => one[0]), ['codes', 'code_sent', 'code_sent'],
+    'it asks for the codes and nothing of the inbox');
+  assert.deepEqual(remembered, ['3EB00', '3EB01'], 'both ids are remembered for the echo guard');
+  assert.deepEqual(gaps, [CODE_GAP_MS, CODE_GAP_MS], 'a pause after each code, and 3 s at most');
+  assert.ok(gaps.every((ms) => ms <= 3000));
+});
+
+test('19.3 · a code with no phone is told failed, and never sent', async () => {
+  const told = [];
+  let sent = 0;
+  const turn = await codeTurnOf({
+    channel: 'wa1',
+    call: async (action, body) => {
+      if (action === 'codes') return { items: [{ id: 'c9', jid: null, text: 'x' }] };
+      told.push(body);
+      return {};
+    },
+    send: async () => {
+      sent += 1;
+      return { key: { id: 'x' } };
+    },
+  });
+  assert.deepEqual(turn, { sent: 0, failed: 1 });
+  assert.equal(sent, 0, 'nothing was sent');
+  assert.deepEqual(told, [{ action: 'code_sent', id: 'c9', ok: false, error: 'no_phone' }]);
 });

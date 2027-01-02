@@ -110,9 +110,9 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   activity_log: ['id', 'at', 'actor', 'action', 'entity', 'entity_id', 'old_value', 'new_value'],
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at'],
   alert_reads: ['alert_id', 'user_id', 'read_at'],
-  orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'sold_on'], // archived_at: 0182 (the orders archive); came_back: 0244 (a cancelled order that came back = a return); bosta_rate*: 0284 (the customer's Bosta success rate)
+  orders_v: ['id', 'origin', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'sold_on'], // archived_at: 0182 (the orders archive); came_back: 0244 (a cancelled order that came back = a return); bosta_rate*: 0284 (the customer's Bosta success rate)
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'], // special…: 0245
-  sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
+  sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at', 'shop_no'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
     'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by', 'exec_orders_max', 'exec_pieces_max', 'sub_categories', 'own'], // 0307 sub_categories; 0246 the execution limits; 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0014: flat; 0016: commission_type
@@ -581,6 +581,36 @@ export async function installSupabaseMock(page, opts = {}) {
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
     { const sl = sellerRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sl) return sl; } // 0310 — «البائع الذكي»
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
+    // SF-041: منتج واحد للتركيبات — خصايصه وتركيباته
+    if (path.endsWith('/rpc/shop_product_doc')) {
+      return json(200, {
+        id: 100000301,
+        fields: { name: 'شال كتان', status: 'publish', attributes: [
+          { key: 'pa_color', terms: [100000001], variation: true },
+          { key: 'pa_size', terms: [100000003], variation: true },
+        ] },
+        variations: [{ id: 7001, options: { pa_color: 'Brown', pa_size: 'Camel' }, regular_price: '100', sale_price: '', sku: 'SH-BR-C', picture: '', is_on: true }],
+      });
+    }
+    // SF-041: «منتجات فيها مشكلة» — صفحة واحدة بالعدد الكلي معاها
+    if (path.endsWith('/rpc/shop_product_problems')) {
+      return json(200, {
+        page: 1, total: 120,
+        rows: [
+          { id: 100000301, name: 'شال كتان', checks: [{ field: 'regular_price', word: 'price_missing', stops: true }, { field: 'categories', word: 'category_missing', stops: true }] },
+          { id: 100000302, name: 'كوب فخار', checks: [{ field: 'description', word: 'no_description', stops: false }] },
+        ],
+      });
+    }
+    // SF-040: the words screen's list — three words, one with no Arabic and one that looks like another
+    if (path.endsWith('/rpc/shop_terms_list')) {
+      return json(200, [
+        { id: 100000001, taxonomy: 'pa_color', slug: 'brown', name_en: 'Brown', name_ar: 'بني', color: '#8b5a2b', image: null, sort: 0, uses: 12, similar_key: null },
+        { id: 100000002, taxonomy: 'pa_color', slug: 'camel', name_en: 'Camel', name_ar: 'Camel', color: null, image: null, sort: 0, uses: 0, similar_key: null },
+        { id: 100000003, taxonomy: 'pa_size', slug: 'camel', name_en: 'Camel', name_ar: '', color: null, image: null, sort: 0, uses: 4, similar_key: null },
+        { id: 100000004, taxonomy: 'pa_size', slug: 'camel-2', name_en: 'Camel', name_ar: '', color: null, image: null, sort: 0, uses: 1, similar_key: 100000003 },
+      ]);
+    }
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
     { const ds = designRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, isAdmin, json, mock, route, req, png: PNG_1PX, cors }); if (ds) return ds; } // «اعمل تصميمك»: the review
@@ -917,6 +947,180 @@ export async function installSupabaseMock(page, opts = {}) {
         for (const l of mock.inv.inv_count_lines.filter((x) => x.count_id === c.id && x.counted != null)) { const d = l.counted - onHand(l.lot_id); if (d) { n += 1; mock.inv.inv_moves.push({ id: mock.inv.inv_moves.reduce((k, m) => Math.max(k, m.id), 0) + 1, lot_id: l.lot_id, type: 'adjust', qty: d, label: 'تسوية جرد', reason: 'جرد', ref: 'CNT-' + c.id, note: l.note, by: u.id, at: now }); } }
         Object.assign(c, { status: 'approved', approved_by: u.id, approved_at: now }); mock.invWrites.push({ table: 'inv_counts', op: 'approve', id: c.id, adjusted: n });
         return json(200, n);
+      }
+      // «المتجر الإلكتروني» (SF-022): the board, one document, its history, saving, publishing and the preview key.
+      // The shape is the one storefront/lib/doc-shapes.js writes for `contact` — the page draws from it and the mock
+      // answers the same judgement the database would.
+      // SF-023: the pages and articles — a published page, a draft, and an article missing its Arabic
+      if (method === 'POST' && path === '/rest/v1/rpc/shop_pages_list') {
+        if (!u || hasPerm(u, 'store.view') === 'N') return json(403, { code: '42501', message: 'no permission: store.view' });
+        mock.pagesCalls = (mock.pagesCalls || 0) + 1;
+        return json(200, [
+          { no: 1001, path: '/', ar_path: '/ar/', title_en: 'Home', title_ar: 'الرئيسية', state: 'published', kind: 'page', updated_at: '2027-01-01T00:00:00Z' },
+          { no: 1002, path: '/about-us', ar_path: '/ar/about-us', title_en: 'About us', title_ar: 'من نحن', state: 'draft', kind: 'page', updated_at: '2027-01-01T00:00:00Z' },
+          { no: 1003, path: '/blog/how-we-pack/', ar_path: '/ar/blog/how-we-pack/', title_en: 'How we pack', title_ar: null, state: 'missing', kind: 'post', updated_at: '2027-01-01T00:00:00Z' },
+        ]);
+      }
+      // SF-039: the collections and their live counts
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/shop_(collections_rows|collection_on)$/.test(path)) {
+        const name = path.slice('/rest/v1/rpc/'.length); const b = body() || {};
+        if (!u || hasPerm(u, 'store.view') === 'N') return json(403, { code: '42501', message: 'no permission: store.view' });
+        mock.collCalls = mock.collCalls || [];
+        mock.collCalls.push({ name, body: b });
+        mock.collections = mock.collections || [
+          { id: 1, slug_en: 'boho-under-1000', slug_ar: 'boho-taht-1000', name_en: 'Boho under 1,000', name_ar: 'بوهيمي بأقل من ١٠٠٠', kind: 'rule', sort: 1, is_on: true, count: 12 },
+          { id: 2, slug_en: 'chosen', slug_ar: 'mokhtar', name_en: 'Chosen', name_ar: 'مختار', kind: 'hand', sort: 2, is_on: false, count: 0 },
+        ];
+        if (name === 'shop_collections_rows') return json(200, mock.collections);
+        const one = mock.collections.find((c) => c.id === Number(b.p_id));
+        if (!one) return json(200, { missing: true });
+        one.is_on = !!b.p_on;
+        return json(200, { id: one.id, is_on: one.is_on });
+      }
+      // SF-024: the selling screens — coupons, fields, and the trial (all `store.money`)
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/shop_(coupon_list|coupon_save|coupon_close|coupon_on|coupon_orders|field_list|field_save|field_close|try_facts)$/.test(path)) {
+        const name = path.slice('/rest/v1/rpc/'.length); const b = body() || {};
+        if (!u || hasPerm(u, 'store.money') !== 'F') return json(403, { code: '42501', message: 'no permission: store.money' });
+        mock.sellCalls = mock.sellCalls || [];
+        mock.sellCalls.push({ name, body: b });
+        mock.coupons = mock.coupons || [
+          { code: 'WELCOME10', kind: 'percent', amount: 10, words: ['نسبة 10%', 'لأول أوردر'], state: 'live', used: 3, uses: null, uses_each: 1, is_on: true, is_public: true, note: 'كود الترحيب' },
+          { code: 'SAVE50', kind: 'cart', amount: 50, words: ['مبلغ ثابت 50 جنيه', 'من 500 جنيه'], state: 'off', used: 0, uses: 100, uses_each: null, is_on: false, is_public: false, note: null },
+        ];
+        mock.fields = mock.fields || [
+          { id: 'f-name', kind: 'text', label_ar: 'اسم على القطعة', label_en: 'Name on the piece', required: true, price: { kind: 'none' }, is_on: true, shown: 26 },
+          { id: 'f-size', kind: 'number', label_ar: 'مقاس', label_en: 'Size', required: false, price: { kind: 'add', amount: 100 }, is_on: true, shown: 8 },
+        ];
+        if (name === 'shop_coupon_list') return json(200, mock.coupons);
+        if (name === 'shop_coupon_orders') return json(200, [{ no: '1042', day: '2027-01-01', discount: 265 }]);
+        if (name === 'shop_coupon_save') {
+          const doc = b.p || {};
+          if (!/^[A-Z0-9_-]{3,30}$/.test(String(doc.code || '').toUpperCase())) return json(200, { bad: { path: 'code', why: 'code' } });
+          const found = mock.coupons.find((c) => c.code === doc.code);
+          if (found && found.used > 0) return json(200, { bad: { path: 'amount', why: 'used-code' } });
+          const row = { code: doc.code, kind: doc.kind, amount: doc.amount, words: [doc.kind === 'percent' ? `نسبة ${doc.amount}%` : `مبلغ ثابت ${doc.amount} جنيه`], state: 'live', used: found ? found.used : 0, is_on: true, is_public: !!doc.is_public, note: doc.note || null };
+          if (found) Object.assign(found, row); else mock.coupons.push(row);
+          return json(200, { ok: true, code: row.code, state: 'live', words: row.words });
+        }
+        if (name === 'shop_coupon_on' || name === 'shop_coupon_close') {
+          const one = mock.coupons.find((c) => c.code === b.p_code);
+          const on = name === 'shop_coupon_on' ? b.p_on !== false : false;
+          if (one) { one.is_on = on; one.state = on ? 'live' : 'off'; }
+          return json(200, { ok: true, code: b.p_code, state: on ? 'live' : 'off' });
+        }
+        if (name === 'shop_coupon_close') {
+          const one = mock.coupons.find((c) => c.code === b.p_code);
+          if (one) { one.is_on = false; one.state = 'off'; }
+          return json(200, { ok: true, code: b.p_code, state: 'off' });
+        }
+        if (name === 'shop_field_list') return json(200, mock.fields);
+        if (name === 'shop_field_save') {
+          const doc = b.p || {};
+          if (!doc.label_ar && !doc.label_en) return json(200, { bad: { path: 'label_ar', why: 'required' } });
+          const found = mock.fields.find((f) => f.id === doc.id);
+          if (found && found.kind !== doc.kind) return json(200, { bad: { path: 'kind', why: 'kind-fixed' } });
+          const row = { id: doc.id, kind: doc.kind, label_ar: doc.label_ar, label_en: doc.label_en, required: !!doc.required, price: doc.price || { kind: 'none' }, is_on: doc.is_on !== false, shown: found ? found.shown : 26 };
+          if (found) Object.assign(found, row); else mock.fields.push(row);
+          return json(200, { ok: true, id: row.id, shown: row.shown });
+        }
+        if (name === 'shop_field_close') {
+          const one = mock.fields.find((f) => f.id === b.p_id);
+          if (one) one.is_on = false;
+          return json(200, { ok: true, id: b.p_id, is_on: false });
+        }
+        const isDraft = b.p_draft !== false;
+        return json(200, {
+          lang: 'ar',
+          lines: [{ found: true, name: 'لمبة', path: '/product/lamp/', price: 2650, was: 3690, stock: 'in', varies: false,
+            picked: [], fields: [], store: 'Ibtekr', days: 5, class: 'plain', owner: null, left: null }],
+          coupons: {}, deposit: { usual: 50, custom: 30 },
+          free: { open: false, from: 20000 },
+          // المسودة بتحمل سعر شحن مختلف، عشان العمودين يبانوا مختلفين فعلاً
+          shipDoc: { zones: [{ key: 'cairo', name: 'القاهرة', states: ['EG-01', 'EG-25'], cost: isDraft ? 200 : 150, plain: 0, classes: {}, sum: false }] },
+          tiers: [], usedBy: null });
+      }
+      // SF-039: the shapes — the site default and one category exception, and a save that rewrites the row
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/shop_(templates_rows|put_template|layout_of)$/.test(path)) {
+        const name = path.slice('/rest/v1/rpc/'.length); const b = body() || {};
+        if (!u || hasPerm(u, 'store.view') === 'N') return json(403, { code: '42501', message: 'no permission: store.view' });
+        mock.tplCalls = mock.tplCalls || [];
+        mock.tplCalls.push({ name, body: b });
+        mock.templates = mock.templates || [
+          { id: 1, scope: 'site', ref: '', list_layout: 'side', product_layout: 'side', columns: 4, count: 24, show_was: true, add_button: true, updated_at: '2027-01-01T00:00:00Z' },
+          { id: 2, scope: 'category', ref: '/product-category/decor/', list_layout: 'tiles', product_layout: null, columns: null, count: 12, show_was: null, add_button: null, updated_at: '2027-01-01T00:00:00Z' },
+        ];
+        if (name === 'shop_templates_rows') return json(200, mock.templates);
+        if (name === 'shop_layout_of') return json(200, { list_layout: 'tiles', columns: 4, count: 12, show_was: true });
+        const doc = b.p || {};
+        if (doc.clear) {
+          mock.templates = mock.templates.filter((t) => !(t.scope === doc.scope && String(t.ref).toLowerCase() === String(doc.ref || '').toLowerCase()));
+          return json(200, { cleared: true, scope: doc.scope, ref: doc.ref || '' });
+        }
+        const found = mock.templates.find((t) => t.scope === doc.scope && String(t.ref || '').toLowerCase() === String(doc.ref || '').toLowerCase());
+        const keep = { id: found ? found.id : 9, scope: doc.scope, ref: doc.ref || '', list_layout: null, product_layout: null, columns: null, count: null, show_was: null, add_button: null };
+        for (const f of ['list_layout', 'product_layout', 'columns', 'count', 'show_was', 'add_button']) if (doc[f] != null) keep[f] = doc[f];
+        if (found) Object.assign(found, keep); else mock.templates.push(keep);
+        return json(200, keep);
+      }
+      // SF-026: the picture library — two rows, and a name saved where it is
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/shop_media_(rows|social|taken)$/.test(path)) {
+        const name = path.slice('/rest/v1/rpc/'.length); const b = body() || {};
+        if (!u || hasPerm(u, 'store.view') === 'N') return json(403, { code: '42501', message: 'no permission: store.view' });
+        mock.mediaCalls = mock.mediaCalls || [];
+        mock.mediaCalls.push({ name, body: b });
+        const rows = [
+          { id: 'm1', kind: 'picture', path: '/media/2027/01/bamboo-set-01-0123abcd-640.webp', url: 'https://ibtekr.club/media/2027/01/bamboo-set-01-0123abcd-640.webp', set_name: 'bamboo', alt_ar: 'طقم البامبو', alt_en: 'Bamboo set', bytes: 84210, w: 640, h: 427, at: '2027-01-01T00:00:00Z' },
+          { id: 'm2', kind: 'social', path: '/media/social/6f1c2a3e-1111-4222-8333-444455556666.webp', url: 'https://ibtekr.club/media/social/6f1c2a3e-1111-4222-8333-444455556666.webp', set_name: null, alt_ar: 'صورة إنستجرام', alt_en: 'Instagram picture', bytes: 51200, w: 1080, h: 1080, at: '2027-01-01T00:00:00Z' },
+        ];
+        if (name === 'shop_media_rows') {
+          const q = String((b.p && b.p.q) || '').toLowerCase();
+          return json(200, q ? rows.filter((r) => r.path.includes(q) || String(r.alt_ar).includes(q) || String(r.alt_en).toLowerCase().includes(q)) : rows);
+        }
+        if (name === 'shop_media_social') return json(200, rows.filter((r) => r.kind === 'social'));
+        const p = b.p || {};
+        return json(200, { id: 'm1', path: p.path, url: p.url, alt_ar: p.alt_ar, alt_en: p.alt_en, bytes: p.bytes, w: p.w, h: p.h });
+      }
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/shop_(board|doc|doc_save|publish|history_of|restore|preview_open)$/.test(path)) {
+        const name = path.slice('/rest/v1/rpc/'.length); const b = body();
+        const kind = String(b.p_kind || 'contact'); const key = String(b.p_key || '');
+        const CONTACT_SHAPE = { both: { whatsapp: { t: 'words', label: 'واتساب', req: true, max: 20 }, phone: { t: 'words', label: 'تليفون', max: 20 }, mail: { t: 'words', label: 'إيميل', max: 120 } }, en: { hours: { t: 'rich', label: 'Opening hours', max: 600 } }, ar: { hours: { t: 'rich', label: 'المواعيد', max: 600 } } };
+        const LOOK_SHAPE = { both: { brand_default: { t: 'color', label: 'الأخضر الأساسي', req: true }, brand_hover: { t: 'color', label: 'الأخضر عند اللمس', req: true }, action_default: { t: 'color', label: 'لون الأزرار', req: true }, action_hover: { t: 'color', label: 'لون الأزرار عند اللمس', req: true }, bg_base: { t: 'color', label: 'خلفية الصفحة', req: true }, bg_tint: { t: 'color', label: 'الخلفية الثانية', req: true }, text_primary: { t: 'color', label: 'لون الكلام', req: true }, text_on_brand: { t: 'color', label: 'الكلام فوق الأخضر', req: true }, radius: { t: 'choice', of: ['sharp', 'soft', 'round', 'pill'], label: 'استدارة الزراير' }, badge: { t: 'choice', of: ['circle', 'rect', 'none'], label: 'الشارة' } }, en: {}, ar: {} };
+        const TEXTS_SHAPE = { both: {}, en: { list: { t: 'list', max: 400, each: { key: { t: 'words', req: true, max: 80 }, text: { t: 'rich', max: 600 } } } }, ar: { list: { t: 'list', max: 400, each: { key: { t: 'words', req: true, max: 80 }, text: { t: 'rich', max: 600 } } } } };
+        const PAGE_SHAPE = { both: { path: { t: 'words', req: true, max: 200 }, image: { t: 'pic' } }, en: { title: { t: 'words', max: 120 }, name: { t: 'words', max: 120 }, seo_description: { t: 'words', max: 160 }, blocks: { t: 'blocks' } }, ar: { title: { t: 'words', max: 120 }, name: { t: 'words', max: 120 }, seo_description: { t: 'words', max: 160 }, blocks: { t: 'blocks' } } };
+        const MENUS_SHAPE = { both: {}, en: { items: { t: 'list', max: 40, each: { label: { t: 'words', req: true, max: 40 }, to: { t: 'link', req: true }, hide: { t: 'choice', of: ['none', 'mobile', 'desktop'] }, sub: { t: 'list', max: 40, each: { label: { t: 'words', req: true, max: 40 }, to: { t: 'link', req: true }, hide: { t: 'choice', of: ['none', 'mobile', 'desktop'] } } } } } }, ar: { items: { t: 'list', max: 40, each: { label: { t: 'words', req: true, max: 40 }, to: { t: 'link', req: true }, hide: { t: 'choice', of: ['none', 'mobile', 'desktop'] } } } } };
+        const SHOP_LOOK = { both: { brand_default: '#005642', brand_hover: '#054b39', action_default: '#c39e57', action_hover: '#b28f4d', bg_base: '#fff7ef', bg_tint: '#f0e5cf', text_primary: '#2e2a1b', text_on_brand: '#fff7ef', radius: 'soft', badge: 'circle' }, en: {}, ar: {} };
+        const rows60 = (lang) => Array.from({ length: 60 }, (_, i) => ({ label: (lang === 'ar' ? 'قسم ' : 'Section ') + (i + 1), to: (lang === 'ar' ? '/ar/shop/s' : '/shop/s') + (i + 1) + '/', hide: i % 7 === 0 ? 'mobile' : 'none' }));
+        mock.shop = mock.shop || { docs: { 'contact|': { live: { both: { whatsapp: '201000000000', mail: 'hi@ibtekr.club' }, ar: { hours: 'السبت للخميس، 10 لـ 6' }, en: { hours: 'Sat to Thu, 10 to 6' } }, draft: null, version: 1 },
+          'look|': { live: SHOP_LOOK, draft: null, version: 1 },
+          'texts|': { live: { both: {}, en: { list: [] }, ar: { list: [] } }, draft: null, version: 1 },
+          'page|1002': { live: { both: { path: '/about-us' }, en: { title: 'About us', name: 'About us', seo_description: 'Who we are', blocks: [{ kind: 'prose', title: 'About us', rich: 'We pack by hand.' }, { kind: 'products', ask: 'under 500' }] }, ar: { title: 'من نحن', name: 'من نحن', seo_description: 'إحنا مين', blocks: [{ kind: 'prose', title: 'من نحن', rich: 'بنغلّف بإيدينا.' }, { kind: 'products', ask: 'under 500' }] } }, draft: null, version: 3 },
+          'page|new': { live: null, draft: null, version: 0 },
+          'menus|': { live: { both: {}, en: { items: (opts && opts.shopMenus60) ? rows60('en') : [{ label: 'Shop', to: '/shop/', hide: 'none' }] }, ar: { items: (opts && opts.shopMenus60) ? rows60('ar') : [{ label: 'المتجر', to: '/ar/shop/', hide: 'none' }] } }, draft: null, version: 1 } }, history: [] };
+        const rowOf = (k2, key2) => (mock.shop.docs[k2 + '|' + key2] = mock.shop.docs[k2 + '|' + key2] || { live: null, draft: null, version: 0 });
+        const permOf = () => (u && hasPerm(u, 'store.money')) || 'N';
+        if (name === 'shop_board') return permOf() === 'N' ? json(403, { code: '42501', message: 'no permission: store.view' })
+          : json(200, { live: false, last: mock.shop.history[0] || null, today: 3,
+            drafts: Object.entries(mock.shop.docs).filter(([, d]) => d.draft).map(([kk, d]) => ({ kind: kk.split('|')[0], key: kk.split('|')[1], at: d.draft_at || null })) });
+        if (name === 'shop_doc') { (mock.docCalls = mock.docCalls || []).push({ kind, key }); const r = rowOf(kind, key);
+          if (kind === 'shipping' && !r.live) r.live = { zones: [{ key: 'cairo', name: 'القاهرة والجيزة', states: ['EG-01', 'EG-25'], cost: 150, plain: 0, classes: {}, sum: false }] }; return permOf() === 'N' ? json(403, { code: '42501', message: 'no permission' }) : json(200, Object.assign({ kind, key, shape: kind === 'contact' ? CONTACT_SHAPE : kind === 'look' ? LOOK_SHAPE : kind === 'menus' ? MENUS_SHAPE : kind === 'texts' ? TEXTS_SHAPE : kind === 'page' ? PAGE_SHAPE : (kind === 'shipping') ? { both: { free_from: { t: 'number', label: 'الشحن المجاني من مبلغ' } }, en: {}, ar: {} }
+      : (kind === 'checkout') ? { both: { call: { t: 'words', label: 'هنكلّمك خلال', max: 80 } }, en: {}, ar: {} } : null }, r)); }
+        if (name === 'shop_history_of') return json(200, mock.shop.history.slice(0, 50));
+        if (name === 'shop_doc_save') {
+          (mock.docSaves = mock.docSaves || []).push({ name, body: b, kind, key });
+          const r = rowOf(kind, key); if (permOf() !== 'F') return json(403, { code: '42501', message: 'no permission' });
+          if (Number(b.p_version) !== r.version) return json(200, { stale: true });
+          r.draft = b.p_draft; r.draft_at = new Date().toISOString(); r.version += 1; return json(200, { version: r.version });
+        }
+        if (name === 'shop_publish') {
+          const r = rowOf(kind, key); if (permOf() !== 'F') return json(403, { code: '42501', message: 'no permission' });
+          if (Number(b.p_version) !== r.version) return json(200, { stale: true });
+          if (!r.draft) return json(200, { nothing: true });
+          r.live = r.draft; r.draft = null; r.version += 1;
+          mock.shop.history.unshift({ id: mock.shop.history.length + 1, kind, key, version: r.version, at: new Date().toISOString(), by: u && u.id, why: b.p_why || '' });
+          return json(200, { version: r.version });
+        }
+        if (name === 'shop_restore') { const h = mock.shop.history.find((x) => x.id === Number(b.p_history)); if (!h) return json(400, { code: '22023', message: 'no such history' }); const r = rowOf(h.kind, h.key); r.draft = h.live; r.version += 1; return json(200, { version: r.version }); }
+        if (name === 'shop_preview_open') return json(200, { token: 'a'.repeat(64), dies_at: new Date(Date.now() + 1800000).toISOString() });
       }
       // «عقل السيستم» (system-map.js): the last hour's sync runs from the site — the admin reads them; none here unless mock.wooSyncLog
       if (method === 'GET' && path === '/rest/v1/woo_sync_log') return u && u.role_id === 'admin' ? json(200, (mock.wooSyncLog || []).slice(0, 3)) : json(200, []);
@@ -2331,9 +2535,11 @@ export async function installSupabaseMock(page, opts = {}) {
         mock.screenCalls = (mock.screenCalls || 0) + 1;
         const b = body(); const see = hasPerm(u, 'orders.view') !== 'N';
         const ids = Array.isArray(b.p_ids) ? b.p_ids.map(Number) : null; const from = Date.parse(b.p_from || '');
-        const SC = { order: ['id', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'deposit', 'total', 'note', 'customer_note', 'placed_at', 'cancel', 'ret', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'sold_on'],
-          item: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'],
-          sub: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status'] };
+        // SF-035: the same columns the real orders_screen carries (0329 + 0459): origin on the order, answers and
+        // variation_id on the lines, shop_no on the sub-orders
+        const SC = { order: ['id', 'origin', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'deposit', 'total', 'note', 'customer_note', 'placed_at', 'cancel', 'ret', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'sold_on'],
+          item: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'answers', 'variation_id', 'waybill', 'pulled', 'ret', 'store', 'removed', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'],
+          sub: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'shop_no', 'woo_status'] };
         const pick = (cols) => (r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? (c === 'removed' || c === 'pulled' ? false : null)]));
         const newest = (a, z) => (Date.parse(z.placed_at) - Date.parse(a.placed_at)) || (Number(z.id) - Number(a.id));
         const live = see ? mock.orders.filter((o) => !o.deleted_at) : [];
@@ -3303,6 +3509,43 @@ export async function installSupabaseMock(page, opts = {}) {
         cleaned.category = req.category; cleaned.rows = 3;
       }
       return json(200, { result: 'ok', ...cleaned, model, cost_usd: cost, run_id: run.id });
+    }
+    // SF-025: store-catalog — the product actions on the system's own tables. The screen sends the same request and reads the
+    // same answer; what changes is where it goes. `mock.catalogWrites` is every call, so a spec can prove the switch happened.
+    if (method === 'POST' && path === '/functions/v1/store-catalog') {
+      const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
+      (mock.catalogWrites = mock.catalogWrites || []).push({ action, by: u && u.email, ...b });
+      if (!u) return json(401, { error: 'unauthorized' });
+      if (action === 'product_get') {
+        const p = mock.products.find((x) => x.id === Number(b.id));
+        if (!p) return json(404, { error: 'not_found' });
+        const ar = p.translation_ids && p.translation_ids.ar ? mock.products.find((x) => x.id === p.translation_ids.ar) : null;
+        const term = (list, ids) => (ids || []).map((id) => ({ id, name: (list.find((x) => x.id === id) || {}).name || '' }));
+        const str = (v) => (v == null ? '' : String(v));
+        return json(200, { action, product: { id: p.id, name: p.name, sku: p.sku || '', status: p.status, type: p.type, lang: p.lang,
+          translations: p.translation_ids || {}, permalink: p.permalink || '', regular_price: str(p.regular_price), sale_price: str(p.sale_price),
+          price: str(p.sale_price ?? p.price), manage_stock: !!p.manage_stock, stock_quantity: p.stock_quantity, stock_status: p.stock_status,
+          backorders: p.backorders, low_stock_amount: p.low_stock_amount, total_sales: p.total_sales, weight: p.weight || '', featured: !!p.featured,
+          categories: term(mock.wooCategories, p.category_ids), brands: term(mock.wooBrands, p.brand_ids),
+          images: Array.from({ length: p.image_count || 0 }, (_, i) => ({ id: 100 + i, src: p.image_url || '', name: 'img-' + i })),
+          short_description: '', description: '', modified: p.woo_modified_at, store: null, seo_title: str(p.seo_title), seo_description: str(p.seo_description),
+          sizes: Array.isArray(p.sizes) ? p.sizes : [] },
+          ar: ar ? { id: ar.id, name: ar.name, short_description: '', description: '', seo_title: '', seo_description: '', status: ar.status } : null,
+          variations: p.type === 'variable' ? [{ id: 9901, sku: p.sku + '-R', attributes: [{ name: 'Color', option: 'Red' }], regular_price: '900',
+            sale_price: '', price: '900', manage_stock: true, stock_quantity: 2, stock_status: 'instock', backorders: 'no', image: '' }] : [] });
+      }
+      if (action === 'product_save') {
+        const vars = Array.isArray(b.variations) ? b.variations : [];
+        const p = mock.products.find((x) => x.id === Number(b.id));
+        if (p && b.fields && b.fields.regular_price != null) p.regular_price = b.fields.regular_price;
+        return json(200, { action, result: 'ok', counts: { saved: 1, variations: vars.length, variations_failed: 0 } });
+      }
+      // SF-041: نشر الطقم — الطلب بيتسجل زي أي كتابة على الكتالوج، والرد `{ id }`
+      if (action === 'bundle_publish') {
+        mock.bundlesPublished = (mock.bundlesPublished || []).concat([b]);
+        return json(200, { action, result: 'ok', id: 100000401 });
+      }
+      return json(400, { error: 'bad_request' });
     }
     if (method === 'POST' && path === '/functions/v1/woo-sync') {
       if (mock.functionsDown) return route.abort('failed'); // the function never answers (review I-1): the adapter queues through the RPC

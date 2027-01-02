@@ -35,6 +35,12 @@ function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<strin
     },
     vendor_login_set_own: ({ p_vendor, p_password }: any) => { rpcLog.push(['set_own', p_vendor]); const row = LOGINS.find((l) => l.vendor_id === p_vendor); if (!row) throw Object.assign(new Error('no row'), { code: 'P0002' }); pw[p_vendor] = p_password; row.must_change = false; row.own_password = true; return NOW; },
     vendor_login_reset_create: ({ p_user }: any) => { rpcLog.push(['reset_create', p_user]); const row = LOGINS.find((l) => l.username === p_user || l.email === p_user); if (!row) return null; const token = 'ab'.repeat(32); resets.push({ vendor: row.vendor_id, token, used: false }); return { vendor_id: row.vendor_id, email: row.email, name: 'بيان', token }; },
+    // SF-020: the customer's photos of the maker's own lines — the SQL filters by vendor, and this fake does the same
+    shop_photos_lines: ({ p_lines, p_vendor }: any) => {
+      let rows: any[] = [];
+      try { rows = (db.rows('shop_photos') ?? []) as any[]; } catch (_e) { rows = []; }
+      return rows.filter((p) => String(p.vendor) === String(p_vendor) && (p_lines ?? []).includes(Number(p.line)));
+    },
     vendor_login_reset_use: ({ p_token, p_password }: any) => { const r = resets.find((x) => x.token === p_token && !x.used); if (!r) throw Object.assign(new Error('bad'), { code: 'P0002' }); r.used = true; pw[r.vendor] = p_password; return r.vendor; },
   };
   db = fakeDb({
@@ -59,6 +65,7 @@ function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<strin
     dokan_withdrawals: [{ id: 501, woo_vendor_id: 11, vendor_id: V1, amount: 2000, status: 'approved', method: 'bank', requested_at: '2026-10-20T10:00:00' }, { id: 502, woo_vendor_id: 12, vendor_id: V2, amount: 5, status: 'pending', method: 'bank', requested_at: '2026-10-21T10:00:00' }],
     ...(opts.more ?? {}),
   }, { rpc, fail: opts.fail });
+  // SF-020: the private bucket the photos live in, with a link per call — the fake signs without a network
   const env = { ...ENV, ...(opts.resend ? { RESEND_API_KEY: 're_test', RESEND_FROM: 'alerts@ibtekr.club', PORTAL_URL: 'https://ops.test/portal.html' } : {}) };
   const fetchFake = async (url: string, init: any) => { mails.push({ url, body: JSON.parse(init.body) }); return new Response(opts.mailFail ? '{"error":1}' : '{"id":"m1"}', { status: opts.mailFail ? 500 : 200 }); };
   const deps = { env, db, now: () => NOW, fetch: fetchFake as any };
@@ -421,4 +428,26 @@ Deno.test('v2 products / price request (decision 9): «سعر المبتكر» f
   assertEquals(q.res.status, 200);
   const row = s.db.rows('portal_requests').find((x: any) => x.id === q.body.request.id);
   assertEquals([row.details.items[0].from, row.details.items[0].to, row.details.basis], [700, 800, 'maker']);
+});
+
+Deno.test('orders (SF-020): the customer\'s photos come on the maker\'s own line, an hour and as a download, and never another maker\'s', async () => {
+  const { deps } = setup();
+  // the SQL's own answer, and the private bucket signing without a network
+  const photos = [
+    { id: 'p-1', line: 11, vendor: V1, name: 'photo', path: 'new/aa.jpg' },
+    { id: 'p-2', line: 12, vendor: V2, name: 'photo', path: 'new/bb.jpg' },
+  ];
+  deps.db.rpc = async (name: string, args: any = {}) => {
+    if (name !== 'shop_photos_lines') return { data: null, error: null };
+    return { data: photos.filter((p) => String(p.vendor) === String(args.p_vendor)
+      && (args.p_lines ?? []).includes(Number(p.line))), error: null };
+  };
+  deps.db.storage = { from: (bucket: string) => ({ createSignedUrl: async (path: string, secs: number, o: any) => ({
+    data: { signedUrl: `https://st.test/${bucket}/${path}?s=${secs}&d=${encodeURIComponent(o?.download ?? '')}` } }) }) };
+  const tokenV1 = await signToken(SECRET, { sub: V1, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
+  const r = await call(deps, { action: 'orders' }, tokenV1);
+  const mine = r.body.rows.find((x: any) => x.id === 11);
+  const other = r.body.rows.find((x: any) => x.id === 12);
+  assertEquals(mine.photos, [{ id: 'p-1', url: 'https://st.test/shop-uploads/new/aa.jpg?s=3600&d=photo' }]);
+  assertEquals(other, undefined, 'the other maker\'s line is not in this maker\'s rows at all');
 });

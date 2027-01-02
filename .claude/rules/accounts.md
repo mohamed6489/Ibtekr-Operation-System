@@ -8,9 +8,15 @@ paths:
   - "app/js/pages/subs-state.js"
   - "tests/e2e/accounts*.mjs"
   - "supabase/functions/_shared/maker-ledger.js"
+  - "supabase/functions/_shared/maker-book.js"
+  - "supabase/functions/_shared/maker_book_test.ts"
+  - "supabase/migrations/0452_maker_book.sql"
+  - "supabase/tests/mk_book.sql"
 ---
 
 # الحسابات — المبيعات، المصروفات، الاشتراكات، حسابات المبتكرين، السحب والتسوية
+
+- **دفتر المبتكرين (`0452` · SF-007): الحركة بتتضاف وعمرها ما بتتعدّل، والرصيد = مجموع الحركات** (البريف `brief-SF-007-v1.md`): `mk_orders` · `mk_shares` · `mk_refunds` · `mk_withdraws` · `mk_moves` + `site_rates`، والكتابة من الدوال السبعة بس (`service_role`)، والجداول `select` لـ `authenticated` بـ `accounts.view`، والنسبة كمان بـ `sensitive.commission = F`. الكاتب `_shared/maker-book.js` بيسأل `mk_order` مرة واحدة للأوردر كله. **مافيش حاجة بتنادي الكاتب لسه، والجداول مش في `MUST` بتاعة النسخة الاحتياطية لحد يوم التطبيق.**
 
 **اقرا معاه لو شغلك وصل له:** المرتبات في `hr.md` · فلوس الشحن في `shipping.md` · أي كتابة على Dokan في `site-writes.md`.
 

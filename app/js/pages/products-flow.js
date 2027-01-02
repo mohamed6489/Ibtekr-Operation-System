@@ -751,12 +751,16 @@
     const want0 = (g) => (rewrite ? [...new Set(needOf(g).filter((w) => !['nameEn', 'nameAr', 'desc'].includes(w)).concat(['rewriteName', 'rewriteDesc']))] : needOf(g));
     const todo = groups().map((g, gi) => ({ g, gi, want: want0(g) })).filter((x) => x.want.length && (!only || x.g.rows.some((ri) => only.has(rows()[ri].key))));
     if (!todo.length) { if (!auto) K.toast('مفيش بيانات ناقصة', 'success'); return; }
-    await touch(true); S.busy = 'ai'; R(); let done = 0; let stop = '';
+    await touch(true); S.busy = 'ai'; R(); let done = 0; let stop = ''; let cutNote = false;
     for (const { g, gi, want } of todo) {
       const r = await AI().studio(S.id, gi, want, notes, styleList().map(([en, ar]) => ({ en, ar })));
       if (!r.ok) { stop = why(r.reason); break; }
       const f = r.fields || {};
-      const mat = FD.pairOf(FD.MATERIALS, f.material, f.materialAr); const sty = FD.pairOf(styleList(), f.style, f.styleAr);
+      if (f.stylesCut) cutNote = true; // SF-031: الـAI رجّع أكتر من تلاتة، فاتقصّر — والرسالة بتقول كده
+      const mat = FD.pairOf(FD.MATERIALS, f.material, f.materialAr);
+      // SF-031: الإجابة ممكن تسمّي أكتر من ستايل («Rustic, Modern») — بناخد اللي الموقع عارفه بس، واحد لثلاثة
+      const styEn = splitStyles(f.style); const styAr = splitStyles(f.styleAr);
+      const sty = styEn.map((name, i) => styleList().find(([en]) => styleKey(en) === styleKey(name)) || [name, styAr[i] || name]).slice(0, STYLES_MOST);
       g.rows.forEach((ri) => { const x = rows()[ri]; x.ai = Object.assign({}, x.ai);
         const fill = (k, v) => { if (v && !x[k]) { x[k] = v; x.ai[k] = true; } };
         const put = (k, v) => { if (v) { x[k] = v; x.ai[k] = true; } };
@@ -764,13 +768,17 @@
         fill('nameEn', f.nameEn); fill('nameAr', f.nameAr); fill('shortEn', f.shortDesc); fill('shortAr', f.shortDescAr);
         if (Array.isArray(f.categories) && f.categories.length && !catIdOf(x.catEn)) { x.catEn = pathOfId(f.categories[0]); x.ai.catEn = true; }
         fill('materialEn', mat ? mat[0] : f.material); fill('materialAr', mat ? mat[1] : f.materialAr);
-        if (sty) { fill('styleEn', sty[0]); fill('styleAr', sty[1]); } // the site's styles only
+        if (sty.length) { // the site's styles only
+          if (!x.styleEn) { x.styleEn = sty.map((y) => y[0]).join(', '); x.ai.styleEn = true; }
+          if (!x.styleAr && sty.every((y) => y[1])) { x.styleAr = sty.map((y) => y[1]).join('، '); x.ai.styleAr = true; }
+        }
         const c = g.type === 'Simple' && !x.colorEn && !x.colorAr && Array.isArray(f.colors) && f.colors.length ? colors().find((y) => y.code === f.colors[0]) : null;
         if (c) { const old = codeOfRow(x); fill('colorEn', c.name_en); fill('colorAr', c.name_ar); recolorSku(x, old, c.code); } });
       done += 1; touch(); RF();
     }
     S.busy = ''; RF();
-    K.toast(stop ? 'وقف بعد ' + done + ' منتج — ' + stop : (rewrite ? 'اتكتب ' : 'اتملا ') + done + ' منتج بالـ AI — راجعهم', stop ? 'error' : 'success');
+    K.toast(stop ? 'وقف بعد ' + done + ' منتج — ' + stop : (rewrite ? 'اتكتب ' : 'اتملا ') + done + ' منتج بالـ AI — راجعهم'
+      + (cutNote ? ' (الستايلات اتقصّرت لتلاتة — الموقع بياخد 1 لـ3)' : ''), stop ? 'error' : 'success');
   }
   // the owner 15 Nov («خلّي املأ الناقص بالـ AI أو أعد الكتابة بالـ AI، ولما أدوس عليه يفتح بوب أب أكتب فيه تعليمات، وفيه زرار ابدأ التوليد
   // أو إغلاق»): the header button, the selection bar and a product's menu ask first — fill the missing fields or rewrite the names and
@@ -914,6 +922,40 @@
         const p = list.find(([en]) => en === v); onPick(rs, p ? p[0] : '', p ? p[1] : ''); } }));
   }
   const pickBoth = (kEn, kAr) => (rs, en, ar) => { setAll(rs, kEn, en); setAll(rs, kAr, ar); touch(); R(); };
+  // SF-031: المنتج يمشي في 1 لـ3 ستايلات من ستايلات الموقع (صفوت 28 ديسمبر: «سيمبل وروستيك في نفس الوقت»).
+  // الصف بيفضل نص واحد في الخانتين (`styleEn` و`styleAr`) بالفاصلتين — نفس شكل الشيت — والاختيار المتعدد بيبنيه.
+  const STYLES_MOST = 3;
+  const splitStyles = (v) => String(v == null ? '' : v).split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+  const stylePairs = (r) => {
+    const en = splitStyles(r.styleEn); const ar = splitStyles(r.styleAr); const L = styleList();
+    return en.map((name, i) => { const hit = L.find(([e]) => styleKey(e) === styleKey(name));
+      return hit || [name, ar[i] || name]; });
+  };
+  function styleField(rs, lang) {
+    const r = rs[0]; const L = styleList(); const chosen = stylePairs(r);
+    const ai = !!(r.ai && (r.ai.styleEn || r.ai.styleAr));
+    const label = lang === 'ar' ? 'الستايل' : 'Style';
+    const write = (pairs) => { setAll(rs, 'styleEn', pairs.map((x) => x[0]).join(', '));
+      setAll(rs, 'styleAr', pairs.map((x) => x[1]).join('، ')); touch(); R(); };
+    if (!L.length) return h('div', { class: 'fl-f fl-pick', 'data-fl-pick': 'style', dir: lang === 'ar' ? 'rtl' : 'ltr' },
+      h('div', { class: 'fl-label' }, label),
+      h('p', { class: 't-small help', style: 'margin:0' }, lang === 'ar' ? '— (مفيش ستايلات من الموقع)' : '— (no site styles)'));
+    return h('div', { class: 'fl-f fl-pick' + (ai ? ' is-ai' : ''), 'data-fl-pick': 'style', dir: lang === 'ar' ? 'rtl' : 'ltr' },
+      h('div', { class: 'fl-label' }, ai ? label + ' · AI' : label),
+      h('div', { class: 'fl-styles', role: 'group', 'aria-label': label },
+        L.map(([en, ar]) => {
+          const on = chosen.some(([e]) => styleKey(e) === styleKey(en));
+          return h('label', { class: 'fl-style' + (on ? ' is-on' : '') },
+            h('input', { type: 'checkbox', name: 'style', value: en, checked: on, onChange: (ev) => {
+              const rest = chosen.filter(([e]) => styleKey(e) !== styleKey(en));
+              if (ev.target.checked) {
+                if (rest.length >= STYLES_MOST) { ev.target.checked = false; return; } // تلاتة بالكتير
+                write(rest.concat([[en, ar]]));
+              } else write(rest);
+            } }), h('span', null, lang === 'ar' ? (ar || en) : en));
+        })),
+      h('p', { class: 't-small help', style: 'margin:0' }, lang === 'ar' ? 'من 1 لـ3 — من ستايلات الموقع بس' : 'One to three — the site\'s own styles'));
+  }
   const pickColor = async (rs, en, ar) => { const x = rs[0]; const old = codeOfRow(x); setAll(rs, 'colorEn', en); setAll(rs, 'colorAr', ar); R();
     const code = en ? await codeForColor(en, ar) : null; if (code) recolorSku(x, old, code); touch(); R(); };
   const colorList = () => colors().map((c) => [c.name_en, c.name_ar]);
@@ -988,11 +1030,11 @@
     const ar = h('div', { class: 'fl-dcol', lang: 'ar', dir: 'rtl' }, h('div', { class: 'fl-dcol-h' }, 'عربي'),
       textField(rs, 'nameAr', 'الاسم', { after: nameAfter, rw: { key: g.key, what: 'name', lang: 'ar' } }), textField(rs, 'shortAr', 'الوصف', { after: descAfter, rw: { key: g.key, what: 'desc', lang: 'ar' } }),
       vari ? null : h('div', { class: 'fl-2' }, pairField(rs, 'colorEn', 'colorAr', colorList(), 'ar', 'اللون', pickColor), textField(rs, 'sizeAr', 'المقاس', { after: sizeAfter(rs) })),
-      h('div', { class: 'fl-2' }, pairField(rs, 'materialEn', 'materialAr', FD.MATERIALS, 'ar', 'الخامة', pickBoth('materialEn', 'materialAr')), pairField(rs, 'styleEn', 'styleAr', styleList(), 'ar', 'الستايل', pickBoth('styleEn', 'styleAr'), shopStyles())));
+      h('div', { class: 'fl-2' }, pairField(rs, 'materialEn', 'materialAr', FD.MATERIALS, 'ar', 'الخامة', pickBoth('materialEn', 'materialAr')), styleField(rs, 'ar')));
     const en = h('div', { class: 'fl-dcol', lang: 'en', dir: 'ltr' }, h('div', { class: 'fl-dcol-h' }, 'English', tr ? h('span', { class: 'fl-trans', role: 'status' }, 'بيترجم…') : null),
       textField(rs, 'nameEn', 'Product name', { dir: 'ltr', rw: { key: g.key, what: 'name', lang: 'en' } }), textField(rs, 'shortEn', 'Description', { dir: 'ltr', rw: { key: g.key, what: 'desc', lang: 'en' } }),
       vari ? null : h('div', { class: 'fl-2' }, pairField(rs, 'colorEn', 'colorAr', colorList(), 'en', 'Colour', pickColor), textField(rs, 'size', 'Size', { dir: 'ltr' })),
-      h('div', { class: 'fl-2' }, pairField(rs, 'materialEn', 'materialAr', FD.MATERIALS, 'en', 'Material', pickBoth('materialEn', 'materialAr')), pairField(rs, 'styleEn', 'styleAr', styleList(), 'en', 'Style', pickBoth('styleEn', 'styleAr'), shopStyles())));
+      h('div', { class: 'fl-2' }, pairField(rs, 'materialEn', 'materialAr', FD.MATERIALS, 'en', 'Material', pickBoth('materialEn', 'materialAr')), styleField(rs, 'en')));
     const photos = (R0.photos || []).length;
     // comments decision 43: the picture — the card's or a variation's — is a button: it opens the picture's popup
     const picBtn = (x, cls) => h('button', { type: 'button', class: 'fl-pic-btn', 'data-fl-photo': x.key, title: 'افتح الصورة — بدّلها أو ولّد صورة بالذكاء الاصطناعي', 'aria-label': 'صورة ' + (x.nameAr || x.nameEn || x.sku || 'المنتج') + ' — افتحها', onClick: () => photoPopup(x) },
@@ -1982,9 +2024,36 @@
           over ? U.InlineNote({ kind: 'warning', children: overCapText(R0.capOf(pieces, 0)) }) : null,
           admin ? bundleFacts(pieces, b.discountPct) : null],
         [Button({ type: 'primary', label: 'حفظ كمسودة', disabled: over, attrs: { 'data-bundle-save': '' }, onClick: () => saveSheet(false) }),
-          h('div', { class: 'bndl-pub' }, Button({ type: 'default', label: 'انشر على الموقع', disabled: true, attrs: { title: 'مستني تجربة الطقم على الموقع', 'aria-disabled': 'true', 'data-bundle-publish': '' } }),
-            h('span', { class: 't-small sub' }, 'مستني تجربة الطقم على الموقع'))]),
+          h('div', { class: 'bndl-pub' },
+            Button({ type: 'default', label: b.siteId ? 'حدّث على الموقع' : 'انشر على الموقع', disabled: !onSite() || missing.length > 0 || over,
+              attrs: { ...(onSite() ? {} : { title: 'النشر على الموقع على نظامنا بس', 'aria-disabled': 'true' }), 'data-bundle-publish': '' },
+              onClick: () => publishToSite() }),
+            h('span', { class: 't-small sub' }, onSite() ? (b.siteId ? 'الطقم منشور — التحديث بيحل محل القديم' : 'بينشر الطقم على الموقع بقطعه وخصمه') : 'النشر على الموقع على نظامنا بس'))]),
     ];
+  }
+  // SF-041 §5: نشر الطقم على الموقع — القطع والخصم من المسودة، والقسم السيرفر بيجيبه (فرع «العروض المجمعة»).
+  // الطقم اللي اتنشر قبل كده بيتبعت برقمه، فالتحديث بيحل محل القديم بدل ما يعمل طقم تاني.
+  const onSite = () => !!(window.IBSettings && window.IBSettings.store && window.IBSettings.store().platform === 'system');
+  let publishing = false;
+  async function publishToSite() {
+    if (publishing || !onSite()) return;
+    const b = bndl(); const name = String(b.nameAr || b.nameEn || '').trim();
+    if (!name) { K().toast('الطقم محتاج اسم قبل النشر', 'error'); return; }
+    const pieces = (Array.isArray(b.pieces) ? b.pieces : []).map((x) => ({ product: Number(x.productId), ...(x.variationId ? { variation: Number(x.variationId) } : {}), qty: Math.max(1, Number(x.qty) || 1) }));
+    if (!pieces.length) { K().toast('الطقم من غير قطع', 'error'); return; }
+    publishing = true;
+    let r = { ok: false, reason: 'network' };
+    try {
+      r = await ST().publishBundle({ ...(b.siteId ? { id: b.siteId } : {}), name, name_ar: b.nameAr || null,
+        description: b.descriptionEn || null, description_ar: b.descriptionAr || null, pictures: [],
+        bundle: { pieces, discount: Number(b.discountPct) || 0 } });
+    } finally { publishing = false; }
+    if (!r.ok) {
+      const why = r.error === 'piece_missing' ? 'فيه قطعة مش على الموقع — ظبّطها الأول' : r.error === 'missing_category' ? 'فرع «العروض المجمعة» مش موجود' : (r.reason || 'network');
+      K().toast('مقدرناش ننشر الطقم — ' + why, 'error'); return;
+    }
+    bundleSet({ siteId: r.id });
+    K().toast('الطقم اتنشر على الموقع', 'ok');
   }
   // B5: «+ عرض مجمّع جديد» on the bundles page — the bundle's own step 1 straight away (never the «دفعة منتجات جديدة» popup), the batch
   // saved as «Bundle» under the name a bundle without one has. One press = one batch: a second press while it is being made is not another.

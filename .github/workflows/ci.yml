@@ -117,6 +117,42 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres@localhost:5432/postgres
 
+  # The shop as it runs on the day of the move (tools/storefront/real): its Worker, its functions on Deno and every migration on one
+  # database, with a customer who looks, buys and follows the order in a real browser. Nothing of it is a stand-in.
+  shop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium || npx playwright install chromium
+      - run: npm run real
+
+  # People also read the shop in Safari and in Firefox: every page on every screen, in their own engines.
+  engines:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run e2e -- storefront-every-width --project=chromium
+        env:
+          SHOP_ENGINE: ${{ matrix.engine }}
+
   # ERROR-level findings of the registry's JavaScript and secrets packs fail the build. Left out: app/js/blocks (prototype code,
   # reviewed by hand with the notes in the ledgers; every block edit goes through a reviewer) and app/js/vendor (pinned
   # third-party builds, js/vendor/README.md).

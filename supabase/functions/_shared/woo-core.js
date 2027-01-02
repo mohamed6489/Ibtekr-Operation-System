@@ -68,7 +68,7 @@ const enc = new TextEncoder();
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const objs = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
 const str = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
-const orNull = (v) => str(v) || null;
+export const orNull = (v) => str(v) || null;
 const num = (v) => (str(v) === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const wooId = (v) => { const n = num(v); return Number.isInteger(n) && n > 0 ? n : null; };
 // Woo's *_gmt dates carry no zone: they are UTC.

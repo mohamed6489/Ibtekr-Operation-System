@@ -21,7 +21,7 @@
   },
   "06-vendors-domain.js": {
     "prototype": "eee7f82bb5af1440fc5a7454dcad65932f5253b0af6e583a6f2eaf969e7c2bfa",
-    "current": "223825c0ef3d68eaccfb728a2cf05cc868891d611b284d93368b02b8b6613496"
+    "current": "f03a7037d134050d40a81c1baefc64991682f0ca3bf2d7ba8c1ecbcc22b7e3d6"
   },
   "07-seed-transport.js": {
     "prototype": "84d9d31ca645b87c12872fee47293ed68b8a1ce9e6c1b50df1d1668eab278789",
@@ -53,7 +53,7 @@
   },
   "14-kit.js": {
     "prototype": "2a924af8c731555a02958f802f051efe4ef180be78d65a0f3340b342a064e432",
-    "current": "63695decdd7fd16817cd4f86a14852302e62ef0a1d17a49c750e456b65cc4752"
+    "current": "00d2404a2acac2e7c5adcc9a656309401fe69f61052564d0f17df749e604278c"
   },
   "15-page-hr.js": {
     "prototype": "ee600dbb6d1a699847ee0528e7454c3bc857f4801989b1cf85cdba72aa135d76",
@@ -65,7 +65,7 @@
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
-    "current": "d64eec6877bfb9ba36dac5b85f0089098e99c976e8a34a85d5236389b00f9a34"
+    "current": "92118bde17e303d9446174cac1f29c98bba0d8f4c91c2de7c656dcc9c0c70ee1"
   },
   "18-page-profile.js": {
     "prototype": "218eb74e001b3e909a563499cdd2d929b1893e93d86d81f9039603b34dbdaa8a",
@@ -81,7 +81,7 @@
   },
   "21-shell.js": {
     "prototype": "da3316ca93e76c490b7a58d4f817bdc7852887e007200bb438efa591045a05f9",
-    "current": "397d9d23b8af87f6a574a0199f094ffd0ba2adab6cc4983b1ca112fcdccc1f7e"
+    "current": "a81f392034b9fabf5152e8c81d62e12b517a2986a33a9388398a326ca15a19ee"
   },
   "22-orders-ops.js": {
     "prototype": "840c4a2093e78030058acaac11c712410a8107419aa1d34bea7da2526ee80885",
@@ -109,10 +109,10 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "1b7ed4d84896a9464c7f3af68fc745a20710025df4c6e6e3ccc1005083d2c8a1"
+    "current": "830147008a780e98a4e60b5f5c57767e70e394a3294999c9bfd65fd19875207c"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",
-    "current": "7e8edea7381662a5693afc7504c3a0d4e704ea814ff8ceebd26cddd014eb746b"
+    "current": "6c1e9e322c34e08b792d4133c1ffbd815d0450212961bd15f590b0dd29de155d"
   }
 }

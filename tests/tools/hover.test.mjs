@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const KEEP = [/--color-brand-(hover|default)/, /--color-action-(hover|default)/, /--color-selected-bg/, /--color-brand-subtle-bg\)/, /--color-text-on-brand/, /--color-text-primary/,
+const KEEP = [/--color-brand-(hover|default)/, /--color-(action|mark)/, /--color-selected-bg/, /--color-brand-subtle-bg\)/, /--color-text-on-brand/, /--color-text-primary/,
   /rgba\(255,\s*247,\s*239/, /transparent/, /--err-/, /--color-bg-hover\)/, /--bg-hover\)/];
 const hovers = (css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes(':hover'))
   .flatMap((m) => [...m[2].matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)].map((b) => ({ sel: m[1].trim().slice(-80), v: b[1].trim() })));

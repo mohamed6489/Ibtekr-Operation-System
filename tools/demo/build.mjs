@@ -30,7 +30,9 @@ export function mockFiles() {
   visit(MOCK); return [...seen];
 }
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/g; // + U+FFFD: bytes of the vendored xlsx that are not UTF-8 (a browser reads them as U+FFFD too)
-const demoText = (s) => s.replace(/fsynculhaupcktzkfkdd\.supabase\.co/g, DEMO_HOST).replace(/IbtekrDev-2026/g, 'demo-pass').replace(/(from\s*['"][^'"]+)\.mjs(['"])/g, '$1.js$2');
+// the tests' attack-string fixture is a test's, not a customer's: the copy (and the guides' pictures taken from it) shows a plain name there
+const demoText = (s) => s.replace(/fsynculhaupcktzkfkdd\.supabase\.co/g, DEMO_HOST).replace(/IbtekrDev-2026/g, 'demo-pass')
+  .replace(/<img src=x onerror="window\.__xss=1">/g, 'عميل تجريبي').replace(/(from\s*['"][^'"]+)\.mjs(['"])/g, '$1.js$2');
 
 export function build(out) {
   out = resolve(out); rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });

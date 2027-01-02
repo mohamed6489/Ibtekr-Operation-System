@@ -96,7 +96,7 @@
     hero: () => group('الكلام', bi('hero.eyebrow', 'السطر الصغير فوق العنوان', H.MAX.hero.eyebrow) + bi('hero.title', 'العنوان', H.MAX.hero.title, { ph: S.settings.name, hint: 'لو سبته فاضي بياخد اسم الميزة من «البيع والخصم › بيانات البيع».' })
         + bi('hero.title2', 'السطر اللي تحت العنوان', H.MAX.hero.title2) + bi('hero.lead', 'الوصف', H.MAX.hero.lead, { area: true }))
       + group('الصورة', pic('hero.img') + onoff('hero.card', d.full.hero.card, 'اعرض القطعة الأساسية بسعرها فوق الصورة'))
-      + group('الزراير', button('hero.cta1', 'الزرار الأول', '(الدهبي)') + button('hero.cta2', 'الزرار التاني')),
+      + group('الزراير', button('hero.cta1', 'الزرار الأول', '(الأخضر)') + button('hero.cta2', 'الزرار التاني')),
     tiers: () => bi('tiers.title', 'العنوان', H.MAX.tiers.title)
       + `<div class="callout">${ic('info')}<span>القيم ونسب الخصم بتتغيّر من <a href="#admin-discounts">«البيع والخصم»</a>.${S.settings.coupon ? '' : ' الشريط لسه مش ظاهر للعميل: كوبونات الموقع ماتعملتش — اعملها من هناك بـ «حدّث الكوبونات على الموقع».'}</span></div>`,
     how: () => d.full.how.steps.map((s, i) => group('الخطوة ' + nf(i + 1), bi('how.steps.' + i + '.title', 'العنوان', H.MAX.how.title) + bi('how.steps.' + i + '.text', 'الشرح', H.MAX.how.text))).join(''),

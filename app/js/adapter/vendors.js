@@ -196,6 +196,7 @@
       joinedAt: localDate(r.joined_at) || localDate(r.created_at) || T, joinedSite: localDate(r.joined_at) || null, contract, bank: b, login: toLogin(opts && opts.login), openingBalance: Number(r.opening_balance) || 0,
       wooVendorId: r.woo_vendor_id == null ? null : Number(r.woo_vendor_id), shopUrl: text(raw.shop_url), createdAt: text(r.created_at), lastUpdate: text(r.updated_at) || text(r.created_at),
       storeError: text(r.store_error) || null, archivedAt: text(r.archived_at) || null, // 0112 (the owner 16 Nov)
+      own: r.own === true, // ST34 (0442): the site's own store — on the list with its mark, in no counter, no accounts, no portal
       label: text(r.label) || null, labelNote: text(r.label_note) || null, labelAt: text(r.label_at) || null, labelBy: text(r.label_by) || null, // 0178 «حالة المتابعة»
       siteRemovedAt: text(r.site_removed_at) || null, // the owner (2 Nov): the store is gone from the site (woo-sync marks it; the admin deletes from the drawer)
       brands: [], brandsEver: [] }; // phase 3.2: filled by load() from the brands tables (syncVendorBrands)
@@ -298,11 +299,13 @@
   let has0178 = true;
   const LABEL_COLS = ', label, label_note, label_at, label_by';
   let has0307 = true; // Instinct item 5 (0307): the maker's sub-categories — before 0307 is applied the column is not there (42703)
-  const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '') + (has0307 ? ', sub_categories' : '');
+  let has0442 = true; // ST34 (0442): `own`, the site's own store — the column is not there before the migration (42703)
+  const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '') + (has0307 ? ', sub_categories' : '') + (has0442 ? ', own' : '');
   async function vendorRows(cl, g) {
     for (;;) {
       try { return await pages(() => cl.from('vendors').select(vendorCols()).order('name', { ascending: true }).order('id', { ascending: true }), g); } catch (e) {
         if (!(e && String(e.code) === '42703')) throw e;
+        if (has0442) { has0442 = false; continue; }
         if (has0307) { has0307 = false; continue; }
         if (has0178) { has0178 = false; continue; }
         if (has0112) { has0112 = false; continue; }

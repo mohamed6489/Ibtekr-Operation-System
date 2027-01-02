@@ -165,6 +165,14 @@ test('0031 + the owner 16 Nov: a maker whose store is gone from the site is mark
   await expect(page.locator('#vendors tr[data-id="' + withOrders.id + '"]')).toHaveCount(0);
 });
 
+test('ST34 (2027-01-02-own-store.md): the store itself is on the list with its mark, and the counters leave it out', async ({ page }) => {
+  mock.vendors.find((v) => v.id === V1).own = true;
+  await openVendors(page);
+  await expect(row(page, V1).locator('[data-own-store]')).toHaveText('المتجر نفسه'); await expect(page.locator('#vendors [data-own-store]')).toHaveCount(1);
+  const counted = await page.evaluate(() => { const l = window.IBVendors.store.all(); return [l.length, window.IbtekrVendors.summary(l, {}).total]; });
+  expect(counted[1]).toBe(counted[0] - 1);
+});
+
 test('search finds a maker by an alias', async ({ page }) => {
   await openVendors(page);
   await page.locator('#vendors [data-tq-btn]').click(); // «بحث» opens the search row (the owner 12 Nov)

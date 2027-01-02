@@ -5,7 +5,7 @@
   color-scheme:light;
   --font:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
   --color-brand-default:#005642;--color-brand-hover:#054b39;--color-brand-subtle-bg:#efe3cb;
-  --color-action-default:#c39e57;--color-action-hover:#b28f4d;
+  --color-mark:#c39e57;--color-mark-hover:#b28f4d;
   --color-bg-base:#fff7ef;--color-bg-container:#f5eddc;--color-bg-layout:#fff3e6;--color-bg-tint:#f0e5cf;
   --color-text-primary:#2e2a1b;--color-text-secondary:#6b6558;--color-text-on-brand:#fff7ef;--color-text-gold:#e6ba65;
   --color-border-default:#8f887b;--color-border-subtle:#f0e5cf;--color-border-focus:#005642;

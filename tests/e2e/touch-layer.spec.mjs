@@ -39,13 +39,14 @@ test('a phone: the header, the account sheet, the floating action, the period pi
   await go(page, 'inventory'); const fab = page.locator('[data-m-fab]'); await expect(fab).toBeVisible(); await expect(fab).toHaveText('استلام في المخزن');
   expect(await fab.evaluate((f) => f.parentElement === document.body)).toBe(true); await expect(page.locator('#pg-inventory .page-head .actions > .btn.btn-brand')).toBeHidden();
   await fab.tap(); await expect(page.locator('.scrim')).toBeVisible(); await expect(fab).toBeHidden(); await page.keyboard.press('Escape'); await expect(page.locator('.scrim')).toHaveCount(0); await expect(fab).toBeVisible();
-  // the period picker: lifted out of the row it opens from, a sheet with the ready periods on one line, one month, both arrows
+  // the period picker: in no sliding box (the dashboard's period has a line of its own on a phone — 2027-01-02-look.md decision 5), a
+  // sheet with the ready periods on one line, one month, both arrows
   await go(page, 'dashboard'); await expect(fab).toBeHidden(); await page.locator('.dash-period button').first().tap(); await page.waitForTimeout(500);
   const rp = await page.evaluate(() => { const d = document.querySelector('.dp.range'); const b = d.getBoundingClientRect(); let traps = 0; for (let a = d.parentElement; a && a !== document.body; a = a.parentElement) if (/(auto|scroll)/.test(getComputedStyle(a).overflowX + getComputedStyle(a).overflowY)) traps++;
     const chips = [...d.querySelectorAll('.presets .radio')].map((c) => Math.round(c.getBoundingClientRect().top)); const on = d.querySelector('.presets .radio[aria-checked="true"]').getBoundingClientRect();
-    return { traps, lifted: !!d.closest('[data-m-portal]'), bottom: Math.round(b.bottom), left: Math.round(b.left), w: Math.round(b.width), chips: chips.length, chipLines: new Set(chips).size, onSeen: on.left >= 0 && on.right <= 390, months: [...d.querySelectorAll('.cal-grid')].filter((g) => g.getClientRects().length).length,
+    return { traps, bottom: Math.round(b.bottom), left: Math.round(b.left), w: Math.round(b.width), chips: chips.length, chipLines: new Set(chips).size, onSeen: on.left >= 0 && on.right <= 390, months: [...d.querySelectorAll('.cal-grid')].filter((g) => g.getClientRects().length).length,
       arrows: [...d.querySelectorAll('.cal-h .icon-btn')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')), day: Math.round(d.querySelector('.day').getBoundingClientRect().height), foot: Math.round(d.querySelector('.dp-foot .btn').getBoundingClientRect().bottom) }; });
-  expect(rp.traps).toBe(0); expect(rp.lifted).toBe(true); expect(rp.left).toBe(0); expect(rp.w).toBe(390); expect(rp.bottom).toBe(844); expect(rp.foot).toBeLessThanOrEqual(844);
+  expect(rp.traps).toBe(0); expect(rp.left).toBe(0); expect(rp.w).toBe(390); expect(rp.bottom).toBe(844); expect(rp.foot).toBeLessThanOrEqual(844);
   expect(rp.chips).toBeGreaterThanOrEqual(10); expect(rp.chipLines).toBe(1); expect(rp.onSeen).toBe(true); expect(rp.months).toBe(1); expect(rp.arrows).toEqual(['الشهر السابق', 'الشهر التالي']); expect(rp.day).toBeGreaterThanOrEqual(40);
   // a period by its two days, one tap each: a finger's tap reaches a day as «the mouse came over it» first — the calendar is not
   // drawn again on that (Safari would keep the click back), and the day just tapped keeps the picked day's fill

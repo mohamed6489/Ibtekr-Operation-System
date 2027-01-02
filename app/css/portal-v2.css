@@ -62,7 +62,7 @@ button.card.kpi{font:inherit;color:inherit;text-align:start;width:100%;align-ite
 .kpi-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .card.kpi.kpi-late{border-color:var(--color-error-base)}
 .card.kpi.kpi-late .kpi-val .t-h3{color:var(--color-error-text)}
-.card.kpi.kpi-acc{border-color:var(--color-action-default)}
+.card.kpi.kpi-acc{border-color:var(--color-mark)}
 .card.kpi.kpi-acc .kpi-val .t-h3{color:var(--color-brand-default)}
 .kpi-note .delay{margin-top:2px}
 
@@ -514,8 +514,8 @@ button.oid:hover{text-decoration:underline}
 /* popups: the owner's buttons — gold «راجع وابعت الطلب» / «احفظ المخزون» with «إلغاء» as text */
 @media (min-width:768px){.modal.bp-modal{width:min(720px,calc(100vw - 32px))}}
 .modal.bp-modal .modal-f{justify-content:flex-start}
-.modal.bp-modal .btn-primary{background:var(--color-action-default);color:var(--color-text-on-action)}
-.modal.bp-modal .btn-primary:hover{background:var(--color-action-hover)}
+.modal.bp-modal .btn-primary{background:var(--color-mark);color:var(--color-text-on-action)}
+.modal.bp-modal .btn-primary:hover{background:var(--color-mark-hover)}
 .bp-body{display:flex;flex-direction:column;gap:16px}
 .bp-quick{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:var(--radius-md);background:var(--color-bg-container)}
 .bp-quick>.t-label{color:var(--color-brand-default)}
@@ -614,7 +614,7 @@ button.oid:hover{text-decoration:underline}
 .cat-tile[aria-pressed=true] .ct-tx small{color:var(--color-text-gold)}
 .cat-tile[aria-pressed=true] .ct-img{box-shadow:0 0 0 2px var(--color-text-gold)}
 /* sub: lighter, smaller, tied to the picked category by a gold rail */
-.car-sub{padding:8px 12px 4px;border-inline-start:3px solid var(--color-action-default);background:var(--color-bg-container);border-radius:0 var(--radius-md) var(--radius-md) 0}
+.car-sub{padding:8px 12px 4px;border-inline-start:3px solid var(--color-mark);background:var(--color-bg-container);border-radius:0 var(--radius-md) var(--radius-md) 0}
 .car-sub .car-t{color:var(--color-brand-default);font-weight:600}
 .sub-pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
 .sub-pill .cnt{font-size:12px;color:var(--color-text-secondary)}
@@ -886,7 +886,7 @@ button.oid:hover{text-decoration:underline}
 .pf-tl li{display:flex;gap:12px;position:relative;padding:0 0 14px}
 .pf-tl li:not(:last-child)::before{content:"";position:absolute;inset-inline-start:5px;top:14px;bottom:0;width:2px;background:var(--color-border-subtle)}
 .pf-tl li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.pf-dot{width:12px;height:12px;border-radius:50%;background:var(--color-action-default);flex:none;margin-top:6px;box-shadow:0 0 0 3px var(--color-bg-base)}
+.pf-dot{width:12px;height:12px;border-radius:50%;background:var(--color-mark);flex:none;margin-top:6px;box-shadow:0 0 0 3px var(--color-bg-base)}
 @media (max-width:1023px){.pf-cols{grid-template-columns:minmax(0,1fr)}.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:767px){
   .pf-hero{padding:16px;gap:14px}
@@ -918,7 +918,7 @@ button.oid:hover{text-decoration:underline}
 .dist-bar i{display:block;height:100%;border-radius:999px;background:var(--color-text-secondary)}
 .dist-row.c1 .dist-bar i{background:var(--color-brand-default)}
 .dist-row.c2 .dist-bar i{background:var(--color-text-gold)}
-.dist-row.c3 .dist-bar i{background:var(--color-action-default)}
+.dist-row.c3 .dist-bar i{background:var(--color-mark)}
 .dist-v{font-weight:700;white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
 .dist-v small{font-weight:500;color:var(--color-text-secondary);font-size:12px}
 .dist-v .dist-pc{font-weight:600;color:var(--color-text-primary);font-size:14px}
@@ -1002,7 +1002,7 @@ button.oid:hover{text-decoration:underline}
 #portal .acc-sec>.acc-h{margin:0;padding:0;font:inherit;background:none;border:0}
 .acc-tg{display:flex;align-items:center;gap:14px;width:100%;min-height:72px;padding:14px 20px;border:0;margin:0;background:var(--color-brand-default);color:var(--color-text-on-brand);font:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
 .acc-tg:hover{background:var(--color-brand-hover)}
-.acc-tg:focus-visible{outline:3px solid var(--color-action-default);outline-offset:-3px}
+.acc-tg:focus-visible{outline:3px solid var(--color-border-focus);outline-offset:-3px}
 .acc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .acc-tt{color:var(--color-text-on-brand);margin:0}
 .acc-sub{color:var(--color-text-on-brand);opacity:.82}
@@ -1014,7 +1014,7 @@ button.oid:hover{text-decoration:underline}
 #portal .acc-sec.flat-m>.acc-b{padding:12px 20px 16px}
 .acc-more-row{display:flex;justify-content:flex-end}
 .acc-chart .cols{margin-top:4px}
-.acc-urgent.has-urgent .acc-tg{box-shadow:inset -4px 0 0 var(--color-action-default)}
+.acc-urgent.has-urgent .acc-tg{box-shadow:inset -4px 0 0 var(--color-mark)}
 @media (max-width:767px){
   .acc-list{gap:10px}
   .acc-tg{padding:12px 14px;min-height:68px;gap:10px}

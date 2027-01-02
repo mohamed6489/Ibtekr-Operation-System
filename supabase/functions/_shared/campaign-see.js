@@ -12,7 +12,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export const BRAND_SWATCH = [
   ['--color-brand-default', 'deep green (the lead colour)', '#005642'],
   ['--color-bg-base', 'warm cream', '#fff7ef'],
-  ['--color-action-default', 'gold', '#c39e57'],
+  ['--color-mark', 'gold', '#c39e57'],
   ['--color-text-gold', 'light gold', '#e6ba65'],
   ['--color-text-primary', 'dark brown', '#2e2a1b'],
 ];

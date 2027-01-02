@@ -628,12 +628,12 @@
   .dp.range .day{border-radius:10px;font-variant-numeric:tabular-nums}
   .dp.range .day.inrange{border-radius:0}
   .dp.range .day.sel{border-radius:10px;font-weight:700;box-shadow:none}
-  .dp.range .day.today:not(.sel){box-shadow:inset 0 0 0 1.5px var(--color-action-default);border-radius:10px}
+  .dp.range .day.today:not(.sel){box-shadow:inset 0 0 0 1.5px var(--color-mark);border-radius:10px}
   .dp.range .day.today.inrange{border-radius:0}
   /* the comparison period: a dot under the number */
   .dp.range .day.pcmp:not(.sel):not(.inrange){box-shadow:none}
-  .dp.range .day.today.pcmp:not(.sel):not(.inrange){box-shadow:inset 0 0 0 1.5px var(--color-action-default)}
-  .dp.range .day.pcmp:not(.sel):not(.inrange):not(.outside)::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--color-action-default)}
+  .dp.range .day.today.pcmp:not(.sel):not(.inrange){box-shadow:inset 0 0 0 1.5px var(--color-mark)}
+  .dp.range .day.pcmp:not(.sel):not(.inrange):not(.outside)::after{content:"";position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--color-mark)}
   /* which of the two periods the month is picking */
   .dp.range .rp-mode .chip{border:1px solid var(--m-line);background:var(--color-bg-container);color:var(--color-text-primary);font-weight:500;padding-inline:14px}
   .dp.range .rp-mode .chip.on{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand);font-weight:700}
@@ -975,4 +975,21 @@
    above them for their 44 area (the grips themselves stay where they were, over each card) */
 @media (max-width:767px) and (pointer:coarse){
   .sr-zone .sr-grid{padding-block-start:calc((var(--ctl-lg) - 12px) / 2)}
+}
+
+/* ---------- 53. From Safwat's own review at 390 and 375 (27 Dec — MOB) ----------
+   The dashboard's tools are three, and the period is the longest of them: on one sliding line (§25) it was cut at the screen's edge. Here
+   they stand as two lines inside the page's width — the period on a line of its own, then the others sharing one. */
+@media (max-width:767px){
+  .page-head.dash-head .actions{flex-wrap:wrap;overflow:visible;margin-inline:0;padding-inline:0}
+  .page-head.dash-head .actions>*{flex:1 1 calc(50% - var(--m-s2))!important;min-width:0}
+  .page-head.dash-head .actions>.dash-period{flex:1 1 100%!important;order:-1}
+  .dash-head .dash-period>.pop-anchor{flex:1 1 auto;min-width:0}
+  .dash-head .dash-period .date-field,.dash-head .dash-viewas .select{width:100%!important}
+  /* the accounts' overview: its money tiles on a line that slides hid most of them and cut the amounts — two in a row, all of them on the
+     page, each with its «افتح» under it */
+  .sr-zone .sr-grid:has(.acc-ov-tile){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;margin-inline:0;padding-inline:0}
+  .sr-zone .sr-grid .acc-ov-tile[data-sr-item]{display:flex;flex-wrap:nowrap;gap:0;width:auto;min-width:0;max-width:none;margin:0;padding:0;overflow:visible}
+  .sr-zone .sr-grid .acc-ov-tile[data-sr-item]>.kpi{flex:1 0 auto;width:auto;min-width:0;max-width:none}
+  .sr-zone .sr-grid .acc-ov-tile[data-sr-item]>.btn-text{flex:none}
 }

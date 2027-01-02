@@ -1351,7 +1351,7 @@
   // «الإعدادات › الإجراءات السريعة» (and the popup above): the visibility, the state, and «جرّب / تعديل / امسح» in ⋮
   function manage(rerender) {
     const L = list(); const R = rerender; if (!loadedOnce && !loading) refresh().then(() => { if (loadedOnce && R) R(); });
-    const rows = L.map((x) => [x.canEdit ? K.Grip(x.name) : h('span', { class: 't-small', style: 'color:var(--color-text-tertiary)' }, '—'),
+    const rows = L.map((x) => [x.canEdit ? K.Grip(x.name) : h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'),
       h('span', { class: 'qa-name' }, Icon(x.icon || 'link', 'sm'), h('b', null, x.name)), h('code', { class: 'qa-link', dir: 'ltr' }, (() => { try { return decodeURIComponent(x.link); } catch (e) { return x.link; } })()),
       h('span', { 'data-qa-scope': x.scope }, whoSees(x)),
       h('span', { class: 'chip' + (x.active === false ? '' : ' on'), 'data-qa-state': x.active === false ? 'off' : 'on' }, x.active === false ? 'موقوف' : 'مفعّل'),

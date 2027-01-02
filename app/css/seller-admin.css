@@ -37,3 +37,22 @@
 #pg-seller .sel-word { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-bg-container); }
 #pg-seller .sel-word + .sel-word { margin-top: 8px; }
 #pg-seller .sel-word .t-small[dir="ltr"] { opacity: .85; }
+
+/* the five types' strip and their messages (Safwat 30 Dec — the 27 Dec shape): a chip per type with its order and how many
+   messages it has, then a card per type whose messages are a row each — the switch and the ⋮ on one line, the words under it */
+#pg-seller .sel-types { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+#pg-seller .sel-types-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#pg-seller .sel-types-total { margin-inline-start: auto; padding: 4px 10px; border-radius: 999px; background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
+#pg-seller .sel-types-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#pg-seller .sel-type { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-bg-container); color: var(--color-text-primary); font: inherit; cursor: pointer; }
+#pg-seller .sel-type:hover { background: var(--color-bg-hover); }
+#pg-seller .sel-type:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+#pg-seller .sel-type-n { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--color-action-primary); color: var(--color-text-on-action); font-size: 12px; }
+#pg-seller .sel-type-tag { color: var(--color-text-secondary); font-size: 11px; }
+#pg-seller .sel-type-c { color: var(--color-text-secondary); font-size: 12px; }
+#pg-seller .sel-msg { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-bg-container); }
+#pg-seller .sel-msg + .sel-msg { margin-top: 8px; }
+#pg-seller .sel-msg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#pg-seller .sel-msg-who { display: inline-flex; align-items: center; gap: 8px; }
+#pg-seller .sel-msg-txt { display: flex; flex-direction: column; gap: 4px; }
+#pg-seller .sel-msg .t-small[dir="ltr"] { opacity: .85; }

@@ -62,6 +62,7 @@ for (const [width, height] of SCREENS) {
           page,
           '.sf-choose label, .sf-buy-row button, .sf-buy-row a, .sf-thumbs a,' +
             ' .sf-neighbours a, .sf-dots button, .sf-pwish',
+          width >= WIDE ? 24 : 44,
         );
         expect(small).toEqual([]);
         const qty = page.locator('.sf-qty-in');

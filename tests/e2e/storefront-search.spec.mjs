@@ -31,9 +31,10 @@ for (const [width, height] of SCREENS) {
         const field = page.locator('.sf-field-page');
         if (width >= WIDE) await expect(field).toBeHidden();
         else await expect(field).toBeVisible();
-        // nothing scrolls sideways, and every target is at least 44 by 44
+        // nothing scrolls sideways, and every target is at least 44 by 44, and 24 where there is a mouse
         expect(await sidewaysOverflow(page)).toBe(0);
-        expect(await tooSmall(page, '.sf-band a, .sf-grid a, .sf-pager a, .sf-strip a')).toEqual([]);
+        expect(await tooSmall(page, '.sf-band a, .sf-grid a, .sf-pager a, .sf-strip a', width >= WIDE ? 24 : 44))
+          .toEqual([]);
         await page.screenshot({ path: `${OUT}/search-${lang}-${width}.png`, fullPage: true });
       },
     );

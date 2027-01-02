@@ -58,8 +58,12 @@ for (const [width, height] of SCREENS) {
         } else {
           await expect(sheet).not.toBeVisible();
         }
-        // every target is at least 44 by 44
-        const small = await tooSmall(page, '.sf-grid a, .sf-grid button, .sf-toolbar a, .sf-toolbar summary');
+        // every target is at least 44 by 44, and 24 where there is a mouse
+        const small = await tooSmall(
+          page,
+          '.sf-grid a, .sf-grid button, .sf-toolbar a, .sf-toolbar summary',
+          width >= WIDE ? 24 : 44,
+        );
         expect(small).toEqual([]);
       },
     );

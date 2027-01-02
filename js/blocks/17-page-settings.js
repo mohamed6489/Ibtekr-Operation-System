@@ -1404,7 +1404,9 @@
     const rows = list.map((x) => [h('span', { 'data-style-en': x.en, dir: 'ltr' }, x.en), h('span', { 'data-style-ar': x.en }, x.ar || '—'), K.Num(x.count || 0),
       admin && x.id ? K.RowMenu([{ label: 'تغيير الاسم', icon: 'edit', run: () => form(x) }], 'إجراءات ' + x.en) : null].filter((c) => c !== null));
     return K.Section('ستايلات المنتجات', list.length ? U.Table({ headers: ['بالإنجليزي', 'بالعربي', 'المنتجات'].concat(admin ? [''] : []), rows }) : K.Empty(stylesAsked ? 'مفيش ستايلات على الموقع' : 'بنجيب الستايلات من الموقع…', 'الستايلات هي خاصية «Style» على منتجات الموقع.'),
-      admin ? [Button({ label: '+ إضافة ستايل', attrs: { 'data-style-add': '' }, onClick: () => form(null) })] : null,
+      admin ? [Button({ label: '+ إضافة ستايل', attrs: { 'data-style-add': '' }, onClick: () => form(null) }),
+        // ST33 v4 (2 Jan 2027 — Claude's answer, decision 2): the styles of the catalogue from a sheet, in four steps (count · 5 products · the rest)
+        Button({ label: 'الستايل من شيت', attrs: { 'data-style-sheet': '' }, onClick: () => { const PS = window.IBProductStyles; if (PS && PS.open) PS.open(); else K.toast('في مشكلة في الاتصال — جرّب تاني', 'error'); } })] : null,
       { th: false, sub: 'خاصية Style على الموقع — هي اللي بتظهر في الاستوديو، مرتّبة بعدد المنتجات · الستايل اللي يتضاف أو يتمسح من الموقع بيتحدّث هنا لوحده' });
   }
   let stylesAsked = false; let stylesRead = false;

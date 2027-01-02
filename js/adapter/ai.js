@@ -152,7 +152,7 @@
     // the owner 22 Nov («من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت»): the data kinds the member approved for THIS request —
     // none = the model gets the message only; the server gives a kind's rows only when it is listed here, and answers `need`
     // (the kinds it wants) for the assistant to ask about
-    const KINDS = ['summary', 'orders', 'sales', 'vendors', 'vendor', 'customers', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'files'];
+    const KINDS = ['summary', 'orders', 'sales', 'vendors', 'vendor', 'customers', 'buyers', 'messages', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'files', 'balances', 'pnl', 'order_pnl', 'review', 'plan']; // the server's DATA_KINDS, all of them: a kind missing here is a question never asked (tests/functions/share-kinds.test.mjs)
     const kinds = (l) => (Array.isArray(l) ? l : []).filter((k, i, a) => KINDS.includes(k) && a.indexOf(k) === i);
     const share = kinds(r0.share);
     const r = await invoke(Object.assign({ action: 'assistant', mode, turns, context }, provider ? { provider } : {}, mode === 'chat' ? { share } : {}), r0.signal);

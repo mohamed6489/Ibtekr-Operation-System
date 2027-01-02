@@ -33,18 +33,55 @@ const LINES = [
   ['C7', 'look', /^(?:app|supabase\/functions)\//, /(?<!new Date\(\)\s*\.)toISOString\(\)\s*\.(?:slice|substring|substr)\(0,\s*10\)/, 'لو ده يوم من وقت محفوظ، يبقى بتوقيت القاهرة (حساب الأيام على تاريخ من غير ساعة تمام)'],
   ['X20', 'look', APP_JS, /(?:\.then\(|await\s).*window\.open\(/, 'سفاري والآيفون بيمنعوا الفتح بعد رد السيرفر: لينك `<a href>` العضو بيدوسه'],
   ['C12', 'look', APP_JS, /console\.(?:log|debug)\(/, 'سطر تجربة'],
+  ['S2', 'look', /^(?:supabase\/functions\/(?!.*_test\.)|tools\/|services\/|\.github\/)/, /\/wp-json\//, 'نداء مباشر على الموقع: قراية بس؟ لو كتابة يبقى بقرار صفوت بنصه'],
+  ['T6', 'stop', /^(?:tests|supabase)\//, /\b(?:test|it|describe)\.only\(/, '`.only` بيوقّف باقي الاختبارات'],
+  ['T6', 'look', /^(?:tests|supabase)\//, /\b(?:test|it|describe)\.(?:skip|fixme)\(\s*['"`]/, 'اختبار متخطّي: اسمه وليه في الـ request'],
   ['S7', 'stop', FN, /access-control-allow-headers(?!.*authorization)/i, 'المتصفح بيبعت `authorization` و`apikey` و`x-client-info`: من غيرهم النداء بيترفض'],
 ];
-const SECRET = /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+const SECRET = /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsbp_[0-9a-f]{30,}|\bsk[-_][\w-]{20,}|\bc[ks]_[0-9a-f]{40}\b|\bEAA[A-Za-z0-9]{40,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{30,}|\bxox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
 const KEY_READER = /\/\^?-----BEGIN [A-Z ]*PRIVATE KEY-----(?=\/|\[)/g; // code that reads a key names its head inside a regular expression
-const ASSET = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|otf|mp3|mp4|webm|wav|pdf|zip|gz)$/i;
+const ASSET = /\.(?:png|jpe?g|webp|gif|ico|avif|woff2?|ttf|otf|mp3|m4a|ogg|mp4|mov|webm|wav|pdf|zip|gz)$/i;
 const PHONE = /(?<![\d.])(?:\+?20|0)1[0125]\d{8}(?!\d)/g;
 const fakePhone = (p) => /1234567|7654321/.test(p) || /(\d)\1{4}/.test(p);
-// what runs on a line, without its comment. A comment is cut only when the quotes before it are closed: « // » inside a text is text
-const codeOf = (t) => {
-  if (/^\s*\/\//.test(t)) return ''; if (/^\s*(?:\/\*|\*(?!\/))/.test(t)) return t.includes('*/') ? t.slice(t.lastIndexOf('*/') + 2) : '';
-  const i = t.search(/\s\/\/\s/); const head = t.slice(0, i); return i >= 0 && ['"', "'", '`'].every((q) => head.split(q).length % 2) ? head : t;
-};
+// A check that reads a comment as code, or code as a comment, is worse than none. Three readers:
+// a line that is nothing but comment (inside a long comment with no star at its start it counts as code: a false alarm, never a miss)
+const allComment = (t) => { const s = t.trim(); if (!s || s.startsWith('//')) return true; if (!/^\/?\*/.test(s)) return false; const e = s.indexOf('*/', s[0] === '/' ? 2 : 0); return e < 0 || allComment(s.slice(e + 2)); };
+const blank = (t) => t.replace(/[^\n]/g, ' ');
+const BEFORE_RE = /(?:^|[(,=:[!&|?{};+\-*%~^<>\n]|\b(?:return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield))\s*$/;
+// a piece of a .js / .ts / .css file with its comments as spaces, line by line as it was. A «//» inside a text, a template or a regular
+// expression is not a comment. texts: false = the words between quotes too, and what may sit in a comment that began above the piece
+export function bareCode(src, { css = false, texts = true } = {}) {
+  let out = ''; let tail = ''; let i = 0; const open = []; const next = /["'`/{}*]/g;
+  const put = (to, keep) => { const t = keep ? src.slice(i, to) : blank(src.slice(i, to)); out += t; tail = (tail + t).slice(-60); i = to; };
+  const quoted = (q) => { // from a quote, or from the «}» that closes a «${ … }», to the end of the text
+    let j = i + 1;
+    while (j < src.length && src[j] !== q && (q === '`' || src[j] !== '\n')) { if (q === '`' && src.startsWith('${', j)) { open.push(0); put(j + 2, texts); return; } j += src[j] === '\\' ? 2 : 1; }
+    put(Math.min(src.length, j + 1), texts);
+  };
+  const reEnd = () => { let set = false; for (let j = i + 1; j < src.length && src[j] !== '\n'; j += 1) { if (src[j] === '\\') j += 1; else if (src[j] === '[') set = true; else if (src[j] === ']') set = false; else if (src[j] === '/' && !set) return j + 1; } return 0; };
+  while (i < src.length) {
+    const c = src[i]; const two = src.slice(i, i + 2); const top = open.length - 1;
+    if (two === '/*') { const e = src.indexOf('*/', i + 2); put(e < 0 ? src.length : e + 2, false); }
+    else if (two === '//' && !css) { const e = src.indexOf('\n', i); put(e < 0 ? src.length : e, false); }
+    else if (two === '*/' && !texts) { out = blank(out); put(i + 2, false); }
+    else if (c === '"' || c === "'" || (c === '`' && !css)) quoted(c);
+    else if (c === '}' && open[top] === 0) { open.pop(); quoted('`'); }
+    else if (c === '/' && !css && BEFORE_RE.test(tail) && reEnd()) put(reEnd(), texts);
+    else if (/["'`/{}*]/.test(c)) { if (top >= 0 && (c === '{' || c === '}')) open[top] += c === '{' ? 1 : -1; put(i + 1, true); }
+    else { next.lastIndex = i; const m = next.exec(src); put(m ? m.index : src.length, true); }
+  }
+  return out;
+}
+// every line of a file by its number: code = without its comments · sure = only what runs for certain (a gate is looked for there)
+function readings(f) {
+  const js = /\.(?:js|mjs|cjs|ts)$/.test(f.file); const css = /\.css$/.test(f.file); const code = new Map(); const sure = new Map(); const parts = new Map();
+  for (const l of f.lines) { if (!parts.has(l.hunk)) parts.set(l.hunk, []); parts.get(l.hunk).push(l); }
+  for (const lines of parts.values()) {
+    const text = lines.map((l) => l.text).join('\n'); const a = js || css ? bareCode(text, { css }).split('\n') : null; const b = js ? bareCode(text, { texts: false }).split('\n') : null;
+    lines.forEach((l, k) => { code.set(l.n, !a ? l.text : css || a[k].trim() || allComment(l.text) ? a[k] : l.text); sure.set(l.n, b && !allComment(l.text) ? b[k] : ''); });
+  }
+  return { code, sure };
+}
 
 // git writes a name that is not plain ASCII between quotes, its bytes in octal
 const plain = (p) => { const t = p.replace(/\t.*$/, ''); return t[0] === '"' ? Buffer.from(t.slice(1, -1).replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\(["\\])/g, '$1'), 'latin1').toString('utf8') : t; };
@@ -78,20 +115,24 @@ export function parseDiff(text) {
 }
 
 // the SQL that runs: comments and texts become spaces, line by line as they were, so a word in them is never taken for a statement and a
-// «--» inside a text never hides one. The body of a function ($$ … $$) stays: it runs too.
+// «--» inside a text never hides one. The body of a function ($$ … $$) runs too, so it is read on its own: a quote that opens in it ends
+// in it. A quote or a comment that is never closed hides nothing.
 export function bareSql(sql) {
-  let out = ''; let i = 0; const hide = (t) => t.replace(/[^\n]/g, ' ');
-  const upTo = (end, from) => { const k = sql.indexOf(end, from); return k < 0 ? sql.length : k + end.length; };
+  let out = ''; let i = 0; const next = /[-/'"$]/g; const put = (to, keep) => { out += keep ? sql.slice(i, to) : blank(sql.slice(i, to)); i = to; };
   while (i < sql.length) {
-    const two = sql.slice(i, i + 2); let j = i + 1;
-    if (two === '--') { j = sql.indexOf('\n', i); if (j < 0) j = sql.length; out += hide(sql.slice(i, j)); }
-    else if (two === '/*') { let deep = 1; j = i + 2; while (j < sql.length && deep) { const t = sql.slice(j, j + 2); if (t === '/*') { deep += 1; j += 2; } else if (t === '*/') { deep -= 1; j += 2; } else j += 1; } out += hide(sql.slice(i, j)); }
-    else if (sql[i] === "'") { const esc = /(?:^|[^\w$])e$/i.test(sql.slice(Math.max(0, i - 2), i)); while (j < sql.length) { if (esc && sql[j] === '\\') j += 2; else if (sql[j] === "'" && sql[j + 1] === "'") j += 2; else if (sql[j] === "'") { j += 1; break; } else j += 1; } out += hide(sql.slice(i, j)); }
-    else if (sql[i] === '"') { j = upTo('"', i + 1); out += sql.slice(i, j); } else out += sql[i];
-    i = j;
+    const c = sql[i]; const two = sql.slice(i, i + 2); let j = i + 1;
+    const tag = c === '$' && !/[\w$]/.test(sql[i - 1] || '') && /^\$(?:[a-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/i.exec(sql.slice(i, i + 80));
+    if (two === '--') { j = sql.indexOf('\n', i); put(j < 0 ? sql.length : j, false); }
+    else if (two === '/*') { let deep = 1; j = i + 2; while (j < sql.length && deep) { const t = sql.slice(j, j + 2); if (t === '/*') { deep += 1; j += 2; } else if (t === '*/') { deep -= 1; j += 2; } else j += 1; } put(deep ? i + 2 : j, deep > 0); }
+    else if (c === "'") { const esc = /(?:^|[^\w$])e$/i.test(sql.slice(Math.max(0, i - 2), i)); let shut = false; while (j < sql.length && !shut) { if (esc && sql[j] === '\\') j += 2; else if (sql[j] !== "'") j += 1; else if (sql[j + 1] === "'") j += 2; else { j += 1; shut = true; } } put(shut ? j : i + 1, !shut); }
+    else if (c === '"') { j = sql.indexOf('"', i + 1); put(j < 0 ? i + 1 : j + 1, true); }
+    else if (tag) { const from = i + tag[0].length; const e = sql.indexOf(tag[0], from); if (e < 0) put(from, true); else { out += tag[0] + bareSql(sql.slice(from, e)) + tag[0]; i = e + tag[0].length; } }
+    else { next.lastIndex = i + 1; const m = next.exec(sql); put(m ? m.index : sql.length, true); }
   }
   return out;
 }
+// the words of one statement that are its own, not of a query between brackets inside it; it ends where the bracket around it closes
+const own = (t) => { let d = 0; let r = ''; for (const c of t) { if (c === '(') d += 1; else if (c === ')') { d -= 1; if (d < 0) break; } else if (!d) r += c; } return r; };
 // a space in a pattern is any white space in the SQL
 const rx = (text, flags = 'g') => new RegExp(text.replace(/ /g, '\\s+'), flags);
 // a migration read whole: the table's RLS and grants, the definer functions, the views, and no UPDATE / DELETE of a whole table
@@ -117,21 +158,23 @@ function sqlRules(f, add) {
   for (const m of low.matchAll(rx(`\\b(delete from|update) (?:only )?${T}([^;]*)`))) {
     if (m[1] === 'update' && !/^(?:\s+(?:as\s+)?\w+)?\s+set\b/.test(m[3])) continue; // a trigger's «update on», a policy's «for update»
     if (/\bdo\s+$/.test(low.slice(Math.max(0, m.index - 6), m.index))) continue; // on conflict … do update
-    if (!/\bwhere\b/.test(m[3])) add('stop', 'D5', f.file, at(m.index), `\`${m[1] === 'update' ? 'UPDATE' : 'DELETE'}\` على \`${m[2]}\` من غير \`WHERE\``);
+    if (!/\bwhere\b/.test(own(m[3]))) add('stop', 'D5', f.file, at(m.index), `\`${m[1] === 'update' ? 'UPDATE' : 'DELETE'}\` على \`${m[2]}\` من غير \`WHERE\``);
   }
+  for (const m of low.matchAll(rx(`\\btruncate (?:table )?(?:only )?${T}\\s*(?:[;,]|cascade\\b|restart\\b|$)|\\bdrop table\\b|\\bdrop column\\b`))) add('look', 'D1', f.file, at(m.index), 'بيمسح جدول أو عمود: بقرار مكتوب بس');
+  for (const m of low.matchAll(rx('\\bexecute (?!on\\b|function\\b|procedure\\b)'))) add('look', 'D5', f.file, at(m.index), 'SQL مكتوب جوه نص (`execute`): الفحص مابيقراش اللي جواه، فاقراه بنفسك');
 }
 
 // a write on the shop: the gate has to be seen in the same function. What the diff does not show is never taken as «there»
 const WRITES = /\bwoo\.(?:put|post|del|delete|batch)\(|\bsafeBatch\(/; const GATE = /\bif\s*\(.*\bpushEnabled\b|\bpushSkip\(|\benv\.WOO_PUSH_ENABLED\b/;
-function shopWrites(f, add) {
+function shopWrites(f, add, read) {
   let fn = null; let hunk = null;
   const close = () => { if (fn && fn.write) add(fn.gate ? 'look' : 'stop', 'S2', f.file, fn.write, fn.gate ? `\`${fn.name}\` بتكتب على الموقع: قرار صفوت بنصه في الـ request؟` : `\`${fn.name}\` بتكتب على الموقع، والبوابة \`pushEnabled\` مش باينة جواها قبل الكتابة`); fn = null; };
   for (const l of f.lines) {
     if (l.hunk !== hunk) { close(); hunk = l.hunk; }
-    const code = codeOf(l.text); const m = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)|^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\b|function\b|\()/.exec(code);
+    const code = read.code.get(l.n); const m = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)|^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\b|function\b|\()/.exec(code);
     if (m) { close(); fn = { name: m[1] || m[2], gate: false, write: 0 }; }
-    if (fn && !fn.write && GATE.test(code)) fn.gate = true;
-    if (l.add && code && WRITES.test(l.text)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
+    if (fn && !fn.write && GATE.test(read.sure.get(l.n))) fn.gate = true;
+    if (l.add && WRITES.test(l.text) && !allComment(l.text)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
     if (/^\}[;,)\s]*$/.test(code)) close();
   }
   close();
@@ -145,16 +188,18 @@ export function checkDiff(text, base = {}) {
   if (String(text || '').trim() && !files.length) add('stop', 'P1', '—', null, 'الملف ده مش diff: مفيش فيه ولا ملف');
   for (const f of files) {
     if (f.binary && !ASSET.test(f.file)) add('stop', 'P1', f.file, null, 'متبعت كملف ثنائي، فمحدش يقدر يراجعه: ابعته نص');
+    if (f.gone && /^(?:tests|supabase\/tests)\/|_test\.ts$/.test(f.file)) add('look', 'T6', f.file, null, 'ملف اختبارات اتمسح: ليه؟');
     if (f.odd) add('stop', 'P1', f.file, null, 'من غير سطر `diff --git`: اعمل الفرق بـ `git diff --binary`');
     const no = NOT_SENT.find(([re]) => re.test(f.file)); if (no) { add('stop', 'P1', f.file, null, no[1]); continue; }
+    const read = readings(f);
     for (const l of f.added) {
-      const code = codeOf(l.text);
-      if (SECRET.test(l.text.replace(KEY_READER, ''))) add('stop', 'S1', f.file, l.n, 'شكله سر: الأسرار في Vault بس');
+      const code = read.code.get(l.n);
+      const key = SECRET.exec(l.text.replace(KEY_READER, '')); if (key && !/x{6}/.test(key[0])) add('stop', 'S1', f.file, l.n, 'شكله سر: الأسرار في Vault بس');
       for (const [rule, level, where, re, why] of LINES) if (where.test(f.file) && re.test(code)) add(level, rule, f.file, l.n, why);
       for (const p of l.text.match(PHONE) || []) if (!fakePhone(p)) add('look', 'C12', f.file, l.n, 'رقم تليفون: لازم يكون وهمي، الريبو عام');
     }
     const big = CSS.test(f.file) ? f.added.filter((l) => /!important/.test(l.text)).length : 0; if (big) add('look', 'U1', f.file, null, `\`!important\` في ${big} سطر: ليه مش بالترتيب العادي؟`);
-    if (FN.test(f.file) && !/_test\.ts$/.test(f.file)) shopWrites(f, add);
+    if (FN.test(f.file)) shopWrites(f, add, read);
     const mig = MIG.exec(f.file); const was = [f.copy ? null : f.from, f.file].find((x) => x && MIG.test(x) && onMain(x));
     if (was && !(f.isNew && !f.from)) add('stop', 'P4', was, null, 'migration موجود على `main` ومتطبّق: مايتعدّلش ولا يتشال، اعمل واحد جديد');
     if (mig && f.added.length) sqlRules(f, add);

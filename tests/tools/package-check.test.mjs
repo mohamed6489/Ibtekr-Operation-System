@@ -1,7 +1,7 @@
 // tools/package-check.mjs: each rule stops the mistake that really sent a package back, and says nothing about the right way to write it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkDiff, parseDiff, report, sameAsGit } from '../../tools/package-check.mjs';
+import { bareCode, bareSql, checkDiff, parseDiff, report, sameAsGit } from '../../tools/package-check.mjs';
 
 const diff = (files) => Object.entries(files).map(([f, body]) => { const l = body.replace(/\n$/, '').split('\n'); return `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1,${l.length} @@\n${l.map((x) => '+' + x).join('\n')}\n`; }).join('');
 const hits = (files, base) => checkDiff(diff(files), base).map((x) => x.level + ' ' + x.rule);
@@ -50,6 +50,20 @@ test('the day by UTC, and a function the page cannot call', () => {
   assert.deepEqual(only('supabase/functions/x/index.ts', "const H = { 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };", 'S7'), []);
 });
 
+test('the readers: a comment is not code, and code is never taken for a comment', () => {
+  const js = (t, o) => bareCode(t, o).replace(/\s+/g, ' ').trim(); const sql = (t) => bareSql(t).replace(/\s+/g, ' ').trim();
+  assert.equal(js("a('see // this'); // note"), "a('see // this');");
+  assert.equal(js("b(`x ${c('}') + `${{ d: 1 }.d}`} // text`); // note"), "b(`x ${c('}') + `${{ d: 1 }.d}`} // text`);");
+  assert.equal(js("d.replace(/[/'\"]\\/\\*/g, ''); // pushSkip(ctx)"), "d.replace(/[/'\"]\\/\\*/g, '');");
+  assert.equal(js('/* one */ e(); /* two\n three */ f(4 / 2, 6 / 3);'), 'e(); f(4 / 2, 6 / 3);');
+  assert.equal(js("g('words', `and ${h} more`) /* x */;", { texts: false }), 'g( , h ) ;');
+  assert.equal(js('.a{background:url(//x.y/z)} /* #123456 */', { css: true }), '.a{background:url(//x.y/z)}');
+  assert.equal(bareCode('a\n/* b\nc */\nd').split('\n').length, 4);
+  assert.equal(sql("select 'a -- b', $$it's$$, \"q--r\"; -- c\ndrop x;"), "select , $$it's$$, \"q--r\"; drop x;");
+  assert.equal(sql("select $t$ 'in' /* c */ -- d\n e $t$ || E'f\\'g' || 'h''i'; k"), 'select $t$ e $t$ || E || ; k');
+  assert.equal(sql("select 'never closed; drop x; /* nor this"), "select 'never closed; drop x; /* nor this");
+});
+
 test('a write on the shop has the gate inside its own function', () => {
   const fn = (gate) => `async function productsStyle(ctx) {\n${gate ? '  if (!pushEnabled(ctx)) return skip();\n' : ''}  await ctx.woo.put('products/1', {});\n}`;
   assert.deepEqual(only('supabase/functions/woo-sync/index.ts', fn(false), 'S2'), ['stop']);
@@ -63,6 +77,10 @@ test('a write on the shop has the gate inside its own function', () => {
   assert.deepEqual(only(f, `const a = async () => {\n  await safeBatch(ctx, rows);\n};`, 'S2'), ['stop']);
   assert.deepEqual(only(f, `async function a() {\n  log('see // this'); await ctx.woo.put(a, {});\n}`, 'S2'), ['stop']);
   assert.deepEqual(only(f, `async function a() {\n  /* quick */ await ctx.woo.put(a, {});\n}`, 'S2'), ['stop']);
+  for (const not of ['const n = 1; /* if (!pushEnabled(ctx)) return; */', "x.replace(/'/g, '') // pushSkip(ctx)", '/*\n  if (!pushEnabled(ctx)) return;\n  */', "log('if (!pushEnabled(ctx)) return;');"]) assert.deepEqual(only(f, `async function a() {\n  ${not}\n${w}\n}`, 'S2'), ['stop'], not);
+  for (const yes of ['/* a */ await ctx.woo.put(a, {}); /* b */', 'await ctx.woo.put(a, {}); // */', '*/ await ctx.woo.put(a, {});']) assert.deepEqual(only(f, `async function a() {\n  ${yes}\n}`, 'S2'), ['stop'], yes);
+  assert.deepEqual(only(f, `async function a() {\n  // ctx.woo.put(a, {}) was here\n}`, 'S2'), []);
+  assert.deepEqual(only('tools/x.mjs', "await fetch(site + '/wp-json/wc/v3/products/1', { method: 'PUT' });", 'S2'), ['look']);
   const middle = `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -5,2 +5,3 @@\n const x = 1;\n+${w}\n more();\n`;
   assert.deepEqual(checkDiff(middle).map((x) => x.level + ' ' + x.rule), ['look S2', 'look T16']);
 });
@@ -94,6 +112,16 @@ test('a migration: RLS, grants, search_path, WHERE, its test and its number', ()
   assert.deepEqual(sql('alter table public.orders disable /* for now */ row\n  level security;'), ['stop D2']);
   assert.deepEqual(sql("select '--'; alter table public.orders disable row level security;"), ['stop D2']);
   assert.deepEqual(sql("select E'it\\'s --'; delete from public.orders;"), ['stop D5']);
+  for (const t of ["$$it's$$", '$$ -- $$', '$$ /* $$', "'never closed", '/* never closed', '"a--b"']) assert.deepEqual(sql(`select ${t}; delete from public.orders;`), ['stop D5'], t);
+  assert.deepEqual(sql("create or replace function public.f() returns void language plpgsql as $f$ begin perform 'x -- y'; delete from public.orders; end $f$;"), ['stop D5']);
+  // the WHERE of a query inside the statement, or of the one around it, is not its own
+  assert.deepEqual(sql('update public.orders set a = (select b from c where c.id = 1);'), ['stop D5']);
+  assert.deepEqual(sql('with x as (update public.orders set a = 1 returning id) select * from x where id = 1;'), ['stop D5']);
+  assert.deepEqual(sql('update public.orders o set a = (select b from c where c.id = o.id) where o.id = 1;'), []);
+  // what it cannot read, or what empties a table, is pointed at
+  assert.deepEqual(sql("do $$ begin execute 'x'; end $$;"), ['look D5']);
+  assert.deepEqual(sql('truncate table public.orders;'), ['look D1']);
+  assert.deepEqual(sql('grant select, truncate on public.orders to authenticated;\ngrant execute on function public.f() to authenticated;'), []);
   assert.deepEqual(sql("comment on table public.orders is 'disable row level security; delete from x';\n-- delete from public.orders;"), []);
 });
 
@@ -102,11 +130,20 @@ test('what the merge makes itself is never in the diff, and a real phone number 
   const key = '-----BEGIN ' + 'PRIVATE KEY-----'; assert.deepEqual(only('supabase/functions/_shared/a.js', `const a = '${key}\\n${'A'.repeat(40)}';`, 'S1'), ['stop']);
   assert.deepEqual(only('supabase/functions/_shared/a.js', `const a = pem.replace(/${key}/, '');`, 'S1'), []); // the code that reads one
   assert.deepEqual(only('supabase/functions/_shared/a.js', `// ${key}`, 'S1'), ['stop']);
+  assert.deepEqual(only('tools/a.mjs', `const k = '${'ck_' + 'a1'.repeat(20)}';`, 'S1'), ['stop']); // the shop's own key
+  assert.deepEqual(only('tests/a.test.mjs', `const k = 'sk-ant-${'x'.repeat(20)}';`, 'S1'), []); // a made-up one
   assert.deepEqual(hits2('diff --git a/app/js/pages/a.js b/app/js/pages/a.js\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), ['stop P1']); // nobody can read it
   assert.deepEqual(hits2('diff --git a/app/img/a.webp b/app/img/a.webp\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), []);
   assert.deepEqual(sameAsGit('-\t-\tapp/js/pages/a.js\0', parseDiff(diff({ 'app/js/pages/a.js': 'x' }))), ['app/js/pages/a.js']);
   const real = '0100' + '9182736'; // put together here so that the file itself holds no number
   assert.deepEqual(hits({ 'tests/fixtures/a.json': `{"phone":"${real}","x":"01012345678","y":"01000000000"}` }), ['look C12']);
+});
+
+test('a test that is taken out, left out or runs alone', () => {
+  assert.deepEqual(hits({ 'tests/e2e/a.spec.mjs': "test.only('x', f);" }), ['stop T6']);
+  assert.deepEqual(hits({ 'tests/e2e/a.spec.mjs': "test.skip('x', f);" }), ['look T6']);
+  assert.deepEqual(hits({ 'tests/e2e/a.spec.mjs': "test.skip(LIVE, 'the mock only');" }), []);
+  assert.deepEqual(checkDiff('diff --git a/tests/a.test.mjs b/tests/a.test.mjs\ndeleted file mode 100644\n--- a/tests/a.test.mjs\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n').map((x) => x.level + ' ' + x.rule), ['look T6']);
 });
 
 test('a screen without its test or its line in the teacher’s map is pointed at', () => {

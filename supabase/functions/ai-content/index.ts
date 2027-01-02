@@ -71,7 +71,7 @@ import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
 import { TEXT_PROVIDERS, TEXT_TOOL_OF, houseStyle, providersOf, textPick } from '../_shared/ai-providers.js';
 import { noteAssistantGap } from '../_shared/ar-learn-run.ts'; // 0318: an assistant's unsure answer, counted (never the member's words)
-import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, askKinds, reportOf, assistantMessage, assistantRequest, buyersAsk, buyersData, buyersModel, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, orderPnlData, ordersData, ON_DEMAND, parseAssistant, planData, pnlData, readTurn, reviewData, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData, messagesData, aboutMessages } from '../_shared/ai-assistant.js';
+import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, unbackedFigures, aboutCounts, aboutReturns, askKinds, reportOf, assistantMessage, assistantRequest, buyersAsk, buyersData, buyersModel, cleanAction, cleanAnswer, customersData, dataQuery, expensesData, filesData, hrData, inventoryData, orderPnlData, ordersData, ON_DEMAND, parseAssistant, planData, pnlData, readTurn, returnsData, reviewData, salesData, summaryData, tasksData, pickVendor, ticketsData, toolResults, vendorData, vendorsData, messagesData, aboutMessages } from '../_shared/ai-assistant.js';
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
@@ -717,7 +717,7 @@ async function brains(deps: Deps, uid: string, jwt: string) {
 /** A read that came back as data — not `{ failed }`, `{ forbidden }` or `{ error }`. */
 const META_KEYS = new Set(['period', 'vendor', 'status', 'q', 'from', 'to', 'note', 'didYouMean', 'found']);
 export const gotData = (r: Json): boolean => {
-  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.found === false) return false;
+  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.skipped || r.found === false) return false;
   // a composite read (the summary, a maker) is data only when one of its parts came back — not when every part was refused
   const parts = Object.entries(r).filter(([k]) => !META_KEYS.has(k)).map(([, v]) => v);
   const objs = parts.filter((v) => v && typeof v === 'object' && !Array.isArray(v));
@@ -793,6 +793,7 @@ async function agent(deps: Deps, uid: string, args: Json, jwt = '', signal?: Abo
     const aboutBuyers = /عملاء|عميل|مشتر|شيت|عربون|customers?|buyers?|deposits?/i.test(req.question);
     for (const kind of seesOf(row).filter((k: string) => may(k) && !ON_DEMAND.includes(k))) { // v3 #4: the review / one order / the plan are read on request, not on every message
       if (kind === 'buyers' && !aboutBuyers) continue;
+      if (kind === 'returns' && !aboutReturns(req.question)) continue; // not read, so not marked as given either
       if (sharing) give(kind);
       const dq = dataQuery({ kind, from: kind === 'buyers' ? '2000-01-01' : from, to: today, limit: 20, ...(kind === 'buyers' ? buyersAsk(req.question) : {}) }, { today });
       if (!('error' in dq)) { try { parts[kind] = await readData(member, uid, dq as DQ, today, req.question); } catch { parts[kind] = { failed: true }; } }
@@ -1027,8 +1028,22 @@ async function readData(member: Db, uid: string, dq: DQ, today: string, question
   const rows = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : (Array.isArray(data) ? data : []); };
   // owner batch 2 decision 17: the delay rules every member gets (settings_public().makers.delay)
   const delay = async () => { try { const { data } = await member.rpc('settings_public'); return (data as Json)?.makers?.delay ?? null; } catch { return null; } };
-  const orders = async () => { const [r, dl] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay()]); return r ? ordersData(r, dq, today, dl) : FORBIDDEN; };
   const obj = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; return error ? null : data; };
+  // AM-010 (0439): the live count of every order by its status and by the company carrying it rides with the orders read — and only
+  // when the question asks for a count or a state of the orders (Claude 2 Jan, comment 5): a warehouse question reads no counts.
+  const orders = async () => {
+    const [r, dl, live] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay(), aboutCounts(question) ? obj(member.rpc('orders_counts')) : Promise.resolve(null)]);
+    return r ? ordersData(r, dq, today, dl, isObj(live) ? live : null) : FORBIDDEN;
+  };
+  // AM-010 (0439): the return and cancellation reasons the system recorded — the period's counts by kind and by reason, or one
+  // order's own (its number in q, the way order_pnl takes it). One call with the member's client (orders.view decides), and when the chat
+  // reads by itself only for a question about a return or a cancellation; a read the assistant asked for is always done («ليه بيكنسلوا؟»).
+  const returns = async () => {
+    const q = String(dq.q || '').trim(); const id = Number(q.replace(/[^0-9]/g, ''));
+    const order = /[0-9]/.test(q) && Number.isSafeInteger(id) && id > 0 ? id : null;
+    const d = await obj(member.rpc('returns_reasons', { p_from: dq.from, p_to: dq.to, p_order: order }));
+    return isObj(d) ? returnsData(d, dq) : FORBIDDEN;
+  };
   const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, project, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
   const tasks = async () => { const r = await rows(member.from('hr_tasks').select('id, member_id, title, status, day, until, deleted_at').is('deleted_at', null).limit(500)); return r ? tasksData(r, dq, uid) : FORBIDDEN; };
   // 0250: a maker's expense that came back («مصاريف مستردة») is no expense — before 0250 the read goes on without the column
@@ -1140,6 +1155,7 @@ async function readData(member: Db, uid: string, dq: DQ, today: string, question
     case 'tasks': return await tasks();
     case 'expenses': return await expenses();
     case 'sales': return await sales();
+    case 'returns': return await returns();
     case 'pnl': return await pnl();
     case 'order_pnl': return await orderPnl();
     case 'review': return await review();

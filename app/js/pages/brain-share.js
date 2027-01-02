@@ -35,6 +35,7 @@
     tasks: D(tx('المهام', 'Tasks'), tx('العناوين والحالات', 'Titles and statuses'), tx('من غير ملاحظات المراجعة', 'No review notes')),
     expenses: D(tx('المصروفات', 'Expenses'), tx('المبالغ والأنواع والتواريخ', 'Amounts, types and dates'), tx('من غير المرتبات', 'No salaries')),
     inventory: D(tx('المخزن', 'Inventory'), tx('القطع وأماكنها وحالاتها', 'Items, their places and conditions'), tx('من غير التكلفة', 'No cost')),
+    returns: D(tx('أسباب المرتجعات والإلغاءات', 'Return and cancellation reasons'), tx('السبب اللي كتبه الفريق لكل مرتجع أو إلغاء، بعدده والأكثر تكرارًا', 'The reason the team wrote for each return or cancellation, with its count and the most frequent'), tx('من غير أسامي العملاء ولا مبالغهم', 'No customer names and no amounts')),
     hr: D(tx('الفريق', 'The team'), tx('الأسامي والأدوار والحضور', 'Names, roles and attendance'), tx('من غير المرتبات والتقييمات', 'No salaries and no appraisals')),
     ads: D(tx('أرقام الإعلانات', 'Ad numbers'), tx('الحملات والإعلانات (الكريتيفز) وصرفها ونتايجها والأوردرات اللي جت منها والاقتراحات المفتوحة', 'The campaigns and ads (creatives), their spend and results, the orders they brought, and the open suggestions'), tx('من غير مفاتيح الربط بالمنصات', 'No platform keys')),
     site: D(tx('حالة الموقع', 'The site’s state'), tx('فحص السرعة وتحديثات ووردبريس', 'The speed check and the WordPress updates'), tx('من غير بيانات العملاء والأوردرات', 'No customer or order data')),
@@ -44,7 +45,7 @@
   // Safwat 15 Dec («اي بيانات حساسة … متشوفهاش الا لما السيستم يسال علي موافقتي زي الحسابات»): the money, the team and the customers
   // go to an outside AI only after the member's «وافق» for that message; the rest goes by itself (system-brain decision 16).
   // `messages` (AM-006, Claude 2 Jan) is the customers' own words: an outside AI gets it only after «وافق» for that question too.
-  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'buyers', 'messages', 'files', 'pnl', 'order_pnl', 'review', 'plan']; // summary carries the expenses and the sales
+  const SENSITIVE = ['summary', 'vendor', 'balances', 'sales', 'expenses', 'hr', 'customers', 'buyers', 'messages', 'files', 'pnl', 'order_pnl', 'review', 'plan', 'returns']; // returns: reasons typed by hand about a customer's order · summary carries the expenses and the sales
   const split = (list) => { const c = clean(list); return { ask: c.filter((k) => SENSITIVE.includes(k)), auto: c.filter((k) => !SENSITIVE.includes(k)) }; };
   const YES = tx('وافق', 'Allow'); const NO = tx('لأ', 'No');
   /** The approval as the chat's choices (IBChatAsk.card): «المساعد محتاج يشوف: … — توافق؟» · «وافق» · «لأ». */

@@ -93,10 +93,11 @@ export function mask(text) {
 /** the same, gentler, for a team's answer: a short number («3 أيام») stays, a run of five digits or more, an e-mail and a link go */
 export function maskLite(text) {
   return asciiDigits(text).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
+    .replace(/\d(?:[\s().\/_·-]*\d){6,}/g, '•••').replace(/(^|\s)@[\w.]{3,}|[\w.]{3,}@\w{3,}/g, '$1•••')
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]{3,}[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 }
 /** an address in a person's own words — the street, the building, the flat, the floor: such a message never reaches a model */
-const ADDRESS = /(?:شارع|عمارة|عماره|عقار|شقة|شقه|بلوك|ميدان|كمبوند|فيلا|مدخل|الدور\s|(?:دور|الطابق)\s+(?:ال|أول|اول|تاني|تالت|رابع|خامس|\d))|\b(?:street|building|apartment|flat|floor|block|compound|villa)\b/i;
+const ADDRESS = /(?:شارع|عمارة|عماره|عقار|شقة|شقه|بلوك|ميدان|كمبوند|فيلا|مدخل|عنوان|برج\s|الدور\s|(?:دور|الطابق)\s+(?:ال|أول|اول|تاني|تالت|رابع|خامس|\d))|(?:^|[\s،,])ش(?:\s*[.\/]|\s+[\u0600-\u06FF])|\b(?:street|st|building|bldg|apartment|apt|flat|floor|block|compound|villa|tower|address)\b/i;
 export const hasAddress = (text) => ADDRESS.test(str(text));
 /** one line of the review file: whitespace and newlines one space, the bidi / zero-width marks out, and no markdown control
  *  character or «» delimiter left — a customer's question can never forge a heading, a list item or a «الإجابة الصح» line (review 28 Dec) */

@@ -531,6 +531,7 @@ export function messagesData(convs, msgs, limit = 20) {
   for (const m of Array.isArray(msgs) ? msgs : []) {
     const k = String(m.conversation_id ?? ''); if (!k) continue;
     const list = byConv.get(k) || []; if (list.length >= 6) continue;
+    if (!['in', 'out', 'auto'].includes(m.kind)) continue; // a note is the team's own, never said to the customer
     const raw = String(m.text ?? '').replace(/\s+/g, ' ').trim();
     const text = !raw ? '' : hasAddress(raw) ? '[عنوان]' : maskLite(raw).slice(0, 300);
     list.push({ who: m.kind === 'in' ? 'العميل' : 'الفريق', text, at: String(m.created_at ?? '').slice(0, 16) });

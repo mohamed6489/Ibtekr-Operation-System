@@ -1098,7 +1098,7 @@ async function readData(member: Db, uid: string, dq: DQ, today: string, question
       const conv = await rows(member.from('cs_conversations').select('id, seg, status, last_in_at').neq('seg', 'team').order('last_in_at', { ascending: false }).limit(40));
       if (!conv) return FORBIDDEN;
       const ids = conv.map((x: Json) => String(x.id));
-      const msgs = ids.length ? await rows(member.from('cs_messages').select('conversation_id, kind, text, created_at').in('conversation_id', ids).order('created_at', { ascending: false }).limit(400)) : [];
+      const msgs = ids.length ? await rows(member.from('cs_messages').select('conversation_id, kind, text, created_at').in('conversation_id', ids).in('kind', ['in', 'out', 'auto']).order('created_at', { ascending: false }).limit(400)) : [];
       return messagesData(conv, msgs ?? []);
     }
     case 'tickets': return await tickets();

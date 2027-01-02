@@ -217,6 +217,13 @@ Deno.test('the fallback model: two calls a day, a refused answer is the team\'s,
   const adr = run('تمام'); await adr.say('ممكن حد يعدي ياخد حاجة من شارع النصر عمارة بجد؟'); assertEquals(adr.calls.length, 0);
 });
 
+Deno.test('the scope: handed to a person means quiet till the team answers after it — an older answer of theirs does not open it', async () => {
+  const s4 = setup4([ORDERS[0]]);
+  await s4.db.from('cs_messages').insert({ conversation_id: CONV, kind: 'out', text: 'أهلًا بيك', created_at: '2026-12-04T09:30:00.000Z' });
+  const r = await arInbound(s4.deps as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' }); assertEquals(r.code, 'human_only');
+  const next = await arInbound(s4.deps as any, { conversationId: CONV, channel: 'wa1', text: 'النجفة المكرمية بكام' }); assertEquals([next.what, next.code], ['hold', 'handed']); assertEquals(s4.graph.length, 1);
+});
+
 // a row that already hands him to a person keeps the line the page wrote
 Deno.test('the scope: «بعد الرد: بشري» is said as it is written, not replaced by the acknowledgement', async () => {
   const s4 = setup4([ORDERS[0]]);

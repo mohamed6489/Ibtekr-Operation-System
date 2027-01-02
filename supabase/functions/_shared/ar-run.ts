@@ -300,7 +300,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (!scope.ok && scope.why !== 'no_item' && scope.why !== 'human') { // («human»: the row's own line already hands him to a person — it is said as the page wrote it)
       const en = !!d.say[0]?.en;
       d = { ...d, what: 'reply', code: 'human_only', say: [{ tpl: SCOPE_ACK[en ? 1 : 0], en, choices: [] }], learn: null, after: 'ticket',
-        state: { ...d.state, handed: true, choices: [], pending: '' } };
+        state: { ...d.state, handed: true, handedAt: nowMs, menu: false, choices: [], pending: '' } }; // (the time too: only an answer of the team after it opens the engine again)
       meta.code = 'human_only'; meta.scope = scope.why;
     }
   }

@@ -97,3 +97,13 @@ test('the conversations are read only when the question itself is about them', (
   for (const q of ['العميل قال إيه في المحادثة؟', 'إيه آخر رسايل العميل؟', 'what did the customer say in the chat?']) assert.ok(aboutMessages(q), q);
   for (const q of ['كام عميل جديد؟', 'إجمالي مبيعات الشهر', 'مين أكبر مبتكر؟', '']) assert.ok(!aboutMessages(q), q);
 });
+
+test('a note of the team is never read as the conversation, and addresses and numbers are hidden in the ways people write them', async () => {
+  const { hasAddress, maskLite } = await import('../../supabase/functions/_shared/ar-learn.js');
+  const d = messagesData([{ id: 'c1' }], [{ conversation_id: 'c1', kind: 'note', text: 'ملاحظة داخلية', created_at: '2027-01-02T10:00:00Z' }, { conversation_id: 'c1', kind: 'in', text: 'فين الأوردر؟', created_at: '2027-01-02T09:00:00Z' }]);
+  assert.deepEqual(d.rows[0].messages.map((m) => m.text), ['فين الأوردر؟']);
+  for (const t of ['العنوان: المعادي', 'عنواني مدينة نصر', '5 ش النصر', 'ش. النصر', 'برج السلام الدور 3', '12 Nile St, apt 4', 'my address is Maadi']) assert.ok(hasAddress(t), t);
+  for (const t of ['بكام الشنطة دي؟', 'عايز شمعة كبيرة', 'الشحن بكام؟']) assert.ok(!hasAddress(t), t);
+  for (const t of ['010.1234.5678', '010/1234/5678', '010_1234_5678', '٠١٠ ١٢٣٤ ٥٦٧٨', 'name@instapay', '@nohaa.shop']) assert.ok(!/\d{3}|@/.test(maskLite(t)), maskLite(t));
+  assert.equal(maskLite('بياخد 3 أيام بـ 150 جنيه'), 'بياخد 3 أيام بـ 150 جنيه');
+});

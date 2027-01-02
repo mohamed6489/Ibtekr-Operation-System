@@ -231,10 +231,18 @@
     'delete.setting': { title: 'إزاي أمسح من الإعدادات', steps: [
       S('عطلة أو قاعدة عربون أو ورقة رسمية: «⋮» على الصف › «حذف» وأكّد.', IMG('delete.setting', 1)),
       S('«امسح كل حاجة» (بيانات السيستم كلها): «الإعدادات › البيانات» › تاب «منطقة الخطر» — بتكتب الجملة الأول وبعدها بتختار الأقسام.', IMG('delete.setting', 2))] },
+    // «البائع الذكي» (S2, 2 Jan): every word he says on the store is in one tab, a card for each of its five types
+    'seller.words': { title: 'إزاي أعدّل كلام البائع', steps: [
+      S('افتح «البائع الذكي» من القايمة واضغط تاب «الكلام». فوق شريط بالأنواع الخمسة وعدد رسايل كل نوع — الضغطة على نوع بتوديك لكارته.', IMG('seller.words', 1)),
+      S('عشان تعدّل رسالة اضغط «⋮» جنبها واختار «تعديل»: غيّر الكلام أو مكانها في «الترتيب»، وزرار «[الاسم]» بيحط اسم الزائر مكانه. و«حذف» في نفس القايمة.', IMG('seller.words', 2)),
+      S('عشان تضيف اضغط «أضف رسالة» في كارت «ترحيب» أو «عروض» — وللعرض «من يوم» و«لحد يوم».', IMG('seller.words', 3)),
+      S('مش عايز رسالة تتقال دلوقتي؟ اقفل المفتاح اللي جنبها. وفي الآخر اضغط «حفظ» تحت التاب — الإنجليزي بيتترجم لوحده ساعتها.', IMG('seller.words', 4))] },
   };
   const ids = () => Object.keys(GUIDES);
 
   const HOW = /\s(ازاي|ازاى|إزاي|كيف|ازي|طريقه|خطوات|اعمل ايه عشان|اعمل اي عشان|علمني|اشرحلي|اشرح لي|how)\s/;
+  // «البائع الذكي» (S2): the store's seller and what he says — never how he is turned on, his voice or his line in the store
+  const SELLER_Q = /(^|\s)(ال|لل|ل|ب)?با[ئي]ع(\s|$)|seller/; const SELLER_W = /كلام|رساله|رسايل|ترحيب|مناسب(ه|ات|تين)|(^|\s)(ال)?(عرض|عروض)(\s|$)|يقول/;
   const VERB = [['delete', /\s(افصل|فصل)\s/], // a platform unlinked («أفصل»), before «أربط» / «الربط» below
     ['add', /\s(اضيف|ضيف|اضف|اسجل|سجل|اعمل|انشئ|اضافه|اقدم|قدم|استلم|اربط|add)\s/], ['edit', /\s(اعدل|عدل|تعديل|اغير|غير|اوقف|وقف|اخفي|اظهر|اشغل|شغل|افعل|فعل|اقفل|قفل|edit|change)\s/], ['delete', /\s(امسح|مسح|احذف|حذف|اشيل|شيل|الغي|الغاء|ارشف|delete|remove|cancel)\s/]];
   const EL = [['setting', /(قاعده|قواعد) (ال)?عربون|(^|\s)(ال)?(عطله|عطلات)(\s|$)|يوم (ال)?صرف|بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(ال)?سحب (ال)?تلقائي|(ال)?تحقق بخطوتين|قفل (ال)?دخول|(ورقه|اوراق) (ال)?رسمي|اسم (ال)?شركه|(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|وقت (ال)?عمل (ال)?مخصص|(نوع|انواع) (ال)?اجاز|(ال)?خصم (ال)?وهمي|منطقه (ال)?خطر|اعدادات (ال)?(شركه|هويه|موارد|مبتكرين|مخزن|حسابات|دفع|امان)/], // phase 3 first: «قاعدة العربون» is a setting, «نوع إجازة» not a leave
@@ -251,6 +259,7 @@
   function detect(text) {
     const t = norm(text); const p = pad(t); if (!t || !HOW.test(p)) return '';
     if (/احاسب|حساب(ات)? (ال)?مبتكر|تسويه|اقفل حساب|تقفيل/.test(t) && /مبتكر|maker|vendor/.test(t)) return 'settle.maker';
+    if (SELLER_Q.test(t) && SELLER_W.test(t)) return 'seller.words';
     const el = (EL.find(([, re]) => re.test(t)) || [])[0]; const vb = (VERB.find(([, re]) => re.test(p)) || [])[0];
     // البلوج (2026-12-27-blog.md): «إزاي أضيف قسم للمدونة» is its own guide, before the general «قسم»
     if (/بلوج|مدونه|blog/.test(t) && /جسر|bridge|تركيب|تركب|install|بلجن|اضافه/.test(t)) return 'blog.bridge';
@@ -288,7 +297,7 @@
     ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']],
     ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']],
     ['الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']], ['الأدوار والصلاحيات', ['add.role', 'edit.role', 'delete.role']], ['التنبيهات', ['add.alert', 'edit.alert', 'delete.alert']],
-    ['القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['الذكاء الاصطناعي', ['add.ai', 'edit.ai', 'delete.ai']], ['باقي الإعدادات', ['add.setting', 'edit.setting', 'delete.setting']], ['الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]];
+    ['القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['الذكاء الاصطناعي', ['add.ai', 'edit.ai', 'delete.ai']], ['باقي الإعدادات', ['add.setting', 'edit.setting', 'delete.setting']], ['الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']], ['البائع الذكي', ['seller.words']]];
   /** A «how» the guides don't name: every guide as a chip under its element. */
   function menu(onPick) {
     const u = U(); if (!u) return null; const { h } = u;

@@ -179,6 +179,10 @@ for (const S of [{ name: 'desktop 1440', viewport: { width: 1440, height: 1000 }
           return r && m ? [r.getBoundingClientRect().top, m.getBoundingClientRect().top] : null; });
         expect(ys && ys[0] < ys[1], 'the rail above the card').toBe(true);
       }
+      // the step's own name is whole (five equal parts of a phone left it «ا…»), one ring round the search, and the rail's line is drawn (2 Jan)
+      expect(await page.locator('.stp-cur .stp-l').evaluate((e) => e.scrollWidth <= e.clientWidth), 'the step’s name is not cut').toBe(true);
+      await q.focus(); expect(await q.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('none');
+      expect(await page.locator('[data-bundle-rail]').evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('solid');
       await toStep(page, 5, { pct: 12, added: true });
       await expect(page.locator('.fl-card:has([data-bundle-card]) h2')).toContainText('ملخص الطقم');
       await page.locator('[data-bundle-save]').click();

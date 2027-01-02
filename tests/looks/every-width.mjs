@@ -6,6 +6,7 @@ export const SCREENS = [
   ['a small phone', 320, 568],
   ['an Android phone', 360, 740],
   ['a phone', 390, 844],
+  ['a phone with the browser’s own bars', 390, 664],
   ['a large phone', 430, 932],
   ['a phone on its side', 844, 390],
   ['a phone that unfolds', 673, 841],

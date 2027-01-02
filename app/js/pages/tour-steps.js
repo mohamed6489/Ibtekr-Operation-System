@@ -421,6 +421,10 @@
     'delete.sub': { steps: ordSubs2.concat([S('اضغط «مسح المنتج» على المنتج.', () => all('button').find((el) => /مسح المنتج/.test(el.textContent || '')) || null), FORM('اختار السبب واضغط زرار المسح — المنتج بيتشال من الأوردر الفرعي على الموقع.')]) },
     // التصميمات
     'add.design': { done: 'الكامبين اتجدولت ✓ — تابعها من «سجل النشر» و«الخطة الإعلانية».', steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين'))].concat(CAMPAIGN) },
+    // «الخطط والأفكار» (AM-001 — 2026-12-29-marketing-assistants.md)
+    'plans.new': { done: 'الخطة اتحفظت ✓ — هتلاقيها في «الخطط والأفكار»، ومنها «اعتمد» و«افتح كامبين من الخطة».', steps: [NAV('marketing', 'التسويق'), TAB('الخطة الإعلانية'),
+      S('اختار «الخطط والأفكار».', () => tabEl('الخطط والأفكار'), { skip: () => tabOn('الخطط والأفكار'), prefer: 'below' }),
+      S('اضغط «خطة جديدة».', btn('خطة جديدة')), FORM('املا الاسم والنوع والفكرة، والباقي لو معاك، واضغط «احفظ».')] },
     // البلوج (Safwat 26–27 Dec — docs/superpowers/plans/2026-12-27-blog.md): the article in two versions published as one WPML pair, and
     // the categories added / renamed / deleted from the same screen
     'blog.write': { title: 'إزاي أكتب مقال بلوج وأنشره', done: 'المقال اتنشر على الموقع بالنسختين ✓ — «حدّث النسختين» بيعدّلهم في أي وقت.', steps: [

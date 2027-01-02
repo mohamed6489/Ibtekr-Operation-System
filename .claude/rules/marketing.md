@@ -2,8 +2,10 @@
 paths:
   - "app/js/pages/marketing.js"
   - "app/js/pages/marketing-domain.js"
+  - "app/js/pages/marketing-plans.js"
   - "app/js/pages/ads-*.js"
   - "app/js/adapter/marketing.js"
+  - "app/js/adapter/marketing-plans.js"
   - "supabase/functions/mkt-publish/**"
   - "supabase/functions/mkt-ads/**"
   - "supabase/functions/_shared/mkt-*.js"
@@ -21,6 +23,9 @@ paths:
 - المرحلة 9.5 (التسويق): الخطة `docs/superpowers/plans/2026-11-06-phase-9-5-marketing.md`، ودفترها `.superpowers/sdd/2026-11-06-phase-9-5-marketing/progress.md`. النشر `tools/deploy.md` §2.7.24، والنشر التلقائي (9.5.2) §2.7.26، وأرقام الإعلانات (9.5.3) §2.7.27، والمساعدين — الميديا باير بالتنفيذ (9.5.4) §2.7.28، والفيديو بالـ AI (9.5.5) §2.7.29، وتيك توك وجوجل بالربط من السيستم (9.5.6) §2.7.30.
 
 - مخ الميديا باير (24 نوفمبر — أداء الحملات والكريتيفز من السيستم، الموافقة الدايمة لأرقام الإعلانات، السكيلز، «حلّل المنافس» — `0160`): الخطة `docs/superpowers/plans/2026-11-24-buyer-brain.md`. النشر `tools/deploy.md` §2.7.131. **أي سؤال عن أرقام الإعلانات السيستم يقدر يجاوبه يتضاف لـ `IBAdsInsight` (`app/js/pages/ads-insight.js` = `supabase/functions/_shared/ads-insight.js` بالحرف)، مش لموديل.**
+
+- **«الخطط والأفكار»** (AM-001، `0400`): الخطة `docs/superpowers/plans/2026-12-29-marketing-assistants.md`. أي كتابة على `mkt_plans` بـ `IBPlans` والدوال الثلاثة بس، والصفحة بتسمع إشارة لوحدها (`ib:mkt-plans`): حفظ الكامبين التلقائي مايقراش الخطط.
+- **الاعتماد مابيعيش فوق تعديل:** أي عمود جديد في الخطة يدخل في مقارنة `mkt_plan_put` (`v_new`). تعديل من حد مالوش `marketing.publish` بيرجّعها مسودة، وصاحب الصلاحية لما يغيّر الميزانية أو المنتجات أو الأيام بس. والخطة ليها كامبين واحدة (`mkt_plan_attach`).
 
 - **التريندات من مصادر مجانية** (28 نوفمبر — `0175`): الخطة `docs/superpowers/plans/2026-11-28-trends-free.md`. يوتيوب (مفتاح مجاني من Google Cloud) وجوجل تريندز (SerpApi — الباقة المجانية) وبوستات المنافسين على إنستجرام (Business Discovery بربط صفحة ميتا) — كل واحد قراية بس ومستني مفتاحه من «الربط بالمنصات» (`mkt-publish` `trends_free` للشات و«حدّث التريندات»، و`trends_daily` كل يوم الصبح — cron `mkt-trends-daily`)؛ الشات بيرد من غير موديل (`W.trendAsk`) والجرس «آخر التريندات» للديزاينر والميديا باير من محرّك التنبيهات؛ وأقوى المنافسين المحليين والدوليين في مصادرهم (`SHIPPED`). النشر `tools/deploy.md` §2.7.149. **أي مصدر تريندات جديد = قرايته في `_shared/mkt-trends-free.js` ومفتاحه كارت في `settings-link.js` والكتلة 17 واسمه في `app_secret_name_ok` / `app_secret_env` وجروبه في `systemsOf`.**
 

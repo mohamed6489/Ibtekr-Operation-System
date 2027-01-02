@@ -1136,3 +1136,18 @@ body:has(.wiz-foot) .toast { bottom:124px }
 .cw-ea-i .cw-pv { position:relative;width:100%;aspect-ratio:4/5;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-layout) }
 .cw-ea-i .cw-pv img { width:100%;height:100%;object-fit:cover;display:block }
 .cw-pinmark { display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold, #E8D5B3);font-size:12px;line-height:18px }
+
+/* AM-001: «الخطط والأفكار» — the name opens the plan and its code sits under it; a long name wraps, so the last columns stay in the card */
+.plans-name { display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:180px;max-width:300px;white-space:normal;text-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit }
+.plans-name:hover b { text-decoration:underline }
+.plans-3 { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start }
+.plans-src { display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;gap:8px;align-items:center }
+.plans-text { margin:0;white-space:pre-line;overflow-wrap:anywhere }
+.plans-list { margin:0;padding-inline-start:20px;display:grid;gap:6px;overflow-wrap:anywhere }
+.plans-list a { color:var(--color-brand-default);text-decoration:underline }
+@media (max-width:767px) {
+  .plans-name { max-width:none;min-width:0 }
+  .plans-3 { grid-template-columns:minmax(0,1fr) }
+  .plans-src { grid-template-columns:minmax(0,1fr) auto }
+  .plans-src > :nth-child(2) { grid-column:1;grid-row:2 }
+}

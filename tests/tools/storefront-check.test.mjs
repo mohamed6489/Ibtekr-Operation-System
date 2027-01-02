@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { COPIES } from '../../tools/storefront/check/files.mjs';
+
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CHECK = join(ROOT, 'tools/storefront/check.mjs');
 
@@ -173,6 +175,12 @@ const CASES = [
     "const { data } = await db.rpc('shop_facts', ask);",
   ],
   [
+    'G22',
+    DOOR,
+    "const { data } = await deps.db.from('shop_uploads').select('id');",
+    "const { data } = await deps.db.storage.from('shop-uploads').download(path);",
+  ],
+  [
     'Q4',
     TEST,
     "test('one', async ({ page }) => {\n  await page.waitForTimeout(500);\n});",
@@ -193,6 +201,26 @@ test('the whole shop on one machine may bring its own Postgres, and no other fil
   const pglite = "import { PGlite } from '@electric-sql/pglite';";
   const places = ['tools/storefront/whole.mjs', 'tools/storefront/real/database.mjs', 'tools/storefront/serve.mjs'];
   assert.deepEqual(rulesIn(places.map((path) => [path, pglite])), [[], [], ['G18']]);
+});
+
+/** The code of a file without the way it is written: its tree, with no places in it, and no braces around one line. */
+function codeOf(path) {
+  const script = [
+    `import { parse } from ${JSON.stringify(join(ROOT, 'tools/storefront/check/parse.mjs'))};`,
+    "import { readFileSync } from 'node:fs';",
+    `const { tree } = parse(readFileSync(${JSON.stringify(join(ROOT, path))}, 'utf8'), 'js');`,
+    "const placed = new Set(['start', 'end', 'loc', 'raw']);",
+    "const bare = (one) => (one?.type === 'BlockStatement' && one.body.length === 1 ? one.body[0] : one);",
+    'console.log(JSON.stringify(tree, (key, value) => (placed.has(key) ? undefined : bare(value))));',
+  ].join('\n');
+  const args = ['--expose-internals', '--no-warnings', '--input-type=module', '-e', script];
+  return execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+test('a copy of a live file is not judged by the style of the shop, and it is the same code', () => {
+  for (const [copy, live] of COPIES) assert.equal(codeOf(copy), codeOf(live), `${copy} is not the code of ${live}`);
+  const bad = 'var a = 1;';
+  assert.deepEqual(rulesIn([...COPIES.keys()].map((path) => [path, bad])), [...COPIES.keys()].map(() => []));
 });
 
 test('the same lines in two files are one function, and a twin in _shared is not a copy', () => {

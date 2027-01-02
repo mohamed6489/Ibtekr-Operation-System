@@ -21,7 +21,17 @@ const DOT = Buffer.from(
   'base64',
 );
 
-/** Answers each picture of the old site with a dot, `wait` ms late as a phone gets it, and keeps what was asked. */
+/** What a function of the system says when a page asks it: it is on, and it has nothing yet. */
+const NOTHING_YET = {
+  contentType: 'application/json',
+  headers: { 'access-control-allow-origin': '*' },
+  body: JSON.stringify({ ok: true, on: true, looks: [], products: {}, tree: {} }),
+};
+
+/**
+ * Answers each picture of the old site with a dot, and a question of «imagine» with nothing yet, `wait` ms late as a
+ * phone gets it, and keeps what was asked.
+ */
 async function answerPictures(page, wait) {
   page.asked = [];
   await page.route((url) => url.hostname !== 'localhost', async (route) => {
@@ -29,7 +39,8 @@ async function answerPictures(page, wait) {
     // the delay is the network being imitated, not the test waiting for anything
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     // a page may close while a late picture is still on its way: nothing is left to answer then
-    return route.fulfill({ contentType: 'image/png', body: DOT }).catch(() => {});
+    const answer = route.request().method() === 'POST' ? NOTHING_YET : { contentType: 'image/png', body: DOT };
+    return route.fulfill(answer).catch(() => {});
   });
 }
 

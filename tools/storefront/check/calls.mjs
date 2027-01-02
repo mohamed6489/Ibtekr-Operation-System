@@ -62,10 +62,12 @@ const isLoud = (node, file) =>
   rootOf(node.callee) === 'console' && calledName(node) !== 'error' &&
   !file.path.startsWith('tools/');
 
-// the doors a visitor reaches speak to the database by the names of its functions, never to a table
+// the doors a visitor reaches speak to the database by the names of its functions, never to a table. A bucket of the
+// storage is no table: db.storage.from(…) is how its files are reached
 const PUBLIC_DOOR = /^supabase\/functions\/(store-(checkout|account|upload|forms)\/|_shared\/store-)/;
 const readsTable = (node, { file }) =>
   PUBLIC_DOOR.test(file.path) && node.type === 'CallExpression' && calledName(node) === 'from' &&
+  nameOf(node.callee.object) !== 'storage' &&
   /^(db|deps|client|supabase)$/.test(rootOf(node.callee));
 
 /** One line for each rule: when it is broken, its number, and the words. */

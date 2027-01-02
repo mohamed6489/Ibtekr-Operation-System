@@ -26,6 +26,16 @@ const PLACES = [
 ];
 const READ = /\.(js|mjs|ts|css|sql)$/;
 
+/**
+ * A file of the running system that the shop carries a copy of, as [copy, the live one]. The live one sets how it is
+ * written, and it is older than these rules: a copy put in order here would only be harder to compare with it. That
+ * the two are one code is asked by tests/tools/storefront-check.test.mjs.
+ */
+export const COPIES = new Map([
+  ['storefront/lib/bundle-rules.js', 'app/js/pages/bundle-rules.js'],
+  ['supabase/functions/_shared/bundle-rules.js', 'app/js/pages/bundle-rules.js'],
+]);
+
 /** The layers of storefront/, from the bottom up, and what each may take from. */
 export const LAYERS = {
   lib: ['lib'],

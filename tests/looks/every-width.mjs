@@ -20,10 +20,22 @@ export const SCREENS = [
   ['a wide desk', 2560, 1440],
 ];
 
+/** A phone as it is turned in the hand, with the page open: on its side, and back. */
+export const TURNS = [['a phone turned on its side', 844, 390], ['the phone turned back', 390, 844]];
+
 /* c8 ignore start — this function runs in the page */
 /** In the page: everything that is broken whatever the page is for. */
 function brokenHere() {
   const root = document.documentElement;
+  // «imagine» and the seller draw inside a shadow root: the page is asked, and every open one in it
+  const all = (selector, from = document) => [
+    ...from.querySelectorAll(selector),
+    ...[...from.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? all(selector, el.shadowRoot) : [])),
+  ];
+  const at = (left, top, from = document) => {
+    const hit = from.elementFromPoint(left, top);
+    return hit?.shadowRoot && hit.shadowRoot !== from ? at(left, top, hit.shadowRoot) ?? hit : hit;
+  };
   const isSeen = (el) =>
     el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     !el.closest('[aria-hidden=true], [inert]');
@@ -33,12 +45,13 @@ function brokenHere() {
   const sideways = () => {
     document.body.style.overflowX = 'visible'; // a hidden overflow would hide the very thing looked for
     const over = root.scrollWidth - root.clientWidth;
+    document.body.style.overflowX = ''; // the page is asked again after the phone is turned
     return over > 0 ? [`goes sideways by ${over}`] : [];
   };
   const over = (el) => {
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const { left, top, width, height } = boxOf(el);
-    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    const hit = at(left + width / 2, top + height / 2);
     if (!hit || el.contains(hit) || hit.contains(el) || hit.closest('dialog')) return [];
     return [`«${named(hit) || hit.tagName}» lies over «${named(el)}»`];
   };
@@ -52,18 +65,18 @@ function brokenHere() {
     ['fixed', 'sticky'].includes(getComputedStyle(el).position) && boxOf(el).width > innerWidth / 2;
   const bars = () => {
     scrollTo({ top: root.scrollHeight / 2, behavior: 'instant' });
-    const high = [...document.querySelectorAll('body *')].filter((el) => isSeen(el) && isStaying(el))
+    const high = all('body *, :host *').filter((el) => isSeen(el) && isStaying(el))
       .map(boxOf).filter(({ bottom, top }) => bottom > 0 && top < innerHeight)
       .reduce((sum, { top, bottom }) => sum + Math.min(bottom, innerHeight) - Math.max(top, 0), 0);
     return high > innerHeight * 0.36 ? [`the bars that stay take ${Math.round(high)} of ${innerHeight}`] : [];
   };
-  const press = [...document.querySelectorAll('a[href], button, input, select, textarea, summary')].filter(isSeen);
-  const words = [...document.querySelectorAll('h1, h2, h3, a, button, label, span, bdi, p')].filter(isSeen);
+  const press = all('a[href], button, input, select, textarea, summary').filter(isSeen);
+  const words = all('h1, h2, h3, a, button, label, span, bdi, p').filter(isSeen);
   return [
     ...press.flatMap(over),
     ...words.filter(isCut).map((el) => `the words are cut: «${named(el)}»`),
     ...bars(),
-    ...sideways(), // the last one: it changes the page
+    ...sideways(),
   ];
 }
 /* c8 ignore stop */

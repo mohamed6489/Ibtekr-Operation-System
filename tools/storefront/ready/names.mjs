@@ -9,6 +9,8 @@ const CODE = /^(storefront\/(?!public\/)|supabase\/functions\/|app\/js\/(?!vendo
 const A_TEST = /_test\.ts$/;
 const MADE = /(create\s+(?:or\s+replace\s+)?|drop\s+)function\s+(?:if\s+exists\s+)?(?:public\.)?([a-z_]\w*)\s*(\(?)/gi;
 const ASKED = /\b(?:rpc\(\s*'([a-z_]\w*)'|(?:read|readCached)\(\s*(?:[\w.]+\s*,\s*)?'((?:sf|shop)_\w*)')\s*([,)])\s*/g;
+// what load() of a page gives: { list: ['sf_list', { ask }], links: ['sf_links'] }; a bare list of names asks nothing
+const LOADED = /(?:\[\s*'((?:sf|shop)_\w*)'\s*(,)(?!\s*['"])\s*|:\s*\[\s*'((?:sf|shop)_\w*)'\s*(\]))/g;
 const STRING = /'[^']*'|"[^"]*"|`[^`]*`/g;
 const LONG = 8000; // letters read of one list of arguments: no question is longer
 
@@ -56,7 +58,7 @@ function signaturesOf(tree) {
 
 /** The names a call gives, or null when they cannot be read where the question is asked. */
 function givenOf(text, at, sign) {
-  if (sign === ')') return { names: [], whole: true };
+  if (sign !== ',') return { names: [], whole: true };
   if (text[at] !== '{') return null;
   const parts = partsOf(text, at);
   const names = parts.map((one) => /^['"]?([\w$]+)['"]?\s*(?::|$)/.exec(one)?.[1]).filter(Boolean);
@@ -78,9 +80,10 @@ function wrongOf(name, given, signatures) {
 
 /** Every call in a text, with what is wrong with it. */
 function callsOf(text, all) {
-  return [...text.matchAll(ASKED)].map((hit) => {
-    const name = hit[1] ?? hit[2];
-    const given = givenOf(text, hit.index + hit[0].length, hit[3]);
+  const asked = [...text.matchAll(ASKED)].map((hit) => ({ hit, name: hit[1] ?? hit[2], sign: hit[3] }));
+  const loaded = [...text.matchAll(LOADED)].map((hit) => ({ hit, name: hit[1] ?? hit[3], sign: hit[2] ?? hit[4] }));
+  return [...asked, ...loaded].map(({ hit, name, sign }) => {
+    const given = givenOf(text, hit.index + hit[0].length, sign);
     return { line: lineAt(text, hit.index), words: wrongOf(name, given, all.get(name)) };
   }).filter((one) => one.words);
 }

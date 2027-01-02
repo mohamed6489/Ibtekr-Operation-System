@@ -24,17 +24,9 @@ for (const [width, height] of SCREENS) {
         await page.setViewportSize({ width, height });
         await open(page, PRODUCT[lang]);
         await expect(page.locator('.sf-pname')).toBeVisible();
-        // B1: the order of the parts above the panels
+        // B1: the order of the parts above the panels. On a phone the trail and the arrows wait under the button (م27)
         const order = await page.evaluate(() => {
-          const found = [
-            '.sf-crumbs',
-            '.sf-neighbours',
-            '.sf-gallery',
-            '.sf-pname',
-            '.sf-pprice',
-            '.sf-choose',
-            '.sf-buy-row',
-          ];
+          const found = ['.sf-gallery', '.sf-pname', '.sf-pprice', '.sf-choose', '.sf-buy-row', '.sf-crumbs'];
           return found.map((one) => {
             const element = document.querySelector(one);
             return element ? Math.round(element.getBoundingClientRect().top) : null;
@@ -42,6 +34,11 @@ for (const [width, height] of SCREENS) {
         });
         const tops = order.filter((one) => one != null);
         expect(tops.length).toBeGreaterThan(4);
+        if (!two) {
+          expect(tops, 'the picture, the name, the price, the choices, the button, the trail').toEqual(
+            tops.toSorted((a, b) => a - b),
+          );
+        }
         // the pictures come before the buy column, which comes before the panels
         const gallery = await boxOf(page.locator('.sf-gallery'));
         const panels = await boxOf(page.locator('.sf-panels'));
@@ -88,15 +85,23 @@ test('B3 · a choice changes the price, the SKU and the button, and Clear puts t
   await expect(page.locator('[data-sf-buy] [data-sf-add]')).toBeDisabled();
 });
 
-test('B8a · a thumbnail and a dot move the picture, and the dot follows', async ({ page }) => {
+test('B8a · on a phone the picture says «1 / 3» and nothing else, and the count follows', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, PRODUCT.en);
+  const count = page.locator('[data-sf-pics]');
+  await expect(count).toHaveText('1 / 3');
+  await expect(page.locator('[data-sf-thumb]:visible, [data-sf-dot]:visible')).toHaveCount(0);
+  await page.locator('[data-sf-slides]').evaluate((strip) => strip.scrollTo({ left: strip.clientWidth }));
+  await expect(count).toHaveText('2 / 3', { timeout: 5000 });
+});
+
+test('B8c · from 768 a small picture moves the large one, and is the one that is marked', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await open(page, PRODUCT.en);
   const strip = page.locator('[data-sf-slides]');
-  const before = await strip.evaluate((one) => one.scrollLeft);
   await page.locator('[data-sf-thumb="1"]').click();
-  await expect.poll(() => strip.evaluate((one) => one.scrollLeft), { timeout: 5000 })
-    .toBeGreaterThan(before);
-  await expect(page.locator('[data-sf-dot="1"]')).toHaveClass(/sf-dot-on/, { timeout: 5000 });
+  await expect.poll(() => strip.evaluate((one) => one.scrollLeft), { timeout: 5000 }).toBeGreaterThan(0);
+  await expect(page.locator('.sf-thumb-on [data-sf-thumb="1"]')).toBeVisible({ timeout: 5000 });
 });
 
 test('B8b · the viewer opens on the picture and closes by Esc and by its own button', async ({ page }) => {

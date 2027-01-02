@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { callsOf } from './calls.mjs';
 import { copiesOf } from './copies.mjs';
 import { sheetOf } from './css.mjs';
-import { allFiles, changedFiles, kindOf, ROOT } from './files.mjs';
+import { allFiles, changedFiles, COPIES, kindOf, ROOT } from './files.mjs';
 import { htmlOf } from './html.mjs';
 import { commentsOf, linesOf, shapeOf } from './js-shape.mjs';
 import { importsOf, testsOf, textsOf } from './layers.mjs';
@@ -22,6 +22,7 @@ const OF_CODE = [linesOf, shapeOf, commentsOf, htmlOf, callsOf, importsOf, texts
  * @returns {{ found: object[], tokens: object[] }}
  */
 export function read(path, text) {
+  if (COPIES.has(path)) return { found: [], tokens: [] };
   const file = kindOf(path);
   const found = [];
   const report = (rule, line, words) => found.push({ path, rule, line, words });

@@ -11,6 +11,8 @@ import { one, quiet } from './behind.mjs';
 const LAMP_IN_ARABIC = '%D8%A3%D8%A8%D8%A7%D8%AC%D9%88%D8%B1%D8%A9';
 const ALWAYS = ['/shop/', '/ar/shop/', '/?s=lamp', `/ar/?s=${LAMP_IN_ARABIC}`, '/cart/', '/checkout/', '/my-account/'];
 const ALSO = ['/wishlist/', '/blog/', '/product/vase/', '/product/rug/', '/product/name-sign/', '/product/stool/'];
+// the pages that are a screen of their own, by the kind the page says it is
+const SCREENS = { '/': 'home', '/ar/': 'home', '/shop/': 'shop', '/ar/shop/': 'shop' };
 const OF_EACH = 4; // pages opened of every kind in every language
 const BROKEN =
   /(\S+ ){0,3}(undefined|\[object |NaN|\{\{|\{\w+[.}]|null)|This page is still being built|الصفحة دي لسه بتتبني/g;
@@ -47,6 +49,10 @@ test('R1 · every kind of page opens, in both languages, and shows nothing broke
   const wrong = {};
   for (const path of new Set([...ALWAYS, ...ALSO, ...someOf(rows)])) {
     for (const what of await brokenOn(who, path, known)) (wrong[what] ||= []).push(path);
+  }
+  for (const [path, kind] of Object.entries(SCREENS)) {
+    const [, is] = /<body[^>]*\bsf-kind-([\w-]+)/.exec((await who.open(path)).html) ?? [];
+    if (is !== kind) (wrong[`opens as ${is} and not as the ${kind}`] ||= []).push(path);
   }
   const said = Object.entries(wrong).map(([what, on]) => `«${what}» on ${on.length}: ${on.slice(0, 3).join(' ')}`);
   assert.deepEqual(said, []);

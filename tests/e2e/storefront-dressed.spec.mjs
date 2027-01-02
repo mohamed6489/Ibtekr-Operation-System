@@ -2,9 +2,10 @@
 // and under a product: the sheet it is dressed by comes with it, and no button or field is the browser's own grey one.
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import * as tables from '../../storefront/ui/assets.js';
 import { serve } from '../../tools/storefront/serve.mjs';
 
-const SHEETS = new URL('../../storefront/src/css/', import.meta.url);
+const FOLDER = new URL('../../storefront/src/css/', import.meta.url);
 const ENGLISH = [
   '/',
   '/shop/',
@@ -22,14 +23,24 @@ const GREY = ['rgb(239, 239, 239)', 'rgb(118, 118, 118)']; // a browser's button
 /** Which sheets speak of each class: { 'sf-card': ['home.css', …] }. */
 function speakers() {
   const of = new Map();
-  for (const name of readdirSync(SHEETS).filter((one) => one.endsWith('.css'))) {
-    const text = readFileSync(new URL(name, SHEETS), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const name of readdirSync(FOLDER).filter((one) => one.endsWith('.css'))) {
+    const text = readFileSync(new URL(name, FOLDER), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const hit of text.matchAll(/\.(sf-[\w-]+)/g)) of.set(hit[1], new Set([...(of.get(hit[1]) ?? []), name]));
   }
   return of;
 }
 
 const SPEAKERS = speakers();
+
+/**
+ * The parts a page is dressed in. Joined into two files, they are named by the tables of ui/assets.js (D9: EVERY for
+ * all pages, SHEETS for each kind); while every part is a file of its own, they are the files the page asked for.
+ */
+function partsOf(kind, files) {
+  const { EVERY, SHEETS } = tables;
+  return EVERY && SHEETS ? [...EVERY, ...(SHEETS[kind] ?? [])].map((part) => `${part}.css`) : files;
+}
+
 let site;
 test.beforeAll(async () => {
   site = await serve(0);
@@ -49,7 +60,8 @@ const bare = (page) =>
         return backgroundColor === greys[0] || (borderTopColor === greys[1] && borderTopStyle === 'inset');
       })
       .map((el) => (el.getAttribute('aria-label') || el.innerText || el.name || el.className).trim().slice(0, 30));
-    return { sheets, classes, grey: [...new Set(grey)] };
+    const [, kind] = /\bsf-kind-([\w-]+)/.exec(document.body.className) ?? [];
+    return { kind, sheets, classes, grey: [...new Set(grey)] };
   }, GREY);
 
 for (const path of [...PAGES, ...ARABIC]) {
@@ -57,8 +69,9 @@ for (const path of [...PAGES, ...ARABIC]) {
     test(`${path} at ${width}: every piece is dressed`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`http://localhost:${site.port}${path}`);
-      const { sheets, classes, grey } = await bare(page);
-      const isBare = (one) => SPEAKERS.has(one) && ![...SPEAKERS.get(one)].some((each) => sheets.includes(each));
+      const { kind, sheets, classes, grey } = await bare(page);
+      const parts = partsOf(kind, sheets);
+      const isBare = (one) => SPEAKERS.has(one) && ![...SPEAKERS.get(one)].some((each) => parts.includes(each));
       const without = classes.filter(isBare);
       expect.soft(without, 'classes whose sheet this page did not ask for').toEqual([]);
       expect.soft(grey, 'pieces in the clothes of the browser').toEqual([]);

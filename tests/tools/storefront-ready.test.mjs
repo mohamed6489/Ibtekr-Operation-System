@@ -62,6 +62,9 @@ create or replace function public.names_ok() returns text language sql as $$ sel
   'storefront/server/list.js': `export const a = (env, q) => readCached(env, 'sf_list', { kind: 'shop' });
 export const b = (env, q) => readCached(env, 'sf_list', q);
 export const c = (read) => read('sf_lost', {});\n`,
+  'storefront/pages/list.js':
+    `export const load = (visit) => ({ list: ['sf_list', { shelf: visit.id }], all: ['sf_gone'] });
+`,
 };
 
 const CLEAN = {
@@ -84,6 +87,8 @@ await db.rpc('mine_now');\n`,
     "create function public.sf_list(ask jsonb, lang text default 'en') returns jsonb language sql as $$ select ask $$;",
   'storefront/server/list.js':
     `/** A list. */\nexport const list = (env, kind) => readCached(env, 'sf_list', { ask: { kind, ids: [1, 2] } });\n`,
+  'storefront/pages/list.js': `const KEPT = ['sf_list', 'sf_links'];\n/** What a list reads. */
+export const load = ({ ask }) => ({ list: ['sf_list', { ask }], kept: KEPT });\n`,
 };
 
 /** Puts files into a folder. */
@@ -177,6 +182,8 @@ test('a package that breaks every rule is sent back with each one named', () => 
       'KB at every sign-in, and 6 is the most',
       'asks sf_list() with names nobody can read here',
       'asks sf_lost(), and no migration makes it',
+      'asks sf_list(shelf); it takes (ask, lang?)',
+      'asks sf_gone(), and no migration makes it',
       'shop_sum() has its text in 0006, and no one applied it: change it there',
       '--color-nobody is written nowhere: the browser drops the whole line',
       '.sf-old has a rule of its own in old.css too',

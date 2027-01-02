@@ -78,7 +78,10 @@
 /** What the page reads: the names of the reads and what each is asked. */
 export const load = ({ lang, path, id, query }) => ({ page: ['sf_page', { path }] });
 
-/** The page itself: its head and its main part. `null` = it is not there (404). */
+/** Only when one read waits for another (the codes of a coupons block, the numbers of a search). */
+export const more = (data, visit) => ({ codes: ['sf_codes', { most: 6 }] });
+
+/** The page itself: its head and its main part. `null` = it is not there (404), and `{ to }` = it moved (301). */
 export function draw(data, { lang, words, site }) { return { head: {…}, mainHtml, index: true }; }
 ```
 
@@ -370,7 +373,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | الدوال | مين | الحزمة |
 |---|---|---|
 | `sf_door()` | جوه الداتابيز | 014 |
-| `sf_ask_of(ask)` · `sf_under(p_taxonomy, p_term)` · `sf_children_of(p_kind, p_id, p_lang)` · `sf_list_head(p_kind, p_taxonomy, p_id, p_lang)` (في الرد اسمها `sf_head_of`، والاسم ده اتاخد لـ 029) · `sf_term_named(p_taxonomy, p_name, p_lang)` · `sf_title_of(p_name, p_lang)` · `sf_stock_word(p_status)` · `sf_num(p_value)` | جوه الداتابيز | 006 |
+| `sf_ask_of(ask)` · `sf_subtree(p_taxonomy, p_term)` (الكلمة وكل اللي تحتها بأرقام اللغتين) · `sf_children_of(p_kind, p_id, p_lang)` · `sf_list_head(p_kind, p_taxonomy, p_id, p_lang)` · `sf_term_named(p_taxonomy, p_name, p_lang)` · `sf_title_of(p_name, p_lang)` · `sf_stock_word(p_status)` · `sf_num(p_value)` | جوه الداتابيز | 006 |
 | `sf_cards_of(p_ids, p_lang)` · `sf_note_of(p_category, p_lang)` | جوه الداتابيز | 014 |
 | `sf_ancestors(p_taxonomy, p_terms)` | جوه الداتابيز: الأقسام وآباءهم باللغتين | 015 |
 | `sf_state(p_open boolean, p_shown int, p_main text) → text` · `sf_head_of(p_kind text, p_lang text, p_values jsonb) → { title, description }` | جوه الداتابيز: `private · empty · copy · open` · قوالب جوجل متملية | 029 |
@@ -393,7 +396,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | `shop_media_alt(p_path, p_alt_ar, p_alt_en)` · `shop_media_drop(p_path)` · `shop_media_heavy(p_most)` | عضو: `store.edit` · `store.edit` · `store.view` | 026 |
 | `shop_pics_of(p_ids)` · `shop_media_used()` · `shop_media_social_taken(p)` | سيرفر | 026 |
 | `shop_collection_of(p_doc, p_key)` · `shop_layout_of(p_doc, p_category, p_product, p_lang)` | جوه الداتابيز | 039 |
-| `shop_kit_of(p_product)` · `sf_kit_price(p_kit)` | سيرفر: الطقم وقطعه من غير نسبة ولا مبتكر · سعره | 037 |
+| `shop_kit_of(p_product)` · `sf_kit_price(p_kit)` | سيرفر: الطقم وقطعه من غير نسبة ولا مبتكر · سعره. وفي المتصفح والسيرفر `IBMoney.kitOf` | 037 |
 | `shop_both_langs(p_products)` · `shop_cat_family(p_cats)` (للعدّاد بس) · `shop_field_reach(p_row)` · `shop_coupon_bad(p_row)` · `shop_kept(p_kind, p_key, p_log_id, p_was, p_now)` | جوه الداتابيز | 024 |
 | `shop_coupon_list(p_ask)` · `shop_coupon_save(p)` · `shop_coupon_close(p_code)` · `shop_coupon_orders(p_code)` · `shop_field_list()` · `shop_field_save(p)` · `shop_try_facts(p_lines, p_codes, p_lang, p_draft)` | عضو: `store.money`. الحفظين بياخدوا `is_new`، والمفاتيح اللي جت بس هي اللي بتتكتب | 024 |
 | `shop_product_write(p, p_seen, p_by, p_key, p_bundle)` · `shop_product_put_one(p_norm, p_lang)` · `shop_product_cols(p, p_lang)` · `shop_terms_in(p_terms, p_taxonomy, p_lang)` · `shop_product_doc(p_id)` | سيرفر. المفتاح اللي مش في `p` عموده مابيتلمسش | 025 |
@@ -428,7 +431,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 - **رد `shop_restore`:** ‏`{ version, draft_at, draft }`. ومسودة مستنية = مفيش كتابة، والرد `{ waiting: true, by, at, version, draft }`. ورد حفظ أو نشر على نسخة قديمة `{ stale: true, by, at, version }`.
 - **رقم صفحة أو مجموعة جديدة** ‏`shop_doc_save` بتاخده من `shop_catalog_no` قبل `shop_more_…`، وبيرجع في `key`.
 - **`shipping`** = ‏`both: { zones: [{ key, name, states, cost, plain, classes, sum }], free: { open, from, or_coupon, before_discount } }`.
-- **`checkout`** = ‏`both: { states: [{ code, ar, en }], fields: [{ id, required }], pays, deposit: { usual, custom }, bundles }`، ولكل لغة `{ methods: [{ key, name, note }], steps, terms, warranty, call }`. المحافظات 28، والزبون بيشوف اللي ليها منطقة شحن بس (27). كود المحافظة صح لو في `states`، مش من regex.
+- **`checkout`** = ‏`both: { states: [{ code, ar, en }], fields: [{ id, required }], pays, deposit: { usual, custom }, bundles }`، ولكل لغة `{ methods: [{ key, name, note }], steps, warranty, call }` (الشروط مش هنا: بيتها صفحة «الشروط والأحكام»). المحافظات 28، والزبون بيشوف اللي ليها منطقة شحن بس (27). كود المحافظة صح لو في `states`، مش من regex.
 - **`checkout.both.fields`** تسع خانات بترتيبها: `[{ id, required }]`. الترتيب من الصف، ومفيش خانة بتتزوّد من اللوحة: بتتقدّم وتتأخّر، وإجباري ولا لأ.
 - **`menus`** خمس مستندات مش واحد: `key` = ‏`offer` · `main` · `drawer` · `bar` · `foot`، والشكل هو اللي `sf_site` بترجّعه لنفس الحتة: ‏`offer { text, code }` · ‏`main` ← `nav` · `drawer` · ‏`bar` ← `bottom` · ‏`foot` ← `lists` و`social` و`said`. القايمة **مفرودة**، وكل سطر عليه `d` من 0 لـ 3 (أربع درجات زي النهارده). و`both.part` = اسم المفتاح، لأن `shop_part_menus` مابتستلمش المفتاح. نشر مفتاح مابيلمسش الباقي.
 - **`shop_board()`** نداء واحد لصفحة «المتجر الإلكتروني»: `{ live, today, code, drafts, last, needs, cards }`، وشكله بالحرف في `brief-SF-022-v2.md` §5.2. مفتاح الكارت بيطلع لصاحب صلاحيته بس.
@@ -484,7 +487,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 - كله من ملف واحد `src/js/store.js` بيستحمل نافذة خاصة وجهاز مليان.
 - **الكوكي الوحيد `__Host-sf`:** `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=5184000`.
 - **الأحداث على الصفحة:** `sf:count` (الإضافة والتغيير هنا) · `sf:cart` و`sf:wish` (اتغيّرت من تاب تاني أو من زرار الرجوع: ارسم تاني) · `sf:quote` · `sf:purchase`.
-- **العلامات `data-sf-*`:** ‏`note` (رسالة «اتضاف») · `back` و`next` (أسهم الصف) · `up` (سهم الرجوع جنب العنوان) · `list` و`filters` و`suggest` و`seen` و`cards` (حتت بتتبدّل بـ `swap`) · `buy` (عمود الشراء) · `product` (رقم المنتج وسعره ومخزونه) · `slot` (مكان محجوز) · `css` (§9) · `checkout` (فورم الدفع) · `to-checkout` (لينك «كمّل للدفع») · `personal` و`filled` (حتة فيها بيانات الزبون، واللي السكريبت رسمه جواها: بيتفضّوا مع `pagehide`). عمرها ما تبقى أسامي كلاسات.
+- **العلامات `data-sf-*`:** ‏`note` (رسالة «اتضاف») · `back` و`next` (أسهم الصف) · `up` (سهم الرجوع جنب العنوان) · `list` و`filters` و`suggest` و`seen` و`cards` (حتت بتتبدّل بـ `swap`) · `buy` (عمود الشراء) · `product` (رقم المنتج وسعره ومخزونه) · `slot` (مكان محجوز) · `css` (§9) · `checkout` (فورم الدفع) · `to-checkout` (لينك «كمّل للدفع») · `group` و`grid` و`end` و`from` و`foot` (حتت القايمة — SF-010) · `api` (عنوان دوال Supabase) · `personal` و`filled` (حتة فيها بيانات الزبون، واللي السكريبت رسمه جواها: بيتفضّوا مع `pagehide`). عمرها ما تبقى أسامي كلاسات.
 
 ## 8. الكاش
 
@@ -500,7 +503,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 | 404 · 503 · `/api/*` · معاينة · `part=suggest` · `seen=` · `ids=` | `no-store` | — |
 | `/_sf/*` · الصور من عندنا | سنة و`immutable` | — |
 
-- **البوابة مابتتكاش والصفحات بتتكاش:** الـ `default` بيشيل من العنوان كلام الإعلانات (`utm_*` · `fbclid` · `gclid` · `gbraid` · `wbraid` · `ttclid` · `msclkid` · `srsltid` · `_gl`)، وبيرتّب الباقي، وبينادي `ctx.exports.Pages.fetch()`. من غيرها كل ضغطة إعلان بتعمل نسخة كاش لوحدها. الرد 301؟ بيرجّع الكلام اللي شاله على العنوان الجديد. ومن غير `ctx.exports` (في Node) بينادي `Pages.fetch` على طول.
+- **البوابة مابتتكاش والصفحات بتتكاش:** الـ `default` بيشيل من العنوان كلام الإعلانات (`utm_*` · `fbclid` · `gclid` · `gbraid` · `wbraid` · `ttclid` · `msclkid` · `srsltid` · `_gl` · `gad_source` · `gad_campaignid`، من `lib/ad-words.js`)، وبيرتّب الباقي، وبينادي `ctx.exports.Pages.fetch()`. من غيرها كل ضغطة إعلان بتعمل نسخة كاش لوحدها. الرد 301؟ بيرجّع الكلام اللي شاله على العنوان الجديد. ومن غير `ctx.exports` (في Node) بينادي `Pages.fetch` على طول.
 - `wrangler.toml`: ‏`[cache] enabled = true` · `[exports.default.cache] enabled = false` · `[exports.Pages.cache] enabled = true` (‏Wrangler ‏4.107 وطالع).
 - القراية بتتحفظ دقيقة في الذاكرة بحد أقصى للعدد، ولو الداتا وقعت بيقدّم آخر حاجة عنده.
 - **يعني النشر بيبان للزوار في خمس دقايق بالكتير.** واللي نشر بيشوفه على طول بمفتاح المعاينة.
@@ -512,7 +515,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 
 | الاسم | بيزوّد | لمين |
 |---|---|---|
-| (الأساس) | زي SF-008، ومعاه `connect-src 'self'` و`upgrade-insecure-requests` | كل الصفحات |
+| (الأساس) | زي SF-008، ومعاه `connect-src 'self'`، و`upgrade-insecure-requests` لما `SITE` تبقى `https` بس (سفاري بيحوّل `http://localhost` والصفحة بتطلع من غير ستايل) | كل الصفحات |
 | `human` | `https://challenges.cloudflare.com` في `script-src` و`frame-src` | الدفع · الدخول · حسابي (كارت الدخول جواه) · التتبع · الصفحة اللي عليها فورم · المنتج اللي فيه رفع |
 | `media` | عنوان Supabase في `connect-src` و`media-src` و`img-src` | كل صفحات المنتج · تخيّل · حسابي · الشكر |
 | `track` | عناوين سكريبتات المنصات **بالمسار مش بالدومين** (القايمة في SF-028) | الصفحات اللي مفيهاش بيانات زبون بس |
@@ -546,6 +549,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 - **الأربع دوال اللي الزبون بيوصلهم بيكلموا الداتابيز بـ `db.rpc()` بس** (G22): دالة SQL باسمها ورد مفاتيحه مكتوبة. مفيش `db.from()`.
 - كل دالة جديدة = سطر في خمس أماكن في نفس الحزمة: `supabase/config.toml` (`verify_jwt = false`) · قايمة الاختيارات و`ALL_FUNCTIONS` في `.github/workflows/deploy-functions.yml` · `deno:check` في `package.json` · `app/js/adapter/busy.js` لو عضو بيناديها.
 - **`store-catalog`** هي الوحيدة اللي المتصفح بيناديها على طول (G4): الـ CORS على كل رد منها (SF-026)، وكل فعل ليه سطر في جدول `RIGHTS` في `handle.js` (SF-025 بتعمله، والباقي بيزوّدوا سطورهم)، وسطر مش موجود = 403.
+- **`maker_book_again`** ‏`{ order_id }` في `woo-sync`، في مجموعة أفعال الدفتر وبصلاحية `withdraw_approve` (SF-042): بيعيد `shop_book` على أوردر المتجر من صفوفه بعد ما النسبة الناقصة تتكتب. ‏`{ result: 'ok', written, kept }` أو `{ result: 'skipped', reason: 'no_rate', vendors }`.
 - **`woo-sync` على `system`:** أفعال المنتجات كلها مجموعة واحدة `catalog` في `_shared/store/acts.js`، وبترد 409 `moved` على العضو. والمهام المجدولة بتكمّل على جداولنا من جدول `JOBS` في `_shared/catalog-run.js` (`exec_tick` من SF-025، و`stock_push` من SF-041).
 - **أول ملف في مكان جديد** (`supabase/functions/store-*/` · `app/js/pages/store-*.js` · migrations `045…` → `049…`): مساره بيتزوّد في أول `.claude/rules/storefront.md` في نفس الحزمة. مسار مالوش ملف بيوقّع اختبار، فماتزوّدش قبلها.
 

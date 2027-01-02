@@ -21,6 +21,34 @@ test.beforeAll(async () => {
   shell = await serve(0);
 });
 test.afterAll(() => shell?.close());
+// what stands in the phone's menu where the wide one has «home»: four departments with their own pages (rule م5)
+const HOMES = {
+  en: {
+    of: 'Home',
+    lines: [['Furniture', 'furniture'], ['Textiles', 'textiles'], ['Kitchenware', 'kitchen-ware'], ['Kids', 'kids']],
+  },
+  ar: {
+    of: 'مستلزمات المنزل',
+    lines: [
+      ['الأثاث', 'furniture-ar'],
+      ['المفروشات', 'textiles'],
+      ['أدوات المطبخ', '%d8%a7%d8%af%d9%88%d8%a7%d8%aa-%d9%85%d8%b7%d8%a8%d8%ae'],
+      ['الأطفال', 'kids'],
+    ],
+  },
+};
+/** The lines under one list of the phone's menu: the wide menu's own, and the four in the place of «home». */
+const linesUnder = (list, lang) => {
+  const nav = old.menus[lang].nav, from = nav.findIndex((row) => row.d === 1 && row.to === list.to) + 1;
+  const end = nav.findIndex((row, place) => place >= from && row.d <= 1);
+  const four = HOMES[lang].lines.map(([label, at]) => ({ label, to: `${HOME[lang]}product-category/${at}/` }));
+  let isHome = false;
+  return nav.slice(from, end < 0 ? undefined : end).flatMap((row) => {
+    if (row.d > 2) return isHome ? [] : [row];
+    isHome = row.label === HOMES[lang].of && row.to === list.to;
+    return isHome ? four : [row];
+  });
+};
 /** Every request that leaves the shell is stopped here, and told: only the old site's pictures may be asked for. */
 const open = async (page, path) => {
   page.sf = [];
@@ -345,7 +373,7 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
           const here = page.url(),
             btn = page.locator(q('open')),
             drawer = page.locator(q('drawer')),
-            panel = page.locator(q('close')),
+            panel = page.locator(`${q('drawer')} ${q('close')}`),
             focused = () => page.evaluate((s) => !!document.activeElement.closest(s), q('drawer')),
             y = () => page.evaluate(() => scrollY),
             was = await y();
@@ -397,7 +425,7 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
       }
 
       if (!wide) {
-        test("the drawer's lines: each list opens where it stands, its own page first, and a press on a line goes there", async ({ page }) => {
+        test("the drawer's lines: the first list is open, one is open at a time, its own page first, and a press on a line goes there", async ({ page }) => {
           await open(page, HOME[lang]);
           await page.locator(q('open')).click();
           const drawer = page.locator(q('drawer')),
@@ -414,28 +442,34 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
           expect(
             await drawer.locator('a[hreflang]').evaluateAll((l) => l.map((e) => e.getAttribute('href'))),
           ).toEqual([HOME[lang === 'ar' ? 'en' : 'ar']]);
+          // «shop by category» is open when the menu comes, and one group at the top is open at a time (rule م5)
+          const groups = drawer.locator('details[name]'),
+            opened = () =>
+              groups.evaluateAll((all) =>
+                all.filter((one) => one.open).map((one) => one.querySelector('summary').textContent.trim())
+              );
+          await expect(groups).toHaveCount(4);
+          expect(await opened()).toEqual([lists[0].label]);
           for (const x of lists) {
-            const line = drawer.getByText(x.label, { exact: true }).first(), before = await shown();
-            await line.click();
-            const more = (await shown()).filter((h) => !before.includes(h) || h === x.to),
-              i = menus.nav.findIndex((n) => n.d === 1 && n.to === x.to),
-              kids = [];
-            for (let k = i + 1; k < menus.nav.length && menus.nav[k].d > 1; k += 1) kids.push(menus.nav[k].to);
+            const line = drawer.getByText(x.label, { exact: true }).first();
+            if (x !== lists[0]) await line.click();
+            expect(await opened(), 'the others are closed').toEqual([x.label]);
+            const group = groups.nth(lists.indexOf(x)), kids = linesUnder(x, lang);
+            const more = await group.locator('a:visible').evaluateAll((all) =>
+              all.map((one) => one.getAttribute('href'))
+            );
             expect(more[0], `${x.label}: its own page first`).toBe(x.to);
-            expect(more, x.label).toEqual(expect.arrayContaining(kids));
-            const words = await drawer.evaluate((d) => d.innerText);
-            for (let k = i + 1; k < menus.nav.length && menus.nav[k].d > 1; k += 1) {
-              if (menus.nav[k].to !== x.to || menus.nav[k + 1]?.d > menus.nav[k].d) {
-                expect(words, `${x.label} › ${menus.nav[k].label}`).toContain(menus.nav[k].label);
-              }
-            }
-            await line.click();
-            expect((await shown()).length, 'closes again').toBe(before.length);
+            expect(more, x.label).toEqual(expect.arrayContaining(kids.map(({ to }) => to)));
+            const words = await group.innerText();
+            for (const { label } of kids) expect(words, `${x.label} › ${label}`).toContain(label);
           }
+          const last = drawer.getByText(lists.at(-1).label, { exact: true }).first();
+          await last.click();
+          expect(await opened(), 'closes again').toEqual([]);
           const go = drawer.locator(`a[href="${menus.drawer.at(-1).to}"]`).first();
           await go.click();
           await page.waitForURL((u) => u.pathname === menus.drawer.at(-1).to);
-          await expect(page.locator(q('close'))).toBeHidden();
+          await expect(page.locator(`${q('drawer')} ${q('close')}`)).toBeHidden();
         });
       }
 
@@ -570,8 +604,12 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
           await expect(box2).toBeHidden();
           expect(await find.evaluate((e) => e === document.activeElement)).toBe(true);
         }
+        const here = page.url();
         await cart.click();
-        await page.waitForURL((u) => u.pathname.endsWith('/cart/'));
+        if (!wide) return page.waitForURL((u) => u.pathname.endsWith('/cart/'));
+        // on a wide screen the bag opens beside the page (brief-SF-016), and the page stays
+        await expect(page.locator(q('cart-drawer'))).toBeVisible();
+        expect(page.url()).toBe(here);
       });
 
       test("the footer: the logo, the shop's words, the five pages in their pictures, the two posts, and the two lists", async ({ page }) => {

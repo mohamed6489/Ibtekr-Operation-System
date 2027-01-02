@@ -54,6 +54,7 @@ const settingsOf = (site, home) => ({
     SITE: site,
     OPS,
     OLD_SITE: 'https://ibtekr.club',
+    DESIGN_PAGE: 'https://design.real.test', // the page of «اعمل تصميمك»: a link to it is read, and nobody opens it
     SUPABASE_URL: home,
     SUPABASE_ANON_KEY: KEYS.anon,
     TURNSTILE_SITE_KEY: 'real-turnstile-site',

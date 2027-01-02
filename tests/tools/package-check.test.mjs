@@ -79,7 +79,9 @@ test('a write on the shop has the gate inside its own function', () => {
   assert.deepEqual(only(f, `async function a() {\n  /* quick */ await ctx.woo.put(a, {});\n}`, 'S2'), ['stop']);
   for (const not of ['const n = 1; /* if (!pushEnabled(ctx)) return; */', "x.replace(/'/g, '') // pushSkip(ctx)", '/*\n  if (!pushEnabled(ctx)) return;\n  */', "log('if (!pushEnabled(ctx)) return;');"]) assert.deepEqual(only(f, `async function a() {\n  ${not}\n${w}\n}`, 'S2'), ['stop'], not);
   for (const yes of ['/* a */ await ctx.woo.put(a, {}); /* b */', 'await ctx.woo.put(a, {}); // */', '*/ await ctx.woo.put(a, {});']) assert.deepEqual(only(f, `async function a() {\n  ${yes}\n}`, 'S2'), ['stop'], yes);
-  assert.deepEqual(only(f, `async function a() {\n  // ctx.woo.put(a, {}) was here\n}`, 'S2'), []);
+  // the same write however it is called: broken over lines, with «?.» or brackets, taken out of the shop first, after a comment that ends
+  for (const yes of ['await ctx.woo\n    .put(a, {});', 'await ctx.woo?.put(a, {});', "await ctx.woo['put'](a, {});", 'const { get, put } = ctx.woo;', '/*\n  // */ await ctx.woo.put(a, {});']) assert.deepEqual(only(f, `async function a() {\n  ${yes}\n}`, 'S2'), ['stop'], yes);
+  assert.deepEqual(only(f, `async function a() {\n  // ctx.woo.put(a, {}) was here\n  const { get } = ctx.woo; return get(a) + row.woo.post_id;\n}`, 'S2'), []);
   assert.deepEqual(only('tools/x.mjs', "await fetch(site + '/wp-json/wc/v3/products/1', { method: 'PUT' });", 'S2'), ['look']);
   const middle = `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -5,2 +5,3 @@\n const x = 1;\n+${w}\n more();\n`;
   assert.deepEqual(checkDiff(middle).map((x) => x.level + ' ' + x.rule), ['look S2', 'look T16']);
@@ -120,7 +122,13 @@ test('a migration: RLS, grants, search_path, WHERE, its test and its number', ()
   assert.deepEqual(sql('update public.orders o set a = (select b from c where c.id = o.id) where o.id = 1;'), []);
   // what it cannot read, or what empties a table, is pointed at
   assert.deepEqual(sql("do $$ begin execute 'x'; end $$;"), ['look D5']);
-  assert.deepEqual(sql('truncate table public.orders;'), ['look D1']);
+  for (const t of ["execute('x')", "execute(format('x'))", 'execute\n q']) assert.deepEqual(sql(`do $$ begin ${t}; end $$;`), ['look D5'], t);
+  for (const t of ['truncate table public.orders;', 'truncate private.x continue identity', 'truncate "x"', 'drop table public.orders;', 'alter table public.orders drop column a;', 'alter table public.orders drop constraint b, drop a;', 'delete from public.orders where true;']) assert.deepEqual(sql(t), ['look D1'], t);
+  assert.deepEqual(sql('create trigger t before insert or truncate on public.orders for each statement execute function public.f();\nalter table public.orders drop constraint if exists b;\nalter table public.orders alter column a drop not null;'), []);
+  // another schema has the same rules
+  assert.deepEqual(sql('update storage.objects set name = 1;'), ['stop D5']);
+  assert.deepEqual(sql('create table private.y (id int);\nalter table private.y enable row level security;\ngrant select on private.y to service_role;\n-- data_wipe_map').filter((x) => /^stop/.test(x)), []);
+  assert.deepEqual(hits({ 'supabase/migrations/0450-x.sql': 'drop table a;', ...t }, base), ['stop P4']);
   assert.deepEqual(sql('grant select, truncate on public.orders to authenticated;\ngrant execute on function public.f() to authenticated;'), []);
   assert.deepEqual(sql("comment on table public.orders is 'disable row level security; delete from x';\n-- delete from public.orders;"), []);
 });
@@ -132,10 +140,13 @@ test('what the merge makes itself is never in the diff, and a real phone number 
   assert.deepEqual(only('supabase/functions/_shared/a.js', `// ${key}`, 'S1'), ['stop']);
   assert.deepEqual(only('tools/a.mjs', `const k = '${'ck_' + 'a1'.repeat(20)}';`, 'S1'), ['stop']); // the shop's own key
   assert.deepEqual(only('tests/a.test.mjs', `const k = 'sk-ant-${'x'.repeat(20)}';`, 'S1'), []); // a made-up one
+  assert.deepEqual(only('tests/a.test.mjs', `const k = ['sk-ant-${'x'.repeat(20)}', '${'ck_' + 'a1'.repeat(20)}'];`, 'S1'), ['stop']); // and a real one beside it
   assert.deepEqual(hits2('diff --git a/app/js/pages/a.js b/app/js/pages/a.js\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), ['stop P1']); // nobody can read it
   assert.deepEqual(hits2('diff --git a/app/img/a.webp b/app/img/a.webp\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), []);
   assert.deepEqual(sameAsGit('-\t-\tapp/js/pages/a.js\0', parseDiff(diff({ 'app/js/pages/a.js': 'x' }))), ['app/js/pages/a.js']);
   const real = '0100' + '9182736'; // put together here so that the file itself holds no number
+  assert.deepEqual(only('tests/a.test.mjs', `const p = '${real.replace(/^(.{4})(.{3})/, '$1 $2 ')}', q = '0100 000 0000';`, 'C12'), ['look']);
+  assert.deepEqual(['.github/workflows/ci.yml', 'package.json', 'app/js/pages/a.js', '.claude/rules/hr.md'].map((f) => only(f, 'x', 'S10').length), [1, 1, 0, 0]);
   assert.deepEqual(hits({ 'tests/fixtures/a.json': `{"phone":"${real}","x":"01012345678","y":"01000000000"}` }), ['look C12']);
 });
 

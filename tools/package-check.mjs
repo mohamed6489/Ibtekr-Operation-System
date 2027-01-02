@@ -6,12 +6,13 @@
 //   node tools/package-check.mjs --diff changes-X.diff     a diff file as it is; nothing is applied
 // Every line of the report carries the rule's number in docs/superpowers/build-rules.md. «stop» = the package comes back for it ·
 // «look» = somebody has to look and say why it is right. It reads the added lines only: old code is never this package's fault.
+// It helps an author who wants to get it right and saves the reviewer's time. It is not a gate: the reviewer reads the diff itself too.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APP_JS = /^app\/(?!js\/vendor\/).*\.js$/; const CSS = /^app\/.*\.css$/; const FN = /^supabase\/functions\/.*(?<!_test)\.(ts|js)$/;
+const APP_JS = /^app\/(?!js\/vendor\/).*\.js$/; const CSS = /^app\/.*\.css$/; const FN = /^supabase\/functions\/.*(?<!_test)\.m?(?:ts|js)$/;
 const MIG = /^supabase\/migrations\/(\d{4})_[^/]+\.sql$/;
 // what the merge makes itself: never in a package's diff
 export const NOT_SENT = [
@@ -29,7 +30,7 @@ const LINES = [
   ['U18', 'look', CSS, /(?:(?:^|[},>\s])table(?:\.[\w-]+)*|\.[\w-]*(?:table|tbl))\s*(?:,[^{}]*)?\{[^}]*min-width\s*:\s*(?:3[6-9]\d|[4-9]\d\d|\d{4,})px/, 'عرض أدنى لجدول: تحت 1024 الصفوف كروت، فلازم يبقى جوه `@media (min-width:1024px)`'],
   ['U18', 'stop', CSS, /min-height\s*:\s*44px\s*!important/, 'مساحة اللمس بتتكبّر بـ `::after` في `mobile.css` §51 من غير ما الزرار يكبر'],
   ['U9', 'look', /^app\/.*\.(css|js)$/, /(?:margin|padding|border)-(?:left|right)\s*:|text-align\s*:\s*(?:left|right)\b/, 'يمين وشمال ثابتين: استخدم `inline-start` / `inline-end`'],
-  ['C7', 'stop', /^(?:app|supabase\/functions)\//, /new Date\(\)\s*\.toISOString\(\)\s*\.(?:slice|substring|substr)\(0,\s*10\)/, '«النهارده» بتوقيت UTC: بعد نص الليل بيبقى امبارح. استخدم يوم القاهرة، ومن غير بديل'],
+  ['C7', 'stop', /^(?:app|supabase\/functions)\//, /new Date\(\)\s*\.toISOString\(\)\s*\.(?:slice|substring|substr)\(0,\s*10\)/, '«النهارده» بتوقيت UTC: بعد نص الليل بيبقى امبارح. في الصفحات `IBActivity.cairoDay(new Date().toISOString())`، ومن غير بديل بـ UTC'],
   ['C7', 'look', /^(?:app|supabase\/functions)\//, /(?<!new Date\(\)\s*\.)toISOString\(\)\s*\.(?:slice|substring|substr)\(0,\s*10\)/, 'لو ده يوم من وقت محفوظ، يبقى بتوقيت القاهرة (حساب الأيام على تاريخ من غير ساعة تمام)'],
   ['X20', 'look', APP_JS, /(?:\.then\(|await\s).*window\.open\(/, 'سفاري والآيفون بيمنعوا الفتح بعد رد السيرفر: لينك `<a href>` العضو بيدوسه'],
   ['C12', 'look', APP_JS, /console\.(?:log|debug)\(/, 'سطر تجربة'],
@@ -38,11 +39,12 @@ const LINES = [
   ['T6', 'look', /^(?:tests|supabase)\//, /\b(?:test|it|describe)\.(?:skip|fixme)\(\s*['"`]/, 'اختبار متخطّي: اسمه وليه في الـ request'],
   ['S7', 'stop', FN, /access-control-allow-headers(?!.*authorization)/i, 'المتصفح بيبعت `authorization` و`apikey` و`x-client-info`: من غيرهم النداء بيترفض'],
 ];
-const SECRET = /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsbp_[0-9a-f]{30,}|\bsk[-_][\w-]{20,}|\bc[ks]_[0-9a-f]{40}\b|\bEAA[A-Za-z0-9]{40,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{30,}|\bxox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+const RUNS = /^(?:\.github\/|\.claude\/(?!rules\/)|tools\/(?:backup\/|deploy)|(?:.*\/)?(?:package(?:-lock)?|deno)\.jsonc?$|deno\.lock$|\.npmrc$|app\/config\.js$)/;
+const SECRET = /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsbp_[0-9a-f]{30,}|\bsk[-_][\w-]{20,}|\bc[ks]_[0-9a-f]{40}\b|\bEAA[A-Za-z0-9]{40,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{30,}|\bxox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY/g;
 const KEY_READER = /\/\^?-----BEGIN [A-Z ]*PRIVATE KEY-----(?=\/|\[)/g; // code that reads a key names its head inside a regular expression
 const ASSET = /\.(?:png|jpe?g|webp|gif|ico|avif|woff2?|ttf|otf|mp3|m4a|ogg|mp4|mov|webm|wav|pdf|zip|gz)$/i;
-const PHONE = /(?<![\d.])(?:\+?20|0)1[0125]\d{8}(?!\d)/g;
-const fakePhone = (p) => /1234567|7654321/.test(p) || /(\d)\1{4}/.test(p);
+const PHONE = /(?<![\d.])(?:\+?20[ -]?|0)1[0125](?:[ -]?\d){8}(?!\d)/g;
+const fakePhone = (p) => { const d = p.replace(/\D/g, ''); return /1234567|7654321/.test(d) || /(\d)\1{4}/.test(d); };
 // A check that reads a comment as code, or code as a comment, is worse than none. Three readers:
 // a line that is nothing but comment (inside a long comment with no star at its start it counts as code: a false alarm, never a miss)
 const allComment = (t) => { const s = t.trim(); if (!s || s.startsWith('//')) return true; if (!/^\/?\*/.test(s)) return false; const e = s.indexOf('*/', s[0] === '/' ? 2 : 0); return e < 0 || allComment(s.slice(e + 2)); };
@@ -80,7 +82,7 @@ function readings(f) {
     const text = lines.map((l) => l.text).join('\n'); const a = js || css ? bareCode(text, { css }).split('\n') : null; const b = js ? bareCode(text, { texts: false }).split('\n') : null;
     lines.forEach((l, k) => { code.set(l.n, !a ? l.text : css || a[k].trim() || allComment(l.text) ? a[k] : l.text); sure.set(l.n, b && !allComment(l.text) ? b[k] : ''); });
   }
-  return { code, sure };
+  return { code, sure, hunks: [...parts.values()] };
 }
 
 // git writes a name that is not plain ASCII between quotes, its bytes in octal
@@ -137,10 +139,10 @@ const own = (t) => { let d = 0; let r = ''; for (const c of t) { if (c === '(') 
 const rx = (text, flags = 'g') => new RegExp(text.replace(/ /g, '\\s+'), flags);
 // a migration read whole: the table's RLS and grants, the definer functions, the views, and no UPDATE / DELETE of a whole table
 function sqlRules(f, add) {
-  const low = bareSql(f.added.map((l) => l.text).join('\n')).toLowerCase(); const T = '(?:(?:public|"public")\\s*\\.\\s*)?"?(\\w+)"?';
+  const low = bareSql(f.added.map((l) => l.text).join('\n')).toLowerCase(); const T = '(?:"?\\w+"?\\s*\\.\\s*)?"?(\\w+)"?';
   const at = (i) => { const k = low.slice(0, i).split('\n').length - 1; return f.added[k] ? f.added[k].n : 1; };
   for (const m of low.matchAll(rx(`create (?:unlogged )?table (?:if not exists )?${T}`))) {
-    const t = m[1]; const has = (re) => rx(re.replace('TBL', `(?:(?:public|"public")\\s*\\.\\s*)?"?${t}"?(?!\\w)`), '').test(low);
+    const t = m[1]; const has = (re) => rx(re.replace('TBL', `(?:"?\\w+"?\\s*\\.\\s*)?"?${t}"?(?!\\w)`), '').test(low);
     if (!has('alter table (?:if exists )?(?:only )?TBL enable row level security')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير RLS`);
     if (!has('grant [^;]* on (?:table )?[^;]*TBL')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير \`grant\` صريح`);
     if (!low.includes('data_wipe_map')) add('look', 'D7', f.file, at(m.index), `جدول \`${t}\`: قسمه في «امسح كل حاجة»؟`);
@@ -158,23 +160,36 @@ function sqlRules(f, add) {
   for (const m of low.matchAll(rx(`\\b(delete from|update) (?:only )?${T}([^;]*)`))) {
     if (m[1] === 'update' && !/^(?:\s+(?:as\s+)?\w+)?\s+set\b/.test(m[3])) continue; // a trigger's «update on», a policy's «for update»
     if (/\bdo\s+$/.test(low.slice(Math.max(0, m.index - 6), m.index))) continue; // on conflict … do update
-    if (!/\bwhere\b/.test(own(m[3]))) add('stop', 'D5', f.file, at(m.index), `\`${m[1] === 'update' ? 'UPDATE' : 'DELETE'}\` على \`${m[2]}\` من غير \`WHERE\``);
+    const mine = own(m[3]); const word = m[1] === 'update' ? 'UPDATE' : 'DELETE';
+    if (!/\bwhere\b/.test(mine)) add('stop', 'D5', f.file, at(m.index), `\`${word}\` على \`${m[2]}\` من غير \`WHERE\``);
+    else if (word === 'DELETE' && /\bwhere\s+(?:true|1\s*=\s*1)\s*$/.test(mine)) add('look', 'D1', f.file, at(m.index), `بيمسح \`${m[2]}\` كله: بقرار مكتوب بس`);
   }
-  for (const m of low.matchAll(rx(`\\btruncate (?:table )?(?:only )?${T}\\s*(?:[;,]|cascade\\b|restart\\b|$)|\\bdrop table\\b|\\bdrop column\\b`))) add('look', 'D1', f.file, at(m.index), 'بيمسح جدول أو عمود: بقرار مكتوب بس');
-  for (const m of low.matchAll(rx('\\bexecute (?!on\\b|function\\b|procedure\\b)'))) add('look', 'D5', f.file, at(m.index), 'SQL مكتوب جوه نص (`execute`): الفحص مابيقراش اللي جواه، فاقراه بنفسك');
+  for (const m of low.matchAll(/\btruncate\s+(?:table\s+)?(?:only\s+)?(?!on\b)["\w]|\bdrop\s+(?:table|schema|materialized\s+view)\b|\balter\s+table\b[^;]*?\bdrop\s+(?!(?:constraint|default|not|expression|identity)\b)/g)) add('look', 'D1', f.file, at(m.index), 'بيمسح جدول أو عمود: بقرار مكتوب بس');
+  for (const m of low.matchAll(/\bexecute\b(?!\s+(?:on|function|procedure)\b)/g)) add('look', 'D5', f.file, at(m.index), 'SQL مكتوب جوه نص (`execute`): الفحص مابيقراش اللي جواه، فاقراه بنفسك');
 }
 
 // a write on the shop: the gate has to be seen in the same function. What the diff does not show is never taken as «there»
-const WRITES = /\bwoo\.(?:put|post|del|delete|batch)\(|\bsafeBatch\(/; const GATE = /\bif\s*\(.*\bpushEnabled\b|\bpushSkip\(|\benv\.WOO_PUSH_ENABLED\b/;
+const VERB = '(?:put|post|patch|del|delete|batch)\\b';
+const WRITES = new RegExp(`\\bwoo\\s*(?:\\?\\.|\\.)\\s*${VERB}|\\bwoo\\s*(?:\\?\\.\\s*)?\\[\\s*['"\`]?${VERB}|\\bsafeBatch\\s*\\(|\\{[^{}]*\\b${VERB}[^{}]*\\}\\s*=\\s*[\\w.]*\\bwoo\\b`, 'g'); const GATE = /\bif\s*\(.*\bpushEnabled\b|\bpushSkip\(|\benv\.WOO_PUSH_ENABLED\b/;
+// the added lines that write: the call may be broken over lines, and a line counts as it is written unless it is nothing but comment
+function writeLines(read) {
+  const out = new Set();
+  for (const lines of read.hunks) {
+    const text = lines.map((l) => read.code.get(l.n)).join('\n');
+    for (const m of text.matchAll(WRITES)) { const a = text.slice(0, m.index).split('\n').length - 1; const hit = lines.slice(a, a + m[0].split('\n').length); if (hit.some((l) => l.add)) out.add(hit[hit.length - 1].n); }
+    for (const l of lines) if (l.add && !allComment(l.text) && l.text.match(WRITES)) out.add(l.n);
+  }
+  return out;
+}
 function shopWrites(f, add, read) {
-  let fn = null; let hunk = null;
+  let fn = null; let hunk = null; const writes = writeLines(read);
   const close = () => { if (fn && fn.write) add(fn.gate ? 'look' : 'stop', 'S2', f.file, fn.write, fn.gate ? `\`${fn.name}\` بتكتب على الموقع: قرار صفوت بنصه في الـ request؟` : `\`${fn.name}\` بتكتب على الموقع، والبوابة \`pushEnabled\` مش باينة جواها قبل الكتابة`); fn = null; };
   for (const l of f.lines) {
     if (l.hunk !== hunk) { close(); hunk = l.hunk; }
     const code = read.code.get(l.n); const m = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)|^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\b|function\b|\()/.exec(code);
     if (m) { close(); fn = { name: m[1] || m[2], gate: false, write: 0 }; }
     if (fn && !fn.write && GATE.test(read.sure.get(l.n))) fn.gate = true;
-    if (l.add && WRITES.test(l.text) && !allComment(l.text)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
+    if (writes.has(l.n)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
     if (/^\}[;,)\s]*$/.test(code)) close();
   }
   close();
@@ -187,6 +202,8 @@ export function checkDiff(text, base = {}) {
   const touched = (re) => files.some((f) => re.test(f.file)); const onMain = (f) => (base.migrations || []).includes(f.split('/').pop());
   if (String(text || '').trim() && !files.length) add('stop', 'P1', '—', null, 'الملف ده مش diff: مفيش فيه ولا ملف');
   for (const f of files) {
+    if (RUNS.test(f.file)) add('look', 'S10', f.file, null, 'بيتشغّل وقت الاختبار أو النشر، أو مكتبة من برّه: البريف طلبه؟');
+    if (/^supabase\/migrations\//.test(f.file) && !MIG.test(f.file)) add('stop', 'P4', f.file, null, 'اسم الـ migration لازم يبقى `0450_الاسم.sql` في نفس الفولدر: غير كده مابيتطبّقش ولا بيتراجع');
     if (f.binary && !ASSET.test(f.file)) add('stop', 'P1', f.file, null, 'متبعت كملف ثنائي، فمحدش يقدر يراجعه: ابعته نص');
     if (f.gone && /^(?:tests|supabase\/tests)\/|_test\.ts$/.test(f.file)) add('look', 'T6', f.file, null, 'ملف اختبارات اتمسح: ليه؟');
     if (f.odd) add('stop', 'P1', f.file, null, 'من غير سطر `diff --git`: اعمل الفرق بـ `git diff --binary`');
@@ -194,7 +211,7 @@ export function checkDiff(text, base = {}) {
     const read = readings(f);
     for (const l of f.added) {
       const code = read.code.get(l.n);
-      const key = SECRET.exec(l.text.replace(KEY_READER, '')); if (key && !/x{6}/.test(key[0])) add('stop', 'S1', f.file, l.n, 'شكله سر: الأسرار في Vault بس');
+      if ((l.text.replace(KEY_READER, '').match(SECRET) || []).some((k) => !/x{6}/.test(k))) add('stop', 'S1', f.file, l.n, 'شكله سر: الأسرار في Vault بس');
       for (const [rule, level, where, re, why] of LINES) if (where.test(f.file) && re.test(code)) add(level, rule, f.file, l.n, why);
       for (const p of l.text.match(PHONE) || []) if (!fakePhone(p)) add('look', 'C12', f.file, l.n, 'رقم تليفون: لازم يكون وهمي، الريبو عام');
     }
@@ -293,7 +310,7 @@ function main(argv) {
     const bad = [...new Set([...String(r.stderr).matchAll(/^error: (?:patch failed: )?([^:\n]+)/gm)].map((m) => m[1]))];
     console.log(report(list) + '\n\n**بيركب على النسخة اللي هنا:** ' + (r.status === 0 ? 'أيوه' : 'لأ: ' + bad.slice(0, 12).join(' · '))); return r.status || list.some((x) => x.level === 'stop') ? 1 : 0;
   }
-  const on = opt('--on'); const [id, v] = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--on');
+  const on = opt('--on'); if (on != null && !/^\w[\w./-]*$/.test(on)) return say('اسم الفرع بعد --on مش مظبوط.'); const [id, v] = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--on');
   if (!/^[A-Z]{1,4}\d*[a-z]?(?:-\d{3})?$/.test(id || '') || !/^\d+$/.test(v || '')) return say('اكتب الـ ID والنسخة: node tools/package-check.mjs ST33 4');
   git('fetch', '-q', 'origin', 'main'); const tip = git('rev-parse', 'origin/main').trim(); const base = on || 'origin/main';
   if (git('merge-base', base, 'origin/main').trim() !== tip || git('merge-base', 'HEAD', base).trim() !== git('rev-parse', base + '^{commit}').trim()) return say('الأساس قديم: ادمج آخر origin/main في فرعك الأول، وبعدها شغّل الأمر تاني.');

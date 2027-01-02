@@ -1,4 +1,4 @@
--- 0454 — SF-014 · v1 · b21ef74a · 30 ديسمبر 2026 — اللي شاشات التصفّح ناقصاها مرة واحدة، وباب القراية المقفول.
+-- 0454 — SF-014 · v1 · 3c62fdc94e49 · 30 ديسمبر 2026 — اللي شاشات التصفّح ناقصاها مرة واحدة، وباب القراية المقفول.
 -- بريف SF-014 v1. القفل (`sf_door` · `shop_keys` · `shop_mode`) · الأعمدة الجديدة · `sf_reviews` · بذرة الكلمات
 -- (`sf_term_seed` و trigger) · وبعدهم الدوال الست و`sf_cards` بالزيادة اللي في §4.
 -- Re-runnable: `if not exists` · `add column if not exists` · `create or replace` · `drop trigger if exists`.

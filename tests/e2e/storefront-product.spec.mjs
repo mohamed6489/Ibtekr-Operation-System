@@ -1,4 +1,4 @@
-// SF-011 · test v1 · on b21ef74a · 2026-12-30 · its place in the repository: tests/e2e/storefront-product.spec.mjs
+// SF-011 · test v1 · on 3c62fdc94e49 · 2026-12-30 · its place in the repository: tests/e2e/storefront-product.spec.mjs
 // What a product page is looked at with, on the phone, the tablet and the wide screen in both languages: the order of
 // its parts, the two columns, the choice changing the price, the pictures moving, the bar at the foot (B1–B3, B7–B9).
 import { expect, test } from '@playwright/test';

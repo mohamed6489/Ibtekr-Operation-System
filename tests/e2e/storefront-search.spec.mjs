@@ -1,4 +1,4 @@
-// SF-012 · test v1 · on b21ef74a · 2026-12-30 · its place in the repository: tests/e2e/storefront-search.spec.mjs
+// SF-012 · test v1 · on 3c62fdc94e49 · 2026-12-30 · its place in the repository: tests/e2e/storefront-search.spec.mjs
 // The search looked at on the phone, the tablet and the wide screen in both languages: the band, the word in its
 // field, the panel under it, the count and the cards — and the one race that matters, an old answer arriving late
 // (spec §7, 12.1–12.3 and 12.9). The pictures land in `docs/storefront/search` unless SHOTS says otherwise.

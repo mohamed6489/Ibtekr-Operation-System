@@ -1,4 +1,4 @@
-// SF-013 · test v1 · on b21ef74a · 2026-12-30 · its place in the repository: tests/e2e/storefront-blog.spec.mjs
+// SF-013 · test v1 · on 3c62fdc94e49 · 2026-12-30 · its place in the repository: tests/e2e/storefront-blog.spec.mjs
 // The blog and the article looked at on the phone, the tablet and the wide screen in both languages: nothing scrolls
 // sideways, every control is big enough, the card changes shape where it should, the band is the shop's own colours,
 // a card shares its own address, the pager moves without a full load and Back brings the list back (spec §7 B1–B6).

@@ -1,4 +1,4 @@
--- written by tools/storefront/site-words.mjs — never by hand. 0453 · SF-006 · v1 · b21ef74a · 29 ديسمبر 2026
+-- written by tools/storefront/site-words.mjs — never by hand. 0453 · SF-006 · v1 · 3c62fdc94e49 · 29 ديسمبر 2026
 -- The site's own lines (shell-2026-12.json), the words of its pages (titles-2026-12.txt), the twin of each page
 -- (twins-2026-12.txt) and the redirect table (redirects-2026-12.txt). Re-runnable: every row is an upsert.
 

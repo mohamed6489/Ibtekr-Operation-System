@@ -1,4 +1,4 @@
--- SF-014 · test v1 · on b21ef74a · 2026-12-30 · its place in the repository: supabase/tests/sf_screens.sql
+-- SF-014 · test v1 · on 3c62fdc94e49 · 2026-12-30 · its place in the repository: supabase/tests/sf_screens.sql
 -- What the screens' data and the closed door are held to (brief-SF-014-v1.md §2, §3, §5):
 --   * the door: a call from inside the database passes, one with no key or a wrong key is refused, and the right key passes;
 --   * `shop_keys` and `shop_mode` and `sf_reviews` and `sf_term_seed` are the server's alone, and no row of `shop_mode` is a trial shop;

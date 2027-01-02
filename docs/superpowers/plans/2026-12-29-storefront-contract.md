@@ -378,7 +378,7 @@ x-store-sign    HMAC-SHA256 hex(STORE_DOOR_SECRET,
 - **`checkout.both.fields`** تسع خانات بترتيبها: `[{ id, required }]`. الترتيب من الصف، ومفيش خانة بتتزوّد من اللوحة: بتتقدّم وتتأخّر، وإجباري ولا لأ.
 - **`menus`** خمس مستندات مش واحد: `key` = ‏`offer` · `main` · `drawer` · `bar` · `foot`، والشكل هو اللي `sf_site` بترجّعه لنفس الحتة (`offer { text, code }` · `nav` · `drawer` · `bottom` · `foot` و`social`). نشر مفتاح مابيلمسش الباقي.
 - **`shop_board()`** نداء واحد لصفحة «المتجر الإلكتروني»: `{ live, today, code, drafts, last, needs, cards }`، وشكله بالحرف في `brief-SF-022-v2.md` §5.2. مفتاح الكارت بيطلع لصاحب صلاحيته بس.
-- **`page`** = ‏`both: { kind: 'page' | 'post' | 'home', blocks… }`، و`en.path` و`ar.path` لكل لغة عنوانها. المفتاح هو الرقم، ونوعه في `shop_docs` دايمًا `page`.
+- **`page`** = ‏`both: { kind: 'page' | 'post' | 'home', blocks… }`، و`en.path` و`ar.path` لكل لغة عنوانها. المفتاح هو الرقم، ونوعه في `shop_docs` دايمًا `page`. والمقال عليه `both.category` اختياري: رقم القسم الإنجليزي اللي بيتعرض منه صف المنتجات في آخره.
 - الاتنين الأولانيين `site: false` (ليهم دوالهم)، و`page` كمان: مابيتكتبوش في `sf_site`.
 - **المزروع في الـ migrations بيتفتح ويتحفظ ويتنشر من اللوحة من غير أي تعديل، والداتا هي هي بالحرف.** ده اختبار لكل نوع.
 

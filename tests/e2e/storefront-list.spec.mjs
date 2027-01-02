@@ -1,4 +1,4 @@
-// SF-010 · test v1 · on b21ef74a · 2026-12-30 · its place in the repository: tests/e2e/storefront-list.spec.mjs
+// SF-010 · test v1 · on 3c62fdc94e49 · 2026-12-30 · its place in the repository: tests/e2e/storefront-list.spec.mjs
 // What a list is looked at with, on the phone, the tablet and the wide screen in both languages: how many cards stand
 // in a line, whether the toolbar is inside the screen with nothing over it, and whether the sheet opens and closes
 // (spec §7 B1, B2, B3, B5).

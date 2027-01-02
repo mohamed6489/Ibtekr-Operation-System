@@ -4467,7 +4467,7 @@ Deno.test('bosta_pickup return_to: the orders to their customers carry the retur
     'GET /api/v2/deliveries/business/dP1': { status: 200, body: { data: { state: { value: 'Created' }, returnAddress: { businessLocationId: 'WH1' } } } },
     'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
   const { woo, deps } = setup({ seed: { orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
-  const input = { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }], orders: '731', return_to: 'WH1' };
+  const input = { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '1001', parcels: 1 }], orders: '731', return_to: 'WH1' };
   assertEquals((await call(deps, { ...input, return_to: 'BARE' }, { jwt: 'jwt-ops' })).body, { error: 'no_return_address' });
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').length, 0);
   const { body } = await call(deps, input, { jwt: 'jwt-ops' });
@@ -4508,7 +4508,7 @@ Deno.test('bosta_pickup (0145): several warehouse waybills (cash 0, a note each)
   ];
   const { db, woo, deps } = setup({ seed: { vendors: [{ id: vid, name: 'Zaan', aliases: [], status: 'active' }], orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes,
     rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
-  const input = { action: 'bosta_pickup', vendor_id: vid, location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001 1002', parcels: 2 }, { note: '1003', parcels: 1 }], orders: '701 702 703', fragile: true, bulky: true };
+  const input = { action: 'bosta_pickup', vendor_id: vid, location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '1001 1002', parcels: 2 }, { note: '1003', parcels: 1 }], orders: '701 702 703', fragile: true, bulky: true };
   assertEquals((await call(deps, input)).res.status, 401, 'never the sync secret');
   assertEquals((await call(deps, input, { jwt: 'jwt-pview' })).res.status, 401, 'orders.status F');
   assertEquals((await call(deps, { ...input, date: '2026-10-20' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'date' });
@@ -4522,7 +4522,7 @@ Deno.test('bosta_pickup (0145): several warehouse waybills (cash 0, a note each)
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
   assertEquals(sent.length, 3);
   assertEquals(sent.map((d: any) => [d.businessLocationId, d.cod, d.notes]), [['ZAAN', 0, '1001 1002'], ['ZAAN', 0, '1003'], ['ZAAN', 1000, '']]);
-  assertEquals(sent[0].receiver, { firstName: 'محمد', lastName: 'هشام', phone: '01102189189' });
+  assertEquals(sent[0].receiver, { firstName: 'محمد', lastName: 'هشام', phone: '01100000189' });
   assertEquals(sent[0].dropOffAddress, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
   assertEquals([sent[0].uniqueBusinessReference, sent[1].uniqueBusinessReference, sent[2].uniqueBusinessReference], ['IBP_1001_1', 'IBP_1001_2', 'WC_701']);
   assertEquals(sent[2].receiver.firstName, 'منى', 'the order goes to its own customer');
@@ -4535,7 +4535,7 @@ Deno.test('bosta_pickup (0145): several warehouse waybills (cash 0, a note each)
 Deno.test('bosta_pickup: the create answer as the ids list (live 19 Nov), or unreadable → the delivery looked up by its reference; the courier is asked', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
-  const input = { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }] };
+  const input = { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '1001', parcels: 1 }] };
   for (const [bulk, search, want] of [
     [{ data: ['dL1'] }, null, 'dL1'],
     [{ data: { weird: true } }, { data: { deliveries: [{ _id: 'dS1', businessReference: 'Ibtekr_pickup_1001-1', trackingNumber: 3880, state: { value: 'Pickup requested' } }] } }, 'dS1'],
@@ -4627,7 +4627,7 @@ Deno.test('bosta_pickup (decision 15): another maker\'s location → 409 other_m
   const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
     'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK1' } } } };
   const { db, woo, deps } = setup({ seed: otherSeed(), routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
-  const input = { action: 'bosta_pickup', vendor_id: OTHER_V1, location: 'MEDO', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '184430', parcels: 1 }] };
+  const input = { action: 'bosta_pickup', vendor_id: OTHER_V1, location: 'MEDO', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '184430', parcels: 1 }] };
   const { res, body } = await call(deps, input, { jwt: 'jwt-ops' });
   assertEquals([res.status, body], [409, { error: 'other_maker', owner: 'Medo .crafts', field: 'location' }]);
   assertEquals(woo.calls.some((c) => c.path.includes('deliveries') || c.path.includes('pickups')), false, 'no waybill, no courier');
@@ -4663,7 +4663,7 @@ Deno.test('bosta_pickup: a refused courier after the waybills logs its reason (p
   const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
     'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 400, body: { success: false, message: 'You can schedule only one pickup per district per day. Please select a different district or date.' } } };
   const { db, deps } = setup({ routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
-  const { body } = await call(deps, { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }] }, { jwt: 'jwt-ops' });
+  const { body } = await call(deps, { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '1001', parcels: 1 }] }, { jwt: 'jwt-ops' });
   assertEquals([body.result, body.step, body.deliveries[0].delivery], ['partial', 'pickup', 'dL1']);
   const log = db.rows('woo_sync_log').at(-1);
   assertEquals([log.action, log.result, log.detail.step, log.detail.reason], ['bosta_pickup', 'error', 'pickup', 'pickup']);
@@ -5530,7 +5530,7 @@ Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier 
     rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), bosta_warehouse_shipped: (a: any) => { calls.push(a); return []; } } });
   const base = { action: 'bosta_pickup', from: 'warehouse', location: 'WH1', date: '2026-10-26', slot: '10:00 to 13:00', warehouse: [], orders: '801' };
   assertEquals((await call(deps, { ...base, location: 'ZAAN' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'location' }, 'from the warehouse = the warehouse');
-  assertEquals((await call(deps, { ...base, warehouse: [{ note: 'x', parcels: 1 }], receiver: 'محمد', phone: '01102189189' }, { jwt: 'jwt-ops' })).body.field, 'warehouse', 'no row to the warehouse');
+  assertEquals((await call(deps, { ...base, warehouse: [{ note: 'x', parcels: 1 }], receiver: 'محمد', phone: '01100000189' }, { jwt: 'jwt-ops' })).body.field, 'warehouse', 'no row to the warehouse');
   const { body } = await call(deps, base, { jwt: 'jwt-ops' });
   assertEquals([body.result, body.pickup, body.deliveries[0].existing], ['ok', 'PKW', true]);
   assertEquals(woo.calls.filter((c) => c.path === '/api/v0/pickups').map((c) => c.body.businessLocationId), ['WH1']);
@@ -5612,7 +5612,7 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
     { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', dropOffAvailability: true }] }] };
   const row = { id: '22222222-2222-4222-8222-222222222222', vendor_id: V, name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', floor: '2', is_store: true, bosta_id: null };
-  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201030073426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع كفر الباشا 10', buildingNumber: '3' } }];
+  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201000000426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع التجربة 10', buildingNumber: '3' } }];
   const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
     'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
     'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEWB1', locationName: c.body.locationName }]; return { status: 200, body: { success: true, data: { pickupId: 'NEWB1' } } }; },
@@ -5640,7 +5640,7 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   assertEquals([db.row('vendor_addresses', row.id).first_line, db.row('vendor_addresses', row.id).second_line], ['14 شارع النصر الكبير', null]);
   // link an existing location (antekama) to the maker; twice = linked
   const ln = await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' });
-  assertEquals([ln.res.status, ln.body.row.bosta_id, ln.body.row.first_name, ln.body.row.phone, ln.body.row.state], [200, 'OLD9', 'يوسف', '01030073426', 'EG-01']);
+  assertEquals([ln.res.status, ln.body.row.bosta_id, ln.body.row.first_name, ln.body.row.phone, ln.body.row.state], [200, 'OLD9', 'يوسف', '01000000426', 'EG-01']);
   assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' })).body.error, 'linked');
   // the warehouse / Bosta's default is never a maker's; the section's own list leaves it out
   listed = [...listed, { _id: 'WHD', locationName: 'مكتب فيصل', isDefault: true, address: { firstLine: 'فيصل' } }];

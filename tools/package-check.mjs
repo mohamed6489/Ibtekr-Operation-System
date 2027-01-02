@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APP_JS = /^app\/(?!js\/vendor\/).*\.js$/; const CSS = /^app\/.*\.css$/; const FN = /^supabase\/functions\/.*(?<!_test)\.(ts|js)$/; const ANY = /./;
+const APP_JS = /^app\/(?!js\/vendor\/).*\.js$/; const CSS = /^app\/.*\.css$/; const FN = /^supabase\/functions\/.*(?<!_test)\.(ts|js)$/;
 const MIG = /^supabase\/migrations\/(\d{4})_[^/]+\.sql$/;
 // what the merge makes itself: never in a package's diff
 export const NOT_SENT = [
@@ -34,12 +34,17 @@ const LINES = [
   ['X20', 'look', APP_JS, /(?:\.then\(|await\s).*window\.open\(/, 'سفاري والآيفون بيمنعوا الفتح بعد رد السيرفر: لينك `<a href>` العضو بيدوسه'],
   ['C12', 'look', APP_JS, /console\.(?:log|debug)\(/, 'سطر تجربة'],
   ['S7', 'stop', FN, /access-control-allow-headers(?!.*authorization)/i, 'المتصفح بيبعت `authorization` و`apikey` و`x-client-info`: من غيرهم النداء بيترفض'],
-  ['S1', 'stop', ANY, /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\\n|\s)*(?:[\w+/=]{20,}|$)/, 'شكله سر: الأسرار في Vault بس'],
 ];
+const SECRET = /eyJ[\w-]{15,}\.[\w-]{15,}|sb_secret_\w{10,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+const KEY_READER = /\/\^?-----BEGIN [A-Z ]*PRIVATE KEY-----(?=\/|\[)/g; // code that reads a key names its head inside a regular expression
+const ASSET = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|otf|mp3|mp4|webm|wav|pdf|zip|gz)$/i;
 const PHONE = /(?<![\d.])(?:\+?20|0)1[0125]\d{8}(?!\d)/g;
 const fakePhone = (p) => /1234567|7654321/.test(p) || /(\d)\1{4}/.test(p);
-const isComment = (t) => /^\s*(?:\/\/|\/\*|\*|--|#\s|<!--)/.test(t);
-const codeOf = (t) => (isComment(t) ? '' : t.replace(/\s\/\/\s.*$/, '').replace(/\/\*.*?\*\//g, '')); // what runs, without its comments
+// what runs on a line, without its comment. A comment is cut only when the quotes before it are closed: « // » inside a text is text
+const codeOf = (t) => {
+  if (/^\s*\/\//.test(t)) return ''; if (/^\s*(?:\/\*|\*(?!\/))/.test(t)) return t.includes('*/') ? t.slice(t.lastIndexOf('*/') + 2) : '';
+  const i = t.search(/\s\/\/\s/); const head = t.slice(0, i); return i >= 0 && ['"', "'", '`'].every((q) => head.split(q).length % 2) ? head : t;
+};
 
 // git writes a name that is not plain ASCII between quotes, its bytes in octal
 const plain = (p) => { const t = p.replace(/\t.*$/, ''); return t[0] === '"' ? Buffer.from(t.slice(1, -1).replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\(["\\])/g, '$1'), 'latin1').toString('utf8') : t; };
@@ -67,33 +72,49 @@ export function parseDiff(text) {
     if (!f) continue;
     if (/^new file mode/.test(l)) f.isNew = true; else if (/^deleted file mode/.test(l)) f.gone = true; else if (/^(?:GIT binary patch|Binary files)/.test(l)) f.binary = true;
     else if (/^rename from /.test(l)) f.from = plain(l.slice(12)); else if (/^rename to /.test(l)) f.file = plain(l.slice(10));
+    else if (/^copy from /.test(l)) { f.from = plain(l.slice(10)); f.copy = true; } else if (/^copy to /.test(l)) f.file = plain(l.slice(8));
   }
   return out.map(({ named, ...x }) => x);
 }
 
-const stripSql = (s) => s.replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''");
+// the SQL that runs: comments and texts become spaces, line by line as they were, so a word in them is never taken for a statement and a
+// «--» inside a text never hides one. The body of a function ($$ … $$) stays: it runs too.
+export function bareSql(sql) {
+  let out = ''; let i = 0; const hide = (t) => t.replace(/[^\n]/g, ' ');
+  const upTo = (end, from) => { const k = sql.indexOf(end, from); return k < 0 ? sql.length : k + end.length; };
+  while (i < sql.length) {
+    const two = sql.slice(i, i + 2); let j = i + 1;
+    if (two === '--') { j = sql.indexOf('\n', i); if (j < 0) j = sql.length; out += hide(sql.slice(i, j)); }
+    else if (two === '/*') { let deep = 1; j = i + 2; while (j < sql.length && deep) { const t = sql.slice(j, j + 2); if (t === '/*') { deep += 1; j += 2; } else if (t === '*/') { deep -= 1; j += 2; } else j += 1; } out += hide(sql.slice(i, j)); }
+    else if (sql[i] === "'") { const esc = /(?:^|[^\w$])e$/i.test(sql.slice(Math.max(0, i - 2), i)); while (j < sql.length) { if (esc && sql[j] === '\\') j += 2; else if (sql[j] === "'" && sql[j + 1] === "'") j += 2; else if (sql[j] === "'") { j += 1; break; } else j += 1; } out += hide(sql.slice(i, j)); }
+    else if (sql[i] === '"') { j = upTo('"', i + 1); out += sql.slice(i, j); } else out += sql[i];
+    i = j;
+  }
+  return out;
+}
+// a space in a pattern is any white space in the SQL
+const rx = (text, flags = 'g') => new RegExp(text.replace(/ /g, '\\s+'), flags);
 // a migration read whole: the table's RLS and grants, the definer functions, the views, and no UPDATE / DELETE of a whole table
 function sqlRules(f, add) {
-  const sql = stripSql(f.added.map((l) => l.text).join('\n')); const low = sql.toLowerCase();
-  const at = (i) => { const k = sql.slice(0, i).split('\n').length - 1; return f.added[k] ? f.added[k].n : 1; };
-  for (const m of low.matchAll(/create table (?:if not exists )?(?:public\.)?"?(\w+)"?/g)) {
-    const t = m[1]; const has = (re) => new RegExp(re.replace('T', `(?:public\\.)?"?${t}"?\\b`)).test(low);
-    if (!has('alter table (?:if exists )?(?:only )?T\\s+enable row level security')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير RLS`);
-    if (!has('grant [^;]*\\bon (?:table )?[^;]*T')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير \`grant\` صريح`);
+  const low = bareSql(f.added.map((l) => l.text).join('\n')).toLowerCase(); const T = '(?:(?:public|"public")\\s*\\.\\s*)?"?(\\w+)"?';
+  const at = (i) => { const k = low.slice(0, i).split('\n').length - 1; return f.added[k] ? f.added[k].n : 1; };
+  for (const m of low.matchAll(rx(`create (?:unlogged )?table (?:if not exists )?${T}`))) {
+    const t = m[1]; const has = (re) => rx(re.replace('TBL', `(?:(?:public|"public")\\s*\\.\\s*)?"?${t}"?(?!\\w)`), '').test(low);
+    if (!has('alter table (?:if exists )?(?:only )?TBL enable row level security')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير RLS`);
+    if (!has('grant [^;]* on (?:table )?[^;]*TBL')) add('stop', 'D2', f.file, at(m.index), `جدول \`${t}\` من غير \`grant\` صريح`);
     if (!low.includes('data_wipe_map')) add('look', 'D7', f.file, at(m.index), `جدول \`${t}\`: قسمه في «امسح كل حاجة»؟`);
   }
-  const fns = [...low.matchAll(/create (?:or replace )?function (?:public\.)?"?(\w+)"?/g)];
+  const fns = [...low.matchAll(rx(`create (?:or replace )?(?:function|procedure) ${T}`))];
   fns.forEach((m, i) => {
-    const part = low.slice(m.index, i + 1 < fns.length ? fns[i + 1].index : undefined);
-    if (!/security definer/.test(part)) return;
-    if (!/set search_path/.test(part)) add('stop', 'D3', f.file, at(m.index), `دالة \`${m[1]}\` من غير \`set search_path\``);
-    if (!new RegExp(`revoke [^;]*\\b${m[1]}\\b`).test(low)) add('look', 'D3', f.file, at(m.index), `دالة \`${m[1]}\`: فين الـ \`revoke\` من \`public, anon\`؟`);
+    const part = low.slice(m.index, i + 1 < fns.length ? fns[i + 1].index : undefined); if (!rx('security definer', '').test(part)) return;
+    if (!rx('set search_path', '').test(part)) add('stop', 'D3', f.file, at(m.index), `دالة \`${m[1]}\` من غير \`set search_path\``);
+    if (!rx(`revoke [^;]*\\b${m[1]}\\b`, '').test(low)) add('look', 'D3', f.file, at(m.index), `دالة \`${m[1]}\`: فين الـ \`revoke\` من \`public, anon\`؟`);
   });
-  for (const m of low.matchAll(/create (?:or replace )?view (?:public\.)?"?(\w+)"?/g)) if (!/^[^;]*?\bwith\s*\([^)]*\bsecurity_invoker(?:\s*=\s*(?:true|on|1))?\s*[,)]/.test(low.slice(m.index))) add('stop', 'D4', f.file, at(m.index), `view \`${m[1]}\` من غير \`security_invoker = true\``);
-  for (const m of low.matchAll(/alter view [^;]*(?:security_invoker\s*=\s*(?!true\b|on\b|1\b)|reset\s*\([^)]*security_invoker)[^;]*/g)) add('stop', 'D4', f.file, at(m.index), 'الـ `security_invoker` بيتقفل على view');
-  for (const m of low.matchAll(/(?:disable|no force) row level security/g)) add('stop', 'D2', f.file, at(m.index), 'الـ RLS بيتقفل على جدول');
-  for (const m of low.matchAll(/\bgrant\b[^;]*\bto\b[^;]*\b(?:anon|public)\b/g)) add('look', 'D2', f.file, at(m.index), '`grant` لـ `anon` أو `public`: بقرار مكتوب بس');
-  for (const m of low.matchAll(/\b(delete from|update)\s+(?:only\s+)?(?:public\.)?"?(\w+)"?([^;]*)/g)) {
+  for (const m of low.matchAll(rx(`create (?:or replace )?view (?:if not exists )?${T}`))) if (!/^[^;]*?\bwith\s*\([^)]*\bsecurity_invoker(?:\s*=\s*(?:true|on|1))?\s*[,)]/.test(low.slice(m.index))) add('stop', 'D4', f.file, at(m.index), `view \`${m[1]}\` من غير \`security_invoker = true\``);
+  for (const m of low.matchAll(rx('alter view [^;]*(?:security_invoker\\s*=\\s*(?!true\\b|on\\b|1\\b)|reset\\s*\\([^)]*security_invoker)'))) add('stop', 'D4', f.file, at(m.index), 'الـ `security_invoker` بيتقفل على view');
+  for (const m of low.matchAll(rx('(?:disable|no force) row level security'))) add('stop', 'D2', f.file, at(m.index), 'الـ RLS بيتقفل على جدول');
+  for (const m of low.matchAll(rx('\\bgrant [^;]*\\bto\\b[^;]*\\b(?:anon|public)\\b'))) add('look', 'D2', f.file, at(m.index), '`grant` لـ `anon` أو `public`: بقرار مكتوب بس');
+  for (const m of low.matchAll(rx(`\\b(delete from|update) (?:only )?${T}([^;]*)`))) {
     if (m[1] === 'update' && !/^(?:\s+(?:as\s+)?\w+)?\s+set\b/.test(m[3])) continue; // a trigger's «update on», a policy's «for update»
     if (/\bdo\s+$/.test(low.slice(Math.max(0, m.index - 6), m.index))) continue; // on conflict … do update
     if (!/\bwhere\b/.test(m[3])) add('stop', 'D5', f.file, at(m.index), `\`${m[1] === 'update' ? 'UPDATE' : 'DELETE'}\` على \`${m[2]}\` من غير \`WHERE\``);
@@ -110,7 +131,7 @@ function shopWrites(f, add) {
     const code = codeOf(l.text); const m = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)|^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\b|function\b|\()/.exec(code);
     if (m) { close(); fn = { name: m[1] || m[2], gate: false, write: 0 }; }
     if (fn && !fn.write && GATE.test(code)) fn.gate = true;
-    if (l.add && WRITES.test(code)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
+    if (l.add && code && WRITES.test(l.text)) { if (fn) fn.write = fn.write || l.n; else add('look', 'S2', f.file, l.n, 'كتابة على الموقع: البوابة فين، وقرار صفوت بنصه في الـ request؟'); }
     if (/^\}[;,)\s]*$/.test(code)) close();
   }
   close();
@@ -123,19 +144,22 @@ export function checkDiff(text, base = {}) {
   const touched = (re) => files.some((f) => re.test(f.file)); const onMain = (f) => (base.migrations || []).includes(f.split('/').pop());
   if (String(text || '').trim() && !files.length) add('stop', 'P1', '—', null, 'الملف ده مش diff: مفيش فيه ولا ملف');
   for (const f of files) {
+    if (f.binary && !ASSET.test(f.file)) add('stop', 'P1', f.file, null, 'متبعت كملف ثنائي، فمحدش يقدر يراجعه: ابعته نص');
     if (f.odd) add('stop', 'P1', f.file, null, 'من غير سطر `diff --git`: اعمل الفرق بـ `git diff --binary`');
     const no = NOT_SENT.find(([re]) => re.test(f.file)); if (no) { add('stop', 'P1', f.file, null, no[1]); continue; }
     for (const l of f.added) {
       const code = codeOf(l.text);
-      for (const [rule, level, where, re, why] of LINES) if (where.test(f.file) && re.test(rule === 'S1' ? l.text : code)) add(level, rule, f.file, l.n, why);
+      if (SECRET.test(l.text.replace(KEY_READER, ''))) add('stop', 'S1', f.file, l.n, 'شكله سر: الأسرار في Vault بس');
+      for (const [rule, level, where, re, why] of LINES) if (where.test(f.file) && re.test(code)) add(level, rule, f.file, l.n, why);
       for (const p of l.text.match(PHONE) || []) if (!fakePhone(p)) add('look', 'C12', f.file, l.n, 'رقم تليفون: لازم يكون وهمي، الريبو عام');
     }
     const big = CSS.test(f.file) ? f.added.filter((l) => /!important/.test(l.text)).length : 0; if (big) add('look', 'U1', f.file, null, `\`!important\` في ${big} سطر: ليه مش بالترتيب العادي؟`);
     if (FN.test(f.file) && !/_test\.ts$/.test(f.file)) shopWrites(f, add);
-    const mig = MIG.exec(f.file); const was = [f.from, f.file].find((x) => x && MIG.test(x) && onMain(x));
+    const mig = MIG.exec(f.file); const was = [f.copy ? null : f.from, f.file].find((x) => x && MIG.test(x) && onMain(x));
     if (was && !(f.isNew && !f.from)) add('stop', 'P4', was, null, 'migration موجود على `main` ومتطبّق: مايتعدّلش ولا يتشال، اعمل واحد جديد');
     if (mig && f.added.length) sqlRules(f, add);
-    if (mig && f.isNew) {
+    if (mig && f.from) add('stop', 'P4', f.file, null, 'migration منقول أو منسوخ من ملف تاني، فمحتواه مش باين: ابعته كملف جديد كامل');
+    if (mig && (f.isNew || f.from)) {
       const same = (base.migrations || []).find((x) => x.startsWith(mig[1] + '_')); if (same) add('stop', 'P4', f.file, null, `رقم ${mig[1]} موجود على \`main\`: ${same}`);
       else if (base.reserved && !new RegExp(`\\b${mig[1]}\\b`).test(base.reserved) && !inRange(base.reserved, mig[1])) add('stop', 'P4', f.file, null, `رقم ${mig[1]} مش محجوز: الأرقام في ملف الحالة`);
       if (!touched(/^supabase\/tests\/.+\.sql$/)) add('stop', 'D9', f.file, null, 'migration من غير اختبار في `supabase/tests/`');
@@ -167,7 +191,7 @@ const mainHas = () => {
 export function sameAsGit(numstat, files) {
   const a = new Map(String(numstat || '').split('\0').filter(Boolean).map((r) => { const [p, m, ...name] = r.split('\t'); return [name.join('\t'), p === '-' ? null : Number(p) + '/' + Number(m)]; }));
   const b = new Map(files.map((f) => [f.file, f.binary ? null : f.added.length + '/' + f.removed]));
-  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => !a.has(k) || !b.has(k) || (a.get(k) != null && b.get(k) != null && a.get(k) !== b.get(k)));
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => !a.has(k) || !b.has(k) || a.get(k) !== b.get(k));
 }
 function gitAgrees(file, text) {
   const r = spawnSync('git', ['apply', '--numstat', '-z', resolve(file)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });

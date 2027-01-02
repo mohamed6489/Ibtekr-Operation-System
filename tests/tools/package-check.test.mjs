@@ -61,6 +61,8 @@ test('a write on the shop has the gate inside its own function', () => {
   assert.deepEqual(only(f, `async function a() {\n${w}\nasync function b() {\n  if (!pushEnabled(env)) return;\n}`, 'S2'), ['stop']);
   assert.deepEqual(only(f, `async function a() {\n${w}\n  if (!pushEnabled(env)) return;\n}; `, 'S2'), ['stop']);
   assert.deepEqual(only(f, `const a = async () => {\n  await safeBatch(ctx, rows);\n};`, 'S2'), ['stop']);
+  assert.deepEqual(only(f, `async function a() {\n  log('see // this'); await ctx.woo.put(a, {});\n}`, 'S2'), ['stop']);
+  assert.deepEqual(only(f, `async function a() {\n  /* quick */ await ctx.woo.put(a, {});\n}`, 'S2'), ['stop']);
   const middle = `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -5,2 +5,3 @@\n const x = 1;\n+${w}\n more();\n`;
   assert.deepEqual(checkDiff(middle).map((x) => x.level + ' ' + x.rule), ['look S2', 'look T16']);
 });
@@ -86,13 +88,23 @@ test('a migration: RLS, grants, search_path, WHERE, its test and its number', ()
   const live = 'supabase/migrations/0442_own_vendor.sql'; const edit = (h, b = '') => checkDiff(`diff --git a/${live} b/${live}\n${h}${b}`, base).map((x) => x.level + ' ' + x.rule);
   assert.deepEqual(edit(`--- a/${live}\n+++ b/${live}\n@@ -1 +1,2 @@\n select 1;\n+delete from public.orders;\n`), ['stop P4', 'stop D5']);
   assert.deepEqual(edit(`deleted file mode 100644\n--- a/${live}\n+++ /dev/null\n@@ -1 +0,0 @@\n-select 1;\n`), ['stop P4']);
-  assert.deepEqual(checkDiff(`diff --git a/${live} b/supabase/migrations/0450_x.sql\nsimilarity index 100%\nrename from ${live}\nrename to supabase/migrations/0450_x.sql\n`, base).map((x) => x.level + ' ' + x.rule), ['stop P4']);
+  assert.deepEqual(checkDiff(`diff --git a/${live} b/supabase/migrations/0450_x.sql\nsimilarity index 100%\nrename from ${live}\nrename to supabase/migrations/0450_x.sql\n`, base).map((x) => x.level + ' ' + x.rule), ['stop P4', 'stop P4', 'stop D9']);
+  assert.deepEqual(checkDiff(`diff --git a/docs/x.sql b/supabase/migrations/0450_x.sql\nsimilarity index 100%\ncopy from docs/x.sql\ncopy to supabase/migrations/0450_x.sql\n`, base).map((x) => x.level + ' ' + x.rule), ['stop P4', 'stop D9']);
+  // the same statements with a comment, a line break or a «--» in a text in the middle
+  assert.deepEqual(sql('alter table public.orders disable /* for now */ row\n  level security;'), ['stop D2']);
+  assert.deepEqual(sql("select '--'; alter table public.orders disable row level security;"), ['stop D2']);
+  assert.deepEqual(sql("select E'it\\'s --'; delete from public.orders;"), ['stop D5']);
+  assert.deepEqual(sql("comment on table public.orders is 'disable row level security; delete from x';\n-- delete from public.orders;"), []);
 });
 
 test('what the merge makes itself is never in the diff, and a real phone number is looked at', () => {
   assert.deepEqual(hits({ 'tools/blocks.lock.json': '{}', 'docs/superpowers/blocks-log.md': 'x', 'CLAUDE.md': 'x' }), ['stop P1', 'stop P1', 'stop P1']);
   const key = '-----BEGIN ' + 'PRIVATE KEY-----'; assert.deepEqual(only('supabase/functions/_shared/a.js', `const a = '${key}\\n${'A'.repeat(40)}';`, 'S1'), ['stop']);
-  assert.deepEqual(only('supabase/functions/_shared/a.js', `const a = pem.replace('${key}', '');`, 'S1'), []);
+  assert.deepEqual(only('supabase/functions/_shared/a.js', `const a = pem.replace(/${key}/, '');`, 'S1'), []); // the code that reads one
+  assert.deepEqual(only('supabase/functions/_shared/a.js', `// ${key}`, 'S1'), ['stop']);
+  assert.deepEqual(hits2('diff --git a/app/js/pages/a.js b/app/js/pages/a.js\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), ['stop P1']); // nobody can read it
+  assert.deepEqual(hits2('diff --git a/app/img/a.webp b/app/img/a.webp\nnew file mode 100644\nGIT binary patch\nliteral 3\n'), []);
+  assert.deepEqual(sameAsGit('-\t-\tapp/js/pages/a.js\0', parseDiff(diff({ 'app/js/pages/a.js': 'x' }))), ['app/js/pages/a.js']);
   const real = '0100' + '9182736'; // put together here so that the file itself holds no number
   assert.deepEqual(hits({ 'tests/fixtures/a.json': `{"phone":"${real}","x":"01012345678","y":"01000000000"}` }), ['look C12']);
 });

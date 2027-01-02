@@ -7,16 +7,16 @@ import { ratePhone, phoneKey, rateBody, rateBatches, ratesOf, rateEntries, rateO
 
 test('the phone the way the plugin sends it (+20 and the mobile without its 0); anything but an Egyptian mobile → null', () => {
   assert.equal(RATE_PATH, '/consignee/ranking');
-  assert.equal(ratePhone('01274336254'), '+201274336254');
-  assert.equal(ratePhone('0127 433 6254'), '+201274336254');
-  assert.equal(ratePhone('+201274336254'), '+201274336254');
-  assert.equal(ratePhone('00201274336254'), '+201274336254');
-  assert.equal(ratePhone('1274336254'), '+201274336254');
+  assert.equal(ratePhone('01200000254'), '+201200000254');
+  assert.equal(ratePhone('0120 000 0254'), '+201200000254');
+  assert.equal(ratePhone('+201200000254'), '+201200000254');
+  assert.equal(ratePhone('00201200000254'), '+201200000254');
+  assert.equal(ratePhone('1200000254'), '+201200000254');
   assert.equal(ratePhone('٠١٢٧٤٣٣٦٢٥٤'), null, 'Arabic digits are not what the site stores'); // phoneOf reads Latin digits (the site's billing phone)
   assert.equal(ratePhone('966501234567'), null);
   assert.equal(ratePhone(''), null);
   assert.equal(ratePhone(null), null);
-  assert.equal(phoneKey('+201274336254'), '01274336254', 'our key = cs_customers.phone (norm_phone)');
+  assert.equal(phoneKey('+201200000254'), '01200000254', 'our key = cs_customers.phone (norm_phone)');
 });
 
 test('the body: each phone once, at most a batch; the batches of a list', () => {
@@ -29,7 +29,7 @@ test('the body: each phone once, at most a batch; the batches of a list', () => 
 
 test('Bosta\'s answer: the phones it lists with their rate; anything else is not an answer (never read as «new»)', () => {
   const m = ratesOf({ success: true, message: 'Done', data: { consigneesRanking: [
-    { consigneePhone: '+201274336254', deliverySuccessRate: 85 },
+    { consigneePhone: '+201200000254', deliverySuccessRate: 85 },
     { consigneePhone: '+201000000002', deliverySuccessRate: 66.66666 },
     { consigneePhone: '201000000003', deliverySuccessRate: '40' },
     { consigneePhone: '+201000000004', deliverySuccessRate: null },
@@ -37,7 +37,7 @@ test('Bosta\'s answer: the phones it lists with their rate; anything else is not
     { consigneePhone: 'nope', deliverySuccessRate: 10 },
     null,
   ] } });
-  assert.equal(m.get('+201274336254'), 85);
+  assert.equal(m.get('+201200000254'), 85);
   assert.equal(m.get('+201000000002'), 66.67);
   assert.equal(m.get('+201000000003'), 40, 'a phone Bosta writes without + is the same phone');
   assert.equal(m.get('+201000000004'), null);
@@ -49,7 +49,7 @@ test('Bosta\'s answer: the phones it lists with their rate; anything else is not
   assert.equal(ratesOf(null), null);
   assert.deepEqual([...ratesOf({ success: true, data: { consigneesRanking: [] } })], [], 'an empty list = everybody asked is new');
   // one phone: listed → rated; not listed or listed without a number → new
-  assert.deepEqual(rateOf(m, '+201274336254'), { state: 'rated', rate: 85 });
+  assert.deepEqual(rateOf(m, '+201200000254'), { state: 'rated', rate: 85 });
   assert.deepEqual(rateOf(m, '+201000000004'), { state: 'new', rate: null });
   assert.deepEqual(rateOf(m, '+201999999999'), { state: 'new', rate: null });
 });

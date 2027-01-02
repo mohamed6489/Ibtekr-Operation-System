@@ -137,7 +137,7 @@ test('the pickup locations, the warehouse address, the pickup input', () => {
   assert.equal(pickupInputOf({ ...ok, note: '<b>' }, '2026-11-19').error, 'note');
   assert.equal(pickupInputOf({ ...ok, location: '' }, '2026-11-19').error, 'location');
   // 0145: several warehouse waybills + orders to their customers by their numbers; the receiver only when a warehouse row is there
-  const many = { location: 'Zaan01', date: '2026-11-20', slot: SLOTS[1], receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001 1002', parcels: 2 }, { note: '1003', parcels: 1 }], orders: 'IB-1004، ١٠٠٥ 1004' };
+  const many = { location: 'Zaan01', date: '2026-11-20', slot: SLOTS[1], receiver: 'محمد هشام', phone: '01100000189', warehouse: [{ note: '1001 1002', parcels: 2 }, { note: '1003', parcels: 1 }], orders: 'IB-1004، ١٠٠٥ 1004' };
   assert.deepEqual(pickupInputOf(many, '2026-11-19').ok.rows, [{ note: '1001 1002', parcels: 2 }, { note: '1003', parcels: 1 }]);
   assert.deepEqual(pickupInputOf(many, '2026-11-19').ok.orders, [1004, 1005]);
   assert.deepEqual(pickupInputOf({ ...many, warehouse: [], receiver: '', phone: '' }, '2026-11-19').ok.orders, [1004, 1005]);
@@ -151,7 +151,7 @@ test('the pickup locations, the warehouse address, the pickup input', () => {
   assert.equal(d.uniqueBusinessReference, 'IBP_15_1');
   assert.equal(d.notes, '1001 1002');
   assert.equal(d.cod, 0);
-  assert.deepEqual(d.receiver, { firstName: 'محمد', lastName: 'هشام', phone: '01102189189' });
+  assert.deepEqual(d.receiver, { firstName: 'محمد', lastName: 'هشام', phone: '01100000189' });
   assert.equal(d.dropOffAddress.districtId, 'xU1');
   assert.equal(d.specs.packageDetails.itemsCount, 2);
   assert.equal(d.specs.packageDetails.description, 'استلام من Zaan — 1001 1002');
@@ -523,7 +523,7 @@ test('makerAddressOf / zoneNamesOf / makerLocationBodyOf / madeLocationIdOf / ro
   assert.equal('city' in makerLocationBodyOf(row, null).address, false, 'the update has no city (the spec)');
   assert.equal(madeLocationIdOf({ data: { pickupId: 'v4iObQ9Bc' } }), 'v4iObQ9Bc');
   assert.equal(madeLocationIdOf({ data: {} }), null);
-  const loc = { id: 'L1', name: 'antekama', cityEn: 'Cairo', city: 'القاهرة', districtId: 'dNasr', firstLine: 'شارع كفر الباشا 10', secondLine: '', building: '3', contact: 'يوسف جو', phone: '+201030073426' };
-  assert.deepEqual(rowFromLocation(loc, Z).ok, { name: 'antekama', first_name: 'يوسف', last_name: 'جو', phone: '01030073426', state: 'EG-01', district: 'dNasr', first_line: 'شارع كفر الباشا 10', second_line: null, building: '3', floor: null, apartment: null, state_name: 'القاهرة', district_name: 'مدينة نصر' });
+  const loc = { id: 'L1', name: 'antekama', cityEn: 'Cairo', city: 'القاهرة', districtId: 'dNasr', firstLine: 'شارع التجربة 10', secondLine: '', building: '3', contact: 'يوسف جو', phone: '+201000000426' };
+  assert.deepEqual(rowFromLocation(loc, Z).ok, { name: 'antekama', first_name: 'يوسف', last_name: 'جو', phone: '01000000426', state: 'EG-01', district: 'dNasr', first_line: 'شارع التجربة 10', second_line: null, building: '3', floor: null, apartment: null, state_name: 'القاهرة', district_name: 'مدينة نصر' });
   assert.deepEqual(rowFromLocation({ ...loc, districtId: 'dX' }, Z), { missing: 'district' });
 });

@@ -248,9 +248,10 @@ export function report(list) {
 // ---------------------------------------------------------------- the command
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-const mainHas = () => {
-  const nums = join(ROOT, 'docs/superpowers/migration-numbers.md');
-  return { migrations: git('ls-tree', '--name-only', 'origin/main', 'supabase/migrations/').split('\n').map((x) => x.split('/').pop()).filter(Boolean), reserved: existsSync(nums) ? readFileSync(nums, 'utf8') : '' };
+const has = (ref) => spawnSync('git', ['rev-parse', '-q', '--verify', ref + '^{commit}'], { cwd: ROOT }).status === 0;
+const mainHas = () => { // a shallow copy (the one GitHub tests) has no origin/main: the copy itself is what the package goes on
+  const nums = join(ROOT, 'docs/superpowers/migration-numbers.md'); const at = has('origin/main') ? 'origin/main' : 'HEAD';
+  return { migrations: git('ls-tree', '--name-only', at, 'supabase/migrations/').split('\n').map((x) => x.split('/').pop()).filter(Boolean), reserved: existsSync(nums) ? readFileSync(nums, 'utf8') : '' };
 };
 // what git would change, next to what the check read: a difference means that the check missed something, so it stops
 export function sameAsGit(numstat, files) {

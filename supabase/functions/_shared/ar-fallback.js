@@ -9,7 +9,7 @@
  * بيتجرّب في `tests/functions/ar-fallback.test.mjs` (النداء نفسه مش بيتنادى في الاختبار).
  */
 
-import { maskLite } from './ar-learn.js'; // تليفون أو إيميل أو لينك = •••، زي أي كلام عميل بيروح لموديل
+import { hasAddress, maskLite } from './ar-learn.js'; // تليفون أو إيميل أو لينك = •••، زي أي كلام عميل بيروح لموديل
 
 /** أقصى مدة للنداء — بعدها الحالة ترجع للفريق. */
 export const WAIT_MS = 15000;
@@ -78,6 +78,7 @@ export function askerOf({ env, ai, fetch: f }) {
   const call = f || (typeof fetch === 'function' ? fetch : null);
   if (str(a.provider) !== 'claude' || !key || !model || !call) return async () => null;
   return async ({ aud, text }) => {
+    if (hasAddress(text)) return null; // رسالة فيها عنوان = الفريق، عمرها ما تروح لموديل
     try {
       const r = await call('https://api.anthropic.com/v1/messages', {
         method: 'POST',

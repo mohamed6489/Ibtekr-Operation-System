@@ -181,7 +181,7 @@ import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatch
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { readStatement, statementRows } from '../_shared/dokan-statement.js';
-import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
+import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, attrOptions, brandNamesOf, cleanFields, editView, imageSrcs, sameAttributes, sameOtherAttrs, sharedOf, styleUpdates, toWoo, variationView, withBrandAttr, withTermAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
 import { OWNED, siteQuantities, skuList } from '../_shared/woo-inventory.js';
@@ -201,11 +201,11 @@ type Ctx = Awaited<ReturnType<typeof writeContext>>;
 type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx: () => Promise<Ctx>; kind: 'cron' | 'manual'; now: () => string; single?: boolean };
 
 const ACTIONS = ['imagine_coupons', 'exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
-  'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
+  'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_style', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
   'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_pickup_again', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
-const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
+const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_style', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
   'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete'];
 const PRODUCT_BATCH_MAX = 100;
 // stats requests per run (one per maker, one after the other; the hourly cron goes round the list). 29 Dec: 50 of the 54 makers fell in
@@ -294,6 +294,9 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'product_get' || action === 'styles' || action === 'site_brands') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'product_save' || action === 'product_images_add') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   if (action === 'products_batch' || action === 'products_vendor') return (await admin()) || (await perm('products.bulk')) ? 'member' : null; // the owner, 28 Oct: bulk edit is its own permission
+  // ST33 (Safwat 30 Dec — the styles on 1,154 products; Claude's answer of 2 Jan 2027): writing a product's style is a bulk edit of the
+  // catalogue, so the same key — a person, never the sync secret
+  if (action === 'products_style') return (await admin()) || (await perm('products.bulk')) ? 'member' : null;
   if (action === 'products_trash' || action === 'products_restore') return (await admin()) || (await perm('products.trash')) ? 'member' : null;
   // phase 5.2 (decisions 7 / 8 / 13): the studio's upload, a new category and reading a sheet link need products.add = F
   if (action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet') return (await admin()) || (await perm('products.add')) ? 'member' : null;
@@ -2211,6 +2214,8 @@ const COMPARABLE = ['status', 'regular_price', 'sale_price', 'manage_stock', 'st
 function hasWrite(row: Json, want: Json): boolean {
   return Object.entries(want).every(([k, v]) => {
     if (k === 'id') return true;
+    // an attribute write: the id alone says nothing (a style changed from «Bohemian» to «Rustic» keeps its id) — its options answer it
+    if (k === 'attributes') return sameAttributes(row.attributes, v);
     const cur = row[k];
     if (Array.isArray(v)) { const set = (l: unknown) => (Array.isArray(l) ? [...new Set(l.map((x) => wooId(isObj(x) ? x.id : null)).filter((x) => x !== null))].sort().join() : null); return set(cur) === set(v); }
     if (v === null || v === '') return cur === null || cur === '' || cur === undefined;
@@ -2219,12 +2224,12 @@ function hasWrite(row: Json, want: Json): boolean {
     return String(cur ?? '') === String(v);
   });
 }
-async function safeBatch(run: Run, ctx: Ctx, updates: Json[], started: number): Promise<{ rows: Json[]; failed: number[] }> {
+async function safeBatch(run: Run, ctx: Ctx, updates: Json[], started: number, size = WRITE_CHUNK): Promise<{ rows: Json[]; failed: number[] }> {
   const rows: Json[] = []; const failed: number[] = [];
   const wait = Number(run.env.WOO_RECHECK_MS ?? 4000);
   const late = () => Date.now() - started > WRITE_BUDGET_MS;
-  for (let i = 0; i < updates.length; i += WRITE_CHUNK) {
-    let left = updates.slice(i, i + WRITE_CHUNK);
+  for (let i = 0; i < updates.length; i += size) {
+    let left = updates.slice(i, i + size);
     for (let turn = 0; left.length && turn < 2; turn++) {
       if (late()) break;
       try {
@@ -2236,7 +2241,7 @@ async function safeBatch(run: Run, ctx: Ctx, updates: Json[], started: number): 
         if (!lostAnswer(e)) throw e;
         await new Promise((r) => setTimeout(r, wait)); // the site often finishes the write after we stopped waiting
         try {
-          const now = (await ctx.woo.get('wc/v3/products', { include: left.map((u) => u.id).join(','), per_page: String(WRITE_CHUNK), lang: 'all', status: 'any' })).data;
+          const now = (await ctx.woo.get('wc/v3/products', { include: left.map((u) => u.id).join(','), per_page: String(size), lang: 'all', status: 'any' })).data;
           const by = new Map((Array.isArray(now) ? now : []).filter(isObj).map((r: Json) => [wooId(r.id), r]));
           const done = left.filter((u) => { const r = by.get(u.id as number); return r !== undefined && hasWrite(r, u); });
           rows.push(...done.map((u) => by.get(u.id as number) as Json)); left = left.filter((u) => !done.includes(u));
@@ -2310,6 +2315,156 @@ async function syncBrandAttr(run: Run, ctx: Ctx, rows: Json[], ar: Map<number, n
     }
   } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; }
   return { state: failed ? (written ? 'partial' : 'failed') : written ? 'ok' : 'same', written };
+}
+
+// ---------------------------------------------------------------- the styles of the catalogue (ST33)
+// Safwat 30 Dec (the styles on 1,154 products); Claude's answer of 2 Jan 2027 (`answer-ST33-v1.md`) is the whole of this action — the
+// screen counts first, a trial on 5 products, then the rest, and each of its points is a fix of the v2 package. The style is written by
+// the brand's own safe path: the product is read as the site has it, one attribute (`pa_style`) is set on that answer, and every other
+// attribute goes back untouched — a style write can never drop the brand, the size, the colour or a variation link. The Arabic name is
+// the site's own («بوهيمى», never «Bohemian»: `readStyles`), a style the site has not is refused by its name, an empty list takes the
+// style off only on a restore, and the answer says what the style was before it (the way back). Behind WOO_PUSH_ENABLED, by a person
+// (the admin or `products.bulk`), never by the sync secret.
+const STYLE_COUNT_MAX = 100; // the rows of a sheet one request counts (the page sends them 100 a request)
+const STYLE_WRITE = 10; // the products one write request carries (the page's WRITE_BATCH)
+const STYLE_NAME_MAX = 40;
+// the same styles, whatever their order or letter forms («بوهيمى» = «بوهيمي»)
+const styleSame = (have: string[], want: string[]) => { const a = new Set(have.map(styleKey).filter(Boolean)); const b = new Set(want.map(styleKey).filter(Boolean)); return a.size === b.size && [...b].every((k) => a.has(k)); };
+// the site's own styles by their English and their Arabic names — one lookup for the names a sheet carries
+function styleLookup(styles: Json[]): Map<string, Json> {
+  const by = new Map<string, Json>();
+  for (const s of styles) for (const name of [s.en, s.ar]) { const k = styleKey(name); if (k && !by.has(k)) by.set(k, s); }
+  return by;
+}
+// the site's own answer says which copy a row is: WPML names the English product of an Arabic row in `translations.en`
+const isArCopy = (r: Json, id: number) => { const en = wooId(isObj(r.translations) ? r.translations.en : null); return en !== null && en !== id; };
+
+// products_style { updates: [{ id, sku, styles }], commit?, restore? } (≤ 100 rows; the write goes 10 products a request):
+// a count (no commit) reads the site and answers { counts: { add, replace, same, missing, sku, not_en }, rows } — the rows are the
+// ones that are not a plain «add», each with what its style is now. A write answers { counts: { written, same, failed, ar_written,
+// ar_failed, no_ar }, failed_ids, ar_failed_ids, changed_other, before }; `changed_other` is a product whose other attributes the
+// site's own answer shows different from what was read before the write (the screen stops on it), and `before` is the way back.
+async function productsStyle(run: Run, args: Json): Promise<Response> {
+  const commit = args.commit === true;
+  const restore = args.restore === true;
+  const list = Array.isArray(args.updates) ? args.updates : null;
+  if (!list || !list.length) return json(400, { error: 'bad_request', field: 'updates' });
+  if (list.length > STYLE_COUNT_MAX) return json(400, { error: 'too_many' });
+  const wanted: { id: number; sku: string; styles: string[] }[] = [];
+  const seen = new Set<number>();
+  for (const u of list) {
+    const row = isObj(u) ? u : {};
+    const id = wooId(row.id);
+    if (id === null || seen.has(id)) return json(400, { error: 'bad_request', field: 'updates' });
+    if (!Array.isArray(row.styles)) return json(400, { error: 'bad_request', field: 'styles' });
+    const names: string[] = [];
+    for (const x of row.styles as unknown[]) { const s = typeof x === 'string' ? x.trim() : ''; if (!s || s.length > STYLE_NAME_MAX) return json(400, { error: 'bad_request', field: 'styles' }); if (!names.includes(s)) names.push(s); }
+    if (!names.length && !restore) return json(400, { error: 'bad_request', field: 'styles' }); // an empty list takes the style off: only a restore says that
+    seen.add(id);
+    wanted.push({ id, sku: typeof row.sku === 'string' ? String(row.sku).trim() : '', styles: names });
+  }
+  // the gate before any call to the site when the write is real (a count is a read and goes through)
+  if (commit && !pushEnabled(run.env)) return await pushSkip(run, 'products_style', null, { count: wanted.length });
+  const ctx = await run.ctx();
+  let site: { attribute: boolean; attr?: number; styles: Json[] };
+  try { site = await readStyles(ctx); } catch (e) { if (!(e instanceof WooError)) throw e; return json(502, { error: 'woo_error' }); }
+  const attrId = wooId(site.attr);
+  if (!site.attribute || attrId === null) return json(409, { error: 'no_attribute' });
+  const byStyle = styleLookup(site.styles);
+  // every name must be a style of the site with an Arabic name: the English product takes the English name, its translation the
+  // Arabic one (never a new term in the Arabic shop). A name the site has not = 400 by its name, and nothing is written (18 Nov)
+  const picked: { id: number; sku: string; en: string[]; ar: string[] }[] = [];
+  for (const w of wanted) {
+    const en: string[] = []; const ar: string[] = [];
+    for (const name of w.styles) {
+      const hit = byStyle.get(styleKey(name));
+      if (!hit || !String(hit.ar ?? '').trim()) return json(400, { error: 'unknown_style', name });
+      const siteEn = String(hit.en); const siteAr = String(hit.ar);
+      if (!en.includes(siteEn)) { en.push(siteEn); ar.push(siteAr); }
+    }
+    picked.push({ id: w.id, sku: w.sku, en, ar });
+  }
+  const ids = picked.map((p) => p.id);
+  const got: Json[] = [];
+  try {
+    for (let i = 0; i < ids.length; i += PRODUCT_BATCH_MAX) {
+      const part = ids.slice(i, i + PRODUCT_BATCH_MAX);
+      const rows = (await ctx.woo.get('wc/v3/products', { include: part.join(','), per_page: String(PRODUCT_BATCH_MAX), lang: 'all', status: 'any' })).data;
+      got.push(...(Array.isArray(rows) ? rows : []).filter(isObj));
+    }
+  } catch (e) { if (!(e instanceof WooError)) throw e; return json(502, { error: 'woo_error' }); }
+  const at = new Map<number, Json>();
+  for (const r of got) { const id = wooId(r.id); if (id !== null) at.set(id, r); }
+  // the translations: the mirror's, then the site's own answer
+  const arOfEn = new Map<number, number>(await arIds(run, ids));
+  for (const r of got) { const id = wooId(r.id); const a = wooId(isObj(r.translations) ? r.translations.ar : null); if (id !== null && a !== null && a !== id) arOfEn.set(id, a); }
+  const arSet = new Set(arOfEn.values());
+  type StyleState = 'add' | 'replace' | 'same' | 'missing' | 'sku' | 'not_en';
+  const rows: { id: number; state: StyleState; now: string[]; site: Json | null }[] = [];
+  for (const p of picked) {
+    const r = at.get(p.id);
+    if (!r) { rows.push({ id: p.id, state: 'missing', now: [], site: null }); continue; }
+    // the row's id is the Arabic copy: it takes the Arabic names, never the English ones — refused as not_en
+    if (isArCopy(r, p.id) || arSet.has(p.id)) { rows.push({ id: p.id, state: 'not_en', now: [], site: r }); continue; }
+    const siteSku = String(r.sku ?? '').trim();
+    if (!p.sku) { rows.push({ id: p.id, state: 'missing', now: [], site: r }); continue; } // no SKU on the row: nothing proves it is the product
+    if (siteSku !== p.sku) { rows.push({ id: p.id, state: 'sku', now: [], site: r }); continue; }
+    const now = attrOptions(r.attributes, attrId);
+    rows.push({ id: p.id, state: styleSame(now, p.en) ? 'same' : now.length ? 'replace' : 'add', now, site: r });
+  }
+  const counts = { add: 0, replace: 0, same: 0, missing: 0, sku: 0, not_en: 0 };
+  for (const r of rows) counts[r.state] += 1;
+  // what the style was before the write: the way back (the screen keeps it, and the log says it too)
+  const before = rows.filter((r) => r.state === 'add' || r.state === 'replace' || r.state === 'same').map((r) => ({ id: r.id, styles: r.now }));
+  if (!commit) return json(200, { action: 'products_style', result: 'ok', dry: true, counts, rows: rows.filter((r) => r.state !== 'add').map((r) => ({ id: r.id, state: r.state, now: r.now })) });
+  const want = new Map(picked.map((p) => [p.id, p] as [number, { id: number; sku: string; en: string[]; ar: string[] }]));
+  const changes = styleUpdates(rows.filter((r) => r.state === 'add' || r.state === 'replace').map((r) => ({ id: r.id, attributes: r.site ? r.site.attributes : null, styles: (want.get(r.id) as { en: string[] }).en })), attrId);
+  const started = Date.now();
+  const en = await safeBatch(run, ctx, changes, started, STYLE_WRITE);
+  const written = new Set(en.rows.map((r) => wooId(r.id)).filter((x): x is number => x !== null));
+  const failedIds = en.failed;
+  // the translations: every product whose English is right now — written, or already right (a re-run fixes the Arabic of the ones the
+  // first run left as «same»). WPML may have carried the style over, so the Arabic copy is read first and only what differs is written
+  const rightIds = [...new Set(rows.filter((r) => r.state === 'same').map((r) => r.id).concat([...written]))];
+  const noAr = rightIds.filter((id) => !arOfEn.has(id));
+  const arOf = new Map<number, number>(); const enOfAr = new Map<number, number>();
+  for (const id of rightIds) { const a = arOfEn.get(id); if (a !== undefined) { arOf.set(id, a); enOfAr.set(a, id); } }
+  const arFailed: number[] = [];
+  let arWritten: Json[] = [];
+  const changed = new Set<number>();
+  for (const r of en.rows) { const id = wooId(r.id); const pre = id === null ? undefined : at.get(id); if (id !== null && pre && !sameOtherAttrs(pre.attributes, r.attributes, attrId)) changed.add(id); }
+  if (arOf.size) {
+    const arList = [...arOf.values()];
+    const arRead = new Map<number, Json>();
+    try {
+      for (let i = 0; i < arList.length; i += PRODUCT_BATCH_MAX) {
+        const part = arList.slice(i, i + PRODUCT_BATCH_MAX);
+        const rows2 = (await ctx.woo.get('wc/v3/products', { include: part.join(','), per_page: String(PRODUCT_BATCH_MAX), lang: 'all', status: 'any' })).data;
+        for (const r of (Array.isArray(rows2) ? rows2 : []).filter(isObj)) { const id = wooId(r.id); if (id !== null) arRead.set(id, r); }
+      }
+    } catch (e) { if (!(e instanceof WooError)) throw e; arFailed.push(...[...arOf.keys()]); }
+    const arChanges: Json[] = [];
+    for (const [enId, arId2] of arOf) {
+      const r = arRead.get(arId2);
+      if (!r) { if (!arFailed.includes(enId)) arFailed.push(enId); continue; }
+      const wantAr = (want.get(enId) as { ar: string[] }).ar;
+      if (styleSame(attrOptions(r.attributes, attrId), wantAr)) continue;
+      const attrs = withTermAttr(r.attributes, attrId, wantAr);
+      if (attrs) arChanges.push({ id: arId2, attributes: attrs });
+    }
+    if (arChanges.length) {
+      const ar = await safeBatch(run, ctx, arChanges, Date.now(), STYLE_WRITE);
+      arWritten = ar.rows;
+      for (const f of ar.failed) { const enId = enOfAr.get(f); if (enId !== undefined && !arFailed.includes(enId)) arFailed.push(enId); }
+      for (const r of arWritten) { const id = wooId(r.id); const pre = id === null ? undefined : arRead.get(id); const enId = id === null ? undefined : enOfAr.get(id); if (pre && enId !== undefined && !sameOtherAttrs(pre.attributes, r.attributes, attrId)) changed.add(enId); }
+    }
+  }
+  await writeProducts(ctx, [...en.rows, ...arWritten].filter(isObj));
+  const final = { written: written.size, same: rows.filter((r) => r.state === 'same').length, failed: failedIds.length, ar_written: arWritten.length, ar_failed: arFailed.length, no_ar: noAr.length };
+  const changedOther = [...changed];
+  const result = failedIds.length || arFailed.length ? (written.size ? 'partial' : 'failed') : 'ok';
+  await logSync(run.db, { ...productEntry(null, 'products_style'), result: result === 'ok' ? 'ok' : 'error', detail: { ...final, before, ...(changedOther.length ? { changed_other: changedOther } : {}) } });
+  return json(200, { action: 'products_style', result, counts: final, failed_ids: failedIds, ar_failed_ids: arFailed, changed_other: changedOther, before });
 }
 
 // The Arabic translation follows the categories (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-category-delete.md decision 1:
@@ -5103,6 +5258,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'product_get') return await productGet(run, args);
     if (action === 'product_save') return await productSave(run, args);
     if (action === 'products_batch') return await productsBatch(run, args);
+    if (action === 'products_style') return await productsStyle(run, args);
     if (action === 'products_vendor') return await productsVendor(run, args);
     if (action === 'products_trash' || action === 'products_restore') return await productsTrash(run, args, action === 'products_restore');
     if (action === 'products' && args.full === true) return await fullProducts(run, args);

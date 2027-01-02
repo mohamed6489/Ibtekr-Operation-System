@@ -16,6 +16,7 @@
   'use strict';
   const PAGE = 1000; // PostgREST max_rows
   const WRITE_BATCH = 10; // a bulk edit's request (Safwat 27 Dec — 25 with their Arabic copies ran past the site's 30 s): woo-sync checks each on the site
+  const COUNT_BATCH = 100; // ST33: the rows of a sheet one count request carries (woo-sync products_style)
   const BATCH = 25; // the owner (28 Oct): bulk writes go 25 products a request, one request after the other, with progress
   const COLS = 'id, sku, name, image_url, vendor_id, price, status, permalink, lang, translation_ids, type, regular_price, sale_price, stock_quantity, stock_status, manage_stock, backorders, low_stock_amount, total_sales, category_ids, brand_ids, image_count, weight, featured, desc_filled, short_desc_filled, woo_modified_at, trashed_at';
   const AR_COLS = 'id, name, translation_ids, status'; // the Arabic copy's status too (2026-12-26-dashboard-roles-tiles.md decision 1: a product is on the site when either copy is published)
@@ -291,6 +292,51 @@
     await refresh(ids);
     return out;
   }
+  // ST33 v4 (Safwat 30 Dec — the styles on the catalogue; Claude's answer of 2 Jan 2027): a product's style from a sheet, through
+  // woo-sync `products_style`. A count (no commit) reads only, 100 rows a request, and answers { counts: { add, replace, same,
+  // missing, sku, not_en }, rows }. A write goes WRITE_BATCH products a request with progress; `stop()` on the page stops it after the
+  // request in hand, and a product whose other attributes changed on the site stops it too (changedOther). `restore` puts back what
+  // `before` said (an empty list takes the style off). Logged as product.bulk with the ids and «style»; the mirror is read again after.
+  async function style(updates, opts) {
+    const o = opts || {};
+    const list = [].concat(updates || []).map((u) => ({ id: Number(u && u.id), sku: u && u.sku ? String(u.sku) : '', styles: (u && Array.isArray(u.styles) ? u.styles : []).map((x) => String(x)) }))
+      .filter((u) => Number.isInteger(u.id) && u.id > 0);
+    if (!list.length) return { ok: false, reason: 'invalid', field: 'updates' };
+    if (!o.commit) {
+      const counts = { add: 0, replace: 0, same: 0, missing: 0, sku: 0, not_en: 0 }; const rows = [];
+      for (let i = 0; i < list.length; i += COUNT_BATCH) {
+        const r = await invoke({ action: 'products_style', updates: list.slice(i, i + COUNT_BATCH) });
+        if (!r.ok) return r;
+        const c = r.body.counts || {};
+        Object.keys(counts).forEach((k) => { counts[k] += Number(c[k]) || 0; });
+        if (Array.isArray(r.body.rows)) rows.push(...r.body.rows);
+      }
+      return { ok: true, dry: true, result: 'ok', counts, rows };
+    }
+    const out = { ok: true, result: 'ok', written: 0, same: 0, failed: 0, arWritten: 0, arFailed: 0, noAr: 0, failedIds: [], arFailedIds: [], changedOther: [], before: [], stopped: false, reason: null };
+    for (let i = 0; i < list.length; i += WRITE_BATCH) {
+      const part = list.slice(i, i + WRITE_BATCH);
+      const r = await invoke({ action: 'products_style', updates: part, commit: true, ...(o.restore ? { restore: true } : {}) });
+      if (!r.ok) { out.ok = false; out.reason = r.reason; out.field = r.field || null; out.error = r.error || null; out.name = r.name || null; out.failed += part.length; out.failedIds.push(...part.map((u) => u.id)); break; }
+      if (r.body.result === 'skipped') { out.ok = false; out.result = 'skipped'; out.reason = r.body.reason; break; }
+      const c = r.body.counts || {};
+      out.written += Number(c.written) || 0; out.same += Number(c.same) || 0; out.failed += Number(c.failed) || 0;
+      out.arWritten += Number(c.ar_written) || 0; out.arFailed += Number(c.ar_failed) || 0; out.noAr += Number(c.no_ar) || 0;
+      out.failedIds.push(...(r.body.failed_ids || []).map(Number));
+      out.arFailedIds.push(...(r.body.ar_failed_ids || []).map(Number));
+      out.changedOther.push(...(r.body.changed_other || []).map(Number));
+      if (Array.isArray(r.body.before)) out.before.push(...r.body.before);
+      if (o.onProgress) quiet(() => o.onProgress(Math.min(i + WRITE_BATCH, list.length), list.length));
+      if (o.stop && o.stop()) { out.stopped = true; break; }
+      if ((r.body.changed_other || []).length) break; // «nothing else changed»: the screen stops here
+    }
+    out.failedIds = [...new Set(out.failedIds)]; out.arFailedIds = [...new Set(out.arFailedIds)]; out.changedOther = [...new Set(out.changedOther)];
+    out.ok = out.ok && !out.failed && !out.arFailed;
+    out.result = out.stopped ? 'stopped' : out.changedOther.length ? 'changed_other' : out.failed || out.arFailed ? (out.written + out.same ? 'partial' : 'failed') : 'ok';
+    logged('product.bulk', list.map((u) => u.id), ['style']);
+    await refresh([...new Set(list.map((u) => u.id).concat(out.before.map((b) => Number(b.id)).filter((n) => Number.isInteger(n))))]);
+    return out;
+  }
   async function moveTrash(ids, back, onProgress) {
     const out = { ok: true, result: 'ok', done: 0, failedIds: [], reason: null };
     for (let i = 0; i < ids.length; i += BATCH) {
@@ -537,5 +583,6 @@
     fetchLive, save, batch, duplicate, leadDays, setLeadDays, // phase 13 decision 52
     loadLog, log: () => prodLog, LOG_ACTIONS, // phase 13 decision 62
     trashIds: (ids, onProgress) => moveTrash(ids, false, onProgress), restore: (ids, onProgress) => moveTrash(ids, true, onProgress),
+    style, // ST33 v4: the styles of the catalogue from a sheet (products_style)
   };
 })();

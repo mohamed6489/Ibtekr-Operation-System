@@ -15,4 +15,5 @@ paths:
 | الجرس: `viewSections` · `opsSections` · `treeOpen` · `avEl` | `alerts-bell.md` |
 | طلبات الفريق: `showTickets` · `openTicket` · `ticketTools` | `tickets.md` |
 | المساعد اللي في الهيدر: `aiRun` · `aiExec` · `aiDraw` · `aiTools` · `aiOpenForm` · `AiPanel` | `assistants-chat.md` و`assistants-engine.md` |
+| تقرير المساعد كشيت: `aiReport` · `aiExcel` · `airParts` · `airFilterBar` · `airKept` · `tbl` · `IBAiReport` | `assistants-chat.md` (ملحوظة «التقرير بقى شيت بفلاتر») |
 | القايمة الجانبية والدخول للصفحات (`redrawNav` · `barred` · `goHome`) والاستيراد والتصدير (`IBData`) | `settings.md` |

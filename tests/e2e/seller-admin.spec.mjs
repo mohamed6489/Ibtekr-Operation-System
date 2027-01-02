@@ -24,6 +24,24 @@ async function openWords(page) {
   await expect(pg(page).locator('[data-sel-words-card="greetings"]')).toBeVisible();
 }
 
+// the popup of a message (Safwat 30 Dec — the 27 Dec shape): its ⋮ › «تعديل» (or «أضف رسالة»), the words, then the form's «حفظ».
+// The popup edits the tab's draft: nothing is written until the tab's own «حفظ».
+async function editGreeting(page, i, text) {
+  const row = pg(page).locator('[data-sel-greet="' + i + '"]');
+  await row.locator('[aria-haspopup=menu]').click();
+  await page.getByRole('menuitem', { name: 'تعديل', exact: true }).click();
+  await page.fill('#ar', text);
+  await page.locator('.modal').getByRole('button', { name: 'حفظ' }).click();
+  await expect(row).toContainText(text);
+}
+async function addOffer(page, { ar, from = '', to = '' }) {
+  await pg(page).locator('[data-sel-offer-add]').click();
+  await page.fill('#ar', ar);
+  if (from) { await page.fill('#from', from); await page.locator('#from').press('Tab'); }
+  if (to) { await page.fill('#to', to); await page.locator('#to').press('Tab'); }
+  await page.locator('.modal').getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+}
 test('the menu: «البائع الذكي» right under «تخيّل»', async ({ page }) => {
   await openSeller(page);
   const pages = await page.locator('nav [data-page]').evaluateAll((l) => l.map((e) => e.getAttribute('data-page')));
@@ -40,7 +58,7 @@ test('on / off: turning it on asks first and writes on: true; the first greeting
   expect(set.at(-1).p).toEqual({ on: true }); await expect(pg(page).locator('#sel-on')).toBeChecked();
   // 0326 §5a: the greeting is a list in «الكلام» — the old single box (#sel-w-ar) is gone
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك في ابتكر — كل قطعة بضمان.');
+  await editGreeting(page, 0, 'أهلاً بيك في ابتكر — كل قطعة بضمان.');
   await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('فيه تغييرات لسه ماتحفظتش');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('كل حاجة محفوظة');
@@ -349,7 +367,7 @@ test('the translation down: the Arabic is saved, the English stays empty, and th
   await openSeller(page, ADMIN, { sellerCfg: null }, 'seller');
   mock.seller.translateFail = true;
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك — الضمان عندنا.');
+  await editGreeting(page, 0, 'أهلاً بيك — الضمان عندنا.');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(page.locator('.toast.show')).toContainText('اتحفظ بالعربي — والإنجليزي هيتترجم مع الحفظ الجاي'); // the kit's toast, outside the page
   const p = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').at(-1).p;
@@ -363,7 +381,7 @@ test('a save that read an older row is refused: «حد تاني غيّر الك�
   await openWords(page);
   // someone else saves first: the mock's stamp moves on, the page still holds the one it read
   mock.seller.cfgAt = '2026-12-28T10:05:00.000Z';
-  await page.fill('#sel-g-ar-0', 'أهلاً بيك — كلام جديد.');
+  await editGreeting(page, 0, 'أهلاً بيك — كلام جديد.');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect(page.locator('.toast.show')).toContainText('حد تاني غيّر الكلام');
   const set = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
@@ -375,11 +393,8 @@ test('the offers: a list, each with its own two days', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
   const offers = pg(page).locator('[data-sel-words-card="offers"]');
-  await pg(page).locator('[data-sel-offer-add]').click();
+  await addOffer(page, { ar: 'خصم 10% على كل حاجة', from: '2026-12-28', to: '2027-01-05' });
   await expect(offers.locator('[data-sel-offer="0"]')).toBeVisible();
-  await page.fill('#sel-of-ar-0', 'خصم 10% على كل حاجة');
-  await page.fill('#sel-of-from-0', '2026-12-28');
-  await page.fill('#sel-of-to-0', '2027-01-05');
   await pg(page).locator('[data-sel-save-btn]').click();
   await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);
   const o = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').at(-1).p.offers[0];
@@ -392,10 +407,10 @@ test('the offers: a list, each with its own two days', async ({ page }) => {
 test('an offer with no dates is saved: the two days are optional', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
-  await pg(page).locator('[data-sel-offer-add]').click();
-  await page.fill('#sel-of-ar-0', 'شحن مجاني على طول');
+  await addOffer(page, { ar: 'شحن مجاني على طول' });
   await pg(page).locator('[data-sel-save-btn]').click();
-  await expect(page.locator('.toast.show')).toContainText('اتحفظ');
+  await expect.poll(() => mock.seller.calls.filter((c) => c.fn === 'seller_settings_set').length).toBe(1);
+  await expect(pg(page).locator('[data-sel-dirty]')).toHaveText('كل حاجة محفوظة');
   const set = mock.seller.calls.filter((c) => c.fn === 'seller_settings_set');
   expect(set.length).toBe(1);
   expect([set[0].p.offers[0].ar, set[0].p.offers[0].from, set[0].p.offers[0].to]).toEqual(['شحن مجاني على طول', '', '']);
@@ -413,13 +428,13 @@ test('«فاضله على الشحن المجاني» carries its {المبلغ}
 test('leaving a tab with unsaved words asks first, and «اخرج من غير حفظ» drops the draft', async ({ page }) => {
   await openSeller(page);
   await openWords(page);
-  await page.fill('#sel-g-ar-0', 'كلام هيروح.');
+  await editGreeting(page, 0, 'كلام هيروح.');
   await pg(page).locator('[role="tab"]', { hasText: 'التشغيل' }).first().click();
   await expect(page.locator('.modal')).toContainText('فيه تغييرات لسه ماتحفظتش');
   await page.getByRole('button', { name: 'اخرج من غير حفظ' }).click();
   await expect(pg(page).locator('#sel-on')).toBeVisible();
   await openWords(page);
-  await expect(page.locator('#sel-g-ar-0')).not.toHaveValue('كلام هيروح.');
+  await expect(pg(page).locator('[data-sel-greet="0"]')).not.toContainText('كلام هيروح.');
   expect(mock.seller.calls.filter((c) => c.fn === 'seller_settings_set')).toHaveLength(0); // nothing was written
 });
 

@@ -2,8 +2,10 @@
 paths:
   - "app/js/pages/marketing.js"
   - "app/js/pages/marketing-domain.js"
+  - "app/js/pages/marketing-plans.js"
   - "app/js/pages/ads-*.js"
   - "app/js/adapter/marketing.js"
+  - "app/js/adapter/marketing-plans.js"
   - "supabase/functions/mkt-publish/**"
   - "supabase/functions/mkt-ads/**"
   - "supabase/functions/_shared/mkt-*.js"

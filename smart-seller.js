@@ -36,7 +36,7 @@
   const DAY_RE = /^(\d{4}-)?(\d{2})-(\d{2})$/;
   function clean(saved) {
     const s = isObj(saved) ? saved : {};
-    const words = (w, d) => { const x = isObj(w) ? w : {}; return { ar: text(x.ar, LINE_MAX) || (d ? d.ar : ''), en: text(x.en, LINE_MAX) || (d ? d.en : '') }; };
+    const words = (w, d) => { const x = isObj(w) ? w : {}; const ar = text(x.ar, LINE_MAX) || (d ? d.ar : ''); return { ar, en: text(x.en, LINE_MAX) || (d && ar === d.ar ? d.en : '') }; };
     const dayOf = (v) => (DAY_RE.test(String(v || '')) ? String(v) : '');
     const secs = isObj(s.sections) ? s.sections : {};
     const typeOn = (k) => !(isObj(secs[k]) && secs[k].on === false);
@@ -74,7 +74,7 @@
   const arNum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',').replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]).replace(/,/g, '٬');
   function fill(line, vars, lang) {
     const v = isObj(vars) ? vars : {}; const name = text(v.name, 30); let s = String(line || '');
-    if (name) s = s.replace(/\[(الاسم|name)\]/g, name);
+    if (name) s = s.replace(/\[(الاسم|name)\]/g, () => name); // as he wrote it: «$» in a name is not a pattern
     else s = s.replace(/\s*(?:يا|,)\s*\[(?:الاسم|name)\]/g, '').replace(/\[(?:الاسم|name)\]\s*/g, '');
     const amount = Number(v.amount);
     if (Number.isFinite(amount)) s = s.replace(/\{(المبلغ|amount)\}/g, lang === 'en' ? String(Math.round(amount)) : arNum(amount));
@@ -165,7 +165,7 @@
       const out = { state: k, line: fill(raw, { name: x.name, amount }, lang) };
       const o = runningOffer(c.offers, today); const runs = o && (lang === 'en' ? o.en : o.ar);
       if (runs && (k === 'first' || k === 'returning') && !(Number(mem.said.offer) && now - Number(mem.said.offer) < DAY))
-        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + (lang === 'en' ? o.en : o.ar);
+        out.offer = (o.to === today ? (lang === 'en' ? 'Last day: ' : 'آخر يوم: ') : '') + fill(runs, { name: x.name }, lang); // «[الاسم]» here too (S2)
       return out;
     }
     return null;

@@ -146,17 +146,18 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, idefd: false, test: false, opened: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, idefd: false, test: false, opened: false, fromPlan: null }); // fromPlan: the plan (mkt_plans) this new campaign is opened from
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
   function route(hs) {
     let m;
-    if ((m = /^marketing(?:-(overview|create|publog|calendar|templates|reports))?$/.exec(hs))) { st.tab = m[1] || 'overview'; st.view = 'hub'; return true; }
+    if (hs === 'marketing-plans') { st.tab = 'calendar'; st.view = 'hub'; M.calview = 'plans'; return true; } // «الخطة الإعلانية › الخطط والأفكار»
+    if ((m = /^marketing(?:-(overview|create|publog|calendar|templates|reports))?$/.exec(hs))) { st.tab = m[1] || 'overview'; st.view = 'hub'; if (m[1] === 'calendar') M.calview = 'weeks'; return true; }
     if ((m = /^marketing-campaign-([1-4])$/.exec(hs))) { st.tab = 'create'; st.view = 'campaign'; st.step = Number(m[1]); return true; }
     return false;
   }
-  const defaultHash = () => (st.view === 'campaign' ? 'marketing-campaign-' + st.step : 'marketing-' + st.tab);
+  const defaultHash = () => (st.view === 'campaign' ? 'marketing-campaign-' + st.step : 'marketing-' + (st.tab === 'calendar' && M.calview === 'plans' ? 'plans' : st.tab));
   const go = (hs) => {
     // from the «الذكاء الاصطناعي» page (a draft campaign, «اعمل نسخ زيه»…) the marketing page opens on that hash
     if (window.IBPages.current === 'ai' && /^marketing/.test(hs)) { try { location.hash = '#' + hs; } catch (e) { /* sandboxed */ } return; }
@@ -191,12 +192,19 @@
     if (!can().create) { K.toast('مفيش صلاحية إنشاء كامبين', 'error'); return false; }
     const r = await MK().create(fields());
     if (!r.ok) { K.toast(r.message, 'error'); return false; }
-    camp.id = r.id; return true;
+    camp.id = r.id;
+    // AM-001: a campaign opened from a plan is tied to it once, with its first save — the next «افتح الكامبين» opens this one
+    const plan = camp.fromPlan; camp.fromPlan = null;
+    if (plan && window.IBPlans) {
+      const a = await window.IBPlans.attach(plan, r.id);
+      K.toast(!a.ok ? 'الكامبين اتحفظت، بس الخطة مااتربطتش بيها — ' + a.message : a.kept ? 'الخطة ليها كامبين تانية — دي اتحفظت لوحدها' : 'الخطة اتربطت بالكامبين دي', a.ok ? 'info' : 'error');
+    }
+    return true;
   }
   function startCampaign() { Object.assign(camp, blankCamp()); testAgain(); go('marketing-campaign-1'); }
   // 9.5.5 decision 62: the video tool is a campaign with one video and nothing else
-  async function openCampaign(id) {
-    const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
+  async function openCampaign(id, gone) {
+    const r = await MK().open(id); if (!r.ok) { if (gone && r.reason === 'notfound') { gone(); return; } K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
     Object.assign(camp, blankCamp(), { id, w: Object.assign(W.withMedia(s.w)), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true, opened: true });
     // Safwat 7 Dec: a campaign of before with its own voice-over uploaded (the old «تعليق» over silent clips) keeps it — voice «upload»
@@ -2640,7 +2648,27 @@
         Button({ label: 'ليس الآن', attrs: { 'data-move-no': '' }, onClick: () => m.close() })] });
     m.el.dataset.move = String(x.id);
   }
+  // AM-001 (2026-12-29-marketing-assistants.md): «الخطط والأفكار» جوه نفس التاب — اختيارين فوق، والأسابيع زي ما هي
+  const PLANS = () => window.IBMktPlans || null;
   function calendarTab() {
+    const view = M.calview === 'plans' ? 'plans' : 'weeks';
+    const sub = K.SubTabs({ label: 'الخطة الإعلانية', active: view, onChange: (id) => go(id === 'plans' ? 'marketing-plans' : 'marketing-calendar'),
+      items: [{ id: 'weeks', label: 'الأسابيع' }, { id: 'plans', label: 'الخطط والأفكار' }] });
+    return [sub].concat(view === 'plans' ? PLANS().tab({ redraw: R, openCampaign: openCampaignFromPlan, agentName: agName }) : weeksView());
+  }
+  // a plan → its campaign. One campaign for a plan: the one it has opens; none yet, or the one it had was archived, → a new one with the
+  // plan's goal and idea, tied to the plan with its first save (ensureCampaign)
+  function openCampaignFromPlan(plan) {
+    const fresh = () => {
+      if (!can().create) { K.toast('مفيش صلاحية إنشاء كامبين', 'error'); return; }
+      Object.assign(camp, blankCamp(), { fromPlan: plan.id }); testAgain();
+      if (W.GOALS.includes(plan.goal)) camp.w.goal = plan.goal;
+      camp.w.idea = String(plan.idea || plan.name || '').slice(0, 500);
+      go('marketing-campaign-1');
+    };
+    return plan.campaignId ? openCampaign(plan.campaignId, fresh) : fresh();
+  }
+  function weeksView() {
     const r = planRange(); const from = r.from, to = r.to; const srcF = M.calsrc || 'all'; const posts = MK().posts().filter((x) => srcF === 'all' || x.src === srcF);
     const movable = (x) => W.canMove(x) && x.src === 'system' && !x.busy;
     const items = (d) => posts.filter((x) => x.day === d).sort((a, b) => a.time.localeCompare(b.time));

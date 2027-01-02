@@ -806,3 +806,35 @@ test('a report is a sheet: each table searches on its own, Excel takes the filte
   await expect(r2.locator('[data-air-tbl]').nth(1).locator('tbody tr')).toHaveCount(2);
   await expect(r2.locator('[data-air-tbl]').nth(1).locator('[data-air-q]')).toHaveValue('');
 });
+
+// AM-010 v4 (Claude 2 Jan 2027 — comment 10): «إيه أكتر سبب مرتجع؟» — the reasons come back as a sheet with Arabic names: each kind
+// counted on its own, the reason in the team's own words, and the orders that closed with nothing written named — never a guess.
+test('AM-010 v4: «إيه أكتر سبب مرتجع؟» comes back as a sheet — the reasons by kind, the most frequent first, and the orders with nothing written', async ({ page }) => {
+  const data = {
+    period: { from: '2026-12-01', to: '2026-12-31' },
+    basis: 'السبب من سجل المرتجعات والإلغاءات (returns) — بيتكتب لما حالة الأوردر أو السطر بتتغيّر بسبب.',
+    totals: { cancel: 4, refund: 3, itemToStock: 2, itemToVendor: 1, ordersClosed: 9, withoutReason: 2 },
+    cancel: { count: 4, withoutReason: 1, missingSample: ['IB-2210'],
+      byReason: [{ reason: 'العميل مش بيرد / مش متاح', count: 2, orders: 2 }, { reason: 'أوردر مكرر', count: 1, orders: 1 }] },
+    refund: { count: 3, withoutReason: 1, missingSample: ['IB-2211'],
+      byReason: [{ reason: 'العميل رفض الاستلام', count: 2, orders: 2 }, { reason: 'فيه عيب', count: 1, orders: 1 }] },
+    items: { count: 3, byReason: [{ kind: 'item_to_stock', reason: 'العميل رفض الاستلام', count: 2, orders: 1 }] },
+    recent: [{ order: 'IB-2212', kind: 'order_cancel', label: 'سبب الإلغاء', reason: 'أوردر مكرر', date: '2026-12-28' }],
+  };
+  mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'أكتر سبب إلغاء «العميل مش بيرد» (٢)، وأكتر سبب استرجاع «رفض الاستلام» (٢).', actions: [], tools: ['returns'], report: [{ kind: 'returns', data }] } : null);
+  await signIn(page, OPS);
+  await page.getByRole('button', { name: 'مساعد AI' }).click();
+  const P = panel(page);
+  await ask(page, 'إيه أكتر سبب مرتجع؟');
+  await expect(P.locator('.ai-msg.ai').last()).toContainText('العميل مش بيرد');
+  await P.locator('[data-ai-details]').last().click();
+  const r = page.locator('.modal[data-ai-report]');
+  await expect(r).toBeVisible();
+  await expect(r).toContainText('أسباب المرتجعات والإلغاءات'); // the kind's Arabic name, not `returns`
+  await expect(r).toContainText('حسب السبب'); // the reasons table, in Arabic
+  await expect(r).toContainText('من غير سبب مسجّل'); // what closed with nothing written, said in words
+  await expect(r.locator('td', { hasText: 'العميل مش بيرد' }).first()).toBeVisible();
+  await expect(r.locator('td', { hasText: 'العميل رفض الاستلام' }).first()).toBeVisible(); // the return's reason, apart from the cancellation's
+  await expect(r).toContainText('IB-2210'); // the order that closed with no reason is named, never given one
+  await expect(r.getByRole('button', { name: 'تنزيل Excel' })).toBeVisible();
+});

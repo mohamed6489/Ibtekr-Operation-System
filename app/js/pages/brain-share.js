@@ -35,6 +35,7 @@
     tasks: D(tx('المهام', 'Tasks'), tx('العناوين والحالات', 'Titles and statuses'), tx('من غير ملاحظات المراجعة', 'No review notes')),
     expenses: D(tx('المصروفات', 'Expenses'), tx('المبالغ والأنواع والتواريخ', 'Amounts, types and dates'), tx('من غير المرتبات', 'No salaries')),
     inventory: D(tx('المخزن', 'Inventory'), tx('القطع وأماكنها وحالاتها', 'Items, their places and conditions'), tx('من غير التكلفة', 'No cost')),
+    returns: D(tx('أسباب المرتجعات والإلغاءات', 'Return and cancellation reasons'), tx('السبب اللي كتبه الفريق لكل مرتجع أو إلغاء، بعدده والأكثر تكرارًا', 'The reason the team wrote for each return or cancellation, with its count and the most frequent'), tx('من غير أسامي العملاء ولا مبالغهم', 'No customer names and no amounts')),
     hr: D(tx('الفريق', 'The team'), tx('الأسامي والأدوار والحضور', 'Names, roles and attendance'), tx('من غير المرتبات والتقييمات', 'No salaries and no appraisals')),
     ads: D(tx('أرقام الإعلانات', 'Ad numbers'), tx('الحملات والإعلانات (الكريتيفز) وصرفها ونتايجها والأوردرات اللي جت منها والاقتراحات المفتوحة', 'The campaigns and ads (creatives), their spend and results, the orders they brought, and the open suggestions'), tx('من غير مفاتيح الربط بالمنصات', 'No platform keys')),
     site: D(tx('حالة الموقع', 'The site’s state'), tx('فحص السرعة وتحديثات ووردبريس', 'The speed check and the WordPress updates'), tx('من غير بيانات العملاء والأوردرات', 'No customer or order data')),

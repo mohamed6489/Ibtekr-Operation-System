@@ -1448,3 +1448,52 @@ Deno.test('the buyers\' sheet: the member\'s page keeps the phone and no road to
   assertEquals([r3.res.status, phoneOf(r3)], [200, PHONE]);
   assert(JSON.stringify(c.asked.at(-1)).includes('منى') && !JSON.stringify(c.asked).includes(PHONE));
 });
+
+// AM-010 v4 (Claude 2 Jan 2027 — comments 5, 6 and 10): «إيه أكتر سبب مرتجع؟» reads the ledger and answers with the reason the team
+// wrote; any other question reads no reason at all, and the live counts (orders_counts) ride the orders read only when the question
+// asks for a count or a state of the orders — a warehouse question reads neither.
+Deno.test('assistant AM-010 v4: the reasons and the live counts are read when the question asks for them, and a warehouse question reads neither', async () => {
+  const CALLS: string[] = [];
+  const reasons = { period: { from: '2026-11-01', to: '2026-11-30' }, basis: 'السبب من سجل المرتجعات والإلغاءات (returns)',
+    totals: { cancel: 2, refund: 1, itemToStock: 0, itemToVendor: 0, ordersClosed: 3, withoutReason: 1 },
+    cancel: { count: 2, withoutReason: 1, byReason: [{ reason: 'العميل مش بيرد', count: 2, orders: 2 }], missingSample: ['IB-9'] },
+    refund: { count: 1, withoutReason: 0, byReason: [{ reason: 'فيه عيب', count: 1, orders: 1 }], missingSample: [] },
+    items: { count: 0, byReason: [] }, recent: [] };
+  const counts = { at: '2026-11-30 10:00', total: 10, byStatus: { 'قيد الشحن': 4 }, open: 6, closed: 4, carriers: [], withCarrier: 0, inTransitWithoutCarrier: 0 };
+  const rpc = {
+    returns_reasons: () => { CALLS.push('returns'); return reasons; },
+    orders_counts: () => { CALLS.push('counts'); return counts; },
+  };
+  const ask = (kind: string, question: string) => setup({ memberSeed: MEMBER_SEED, memberRpc: rpc, replies: [toolUse([{ id: 'tu_1', name: 'get_data', input: { kind } }]), msg('تمام.')] });
+  const read = (s: any) => JSON.parse(String(s.asked[1].messages.at(-1).content[0].content).replace(/^<data>\n|\n<\/data>$/g, ''));
+
+  // the question asks for the reasons: one read, and the reason comes back in the team's own words
+  const a = ask('returns', 'إيه أكتر سبب مرتجع؟');
+  const r = await call(a.deps, ASSIST('إيه أكتر سبب مرتجع؟'), 'jwt-view');
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(CALLS, ['returns']);
+  const got = read(a);
+  assertEquals(got.cancel.top.reason, 'العميل مش بيرد');
+  assertEquals(got.cancel.withoutReason, 1, 'the closed with nothing written is counted, not given a reason');
+
+  // a read the assistant asked for is done whatever the words («ليه العملاء بيكنسلوا؟» names neither a return nor a cancellation)
+  CALLS.length = 0;
+  const b = ask('returns', 'ليه العملاء بيكنسلوا؟');
+  const r2 = await call(b.deps, ASSIST('ليه العملاء بيكنسلوا؟'), 'jwt-view');
+  assertEquals(r2.res.status, 200);
+  assertEquals(CALLS, ['returns']);
+  assertEquals(read(b).cancel.top.reason, 'العميل مش بيرد');
+
+  // the counts ride the orders read when the question asks for a count or a state of the orders…
+  CALLS.length = 0;
+  const c = ask('orders', 'كام أوردر قيد الشحن؟');
+  const r3 = await call(c.deps, ASSIST('كام أوردر قيد الشحن؟'), 'jwt-view');
+  assertEquals(r3.res.status, 200);
+  assertEquals(CALLS, ['counts']);
+
+  // …and a warehouse question pays for nothing
+  CALLS.length = 0;
+  const d = ask('orders', 'إيه اللي في المخزن؟');
+  await call(d.deps, ASSIST('إيه اللي في المخزن؟'), 'jwt-view');
+  assertEquals(CALLS, [], 'a warehouse question reads no live counts');
+});

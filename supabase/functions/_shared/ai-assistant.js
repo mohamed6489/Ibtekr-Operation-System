@@ -34,7 +34,7 @@ export const CONFIRMS = ['مؤكد بعربون', 'مؤكد بدون عربون'
 export const BUYER_CONFIRM = ['all', 'deposit', 'nodeposit'];
 export const BUYER_CUSTOMER = ['all', 'first', 'repeat'];
 export const DELIVERY = ['late', 'risk', 'ok'];
-export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'buyers', 'messages', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances', 'pnl', 'order_pnl', 'review', 'plan'];
+export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'buyers', 'messages', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances', 'pnl', 'order_pnl', 'review', 'plan', 'returns'];
 // AM-004 v3 #4: the kinds that are read when the question asks for them, never with every message — the statement of one order, the
 // review, and the plan are four to seven statements each, and an assistant's chat reads its kinds on every turn. They are still in
 // DATA_KINDS (get_data asks for them) and in the member's approval list; the per-message loop leaves them out.
@@ -136,7 +136,7 @@ const ORDER_FILTER = {
 };
 export const SERVER_TOOL = {
   name: 'get_data',
-  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | buyers (شيت المشترين: صف لكل أوردر — اسم العميل والتواصل ورقم الأوردر والمبلغ وتاريخ الشراء ونوع الدفع ونوع العميل؛ confirm: all | deposit = دفعوا بعربون | nodeposit = اشتروا بدون عربون، customer: all | first = أول شراء | repeat = اشتروا قبل كده، q بالاسم أو رقم الأوردر أو التليفون) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
+  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | buyers (شيت المشترين: صف لكل أوردر — اسم العميل والتواصل ورقم الأوردر والمبلغ وتاريخ الشراء ونوع الدفع ونوع العميل؛ confirm: all | deposit = دفعوا بعربون | nodeposit = اشتروا بدون عربون، customer: all | first = أول شراء | repeat = اشتروا قبل كده، q بالاسم أو رقم الأوردر أو التليفون) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ) | returns (أسباب المرتجعات والإلغاءات اللي الفريق كتبها: عدّ لكل نوع والأكثر تكرارًا، واللي اتقفل من غير سبب — أو سبب أوردر واحد بـ q = رقم الأوردر)',
   input_schema: { type: 'object', properties: {
     kind: S('نوع البيانات', { enum: DATA_KINDS }), q: S('بحث'), status: S('الحالة'), delivery: S('حالة التسليم', { enum: DELIVERY }), project: S('كود الخطة (tickets.project) لمتابعة خطة'),
     confirm: S('buyers: حالة الدفع', { enum: BUYER_CONFIRM }), customer: S('buyers: نوع العميل', { enum: BUYER_CUSTOMER }),
@@ -451,15 +451,47 @@ const count = (rows, key) => { const o = {}; for (const r of rows) { const k = k
 // the owner 17 Nov: a name written either way (Arabic letters for a Latin name, a missing hamza) still matches — names.js
 const hasQ = (q, ...vals) => !q || vals.some((v) => String(v ?? '').toLowerCase().includes(q)) || nameHas(q, ...vals);
 
-/** orders_v rows (id, number, customer_name, customer_city, status, confirm, deposit, total, placed_at) → counts and the first rows. */
-export function ordersData(rows, dq, today, rules) {
+/**
+ * orders_v rows (id, number, customer_name, customer_city, status, confirm, deposit, total, placed_at) → counts and the first rows.
+ * @param {Array<object>} rows
+ * @param {object} dq the read's query (from, to, status, delivery, q, limit)
+ * @param {string} today
+ * @param {object} [rules] the delay rules (settings_public().makers.delay)
+ * @param {any} [live] orders_counts (0439): the live counts by status and carrier — null = nothing read, and the block is left out
+ * @returns {object}
+ */
+export function ordersData(rows, dq, today, rules, live = null) {
   const DR = delayRules(rules);
   let st = STATUS_ALIAS[dq.status] ?? dq.status; let deliv = dq.delivery;
   if (DELIVERY.includes(st)) { deliv = st; st = ''; }
   const all = (Array.isArray(rows) ? rows : []).map((o) => { const age = ageDays(o.placed_at, today); return { id: o.id, number: o.number, customer: o.customer_name, city: o.customer_city, status: o.status, confirm: o.confirm, deposit: num(o.deposit), total: num(o.total), placed_at: String(o.placed_at || '').slice(0, 10), ageDays: age, delivery: deliveryOf(o.status, cAge(o, today, DR), DR) }; })
     .filter((o) => (!st || o.status === st) && (!deliv || o.delivery === deliv) && hasQ(dq.q, o.number, o.customer, o.id) && (!dq.from || o.placed_at >= dq.from) && (!dq.to || o.placed_at <= dq.to));
   const open = all.filter((o) => !CLOSED_STATUSES.includes(o.status));
-  return { period: { from: dq.from, to: dq.to }, total: all.length, totalEgp: num(all.reduce((t, o) => t + o.total, 0)), byStatus: count(all, (o) => o.status), byConfirm: count(open, (o) => o.confirm), delivery: count(open, (o) => o.delivery), rows: all.slice(0, dq.limit) };
+  return { period: { from: dq.from, to: dq.to }, total: all.length, totalEgp: num(all.reduce((t, o) => t + o.total, 0)), byStatus: count(all, (o) => o.status), byConfirm: count(open, (o) => o.confirm), delivery: count(open, (o) => o.delivery), rows: all.slice(0, dq.limit), ...(isObj(live) ? { live: countsData(live) } : {}) };
+}
+/**
+ * orders_counts (0439 — AM-010): «كام أوردر قيد الشحن؟» · «إيه حالة الأوردرات؟» · «كام أوردر مع بوستا؟» — the live count of every
+ * order by its own status and of the open shipments by the company carrying them (one row per order, 0236), under `live`. All orders,
+ * not a period; `returned` keeps the sales' «مرتجع» (a cancelled order whose shipment came back, 0244) apart from «ملغي»; a status on
+ * «قيد الشحن» with no carrier is its own number, so the count never quietly hides it. Nothing read = null, never a zero.
+ */
+export function countsData(p) {
+  const x = isObj(p) ? p : {};
+  const obj = (v) => (isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, n]) => [str(k, 40), Number(n) || 0])) : null);
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return {
+    at: str(x.at, 20) || null,
+    total: Number(x.total) || 0,
+    byStatus: obj(x.byStatus),
+    open: Number(x.open) || 0,
+    closed: Number(x.closed) || 0,
+    byCustom: obj(x.byCustom),
+    returned: Number(x.returned) || 0,
+    carriers: list(x.carriers).map((c) => ({ company: str(c && c.company, 30), name: str(c && c.name, 40), orders: Number(c && c.orders) || 0, stages: obj(c && c.stages) })),
+    withCarrier: Number(x.withCarrier) || 0,
+    inTransitWithoutCarrier: Number(x.inTransitWithoutCarrier) || 0,
+    note: str(x.note, 300) || undefined,
+  };
 }
 /**
  * «المخزن الذكي» (docs/superpowers/plans/2026-11-17-ai-page.md decision 6): the open pieces in the warehouse (inv_lots, closed_at null —
@@ -471,6 +503,48 @@ export function inventoryData(lots, cons, dq, today) {
     .sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
   const openCons = (Array.isArray(cons) ? cons : []).filter((c) => !c.closed_at).length;
   return { pieces: all.length, byReason: count(all, (l) => l.reason), byStatus: count(all, (l) => l.status), byPlace: count(all, (l) => l.place || 'من غير مكان'), openConsolidations: openCons, rows: all.slice(0, dq.limit) };
+}
+/**
+ * returns_reasons (0439 — AM-010): why an order was cancelled and why it came back, out of the ledger the system writes when a
+ * status changes with a reason (`returns`, 0007) — never the order's jsonb (that one keeps the latest value only) and never a
+ * guess. Two questions, one shape: the period (p_order null) counts each kind on its own and names the most frequent reason, and
+ * lists the orders that closed with nothing written; one order (p_order given) hands its own reason at the order level and each
+ * line's, `sameAsOrder` marking a line that went back with its order's reason (one cause, not two). The four kinds are kept
+ * apart — a cancellation's reason is not a return's — and an empty answer says «مفيش سبب مسجّل» instead of reading as a reason.
+ */
+export function returnsData(p, dq) {
+  const x = isObj(p) ? p : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  // Claude 2 Jan (v4 #7): the reason and the note are words the team typed by hand — a phone, an e-mail or a link in one of them is
+  // masked before the model reads it, the same way a customer's own words are
+  const word = (v, n) => (v == null ? '' : maskLite(str(v)).slice(0, n));
+  const reasons = (v) => list(v).map((r) => ({ reason: word(r && r.reason, 120), count: Number(r && r.count) || 0, orders: Number(r && r.orders) || 0, kind: r && r.kind ? str(r.kind, 20) : undefined })).filter((r) => r.reason);
+  const one = (v) => (isObj(v) && str(v.reason, 120) ? { label: str(v.label, 40), reason: word(v.reason, 120), note: word(v.note, 200) || null, date: day(v.date) } : null);
+  if (x.found != null || isObj(x.order)) { // one order (the period answer carries no order)
+    const o = isObj(x.order) ? x.order : {};
+    if (x.found === false || o.id == null) return { found: false, order: str(x.order, 30) || null, note: str(x.note, 200) || 'مفيش أوردر بالرقم ده' };
+    return {
+      order: { id: Number(o.id), number: str(o.number, 30) || 'IB-' + o.id, status: str(o.status, 20), placed: day(o.placed) }, // no amount: the card says «ولا مبالغهم»
+      recorded: x.recorded === true,
+      cancel: one(x.cancel),
+      refund: one(x.refund),
+      items: list(x.items).map((i) => ({ item: i.item == null ? null : Number(i.item), name: str(i.name, 60), status: str(i.status, 30), kind: str(i.kind, 20), label: str(i.label, 40), reason: word(i.reason, 120) || null, note: word(i.note, 200) || null, date: day(i.date), sameAsOrder: i.sameAsOrder === true })),
+      missing: list(x.missing).map((m) => str(m, 40)).filter(Boolean),
+      note: x.recorded === true ? 'السبب اللي كتبه الفريق — من غير تخمين' : 'مفيش سبب مسجّل للأوردر ده',
+    };
+  }
+  const side = (v) => { const s = isObj(v) ? v : {}; const by = reasons(s.byReason); return { count: Number(s.count) || 0, withoutReason: Number(s.withoutReason) || 0, byReason: by.slice(0, 8), top: by[0] || null, missingSample: list(s.missingSample).map((n) => str(n, 30)).filter(Boolean) }; };
+  const t = isObj(x.totals) ? x.totals : {}; const it = isObj(x.items) ? x.items : {};
+  return {
+    period: isObj(x.period) ? { from: day(x.period.from), to: day(x.period.to) } : { from: dq && dq.from, to: dq && dq.to },
+    totals: { cancel: Number(t.cancel) || 0, refund: Number(t.refund) || 0, itemToStock: Number(t.itemToStock) || 0, itemToVendor: Number(t.itemToVendor) || 0, ordersClosed: Number(t.ordersClosed) || 0, withoutReason: Number(t.withoutReason) || 0 },
+    cancel: side(x.cancel),
+    refund: side(x.refund),
+    items: { count: Number(it.count) || 0, byReason: reasons(it.byReason).slice(0, 8) },
+    recent: list(x.recent).map((r) => ({ order: str(r && r.order, 30), label: str(r && r.label, 40), reason: word(r && r.reason, 120), date: day(r && r.date) })),
+    basis: str(x.basis, 400) || undefined,
+  };
 }
 /**
  * «الموارد البشرية الذكية»: the attendance sessions in the period (who, the days, the hours — the member's own RLS: «hr.view» F all, P
@@ -554,6 +628,20 @@ export function messagesData(convs, msgs, limit = 20) {
  *  reads them, «كام عميل جديد؟» does not — the heavy read of a conversation's words is for the question that is about them. */
 export function aboutMessages(text) {
   return /(?:محادث|رسايل|رسائل|رسالة|شات|كلام العميل|كلامه|اتكلم|اتقال|قال ايه|قال إيه|رد العميل|ردوده|رد(?:ي|وا)? على|بيسأل|سأل عن|conversation|message|chat|said|wrote)/i.test(String(text ?? ''));
+}
+/**
+ * AM-010 v4 (Claude 2 Jan, comment 6): the return and cancellation reasons are read when the question is about a return or a
+ * cancellation — nothing else reads the ledger, so «إيه اللي في المخزن؟» pays for nothing.
+ */
+export function aboutReturns(text) {
+  return /(?:مرتجع|مرتجعات|استرجاع|إرجاع|ارجاع|إلغاء|الغاء|ملغي|ملغى|اتلغى|اتلغت|رجع|رجعت|cancel|return(?:s|ed)?|refund)/i.test(String(text ?? ''));
+}
+/**
+ * AM-010 v4 (Claude 2 Jan, comment 5): the live counts (orders_counts) ride the orders read only when the question asks for a count
+ * or a state of the orders — «كام أوردر قيد الشحن؟» · «إيه حالة الأوردرات؟» · «كام مع بوستا؟» — and never for a warehouse question.
+ */
+export function aboutCounts(text) {
+  return /(?:(?:كام|كم|عدد)\s*ال?(?:أوردر|اوردر|أوردرات|اوردرات|طلب|طلبات)|(?:حالة|حالات|موقف)\s*(?:الأوردرات|الاوردرات|الأوردر|الاوردر|الطلبات)|بوستا|بوسطة|شركة شحن|شركات الشحن|مع شركة|قيد الشحن|في الشحن)/i.test(String(text ?? ''));
 }
 /**
  * customers_buyers (0441 — AM-012): the buyers' sheet — one row per order, the customer, what he paid and when, and whether he

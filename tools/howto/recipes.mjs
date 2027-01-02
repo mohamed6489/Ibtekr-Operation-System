@@ -106,7 +106,7 @@ export const RECIPES = {
   'edit.member': [
     { nav: 'الموارد البشرية', tab: 'الفريق والحضور', hl: (pg) => rowMenu(pg, 1) },
     { act: (pg) => rowMenu(pg, 1).click(), hl: (pg) => item(pg, 'فتح الملف') },
-    { act: (pg) => item(pg, 'فتح الملف').click(), hl: (pg) => btn(pg, 'تعديل البيانات') },
+    { act: async (pg) => { await item(pg, 'فتح الملف').click(); await pg.getByRole('tab', { name: 'بيانات العضو', exact: true }).click(); }, hl: (pg) => pg.locator('[data-member-info]').first() },
   ],
   'delete.member': [
     { nav: 'الموارد البشرية', tab: 'الفريق والحضور', act: (pg) => rowMenu(pg, 1).click(), hl: (pg) => item(pg, 'حذف العضو') },

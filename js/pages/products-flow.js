@@ -84,7 +84,7 @@
   // a bundle has no brand and no maker of its own: its draft is found by the name the customer will read (Safwat 29 Dec: he saved one and
   // could not find it — the list said «دفعة — طقم (عرض مجمّع) · Bundle»)
   const bundleTitle = (none) => { const b = st().bundle || {}; return (b.nameAr || b.nameEn || none) + ' — ' + CASES.bundle; };
-  const titleOf = () => (st().case === 'bundle' ? bundleTitle('طقم من غير اسم') : (st().brandName || st().vendorName || 'دفعة') + ' — ' + CASES[st().case] + ' · ' + st().type + ' · ' + new Date().toISOString().slice(0, 10));
+  const titleOf = () => (st().case === 'bundle' ? bundleTitle('طقم من غير اسم') : (st().brandName || st().vendorName || 'دفعة') + ' — ' + CASES[st().case] + ' · ' + st().type + ' · ' + window.IBActivity.cairoDay(new Date().toISOString()));
   async function goStep(n) {
     // comments decision 41: the first step is not left forward while a product has no photo or a photo has no row (the stepper too)
     if (n > 1 && S.step === 1) { const g = photoGapsNow(); if (g.missing.length || g.extra.length) { K.toast(g.missing.length ? g.missing.length + ' منتج من غير صورة — ارفع صورته الأول' : 'فيه صور زيادة مالهاش صف — امسحها أو حطها قدام صفها', 'error'); return; } }
@@ -118,7 +118,7 @@
     const draw = () => m.setBody(...body());
     m = U.Modal({ title: 'دفعة منتجات جديدة', body: body(), footer: [Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ابدأ', attrs: { 'data-flow-start': '' }, onClick: async () => {
       const s = blank(kase, type);
-      const r = await ST().create({ title: CASES[kase] + ' — ' + typeNow() + ' · ' + new Date().toISOString().slice(0, 10), type: typeNow(), state: s, step: 1 });
+      const r = await ST().create({ title: CASES[kase] + ' — ' + typeNow() + ' · ' + window.IBActivity.cairoDay(new Date().toISOString()), type: typeNow(), state: s, step: 1 });
       if (!r.ok) { K.toast('مقدرناش نعمل الدفعة — ' + why(r.reason), 'error'); return; }
       m.close(); S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s }; S.step = 1; S.sel.clear(); S.results = null; go(hashFor(1));
       const files = pre && Array.isArray(pre.files) ? pre.files.filter(isImage) : [];
@@ -129,7 +129,7 @@
   async function begin(pre, kase, type) {
     const s = blank(kase, type);
     if (pre.vendor && pre.vendor.id) { s.vendorId = pre.vendor.id; s.vendorName = String(pre.vendor.name || ''); }
-    const r = await ST().create({ title: CASES[kase] + ' — ' + type + ' · ' + new Date().toISOString().slice(0, 10), type, state: s, step: 1 });
+    const r = await ST().create({ title: CASES[kase] + ' — ' + type + ' · ' + window.IBActivity.cairoDay(new Date().toISOString()), type, state: s, step: 1 });
     if (!r.ok) { K.toast('مقدرناش نعمل الدفعة — ' + why(r.reason), 'error'); return; }
     S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s }; S.step = 1; S.sel.clear(); S.results = null; S.fromAgent = true; go(hashFor(1));
     await new Promise((res) => setTimeout(res, 250)); if (S.id !== r.id) return;
@@ -1186,7 +1186,8 @@
         if (pins.length >= 10) { K.toast('10 تعليقات بالكتير', 'warning'); return; }
         const x = Math.round((e.clientX - r.left) / r.width * 100), y = Math.round((e.clientY - r.top) / r.height * 100);
         pins.push({ x: Math.max(2, Math.min(98, x)), y: Math.max(2, Math.min(98, y)), text: '' }); draw();
-        setTimeout(() => { const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus(); }, 0);
+        // in the click itself, not from a timer: a late one took the focus from the field the member had gone on to (2026-11-14-studio-flows.md)
+        const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus();
       });
       const list = pins.length ? h('div', { class: 'fl-pins', 'data-pins': String(pins.length) }, pins.map((x, i) => h('div', { class: 'fl-pin-row' }, h('span', { class: 'fl-pin sm', 'aria-hidden': 'true' }, String(i + 1)),
         (() => { const inp = h('input', { type: 'text', class: 'input', id: 'fl-pin-t-' + i, value: x.text, maxlength: 200, placeholder: 'عايز إيه يتعدل هنا؟', 'aria-label': 'تعليق ' + (i + 1) }); inp.addEventListener('input', () => { x.text = inp.value; }); return inp; })(),
@@ -1371,7 +1372,7 @@
     units().forEach((u) => { const r = unitRow(u); shotsOf(u).forEach((p, k) => add(p, FD.fileName(r.nameEn || r.sku, FD.imageSku(r.sku, r.size), k + 1))); });
     // the size drawing: 05 of the product (a Simple's SKU as its photos carry it; a Variable's base SKU)
     groups().forEach((g, gi) => { const r = rows()[g.rows[0]]; add(s.sizeShot[groupKey(gi)], FD.fileName(r.nameEn || r.sku, g.type === 'Variable' ? FD.skuBase(r.sku) : FD.imageSku(r.sku, r.size), 5)); });
-    if (s.features) add(s.features, FD.slugName((s.brandName || 'Ibtekr') + ' Features') + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.webp');
+    if (s.features) add(s.features, FD.slugName((s.brandName || 'Ibtekr') + ' Features') + '-' + window.IBActivity.cairoDay(new Date().toISOString()).replace(/-/g, '') + '.webp');
     return out;
   }
   const resultOf = () => (S.row && S.row.result) || {};
@@ -2055,7 +2056,7 @@
     if (pre.kinds) s0.kinds = { sizes: Math.max(0, Math.min(10, Number(pre.kinds.sizes) || 0)), colors: Math.max(0, Math.min(10, Number(pre.kinds.colors) || 0)) };
     say('بعمل الدفعة…');
     if (halted()) return { ok: false, stopped: true, message: 'وقفت قبل ما الدفعة تتعمل' };
-    const r = await ST().create({ title: CASES[kase] + ' — ' + type + ' · ' + new Date().toISOString().slice(0, 10), type, state: s0, step: 1 });
+    const r = await ST().create({ title: CASES[kase] + ' — ' + type + ' · ' + window.IBActivity.cairoDay(new Date().toISOString()), type, state: s0, step: 1 });
     if (!r.ok) return { ok: false, message: 'مقدرناش نعمل الدفعة — ' + why(r.reason) };
     if (halted()) return stopOf(r.id);
     S.id = r.id; S.row = { id: r.id, step: 1, status: 'draft', state: s0 }; S.step = 1; S.sel.clear(); S.results = null; S.autoAi = r.id; S.autoSku = r.id; S.fromAgent = true;

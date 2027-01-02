@@ -251,7 +251,7 @@
     S.timer = setTimeout(run, 700);
     return null;
   }
-  const titleOf = () => (S.state.brandName || 'دفعة') + ' — ' + (isVar() ? 'Variable' : 'Simple') + ' · ' + new Date().toISOString().slice(0, 10);
+  const titleOf = () => (S.state.brandName || 'دفعة') + ' — ' + (isVar() ? 'Variable' : 'Simple') + ' · ' + window.IBActivity.cairoDay(new Date().toISOString());
   async function goStep(n) {
     if (n === 4 && !isVar()) n = 5;
     if (!S.id) {
